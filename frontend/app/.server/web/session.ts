@@ -3,12 +3,8 @@ import { Option } from 'effect';
 import type { Request } from 'express';
 import assert from 'node:assert';
 
-<<<<<<< HEAD
-import { deleteSessionStorage } from '~/.server/data/session-storage';
-=======
 import type { AuthCorrelation } from '~/.server/auth/auth-service';
-import type { ApplicantDto, LetterDto, ProgramApplicantDto } from '~/.server/domain/dtos';
->>>>>>> 98e03ca26 (feat(frontend): add iSAMS OIDC PKCE connectivity proof behind AUTH_PROVIDER=oidc)
+import { deleteSessionStorage } from '~/.server/data/session-storage';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 // Session attributes are currently incubating OpenTelemetry conventions.
@@ -30,32 +26,8 @@ type SessionTypeMap = {
   authReturnUrl: string;
   authState: string;
   idToken: IdToken;
-<<<<<<< HEAD
-=======
-  lastAccessTime: string;
-  letters: ReadonlyArray<LetterDto>;
-  profileEmailAddressFlowState: {
-    emailAddress: string;
-    verificationCode: string;
-    verificationAttempts: number;
-  } & (
-    | {
-        context?: 'contact';
-        preferredLanguage?: undefined;
-        preferredMethodSunLife?: undefined;
-        preferredMethodGovernmentOfCanada?: undefined;
-      }
-    | {
-        context: 'communication-preferences';
-        preferredLanguage: string;
-        preferredMethodSunLife: string;
-        preferredMethodGovernmentOfCanada: string;
-      }
-  );
   /** Single-use correlation values for an AUTH_PROVIDER=oidc sign-in attempt. */
   oidcAuthCorrelation: AuthCorrelation;
-  programApplicant: ProgramApplicantDto;
->>>>>>> 98e03ca26 (feat(frontend): add iSAMS OIDC PKCE connectivity proof behind AUTH_PROVIDER=oidc)
   userInfoToken: UserinfoToken;
 };
 
