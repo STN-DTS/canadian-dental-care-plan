@@ -1,3 +1,5 @@
+import { createCookie } from 'react-router';
+
 import { SpanKind, SpanStatusCode, context, propagation, trace } from '@opentelemetry/api';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
@@ -33,11 +35,13 @@ import type { HttpClient } from '~/.server/http';
 import { DefaultHttpClient } from '~/.server/http/http-client';
 import type { FetchFn } from '~/.server/http/http-client';
 import type { InstrumentationService } from '~/.server/observability';
+import { CSRF } from '~/.server/react-router/csrf';
 import { DefaultProtectedApplicationStateResolver } from '~/.server/routes/resolvers/protected-application-state-resolver';
 import { DefaultPublicApplicationStateResolver } from '~/.server/routes/resolvers/public-application-state-resolver';
 import type { ServerEnv } from '~/.server/utils/env-utils';
 import { deleteSingleton, setSingleton } from '~/.server/utils/instance-registry';
 import { ExpressSession, NoopSession } from '~/.server/web/session';
+import { CSRF_FORM_DATA_KEY } from '~/constants/csrf-token';
 
 vi.unmock(import('~/.server/observability/decorator'));
 
@@ -104,6 +108,8 @@ it('enforces tracing boundaries outside logging and tracing internals', () => {
   ]);
   const untracedMethods = new Set([
     'AppIdentityTokenCache.getAccessToken',
+    'CSRF.commitToken',
+    'CSRF.validate',
     'DefaultAddressValidationRepository.checkHealth',
     'DefaultApplicantRepository.checkHealth',
     'DefaultAuditService.createAudit',
@@ -244,6 +250,46 @@ describe('application method spans', () => {
     trace.disable();
     context.disable();
     propagation.disable();
+  });
+
+  it('keeps CSRF token operations under the parent span without exporting token values', async () => {
+    const secret = 'synthetic-csrf-secret-canary';
+    const invalidToken = 'synthetic-invalid-token-canary';
+    const csrf = new CSRF(createCookie('csrf-test'), secret);
+    let token = '';
+
+    await trace.getTracer('application-tracing-test').startActiveSpan('test.request', async (span) => {
+      try {
+        const [issuedToken, serializedCookie] = await csrf.commitToken(new globalThis.Request('https://example.test/'));
+        const cookieHeader = serializedCookie?.split(';', 1)[0];
+        token = issuedToken;
+
+        if (!cookieHeader) {
+          throw new Error('Expected CSRF cookie');
+        }
+
+        const createRequest = (formToken: string) =>
+          new globalThis.Request('https://example.test/', {
+            method: 'POST',
+            headers: { Cookie: cookieHeader },
+            body: new URLSearchParams({ [CSRF_FORM_DATA_KEY]: formToken }),
+          });
+
+        await expect(csrf.validate(createRequest(token))).resolves.toBeUndefined();
+        await expect(csrf.validate(createRequest(invalidToken))).rejects.toMatchObject({ code: 'mismatched_token' });
+        expect(trace.getActiveSpan()).toBe(span);
+      } finally {
+        span.end();
+      }
+    });
+    await processor.forceFlush();
+
+    const spans = exporter.getFinishedSpans();
+    expect(spans.map((span) => span.name)).toEqual(['test.request']);
+    const exported = JSON.stringify(spans.map(({ attributes, events, status }) => ({ attributes, events, status })));
+    expect(exported).not.toContain(secret);
+    expect(exported).not.toContain(token);
+    expect(exported).not.toContain(invalidToken);
   });
 
   it('does not export credentials from identity transport failures', async () => {

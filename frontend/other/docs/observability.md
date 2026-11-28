@@ -119,6 +119,8 @@ The following helpers are deliberately untraced:
   record sources.
 - Bearer-token resolution, build-info retrieval, Redis command wrappers, and
   `KeyvStore`.
+- CSRF token generation and validation, which handle token-bearing requests
+  under the existing middleware span.
 - In-memory `has`, `find`, `get`, `set`, `unset`, and `initialize` methods in
   `ExpressSession` and `NoopSession`. Their `save`, `destroy`, and `regenerate`
   lifecycle methods remain traced.
