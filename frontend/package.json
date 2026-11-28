@@ -3,7 +3,8 @@
   "private": true,
   "files": [
     "build",
-    "public"
+    "public",
+    "THIRD-PARTY-NOTICES.md"
   ],
   "type": "module",
   "sideEffects": false,
@@ -50,8 +51,6 @@
     "@opentelemetry/sdk-trace": "catalog:",
     "@opentelemetry/semantic-conventions": "catalog:",
     "@opentelemetry/winston-transport": "catalog:",
-    "@oslojs/crypto": "catalog:",
-    "@oslojs/encoding": "catalog:",
     "@radix-ui/react-dialog": "catalog:",
     "@radix-ui/react-dropdown-menu": "catalog:",
     "@radix-ui/react-progress": "catalog:",

@@ -58,6 +58,7 @@ RUN pnpm install --frozen-lockfile
 
 # Copy source and build configuration after installation to preserve its cache.
 COPY --chown=node:node frontend/app/ ./frontend/app/
+COPY --chown=node:node frontend/THIRD-PARTY-NOTICES.md ./frontend/
 COPY --chown=node:node frontend/public/ ./frontend/public/
 COPY --chown=node:node frontend/react-router.config.ts ./frontend/
 COPY --chown=node:node frontend/tsconfig.json ./frontend/

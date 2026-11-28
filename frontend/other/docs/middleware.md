@@ -32,12 +32,18 @@ Shared middleware lives in `app/middlewares`.
 | ---------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------ | ----------------------------- |
 | `contextStorageMiddleware`         | Stores request-scoped routing objects in server-only async storage.       | `getContext()`, `getRequest()`, `getUrl()` | Root route                    |
 | `csrfMiddleware`                   | Rejects requests from untrusted origins with HTTP 403.                    | None                                       | Localized layout              |
-| `csrfTokenMiddleware`              | Creates the signed CSRF token cookie and validates submitted form tokens. | CSRF token accessed through `getCsrfToken` | Localized layout              |
+| `csrfTokenMiddleware`              | Creates the signed CSRF token cookie and validates submitted form tokens. | `csrfTokenContext`                         | Localized layout              |
 | `authMiddleware`                   | Validates the RAOIDC session and confirms token identities.               | `userContext`                              | Protected layout              |
 | `createFeatureMiddleware(feature)` | Creates a guard that validates one configured feature before continuing.  | None                                       | Documents and Letters layouts |
 | `applicantMiddleware`              | Resolves an applicant. The applicant category may be absent.              | `applicantContext`                         | Documents and Letters layouts |
 | `programApplicantMiddleware`       | Resolves a program applicant and requires an applicant category.          | `programApplicantContext`                  | Not currently registered      |
 | `clientApplicationMiddleware`      | Resolves the current client application.                                  | `clientApplicationContext`                 | Profile layout                |
+
+CSRF token generation and validation are implemented in the server-only
+[React Router CSRF module](../../app/.server/react-router/csrf.ts) and used by the
+[token middleware](../../app/middlewares/csrf-token.server.ts).
+They use Node's `node:crypto` for random tokens and optional HMAC-SHA256 signing;
+the browser-facing token provider and form input remain from `remix-utils`.
 
 ## Route-local middleware
 

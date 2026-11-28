@@ -3,9 +3,10 @@ import { Outlet, data, isRouteErrorResponse } from 'react-router';
 import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions';
 import { AuthenticityTokenProvider } from 'remix-utils/csrf/react';
 
+import { getCsrfToken } from '~/.server/context/csrf-token-context';
 import { createLogger } from '~/.server/logging';
 import { BilingualNotFoundError, BilingualServerError, NotFoundError, ServerError } from '~/components/layouts/public-layout';
-import { csrfTokenMiddleware, getCsrfToken } from '~/middlewares/csrf-token.server';
+import { csrfTokenMiddleware } from '~/middlewares/csrf-token.server';
 import { csrfMiddleware } from '~/middlewares/csrf.server';
 import { isAppLocale } from '~/utils/locale-utils';
 
