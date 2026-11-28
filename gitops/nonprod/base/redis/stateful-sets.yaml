@@ -28,7 +28,7 @@ spec:
               app.kubernetes.io/name: redis
       initContainers:
         - name: init
-          image: docker.io/redis:8.12.0-trixie@sha256:3c4881844c6421f29fb9f9e8ca4f573d9fbdfb35967d65834504b6994cf6cd3b
+          image: docker.io/redis:8.12.0-trixie@sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed
           command: [bash, /etc/init.sh]
           envFrom:
             - secretRef:
@@ -57,7 +57,7 @@ spec:
               subPath: sentinel.conf
       containers:
         - name: redis
-          image: docker.io/redis:8.12.0-trixie@sha256:3c4881844c6421f29fb9f9e8ca4f573d9fbdfb35967d65834504b6994cf6cd3b
+          image: docker.io/redis:8.12.0-trixie@sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed
           command: [bash, /etc/start-redis.sh]
           args: [/data/redis.conf, --requirepass, $(REDIS_PASSWORD), --masterauth, $(REDIS_PASSWORD)]
           env:
@@ -101,7 +101,7 @@ spec:
             - name: data
               mountPath: /data
         - name: redis-sentinel
-          image: docker.io/redis:8.12.0-trixie@sha256:3c4881844c6421f29fb9f9e8ca4f573d9fbdfb35967d65834504b6994cf6cd3b
+          image: docker.io/redis:8.12.0-trixie@sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed
           args: [/data/sentinel.conf, --sentinel]
           env:
             - name: SKIP_FIX_PERMS
