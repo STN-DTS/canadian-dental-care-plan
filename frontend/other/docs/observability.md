@@ -156,7 +156,7 @@ method and therefore do not create its span. Cached values, cache settings,
 and method signatures are unchanged.
 
 The [application tracing tests](../../__tests__/.server/observability/application-tracing.test.ts)
-enforce these tracing boundaries and verify exported repository spans, the absence
+verify representative tracing boundaries, exported repository spans, the absence
 of helper spans, retained session lifecycle spans, parent context, cache behavior,
 and error propagation using real lookups, mappers, resolvers, and session wrappers
 with mocked HTTP clients and session-store callbacks.
