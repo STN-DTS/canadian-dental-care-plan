@@ -8,7 +8,9 @@ From the repository root, render an environment with
 `kubectl kustomize gitops/nonprod/overlays/{environment}`.
 
 The frontend base defines the shared `audit-logs` volume and mounts it at
-`/app/logs`. UAT1, dev, and int1 inherit this mount. Dev and int1 also inherit
+`/app/logs`. UAT1, perf, dev, and int1 inherit this mount. Perf runs the same
+frontend image as UAT1 so its Fluentd sidecar verifies archive delivery from
+`/app/logs` before production promotion. Dev and int1 also inherit
 the `:latest` image. Older version-pinned frontend overlays replace the base
 mount with `/home/node/logs`.
 

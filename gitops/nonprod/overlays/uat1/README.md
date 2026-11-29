@@ -81,8 +81,8 @@ Use an approved volume-reading helper to confirm that its entry appears in
 `/app/logs` and check container logs for file-permission errors.
 Distroless has no shell. Do not rely on shell commands in the frontend container.
 UAT1 has no Fluentd sidecar or archiver, so this environment cannot verify
-end-to-end archive delivery. Verify that separately in a logging-enabled
-environment before promoting the image to production.
+end-to-end archive delivery. Perf runs the same frontend image with Fluentd;
+verify archive delivery there before promoting the image to production.
 
 ### Enabling maintenance mode
 

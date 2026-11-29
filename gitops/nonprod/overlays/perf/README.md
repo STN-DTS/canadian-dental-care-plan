@@ -38,3 +38,8 @@ Performance testing environment for the Canadian Dental Care Plan.
 ## Notes
 
 This environment includes auto-scaling (HPA) and audit logging (fluentd) to simulate production-like load conditions.
+
+Perf runs the same frontend image as UAT1. The frontend writes audit files to
+`/app/logs`, and the Fluentd sidecar reads them from the shared `audit-logs`
+volume at `/logs`. Document upload uses the mock provider because perf does not
+enable the `doc-upload` feature or map EWDU credentials.
