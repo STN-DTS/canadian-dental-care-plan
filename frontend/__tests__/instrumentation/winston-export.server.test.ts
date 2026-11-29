@@ -178,7 +178,7 @@ test('the application preload preserves event schemas, severity and privacy thro
           });
           let failDocumentIdentity = false;
           let failDocumentHttp = false;
-          const documentHttpClient = new DefaultHttpClient({ countHttpStatus() {} });
+          const documentHttpClient = new DefaultHttpClient({ countHttpStatus() {}, incrementCounter() {}, recordHistogram() {} });
           documentHttpClient.getFetchFn = () => async (_url, init) => {
             assert.equal(new Headers(init.headers).get('authorization'), 'Bearer ' + token);
             if (failDocumentHttp) {

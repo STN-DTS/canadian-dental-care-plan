@@ -55,3 +55,20 @@ export function operationalErrorCode(error: unknown): string | undefined {
 
   return typeof code === 'string' && admittedCodes.has(code) ? code : undefined;
 }
+
+/** Walks an Error's `cause` chain up to `maxDepth` to find the first admitted operational error code. */
+export function findOperationalErrorCode(error: unknown, maxDepth = 4): string | undefined {
+  let current: unknown = error;
+
+  for (let depth = 0; depth <= maxDepth && Error.isError(current); depth++) {
+    const code = operationalErrorCode(current);
+
+    if (code) {
+      return code;
+    }
+
+    current = Object.getOwnPropertyDescriptor(current, 'cause')?.value;
+  }
+
+  return undefined;
+}

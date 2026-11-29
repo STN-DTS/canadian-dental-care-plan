@@ -287,15 +287,27 @@ describe('DefaultHttpClient', () => {
       });
     });
 
-    it('does not warn for an error status the caller expects, and does not pass the option to fetch', async () => {
+    it('does not warn for an error status the caller expects, omits error.type on duration, and does not pass the option to fetch', async () => {
       const { client, log } = createClientWithLogger();
+      const nowSpy = vi.spyOn(performance, 'now').mockReturnValueOnce(100).mockReturnValueOnce(200);
       mockFetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
 
       await client.instrumentedFetch('http.client.test.gets', 'https://api.example.test/operation', { expectedStatuses: [404] });
+      nowSpy.mockRestore();
 
       expect(log.warn).not.toHaveBeenCalled();
       expect(mockFetch).toHaveBeenCalledExactlyOnceWith('https://api.example.test/operation', {});
       expect(mockInstrumentationService.countHttpStatus).toHaveBeenCalledExactlyOnceWith('http.client.test.gets', 404);
+      expect(mockInstrumentationService.recordHistogram).toHaveBeenCalledExactlyOnceWith(
+        'cdcp.http.client.request.duration',
+        0.1,
+        {
+          'cdcp.operation.name': 'http.client.test.gets',
+          'http.request.method': 'GET',
+          'http.response.status_code': 404,
+        },
+        expect.objectContaining({ unit: 's' }),
+      );
     });
 
     it('still warns for an error status the caller does not expect', async () => {
@@ -318,7 +330,13 @@ describe('DefaultHttpClient', () => {
         }),
       ).rejects.toBeInstanceOf(AppError);
 
-      expect(log.warn).toHaveBeenCalledExactlyOnceWith('HTTP request retries exhausted', {
+      expect(log.warn).toHaveBeenCalledTimes(2);
+      expect(log.warn).toHaveBeenNthCalledWith(1, 'Retrying HTTP request', {
+        'cdcp.operation.name': 'http.client.test.posts',
+        'cdcp.retry.count': 1,
+        'cdcp.retry.limit': 1,
+      });
+      expect(log.warn).toHaveBeenNthCalledWith(2, 'HTTP request retries exhausted', {
         'cdcp.operation.name': 'http.client.test.posts',
         'http.request.method': 'POST',
         'server.address': 'api.example.test',
@@ -326,6 +344,155 @@ describe('DefaultHttpClient', () => {
         'http.response.status_code': 503,
         'cdcp.retry.limit': 1,
       });
+      expect(JSON.stringify(log.warn.mock.calls)).not.toMatch(/canary/);
+    });
+
+    it('records outbound HTTP duration histogram with bounded attributes on success and HTTP error statuses', async () => {
+      const nowSpy = vi.spyOn(performance, 'now').mockReturnValueOnce(1000).mockReturnValueOnce(1250).mockReturnValueOnce(2000).mockReturnValueOnce(2500);
+      mockFetch.mockResolvedValueOnce(new Response('ok-canary', { status: 200 })).mockResolvedValueOnce(new Response('err-canary', { status: 404 }));
+
+      await httpClient.instrumentedFetch('http.client.test.posts', 'https://api.example.test/path-canary?token=query-canary', { method: 'post' });
+      await httpClient.instrumentedFetch('http.client.test.gets', 'https://api.example.test/path-canary', { method: 'custom-method' });
+      nowSpy.mockRestore();
+
+      expect(mockInstrumentationService.recordHistogram).toHaveBeenCalledTimes(2);
+      expect(mockInstrumentationService.recordHistogram).toHaveBeenNthCalledWith(
+        1,
+        'cdcp.http.client.request.duration',
+        0.25,
+        {
+          'cdcp.operation.name': 'http.client.test.posts',
+          'http.request.method': 'POST',
+          'http.response.status_code': 200,
+        },
+        expect.objectContaining({ unit: 's', advice: { explicitBucketBoundaries: expect.arrayContaining([0.005, 1, 10, 30]) } }),
+      );
+      expect(mockInstrumentationService.recordHistogram).toHaveBeenNthCalledWith(
+        2,
+        'cdcp.http.client.request.duration',
+        0.5,
+        {
+          'cdcp.operation.name': 'http.client.test.gets',
+          'http.request.method': '_OTHER',
+          'http.response.status_code': 404,
+          'error.type': '404',
+        },
+        expect.objectContaining({ unit: 's' }),
+      );
+      expect(JSON.stringify(mockInstrumentationService.recordHistogram.mock.calls)).not.toContain('canary');
+      expect(mockInstrumentationService.incrementCounter).not.toHaveBeenCalled();
+    });
+
+    it('records duration histogram and retry counter for retryable status and transport retries', async () => {
+      const { client, log } = createClientWithLogger();
+      const nowSpy = vi.spyOn(performance, 'now').mockReturnValueOnce(100).mockReturnValueOnce(400);
+      mockFetch
+        .mockResolvedValueOnce(new Response('retry-body', { status: 503 }))
+        .mockRejectedValueOnce(transportError('ECONNRESET'))
+        .mockResolvedValueOnce(new Response(null, { status: 200 }));
+
+      const response = await client.instrumentedFetch('http.client.test.gets', 'https://api.example.test/operation', {
+        method: 'GET',
+        retryOptions: { retries: 2, backoffMs: 0, retryConditions: { 503: [] } },
+      });
+      nowSpy.mockRestore();
+
+      expect(response.status).toBe(200);
+      expect(mockInstrumentationService.incrementCounter).toHaveBeenCalledTimes(2);
+      expect(mockInstrumentationService.incrementCounter).toHaveBeenNthCalledWith(
+        1,
+        'cdcp.http.client.request.retries',
+        {
+          'cdcp.operation.name': 'http.client.test.gets',
+          'http.request.method': 'GET',
+          'error.type': '503',
+        },
+        expect.objectContaining({ description: expect.any(String) }),
+      );
+      expect(mockInstrumentationService.incrementCounter).toHaveBeenNthCalledWith(
+        2,
+        'cdcp.http.client.request.retries',
+        {
+          'cdcp.operation.name': 'http.client.test.gets',
+          'http.request.method': 'GET',
+          'error.type': 'ECONNRESET',
+        },
+        expect.objectContaining({ description: expect.any(String) }),
+      );
+      expect(log.warn).toHaveBeenCalledTimes(2);
+      expect(log.warn).toHaveBeenNthCalledWith(1, 'Retrying HTTP request', {
+        'cdcp.operation.name': 'http.client.test.gets',
+        'cdcp.retry.count': 1,
+        'cdcp.retry.limit': 2,
+      });
+      expect(log.warn).toHaveBeenNthCalledWith(2, 'Retrying HTTP request', {
+        'cdcp.operation.name': 'http.client.test.gets',
+        'cdcp.retry.count': 2,
+        'cdcp.retry.limit': 2,
+      });
+      expect(mockInstrumentationService.recordHistogram).toHaveBeenCalledExactlyOnceWith(
+        'cdcp.http.client.request.duration',
+        0.3,
+        {
+          'cdcp.operation.name': 'http.client.test.gets',
+          'http.request.method': 'GET',
+          'http.response.status_code': 200,
+        },
+        expect.objectContaining({ unit: 's' }),
+      );
+    });
+
+    it('records duration histogram without inventing a status code on transport failure', async () => {
+      const { client, log } = createClientWithLogger();
+      const nowSpy = vi.spyOn(performance, 'now').mockReturnValueOnce(500).mockReturnValueOnce(750);
+      mockFetch.mockRejectedValueOnce(transportError('ECONNRESET'));
+
+      await expect(client.instrumentedFetch('http.client.test.posts', 'https://api.example.test/operation', { method: 'POST' })).rejects.toMatchObject({
+        errorCode: ErrorCodes.API_HTTP_REQUEST_FAILED,
+      });
+      nowSpy.mockRestore();
+
+      expect(log.warn).toHaveBeenCalledExactlyOnceWith('HTTP request did not complete', {
+        'cdcp.operation.name': 'http.client.test.posts',
+        'http.request.method': 'POST',
+        'server.address': 'api.example.test',
+        'url.path': '/operation',
+        'error.type': 'ECONNRESET',
+      });
+      expect(mockInstrumentationService.recordHistogram).toHaveBeenCalledExactlyOnceWith(
+        'cdcp.http.client.request.duration',
+        0.25,
+        {
+          'cdcp.operation.name': 'http.client.test.posts',
+          'http.request.method': 'POST',
+          'error.type': 'ECONNRESET',
+        },
+        expect.objectContaining({ unit: 's' }),
+      );
+    });
+
+    it('records duration histogram with last status when retries are exhausted', async () => {
+      const nowSpy = vi.spyOn(performance, 'now').mockReturnValueOnce(1000).mockReturnValueOnce(1600);
+      mockFetch.mockResolvedValue(new Response('busy', { status: 503 }));
+
+      await expect(
+        httpClient.instrumentedFetch('http.client.test.gets', 'https://api.example.test/operation', {
+          retryOptions: { retries: 1, backoffMs: 0, retryConditions: { 503: [] } },
+        }),
+      ).rejects.toBeInstanceOf(AppError);
+      nowSpy.mockRestore();
+
+      expect(mockInstrumentationService.recordHistogram).toHaveBeenCalledExactlyOnceWith(
+        'cdcp.http.client.request.duration',
+        0.6,
+        {
+          'cdcp.operation.name': 'http.client.test.gets',
+          'http.request.method': 'GET',
+          'http.response.status_code': 503,
+          'error.type': '503',
+        },
+        expect.objectContaining({ unit: 's' }),
+      );
     });
 
     it('does not warn for a successful response', async () => {

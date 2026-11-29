@@ -1,5 +1,6 @@
 import type { RouterContextProvider, ServerInstrumentation } from 'react-router';
 
+import type { MetricOptions } from '@opentelemetry/api';
 import { ATTR_ERROR_TYPE, ATTR_HTTP_REQUEST_METHOD, ATTR_HTTP_RESPONSE_STATUS_CODE, ATTR_HTTP_ROUTE, ATTR_URL_PATH } from '@opentelemetry/semantic-conventions';
 
 import { TYPES } from '~/.server/constants';
@@ -10,16 +11,26 @@ import type { Logger } from '~/.server/logging';
  * Request counter instrumentation for React Router.
  *
  * This module hooks into React Router's server instrumentation API to emit an
- * HTTP status counter metric for eligible requests. Each request is resolved to
- * the route that handled it (e.g. `routes/user.$id.profile`) and reported to
- * the {@link TYPES.InstrumentationService} keyed by route id, HTTP method, and
- * status code. This lets us track request volume and error rates per route
- * rather than per raw URL, which would otherwise explode metric cardinality
- * because of dynamic path segments (ids, slugs, etc.). Requests without
- * handler metadata or a matching route, along with ignored routes, are skipped.
+ * HTTP status counter metric and route duration histogram for eligible requests. Each
+ * request is resolved to the route that handled it (e.g. `routes/user.$id.profile`)
+ * and reported to the {@link TYPES.InstrumentationService} keyed by route id, HTTP
+ * method, and status code. This lets us track request volume, error rates, and latency
+ * per route rather than per raw URL, which would otherwise explode metric cardinality
+ * because of dynamic path segments (ids, slugs, etc.). Requests without handler
+ * metadata or a matching route, along with ignored routes, are skipped.
  */
 import { ATTR_CDCP_OPERATION_NAME, ATTR_CDCP_ROUTE_ID } from '~/.server/logging/log-attributes';
+import { normalizeMethod } from '~/.server/utils/otel-instrumentation-utils';
 import { matchRouteId } from '~/.server/utils/server-build-utils';
+
+const HTTP_SERVER_ROUTE_DURATION_METRIC_NAME = 'cdcp.http.server.route.duration';
+
+// Explicit second-scale buckets aligned with OTel HTTP semconv plus 30s for slower submissions/uploads.
+const HTTP_SERVER_ROUTE_DURATION_METRIC_OPTIONS: MetricOptions = {
+  description: 'Duration of handled React Router server requests by route.',
+  unit: 's',
+  advice: { explicitBucketBoundaries: [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10, 30] },
+};
 
 /**
  * Creates the request counter instrumentation object consumed by React Router.
@@ -45,14 +56,16 @@ export function createRequestCounterInstrumentation(): ServerInstrumentation {
             throw new Error('React Router "request" instrumentation is missing its context; cannot resolve the app container for request counting');
           }
 
+          const startTimeMs = performance.now();
           const { meta, statusCode } = await requestHandler();
+          const durationSeconds = Math.max(0, (performance.now() - startTimeMs) / 1000);
 
           if (!meta) {
             log.trace('No handler metadata; skipping request counting', { [ATTR_URL_PATH]: new URL(request.url).pathname });
             return;
           }
 
-          requestCounter(log, context, request, { meta, statusCode });
+          requestCounter(log, context, request, { meta, statusCode }, durationSeconds);
         },
       });
     },
@@ -100,7 +113,7 @@ const ignoredRouteIds: Set<string> = new Set(['api/locales', 'routes/catchall'])
  * @param request - The incoming request (method is used to build the metric key).
  * @param result - The handler result containing the resolved URL and status code.
  */
-function requestCounter(log: Logger, context: ReadonlyContext, request: ReadonlyRequest, { meta, statusCode }: HandlerResult) {
+function requestCounter(log: Logger, context: ReadonlyContext, request: ReadonlyRequest, { meta, statusCode }: HandlerResult, durationSeconds: number) {
   try {
     const {
       pattern,
@@ -145,6 +158,17 @@ function requestCounter(log: Logger, context: ReadonlyContext, request: Readonly
     const { appContainer } = context.get(appContext);
     const instrumentationService = appContainer.get(TYPES.InstrumentationService);
     instrumentationService.countHttpStatus(metricPrefix, statusCode);
+    instrumentationService.recordHistogram(
+      HTTP_SERVER_ROUTE_DURATION_METRIC_NAME,
+      durationSeconds,
+      {
+        [ATTR_CDCP_ROUTE_ID]: routeId,
+        [ATTR_HTTP_REQUEST_METHOD]: normalizeMethod(request.method),
+        [ATTR_HTTP_RESPONSE_STATUS_CODE]: statusCode,
+        ...(statusCode >= 500 && { [ATTR_ERROR_TYPE]: String(statusCode) }),
+      },
+      HTTP_SERVER_ROUTE_DURATION_METRIC_OPTIONS,
+    );
 
     log.debug('HTTP response status counted', {
       [ATTR_HTTP_RESPONSE_STATUS_CODE]: statusCode,

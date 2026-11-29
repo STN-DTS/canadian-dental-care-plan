@@ -206,12 +206,15 @@ ordinary diagnostics without an `EventName`:
 | Message                                  | Severity | When                                                      |
 | ---------------------------------------- | -------- | --------------------------------------------------------- |
 | `Executing instrumented HTTP request`    | DEBUG    | Before every request                                      |
+| `Retrying HTTP request`                  | WARN     | Before each scheduled retry attempt                       |
 | `HTTP response returned an error status` | WARN     | Final 4xx or 5xx status not listed in `expectedStatuses`  |
 | `HTTP request did not complete`          | WARN     | The request threw without an application retry `AppError` |
 | `HTTP request retries exhausted`         | WARN     | The last attempt still matched a retry condition          |
 
 These records carry `cdcp.operation.name`, `http.request.method`,
-`server.address`, `server.port` (only when explicit), and `url.path`. The WARN
+`server.address`, `server.port` (only when explicit), and `url.path`. The
+`Retrying HTTP request` record carries `cdcp.operation.name`,
+`cdcp.retry.count`, and `cdcp.retry.limit`. The remaining WARN
 records add `http.response.status_code` or a bounded `error.type`; the
 retries-exhausted record also adds `cdcp.retry.limit`. Credentials,
 query strings, fragments, headers, and bodies are never logged. Client-record
@@ -222,6 +225,23 @@ failure. Callers that treat a 4xx as a normal result pass it in the
 `HTTP response received` record instead of a WARN. Appeal upload eligibility
 expects 404 (no client found), and EWDU upload and scan expect 400 (structured
 rejection).
+
+#### HTTP duration and retry metrics
+
+In addition to per-prefix status counters, the application exports three
+low-cardinality OpenTelemetry metrics (exported with `AggregationTemporality.DELTA`
+to Dynatrace):
+
+| Metric                              | Kind      | Unit | Bounded attributes                                                                                                                                     |
+| ----------------------------------- | --------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cdcp.http.client.request.duration` | Histogram | `s`  | `cdcp.operation.name`, `http.request.method`, `http.response.status_code` (when returned), `error.type` (unexpected 4xx/5xx or operational error code) |
+| `cdcp.http.client.request.retries`  | Counter   | —    | `cdcp.operation.name`, `http.request.method`, `error.type` (retryable status or operational error code)                                                |
+| `cdcp.http.server.route.duration`   | Histogram | `s`  | `cdcp.route.id`, `http.request.method`, `http.response.status_code`, `error.type` (5xx only)                                                           |
+
+Both duration histograms use explicit second-scale bucket boundaries
+`[0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10, 30]`.
+Unrecognized HTTP methods normalize to `_OTHER`, and no raw URLs, IDs, headers,
+or exception messages are attached.
 
 `OpenIdAppIdentityClient.getAccessToken` retains an INTERNAL method span, including
 cache hits. A cache miss creates discovery/token CLIENT children as needed:

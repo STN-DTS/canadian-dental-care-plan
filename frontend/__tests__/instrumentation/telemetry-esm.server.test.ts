@@ -73,7 +73,7 @@ test.each(['console', 'otlp'])(
 
         const app = express();
         const traceId = '11111111111111111111111111111111';
-        const client = new DefaultHttpClient({ countHttpStatus() {} });
+        const client = new DefaultHttpClient({ countHttpStatus() {}, incrementCounter() {}, recordHistogram() {} });
         let origin;
 
         app.get('/otel-smoke', async function smokeHandler(request, response) {

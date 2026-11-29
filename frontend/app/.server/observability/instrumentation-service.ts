@@ -29,6 +29,23 @@ export interface InstrumentationService {
    */
   countHttpStatus(prefix: string, httpStatus: number, options?: MetricOptions): void;
   /**
+   * Increments a counter metric by 1 with optional bounded attributes.
+   *
+   * @param name - The name of the counter.
+   * @param attributes - Optional low-cardinality attributes for the measurement.
+   * @param options - Optional metric options.
+   */
+  incrementCounter(name: string, attributes?: Attributes, options?: MetricOptions): void;
+  /**
+   * Records a value on a histogram metric with optional bounded attributes.
+   *
+   * @param name - The name of the histogram.
+   * @param value - The value to record.
+   * @param attributes - Optional low-cardinality attributes for the measurement.
+   * @param options - Optional metric options.
+   */
+  recordHistogram(name: string, value: number, attributes?: Attributes, options?: MetricOptions): void;
+  /**
    * Creates a counter metric.
    *
    * @param name - The name of the counter.
@@ -102,6 +119,14 @@ export class DefaultInstrumentationService implements InstrumentationService {
     const sanitizedPrefix = this.sanitizeMetricName(prefix);
     this.createCounter(`${sanitizedPrefix}.requests.status.${httpStatus}`, options).add(1);
     this.createCounter(`${sanitizedPrefix}.requests.status.${httpStatus >= 400 ? 'failed' : 'success'}`, options).add(1);
+  }
+
+  incrementCounter(name: string, attributes?: Attributes, options?: MetricOptions): void {
+    this.createCounter(name, options).add(1, attributes);
+  }
+
+  recordHistogram(name: string, value: number, attributes?: Attributes, options?: MetricOptions): void {
+    this.createHistogram(name, options).record(value, attributes);
   }
 
   /**

@@ -18,7 +18,7 @@ import {
 import { Headers, Request } from 'undici';
 
 import type { HttpClient } from '~/.server/http/http-client';
-import { operationalErrorCode } from '~/instrumentation/operational-error-type';
+import { findOperationalErrorCode } from '~/instrumentation/operational-error-type';
 
 type HttpRequestMethod = HttpClient['instrumentedFetch'];
 
@@ -90,20 +90,4 @@ export function TracedHttpRequest() {
       },
     });
   };
-}
-
-function findOperationalErrorCode(error: unknown, maxDepth = 4): string | undefined {
-  let current: unknown = error;
-
-  for (let depth = 0; depth <= maxDepth && Error.isError(current); depth++) {
-    const code = operationalErrorCode(current);
-
-    if (code) {
-      return code;
-    }
-
-    current = Object.getOwnPropertyDescriptor(current, 'cause')?.value;
-  }
-
-  return undefined;
 }

@@ -1,4 +1,4 @@
-import type { Attributes } from '@opentelemetry/api';
+import type { Attributes, MetricOptions } from '@opentelemetry/api';
 import { ATTR_ERROR_TYPE, ATTR_HTTP_REQUEST_METHOD, ATTR_HTTP_RESPONSE_STATUS_CODE, ATTR_SERVER_ADDRESS, ATTR_SERVER_PORT, ATTR_URL_PATH } from '@opentelemetry/semantic-conventions';
 import { inject } from 'inversify';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -17,7 +17,7 @@ import { normalizeMethod } from '~/.server/utils/otel-instrumentation-utils';
 import { isAppError } from '~/errors/app-error';
 import type { AppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
-import { operationalErrorCode } from '~/instrumentation/operational-error-type';
+import { findOperationalErrorCode } from '~/instrumentation/operational-error-type';
 
 /**
  * A custom fetch(..) function that can be used for making HTTP requests.
@@ -74,6 +74,20 @@ interface RetryOptions {
   retryOnTransportError?: boolean;
 }
 
+const HTTP_CLIENT_DURATION_METRIC_NAME = 'cdcp.http.client.request.duration';
+const HTTP_CLIENT_RETRIES_METRIC_NAME = 'cdcp.http.client.request.retries';
+
+// Explicit second-scale buckets aligned with OTel HTTP semconv plus 30s for slower submissions/uploads.
+const HTTP_CLIENT_DURATION_METRIC_OPTIONS: MetricOptions = {
+  description: 'Duration of outbound HTTP requests made through HttpClient.',
+  unit: 's',
+  advice: { explicitBucketBoundaries: [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10, 30] },
+};
+
+const HTTP_CLIENT_RETRIES_METRIC_OPTIONS: MetricOptions = {
+  description: 'Number of retry attempts scheduled for outbound HTTP requests.',
+};
+
 /**
  * Options for performing a fetch request with conditional retry logic
  * based on HTTP status codes and optional response body matchers.
@@ -86,7 +100,11 @@ interface FetchRetryOptions {
   retryConditions: Record<number, (string | RegExp)[]>;
 }
 
-type FetchWithRetriesOptions = FetchRetryOptions & Required<Pick<RetryOptions, 'retries' | 'backoffMs' | 'retryOnTransportError'>>;
+type FetchWithRetriesOptions = FetchRetryOptions &
+  Required<Pick<RetryOptions, 'retries' | 'backoffMs' | 'retryOnTransportError'>> & {
+    requestMethod: string;
+    getLastResponseStatus: () => number | undefined;
+  };
 
 /**
  * Extended options for instrumented fetch calls.
@@ -106,7 +124,7 @@ export type InstrumentedFetchOptions = RequestInit &
  * Returns the request method and endpoint attributes. Only the host, port and path are kept;
  * credentials, query strings and fragments are dropped, and log sinks redact record keys in `url.path`.
  */
-function getRequestAttributes(input: RequestInfo | URL, method: string | undefined): Attributes {
+function getRequestAttributes(input: RequestInfo | URL, method: string | undefined): Attributes & { [ATTR_HTTP_REQUEST_METHOD]: string } {
   const url = URL.parse(input instanceof Request ? input.url : input.toString());
   const requestMethod = normalizeMethod(method ?? (input instanceof Request ? input.method : 'GET'));
 
@@ -182,6 +200,7 @@ export class DefaultHttpClient implements HttpClient {
   @TracedHttpRequest()
   async instrumentedFetch(metricPrefix: string, input: RequestInfo | URL, options: InstrumentedFetchOptions = {}): Promise<Response> {
     const requestAttributes = { [ATTR_CDCP_OPERATION_NAME]: metricPrefix, ...getRequestAttributes(input, options.method) };
+    const requestMethod = requestAttributes[ATTR_HTTP_REQUEST_METHOD];
     this.log.debug('Executing instrumented HTTP request', requestAttributes);
     const { proxyUrl, timeout, retryOptions, expectedStatuses = [], ...init } = options;
 
@@ -192,15 +211,45 @@ export class DefaultHttpClient implements HttpClient {
     let lastResponseStatus: number | undefined;
 
     const fetchFn: FetchFn = async (fetchInput, fetchInit) => {
+      lastResponseStatus = undefined;
       const response = await baseFetchFn(fetchInput, fetchInit);
       lastResponseStatus = response.status;
       return response;
     };
 
-    try {
-      const response = await this.fetchWithRetries({ fetchFn, input, init, metricPrefix, retryConditions, retries, backoffMs, retryOnTransportError });
+    const startTimeMs = performance.now();
 
-      if (response.status >= 400 && !expectedStatuses.includes(response.status)) {
+    const recordDuration = (extraAttributes: Attributes) => {
+      const durationSeconds = Math.max(0, (performance.now() - startTimeMs) / 1000);
+      this.instrumentationService.recordHistogram(
+        HTTP_CLIENT_DURATION_METRIC_NAME,
+        durationSeconds,
+        {
+          [ATTR_CDCP_OPERATION_NAME]: metricPrefix,
+          [ATTR_HTTP_REQUEST_METHOD]: requestMethod,
+          ...extraAttributes,
+        },
+        HTTP_CLIENT_DURATION_METRIC_OPTIONS,
+      );
+    };
+
+    try {
+      const response = await this.fetchWithRetries({
+        fetchFn,
+        input,
+        init,
+        metricPrefix,
+        requestMethod,
+        getLastResponseStatus: () => lastResponseStatus,
+        retryConditions,
+        retries,
+        backoffMs,
+        retryOnTransportError,
+      });
+
+      const isUnexpectedErrorStatus = response.status >= 400 && !expectedStatuses.includes(response.status);
+
+      if (isUnexpectedErrorStatus) {
         // Callers own the failure outcome; this records which endpoint answered.
         this.log.warn('HTTP response returned an error status', { ...requestAttributes, [ATTR_HTTP_RESPONSE_STATUS_CODE]: response.status });
       } else {
@@ -208,17 +257,26 @@ export class DefaultHttpClient implements HttpClient {
       }
 
       this.instrumentationService.countHttpStatus(metricPrefix, response.status);
+      recordDuration({
+        [ATTR_HTTP_RESPONSE_STATUS_CODE]: response.status,
+        ...(isUnexpectedErrorStatus && { [ATTR_ERROR_TYPE]: String(response.status) }),
+      });
 
       return response;
     } catch (error) {
       // Only instrument with status 500 if the failure was not due to an expected AppError
       // (e.g., not a retry condition match); this indicates the fetch itself failed.
       if (!isAppError(error)) {
-        this.log.warn('HTTP request did not complete', { ...requestAttributes, [ATTR_ERROR_TYPE]: operationalErrorCode(error) ?? 'http_request_failed' });
+        const errorType = findOperationalErrorCode(error) ?? 'http_request_failed';
+        this.log.warn('HTTP request did not complete', { ...requestAttributes, [ATTR_ERROR_TYPE]: errorType });
         this.instrumentationService.countHttpStatus(metricPrefix, 500);
+        recordDuration({ [ATTR_ERROR_TYPE]: errorType });
         throwAppError('HTTP request did not complete.', ErrorCodes.API_HTTP_REQUEST_FAILED, { cause: error });
       } else if (isRetryConditionError(error) && lastResponseStatus !== undefined) {
         this.log.warn('HTTP request retries exhausted', { ...requestAttributes, [ATTR_HTTP_RESPONSE_STATUS_CODE]: lastResponseStatus, [ATTR_CDCP_RETRY_LIMIT]: retries });
+        recordDuration({ [ATTR_HTTP_RESPONSE_STATUS_CODE]: lastResponseStatus, [ATTR_ERROR_TYPE]: String(lastResponseStatus) });
+      } else {
+        recordDuration({ [ATTR_ERROR_TYPE]: 'http_request_failed' });
       }
 
       throw error;
@@ -229,16 +287,29 @@ export class DefaultHttpClient implements HttpClient {
     try {
       return await this.fetchWithRetryConditions(options);
     } catch (error) {
-      const { retries, backoffMs, retryOnTransportError, metricPrefix } = options;
-      const retryable = isAppError(error) ? isRetryConditionError(error) : retryOnTransportError;
+      const { retries, backoffMs, retryOnTransportError, metricPrefix, requestMethod, getLastResponseStatus } = options;
+      const isRetryCondition = isAppError(error) && isRetryConditionError(error);
+      const retryable = isAppError(error) ? isRetryCondition : retryOnTransportError;
       const retryCount = attemptNumber - 1;
 
       if (!retryable || retryCount >= retries) {
         throw error;
       }
 
+      const lastResponseStatus = isRetryCondition ? getLastResponseStatus() : undefined;
+      const retryErrorType = lastResponseStatus !== undefined ? String(lastResponseStatus) : (findOperationalErrorCode(error) ?? 'http_request_failed');
+
       await sleep((retryCount + 1) * backoffMs);
-      this.log.debug('Retrying HTTP request', { [ATTR_CDCP_OPERATION_NAME]: metricPrefix, [ATTR_CDCP_RETRY_COUNT]: retryCount + 1, [ATTR_CDCP_RETRY_LIMIT]: retries });
+      this.instrumentationService.incrementCounter(
+        HTTP_CLIENT_RETRIES_METRIC_NAME,
+        {
+          [ATTR_CDCP_OPERATION_NAME]: metricPrefix,
+          [ATTR_HTTP_REQUEST_METHOD]: requestMethod,
+          [ATTR_ERROR_TYPE]: retryErrorType,
+        },
+        HTTP_CLIENT_RETRIES_METRIC_OPTIONS,
+      );
+      this.log.warn('Retrying HTTP request', { [ATTR_CDCP_OPERATION_NAME]: metricPrefix, [ATTR_CDCP_RETRY_COUNT]: retryCount + 1, [ATTR_CDCP_RETRY_LIMIT]: retries });
       return await this.fetchWithRetries(options, attemptNumber + 1);
     }
   }

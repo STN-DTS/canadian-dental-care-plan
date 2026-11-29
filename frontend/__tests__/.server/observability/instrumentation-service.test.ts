@@ -1,3 +1,5 @@
+import { metrics } from '@opentelemetry/api';
+import { AggregationTemporality, InMemoryMetricExporter, MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockProxy } from 'vitest-mock-extended';
@@ -57,6 +59,46 @@ describe('DefaultInstrumentationService', () => {
       const leadingTrailingInvalid = '!!!test_name!!!';
       expect(service['sanitizeMetricName'](leadingTrailingInvalid)).toBe('test_name___');
       expect(mockLogger.warn).toHaveBeenCalledWith('Invalid metric name sanitized', { [ATTR_ERROR_TYPE]: 'invalid_metric_name' });
+    });
+  });
+
+  describe('metric helpers', () => {
+    it('records delta histogram measurements and counter increments through OpenTelemetry', async () => {
+      const exporter = new InMemoryMetricExporter(AggregationTemporality.DELTA);
+      const reader = new PeriodicExportingMetricReader({ exporter, exportIntervalMillis: 60_000 });
+      const provider = new MeterProvider({ readers: [reader] });
+      metrics.setGlobalMeterProvider(provider);
+
+      try {
+        service.recordHistogram('cdcp.test.duration', 0.25, { 'cdcp.operation.name': 'test.op' }, { unit: 's', advice: { explicitBucketBoundaries: [0.1, 0.5, 1] } });
+        service.incrementCounter('cdcp.test.retries', { 'cdcp.operation.name': 'test.op' });
+
+        await provider.forceFlush();
+
+        const metricsList = exporter.getMetrics().flatMap((resourceMetrics) => resourceMetrics.scopeMetrics.flatMap((scope) => scope.metrics));
+        const histogram = metricsList.find((metric) => metric.descriptor.name === 'cdcp.test.duration');
+        const counter = metricsList.find((metric) => metric.descriptor.name === 'cdcp.test.retries');
+
+        expect(histogram?.descriptor.unit).toBe('s');
+        expect(histogram?.dataPoints[0]).toMatchObject({
+          attributes: { 'cdcp.operation.name': 'test.op' },
+          value: {
+            buckets: {
+              boundaries: [0.1, 0.5, 1],
+              counts: [0, 1, 0, 0],
+            },
+            count: 1,
+            sum: 0.25,
+          },
+        });
+        expect(counter?.dataPoints[0]).toMatchObject({
+          attributes: { 'cdcp.operation.name': 'test.op' },
+          value: 1,
+        });
+      } finally {
+        await provider.shutdown();
+        metrics.disable();
+      }
     });
   });
 });
