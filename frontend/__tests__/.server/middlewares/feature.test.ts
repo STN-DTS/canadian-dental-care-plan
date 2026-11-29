@@ -6,9 +6,9 @@ import { mock } from 'vitest-mock-extended';
 import type { AppContainerProvider } from '~/.server/app-container-provider';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
+import { createFeatureMiddleware } from '~/.server/middlewares/feature';
 import type { SecurityHandler } from '~/.server/routes/security';
 import type { Session } from '~/.server/web/session';
-import { createFeatureMiddleware } from '~/middlewares/feature.server';
 
 describe('createFeatureMiddleware', () => {
   const session = mock<Session>();

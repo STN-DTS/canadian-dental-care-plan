@@ -7,10 +7,10 @@ import type { AppContainerProvider } from '~/.server/app-container-provider';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { userContext } from '~/.server/context/user-context';
+import { authMiddleware } from '~/.server/middlewares/auth';
 import type { SecurityHandler } from '~/.server/routes/security';
 import type { IdToken, UserinfoToken } from '~/.server/utils/raoidc-utils';
 import type { Session } from '~/.server/web/session';
-import { authMiddleware } from '~/middlewares/auth.server';
 
 describe('authMiddleware', () => {
   const session = mock<Session>();

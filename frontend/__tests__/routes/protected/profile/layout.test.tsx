@@ -4,7 +4,7 @@ const { clientApplicationMiddleware } = vi.hoisted(() => ({
   clientApplicationMiddleware: vi.fn(),
 }));
 
-vi.mock(import('~/middlewares/client-application.server'), () => ({
+vi.mock(import('~/.server/middlewares/client-application'), () => ({
   clientApplicationMiddleware,
 }));
 

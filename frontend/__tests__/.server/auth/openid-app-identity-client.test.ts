@@ -21,9 +21,9 @@ import { TYPES } from '~/.server/constants';
 import { createServicesContainerModule } from '~/.server/container-modules/services-container-module';
 import { correlationIdContext } from '~/.server/context/correlation-context';
 import type { HttpClient } from '~/.server/http';
+import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
 import { AppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
-import { contextStorageMiddleware } from '~/middlewares/context-storage.server';
 import { expectDefined } from '~/utils/assert-utils';
 
 const config = {

@@ -3,7 +3,7 @@
 ## remix-utils
 
 Portions of `app/.server/react-router/csrf.ts` and
-`app/middlewares/csrf-token.server.ts` are adapted from
+`app/.server/middlewares/csrf-token.ts` are adapted from
 [remix-utils](https://github.com/sergiodxa/remix-utils/tree/777bbf39c2a131633925aa4963af20abfccf620a),
 by Sergio Xalambrí, under the MIT License.
 

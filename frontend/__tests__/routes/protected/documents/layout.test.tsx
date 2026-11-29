@@ -5,12 +5,12 @@ const { applicantMiddleware, featureMiddleware } = vi.hoisted(() => ({
   featureMiddleware: vi.fn(),
 }));
 
-vi.mock(import('~/middlewares/applicant.server'), () => ({
+vi.mock(import('~/.server/middlewares/applicant'), () => ({
   applicantMiddleware,
   programApplicantMiddleware: vi.fn(),
 }));
 
-vi.mock(import('~/middlewares/feature.server'), () => ({
+vi.mock(import('~/.server/middlewares/feature'), () => ({
   createFeatureMiddleware: (feature: string) => (feature === 'doc-upload' ? featureMiddleware : vi.fn()),
 }));
 

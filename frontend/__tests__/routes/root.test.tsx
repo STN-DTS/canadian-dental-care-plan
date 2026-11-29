@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { contextStorageMiddleware } from '~/middlewares/context-storage.server';
-import { correlationMiddleware } from '~/middlewares/correlation.server';
+import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
+import { correlationMiddleware } from '~/.server/middlewares/correlation';
 import { middleware } from '~/root';
 
 describe('root route middleware', () => {

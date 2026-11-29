@@ -1,7 +1,7 @@
 import { createContext } from 'react-router';
 import type { RouterContextProvider } from 'react-router';
 
-import { getContext } from '~/middlewares/context-storage.server';
+import { getContext } from '~/.server/middlewares/context-storage';
 
 /**
  * React Router context populated with the CSRF token by `csrfTokenMiddleware`.

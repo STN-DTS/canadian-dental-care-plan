@@ -2,8 +2,8 @@ import { createContext } from 'react-router';
 import type { RouterContextProvider } from 'react-router';
 
 import type { AppContainerProvider } from '~/.server/app-container-provider';
+import { getContext } from '~/.server/middlewares/context-storage';
 import type { Session } from '~/.server/web/session';
-import { getContext } from '~/middlewares/context-storage.server';
 
 export type AppContext = {
   readonly appContainer: AppContainerProvider;

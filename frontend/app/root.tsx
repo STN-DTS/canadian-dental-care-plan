@@ -7,6 +7,8 @@ import { useTranslation } from 'react-i18next';
 
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
+import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
+import { correlationMiddleware } from '~/.server/middlewares/correlation';
 import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { ClientEnv } from '~/components/client-env';
 import { BilingualNotFoundError, BilingualServerError, NotFoundError, ServerError } from '~/components/layouts/public-layout';
@@ -15,8 +17,6 @@ import { TooltipProvider } from '~/components/tooltip';
 import { ZodConfig } from '~/components/zod-config';
 import { useNonce } from '~/hooks/use-nonce';
 import { useNProgress } from '~/hooks/use-nprogress';
-import { contextStorageMiddleware } from '~/middlewares/context-storage.server';
-import { correlationMiddleware } from '~/middlewares/correlation.server';
 import * as adobeAnalytics from '~/utils/adobe-analytics.client';
 import { ClientHintCheck, getHints } from '~/utils/client-hints';
 import { isAppLocale } from '~/utils/locale-utils';

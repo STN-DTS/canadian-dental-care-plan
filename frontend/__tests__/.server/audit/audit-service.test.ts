@@ -8,7 +8,7 @@ import { DefaultAuditService } from '~/.server/audit/audit-service';
 import { userContext } from '~/.server/context/user-context';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
-import { contextStorageMiddleware } from '~/middlewares/context-storage.server';
+import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
 
 function createRequestContext(userId?: string): RouterContextProvider {
   const context = new RouterContextProvider();

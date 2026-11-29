@@ -5,9 +5,9 @@ import { AuthenticityTokenProvider } from 'remix-utils/csrf/react';
 
 import { getCsrfToken } from '~/.server/context/csrf-token-context';
 import { createLogger } from '~/.server/logging';
+import { csrfMiddleware } from '~/.server/middlewares/csrf';
+import { csrfTokenMiddleware } from '~/.server/middlewares/csrf-token';
 import { BilingualNotFoundError, BilingualServerError, NotFoundError, ServerError } from '~/components/layouts/public-layout';
-import { csrfTokenMiddleware } from '~/middlewares/csrf-token.server';
-import { csrfMiddleware } from '~/middlewares/csrf.server';
 import { isAppLocale } from '~/utils/locale-utils';
 
 import type { Route } from './+types/localized-layout';

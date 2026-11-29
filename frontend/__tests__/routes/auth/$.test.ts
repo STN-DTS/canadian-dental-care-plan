@@ -15,10 +15,10 @@ import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
+import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
 import type { InstrumentationService } from '~/.server/observability/instrumentation-service';
 import type { IdToken, UserinfoToken } from '~/.server/utils/raoidc-utils';
 import type { Session } from '~/.server/web/session';
-import { contextStorageMiddleware } from '~/middlewares/context-storage.server';
 import { loader } from '~/routes/auth/$';
 
 const idToken = { sub: 'session-user', sid: 'session-id' } as IdToken;

@@ -3,9 +3,9 @@ import { RouterContextProvider } from 'react-router';
 import { Option } from 'effect';
 import { describe, expect, it, vi } from 'vitest';
 
+import { contextStorageMiddleware, findContext, getContext, getRequest, getUrl } from '~/.server/middlewares/context-storage';
 import { AppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
-import { contextStorageMiddleware, findContext, getContext, getRequest, getUrl } from '~/middlewares/context-storage.server';
 
 function createMiddlewareArgs(urlValue = 'https://localhost:3000/en/protected/profile?return=documents'): Parameters<typeof contextStorageMiddleware>[0] {
   const context = new RouterContextProvider();

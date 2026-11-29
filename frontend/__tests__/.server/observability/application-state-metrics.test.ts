@@ -9,14 +9,14 @@ import type { AppContainerProvider } from '~/.server/app-container-provider';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { ATTR_CDCP_ROUTE_ID } from '~/.server/logging/log-attributes';
+import { findContext, getUrl } from '~/.server/middlewares/context-storage';
 import { countApplicationStateOutcome } from '~/.server/observability/application-state-metrics';
 import type { InstrumentationService } from '~/.server/observability/instrumentation-service';
 import { matchRouteId } from '~/.server/utils/server-build-utils';
 import type { Session } from '~/.server/web/session';
-import { findContext, getUrl } from '~/middlewares/context-storage.server';
 
 vi.mock(import('~/.server/utils/server-build-utils'), () => ({ matchRouteId: vi.fn() }));
-vi.mock(import('~/middlewares/context-storage.server'), () => ({ findContext: vi.fn(), getContext: vi.fn(), getUrl: vi.fn() }));
+vi.mock(import('~/.server/middlewares/context-storage'), () => ({ findContext: vi.fn(), getContext: vi.fn(), getUrl: vi.fn() }));
 
 describe('countApplicationStateOutcome', () => {
   const routeId = 'public/application/$id/full-adult/marital-status';

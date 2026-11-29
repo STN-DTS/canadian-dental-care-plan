@@ -26,7 +26,7 @@ Middleware runs from parent routes to child routes. Within one route, it runs in
 
 ## Shared middleware
 
-Shared middleware lives in `app/middlewares`.
+Shared middleware lives in `app/.server/middlewares`.
 
 | Middleware                         | Responsibility                                                            | Provides                                   | Current registration          |
 | ---------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------ | ----------------------------- |
@@ -41,7 +41,7 @@ Shared middleware lives in `app/middlewares`.
 
 CSRF token generation and validation are implemented in the server-only
 [React Router CSRF module](../../app/.server/react-router/csrf.ts) and used by the
-[token middleware](../../app/middlewares/csrf-token.server.ts).
+[token middleware](../../app/.server/middlewares/csrf-token.ts).
 They use Node's `node:crypto` for random tokens and optional HMAC-SHA256 signing;
 the browser-facing token provider and form input remain from `remix-utils`.
 
@@ -156,7 +156,7 @@ Each getter is server-only and throws an actionable `AppError` when called outsi
 
 ## Adding middleware
 
-- Put reusable React Router middleware in `app/middlewares` and use the `.server.ts` suffix.
+- Put reusable React Router middleware in `app/.server/middlewares` (without the `.server.ts` suffix, since the `.server` directory already keeps modules server-only).
 - Keep route-specific middleware beside the route that owns the rule.
 - Register shared data loaders on the nearest common parent layout.
 - Run inexpensive feature checks before remote applicant or application lookups.
@@ -165,7 +165,7 @@ Each getter is server-only and throws an actionable `AppError` when called outsi
 
 ## Tests
 
-Direct middleware tests live in `__tests__/middlewares`. Route-layout wiring tests live beside the corresponding route tests under `__tests__/routes`.
+Direct middleware tests live in `__tests__/.server/middlewares`. Route-layout wiring tests live beside the corresponding route tests under `__tests__/routes`.
 
 Middleware tests should verify:
 
