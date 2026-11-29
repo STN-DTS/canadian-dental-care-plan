@@ -57,7 +57,7 @@ The privacy restrictions, canonical completion ownership, protected audit delive
 | Final inbound 5xx                            | ERROR (17) |
 | Downstream 4xx caused by our request or keys | ERROR (17) |
 | Other downstream failure that fails the unit | ERROR (17) |
-| Retry attempt                                | DEBUG (5)  |
+| Retry attempt                                | WARN (13)  |
 | Process-ending failure at the top level      | FATAL (21) |
 
 Map source levels to `SeverityNumber` and preserve the actual source label in `SeverityText`. `DEBUG4` is the normalized display name for 8, not a required source label. Successful HTTP completion uses Winston `http`, below `info`, so production INFO filtering drops it before delivery. See [severity.md](./references/severity.md).

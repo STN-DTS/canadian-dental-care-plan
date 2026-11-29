@@ -127,8 +127,8 @@ Logical projection with explicitly mapped field names, not OTLP wire JSON.
 ```json
 {
   "message": "Dependency retry scheduled",
-  "severity_number": 5,
-  "severity_text": "DEBUG",
+  "severity_number": 13,
+  "severity_text": "WARN",
   "attributes": {
     "cdcp.dependency.name": "document_storage",
     "cdcp.retry.count": 1
