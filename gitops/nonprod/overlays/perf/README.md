@@ -41,5 +41,7 @@ This environment includes auto-scaling (HPA) and audit logging (fluentd) to simu
 
 Perf runs the same frontend image as UAT1. The frontend writes audit files to
 `/app/logs`, and the Fluentd sidecar reads them from the shared `audit-logs`
-volume at `/logs`. Document upload uses the mock provider because perf does not
-enable the `doc-upload` feature or map EWDU credentials.
+volume at `/logs`. `AUDIT_LOG_DIRNAME` is set explicitly to override any legacy
+live setting pointing to `/home/node/logs`. Document upload uses the mock
+provider because perf does not enable the `doc-upload` feature or map EWDU
+credentials.

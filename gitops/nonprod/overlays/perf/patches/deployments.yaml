@@ -18,6 +18,9 @@ spec:
         - name: canada-dental-care-plan-frontend
           image: dtsrhpdevscedacr.azurecr.io/canada-dental-care-plan/canada-dental-care-plan-frontend:8.0.0-RC021
           imagePullPolicy: Always
+          env:
+            - name: AUDIT_LOG_DIRNAME
+              value: /app/logs
           envFrom:
             - configMapRef:
                 name: frontend
