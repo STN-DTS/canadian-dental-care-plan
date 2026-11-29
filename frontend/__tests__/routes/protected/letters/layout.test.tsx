@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { applicantMiddleware } from '~/middlewares/applicant.server';
-import { createFeatureMiddleware } from '~/middlewares/feature.server';
+import { applicantMiddleware } from '~/.server/middlewares/applicant';
+import { createFeatureMiddleware } from '~/.server/middlewares/feature';
 
-vi.mock(import('~/middlewares/applicant.server'));
-vi.mock(import('~/middlewares/feature.server'));
+vi.mock(import('~/.server/middlewares/applicant'));
+vi.mock(import('~/.server/middlewares/feature'));
 
 describe('letters layout middleware', () => {
   it('validates the feature before resolving the applicant', async () => {

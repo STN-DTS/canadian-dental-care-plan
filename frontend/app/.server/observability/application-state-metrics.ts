@@ -6,9 +6,9 @@ import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_APPLICATION_CHANNEL, ATTR_CDCP_APPLICATION_STATE_OUTCOME, ATTR_CDCP_ROUTE_ID } from '~/.server/logging/log-attributes';
+import { findContext, getUrl } from '~/.server/middlewares/context-storage';
 import type { InstrumentationService } from '~/.server/observability/instrumentation-service';
 import { matchRouteId } from '~/.server/utils/server-build-utils';
-import { findContext, getUrl } from '~/middlewares/context-storage.server';
 
 export type ApplicationStateChannel = 'public' | 'protected';
 export type ApplicationStateOutcome = 'missing';

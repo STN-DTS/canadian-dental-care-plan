@@ -77,7 +77,7 @@ test('the application preload preserves event schemas, severity and privacy thro
           import { RouterContextProvider } from 'react-router';
           import { userContext } from './app/.server/context/user-context.ts';
           import { DefaultAuditService } from './app/.server/audit/audit-service.ts';
-          import { contextStorageMiddleware } from './app/middlewares/context-storage.server.ts';
+          import { contextStorageMiddleware } from './app/.server/middlewares/context-storage.ts';
           import { DefaultDocumentUploadService } from './app/.server/domain/services/document-upload-service.ts';
           import { createRequestLoggerMiddleware } from './app/.server/express-server/middleware.ts';
           import { DefaultHttpClient } from './app/.server/http/http-client.ts';

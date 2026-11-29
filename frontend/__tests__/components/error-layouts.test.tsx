@@ -19,9 +19,9 @@ import { ErrorBoundary as PublicErrorBoundary } from '~/routes/localized-layout'
 import { ErrorBoundary as ProtectedErrorBoundary } from '~/routes/protected/layout';
 
 vi.unmock('react-i18next');
-vi.mock(import('~/middlewares/csrf-token.server'), () => ({ csrfTokenMiddleware: vi.fn() }));
-vi.mock(import('~/middlewares/csrf.server'), () => ({ csrfMiddleware: vi.fn() }));
-vi.mock(import('~/middlewares/auth.server'), () => ({ authMiddleware: vi.fn() }));
+vi.mock(import('~/.server/middlewares/csrf-token'), () => ({ csrfTokenMiddleware: vi.fn() }));
+vi.mock(import('~/.server/middlewares/csrf'), () => ({ csrfMiddleware: vi.fn() }));
+vi.mock(import('~/.server/middlewares/auth'), () => ({ authMiddleware: vi.fn() }));
 vi.mock(import('~/utils/env-utils'), async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, getClientEnv: () => mock<ReturnType<typeof actual.getClientEnv>>({ SCCH_BASE_URI: 'http://localhost', HEADER_LOGO_URL_EN: '/', HEADER_LOGO_URL_FR: '/' }) };

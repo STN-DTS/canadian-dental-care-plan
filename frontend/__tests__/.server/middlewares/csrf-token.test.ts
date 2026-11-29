@@ -4,9 +4,9 @@ import { Redacted } from 'effect';
 import { describe, expect, it, vi } from 'vitest';
 
 import { getCsrfToken } from '~/.server/context/csrf-token-context';
+import { csrfTokenMiddleware } from '~/.server/middlewares/csrf-token';
 import { CSRF } from '~/.server/react-router/csrf';
 import { CSRF_FORM_DATA_KEY } from '~/constants/csrf-token';
-import { csrfTokenMiddleware } from '~/middlewares/csrf-token.server';
 
 vi.mock(import('~/.server/utils/env-utils'), () => ({
   getEnv: vi.fn().mockReturnValue({

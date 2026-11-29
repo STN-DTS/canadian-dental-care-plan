@@ -2,9 +2,9 @@ import { createContext } from 'react-router';
 import type { RouterContextProvider } from 'react-router';
 
 import type { ApplicantDto, ProgramApplicantDto } from '~/.server/domain/dtos';
+import { getContext } from '~/.server/middlewares/context-storage';
 import { throwAppError } from '~/.server/utils/error-utils';
 import { ErrorCodes } from '~/errors/error-codes';
-import { getContext } from '~/middlewares/context-storage.server';
 
 type ApplicantContext = ApplicantDto;
 

@@ -2,7 +2,7 @@ import { Outlet } from 'react-router';
 
 import type { JSX } from 'react/jsx-runtime';
 
-import { clientApplicationMiddleware } from '~/middlewares/client-application.server';
+import { clientApplicationMiddleware } from '~/.server/middlewares/client-application';
 
 import type { Route } from './+types/layout';
 

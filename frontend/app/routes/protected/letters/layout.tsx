@@ -2,8 +2,8 @@ import { Outlet } from 'react-router';
 
 import type { JSX } from 'react/jsx-runtime';
 
-import { applicantMiddleware } from '~/middlewares/applicant.server';
-import { createFeatureMiddleware } from '~/middlewares/feature.server';
+import { applicantMiddleware } from '~/.server/middlewares/applicant';
+import { createFeatureMiddleware } from '~/.server/middlewares/feature';
 
 import type { Route } from './+types/layout';
 

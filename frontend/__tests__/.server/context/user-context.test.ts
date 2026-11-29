@@ -5,9 +5,9 @@ import { describe, expect, it } from 'vitest';
 
 import type { UserContext } from '~/.server/context/user-context';
 import { createUserContext, findUser, getUser, userContext } from '~/.server/context/user-context';
+import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
 import type { IdToken, UserinfoToken } from '~/.server/utils/raoidc-utils';
 import { ErrorCodes } from '~/errors/error-codes';
-import { contextStorageMiddleware } from '~/middlewares/context-storage.server';
 
 const user: UserContext = { id: 'user-123', mocked: false, sin: '000000000' };
 

@@ -11,9 +11,9 @@ import { getAppContext } from '~/.server/context/app-context';
 import { getApplicant } from '~/.server/context/applicant-context';
 import { userContext } from '~/.server/context/user-context';
 import type { DocumentUploadService } from '~/.server/domain/services';
+import { findContext, getContext, getUrl } from '~/.server/middlewares/context-storage';
 import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { ErrorCodes } from '~/errors/error-codes';
-import { findContext, getContext, getUrl } from '~/middlewares/context-storage.server';
 import type { DocumentUploadSchemaOutput } from '~/route-helpers/protected-documents-upload-helpers';
 import { uploadDocuments, validateDocumentContents } from '~/route-helpers/protected-documents-upload-helpers.server';
 import { arrayBufferToBase64, isFileContentTypeAllowed } from '~/utils/file-utils';
@@ -21,7 +21,7 @@ import { arrayBufferToBase64, isFileContentTypeAllowed } from '~/utils/file-util
 vi.mock(import('~/.server/context/app-context'));
 vi.mock(import('~/.server/context/applicant-context'));
 vi.mock(import('~/.server/utils/locale-utils'), () => ({ getFixedT: vi.fn(), getLocale: vi.fn() }));
-vi.mock(import('~/middlewares/context-storage.server'));
+vi.mock(import('~/.server/middlewares/context-storage'));
 vi.mock(import('~/utils/file-utils'), async (importOriginal) => ({
   ...(await importOriginal()),
   arrayBufferToBase64: vi.fn(),

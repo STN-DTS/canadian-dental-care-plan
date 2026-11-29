@@ -8,9 +8,9 @@ import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { applicantContext, programApplicantContext } from '~/.server/context/applicant-context';
 import type { ApplicantDto, ProgramApplicantDto } from '~/.server/domain/dtos';
+import { applicantMiddleware, programApplicantMiddleware } from '~/.server/middlewares/applicant';
 import type { SecurityHandler } from '~/.server/routes/security';
 import type { Session } from '~/.server/web/session';
-import { applicantMiddleware, programApplicantMiddleware } from '~/middlewares/applicant.server';
 
 describe('applicant middleware', () => {
   const session = mock<Session>();

@@ -1,7 +1,7 @@
 import type { RouterContextProvider } from 'react-router';
 import { createContext } from 'react-router';
 
-import { findContext } from '~/middlewares/context-storage.server';
+import { findContext } from '~/.server/middlewares/context-storage';
 
 export const correlationIdContext = createContext<string>('');
 

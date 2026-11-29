@@ -1,9 +1,9 @@
 import { Outlet, isRouteErrorResponse, useNavigate } from 'react-router';
 
+import { authMiddleware } from '~/.server/middlewares/auth';
 import { NotFoundError, ProtectedLayout, ServerError } from '~/components/layouts/protected-layout';
 import SessionTimeout from '~/components/session-timeout';
 import { useClientEnv, useCurrentLanguage } from '~/hooks';
-import { authMiddleware } from '~/middlewares/auth.server';
 import { useApiSession } from '~/utils/api-session-utils';
 import { mergeMeta } from '~/utils/meta-utils';
 import type { RouteHandleData } from '~/utils/route-utils';

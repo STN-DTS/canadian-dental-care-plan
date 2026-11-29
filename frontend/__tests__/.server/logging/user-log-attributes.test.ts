@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { userContext } from '~/.server/context/user-context';
 import { ATTR_CDCP_USER_ID } from '~/.server/logging/log-attributes';
 import { userLogAttributes } from '~/.server/logging/user-log-attributes';
-import { contextStorageMiddleware } from '~/middlewares/context-storage.server';
+import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
 
 async function runInRequestScope<T>(context: RouterContextProvider, fn: () => T): Promise<T> {
   let result!: T;

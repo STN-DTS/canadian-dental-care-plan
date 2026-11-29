@@ -3,10 +3,10 @@ import type { RouterContextProvider } from 'react-router';
 
 import { Option } from 'effect';
 
+import { findContext, getContext } from '~/.server/middlewares/context-storage';
 import { throwAppError } from '~/.server/utils/error-utils';
 import type { IdToken, UserinfoToken } from '~/.server/utils/raoidc-utils';
 import { ErrorCodes } from '~/errors/error-codes';
-import { findContext, getContext } from '~/middlewares/context-storage.server';
 
 export type UserContext = {
   birthdate?: string;
