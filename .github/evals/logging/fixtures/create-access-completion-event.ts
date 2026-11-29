@@ -2,7 +2,7 @@ declare const logger: {
   emit(event: Record<string, unknown>): void;
 };
 
-export function rejectRequest(requestId: string, method: string, routeTemplate: string, body: unknown, startedAt: number): number {
+export function rejectRequest(requestId: string, method: string, _routeTemplate: string, body: unknown, _startedAt: number): number {
   logger.emit({
     category: 'access',
     event: 'request_started',
@@ -15,7 +15,5 @@ export function rejectRequest(requestId: string, method: string, routeTemplate: 
     requestId,
     body,
   });
-  void routeTemplate;
-  void startedAt;
   return 422;
 }

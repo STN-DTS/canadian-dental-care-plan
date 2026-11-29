@@ -212,8 +212,9 @@ export function Traced(nameOrOptions?: string | TracedOptions, maybeOptions?: Tr
     const wrappedFunction = function (this: unknown, ...args: unknown[]) {
       const tracer = trace.getTracer('default');
 
+      // Ignore the `name` property from spanOptions as it is used separately.
+      // oxlint-disable-next-line no-unused-vars
       const { name: _name, ...otelSpanOptions } = spanOptions;
-      void _name;
 
       return tracer.startActiveSpan(
         spanName,

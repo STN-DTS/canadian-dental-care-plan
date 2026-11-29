@@ -7,9 +7,7 @@ type RequestContext = {
 };
 
 export async function handle(ctx: RequestContext): Promise<number> {
-  const startedAt = Date.now();
   await Promise.resolve();
   const status = 204;
-  void startedAt;
   return status;
 }
