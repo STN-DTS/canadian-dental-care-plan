@@ -11,6 +11,10 @@ import type { Logger } from '~/.server/logging';
 import { Traced } from '~/.server/observability/decorator';
 import { validateSession } from '~/.server/utils/raoidc-utils';
 import type { Session } from '~/.server/web/session';
+import { HttpStatusCodes } from '~/constants/http-status-codes';
+
+const VALIDATE_SESSION_MAX_RETRIES = 2;
+const VALIDATE_SESSION_BACKOFF_MS = 100;
 
 /**
  * Parameters for RAOIDC session validation.
@@ -49,7 +53,22 @@ export class DefaultRaoidcSessionValidator implements RaoidcSessionValidator {
   constructor(@inject(TYPES.ServerConfig) serverConfig: Pick<ServerConfig, 'AUTH_RAOIDC_BASE_URL' | 'AUTH_RAOIDC_CLIENT_ID' | 'HTTP_PROXY_URL'>, @inject(TYPES.HttpClient) httpClient: HttpClient) {
     this.log = createLogger('DefaultRaoidcSessionValidator');
     this.serverConfig = serverConfig;
-    this.fetchFn = httpClient.getFetchFn({ proxyUrl: serverConfig.HTTP_PROXY_URL });
+    // validatesession is an idempotent GET, so brief RAOIDC outages and dropped connections are safe to retry.
+    this.fetchFn = async (input, init) =>
+      await httpClient.instrumentedFetch('http.client.raoidc.validate-session.gets', input, {
+        ...init,
+        proxyUrl: serverConfig.HTTP_PROXY_URL,
+        retryOptions: {
+          retries: VALIDATE_SESSION_MAX_RETRIES,
+          backoffMs: VALIDATE_SESSION_BACKOFF_MS,
+          retryConditions: {
+            [HttpStatusCodes.INTERNAL_SERVER_ERROR]: [],
+            [HttpStatusCodes.BAD_GATEWAY]: [],
+            [HttpStatusCodes.SERVICE_UNAVAILABLE]: [],
+            [HttpStatusCodes.GATEWAY_TIMEOUT]: [],
+          },
+        },
+      });
   }
 
   @Traced()

@@ -1,5 +1,6 @@
 import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating';
 import { Option } from 'effect';
+import { Response } from 'undici';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockProxy } from 'vitest-mock-extended';
 import { mock } from 'vitest-mock-extended';
@@ -88,6 +89,26 @@ describe('DefaultRaoidcSessionValidator', () => {
 
       expect(result).toEqual({ isValid: true });
       expect(mockLogger.debug).toHaveBeenCalledWith('Authentication check passed for RAOIDC session', { [ATTR_SESSION_ID]: 'test-session-id' });
+    });
+
+    it('validates the RAOIDC session through an instrumented fetch that retries transient failures', async () => {
+      mockSession.find.calledWith('idToken').mockReturnValueOnce(Option.some({ sid: 'session-id' } as IdToken));
+      mockSession.find.calledWith('userInfoToken').mockReturnValueOnce(Option.some({ mocked: false } as UserinfoToken));
+      vi.mocked(validateSession).mockImplementationOnce(async (_authUrl, _clientId, _sessionId, fetchFn) => (await fetchFn?.('https://auth.example.com/validatesession'))?.ok ?? false);
+      mockHttpClient.instrumentedFetch.mockResolvedValueOnce(new Response('true'));
+
+      const result = await validator.validateRaoidcSession({ session: mockSession });
+
+      expect(result).toEqual({ isValid: true });
+      expect(validateSession).toHaveBeenCalledWith('https://auth.example.com', 'client-id', 'session-id', expect.any(Function));
+      expect(mockHttpClient.instrumentedFetch).toHaveBeenCalledExactlyOnceWith('http.client.raoidc.validate-session.gets', 'https://auth.example.com/validatesession', {
+        proxyUrl: 'https://proxy.example.com',
+        retryOptions: {
+          retries: 2,
+          backoffMs: 100,
+          retryConditions: { 500: [], 502: [], 503: [], 504: [] },
+        },
+      });
     });
   });
 });
