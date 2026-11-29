@@ -16,6 +16,8 @@ import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_AUTH_MISSING_SESSION_FIELDS } from '~/.server/logging/log-attributes';
 import type { IdToken } from '~/.server/utils/raoidc-utils';
 import { generateCallbackUri } from '~/.server/utils/raoidc-utils';
+import { isAppError } from '~/errors/app-error';
+import { ErrorCodes } from '~/errors/error-codes';
 
 import type { Route } from './+types/$';
 
@@ -195,9 +197,23 @@ async function handleRaoidcCallbackRequest({ context, url }: Pick<Route.LoaderAr
   }
 
   const redirectUri = generateCallbackUri(url.origin, 'raoidc');
+  const callbackResult = await raoidcService.handleCallback({ requestUrl: url, codeVerifier: Option.getOrThrow(codeVerifier), expectedState: Option.getOrThrow(state), redirectUri }).catch((error: unknown) => {
+    // A newer login in another tab, a back navigation, or a double submit replaces the stored state.
+    // No authorization code has been exchanged yet, so restarting login is safe.
+    if (isAppError(error) && error.errorCode === ErrorCodes.AUTH_OIDC_CALLBACK_STATE_MISMATCH) {
+      log.warn('Authentication callback state does not match; restarting login', {
+        [ATTR_ERROR_TYPE]: 'authentication_callback_state_mismatch',
+        [ATTR_SESSION_ID]: session.id,
+      });
+      instrumentationService.createCounter('auth.callback.raoidc.requests.state-mismatch').add(1);
+      throw redirectDocument(`/auth/login?${new URLSearchParams({ returnto: returnUrl })}`);
+    }
+
+    throw error;
+  });
 
   log.debug('Storing auth tokens and userinfo in session');
-  const { idToken, userInfoToken } = await raoidcService.handleCallback({ requestUrl: url, codeVerifier: Option.getOrThrow(codeVerifier), expectedState: Option.getOrThrow(state), redirectUri });
+  const { idToken, userInfoToken } = callbackResult;
   session.set('idToken', idToken);
   session.set('userInfoToken', userInfoToken);
 

@@ -19,6 +19,8 @@ import { contextStorageMiddleware } from '~/.server/middlewares/context-storage'
 import type { InstrumentationService } from '~/.server/observability/instrumentation-service';
 import type { IdToken, UserinfoToken } from '~/.server/utils/raoidc-utils';
 import type { Session } from '~/.server/web/session';
+import { AppError } from '~/errors/app-error';
+import { ErrorCodes } from '~/errors/error-codes';
 import { loader } from '~/routes/auth/$';
 
 const idToken = { sub: 'session-user', sid: 'session-id' } as IdToken;
@@ -145,5 +147,41 @@ describe('auth route audit attribution', () => {
 
     expect(logger.audit).not.toHaveBeenCalled();
     expect(session.destroy).not.toHaveBeenCalled();
+  });
+});
+
+function createCallbackArgs() {
+  const session = mock<Session>();
+  session.find.mockImplementation(((key: string) => {
+    if (key === 'authReturnUrl') {
+      return Option.some('/en/protected/home?lang=en');
+    }
+
+    return key === 'authCodeVerifier' || key === 'authState' ? Option.some('value') : Option.none();
+  }) as Session['find']);
+  return { session, ...createArgs('callback/raoidc', session) };
+}
+
+describe('auth callback state mismatch', () => {
+  it('restarts login with the stored return URL instead of failing', async () => {
+    const { args, logger, raoidcService, session } = createCallbackArgs();
+    raoidcService.handleCallback.mockRejectedValue(new AppError('Callback state differs from expected state.', ErrorCodes.AUTH_OIDC_CALLBACK_STATE_MISMATCH));
+
+    const response = await runLoader(args).catch((error: unknown) => error);
+
+    expect(response).toBeInstanceOf(Response);
+    expect((response as Response).status).toBe(302);
+    expect((response as Response).headers.get('Location')).toBe(`/auth/login?${new URLSearchParams({ returnto: '/en/protected/home?lang=en' })}`);
+    expect(logger.warn).toHaveBeenCalledWith('Authentication callback state does not match; restarting login', expect.objectContaining({ 'error.type': 'authentication_callback_state_mismatch' }));
+    expect(session.set).not.toHaveBeenCalledWith('idToken', expect.anything());
+    expect(logger.audit).not.toHaveBeenCalled();
+  });
+
+  it('rethrows other callback errors', async () => {
+    const { args, raoidcService } = createCallbackArgs();
+    const providerError = new AppError('Provider error parameter in callback.', ErrorCodes.AUTH_OIDC_CALLBACK_PROVIDER_ERROR);
+    raoidcService.handleCallback.mockRejectedValue(providerError);
+
+    await expect(runLoader(args)).rejects.toBe(providerError);
   });
 });
