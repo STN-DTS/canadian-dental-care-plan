@@ -103,6 +103,27 @@ Do not synchronize nonproduction manifests into production.
 
 ## Requirements
 
+### Shared API caches
+
+Shared API caches automatically reuse the application Redis singleton; no
+separate cache backend switch or hardcoded cache prefix is needed. The prefix
+derives from `OTEL_SERVICE_NAME`, `OTEL_ENVIRONMENT` and the image's `BUILD_VERSION`.
+Replicas share these values, while different environments and image versions
+have separate namespaces. Do not use a per-pod instance ID. All frontend pods
+in that deployment use the existing Redis primary/Sentinel configuration for
+BentoCache L2 and Pub/Sub invalidation of their separate memory L1 caches.
+Redis credentials must permit the existing cache commands and `PUBLISH`,
+`SUBSCRIBE`, and `UNSUBSCRIBE`. Health checks remain process-local. Training,
+which has no Redis workload, inherits memory-only API caches.
+
+Application cache keys are separate from session keys. Cached eligibility
+responses contain personal data and use the same protected Redis infrastructure;
+their keys are hashed, TTLs are bounded, and request-dependent keys and payloads
+are not logged.
+Do not reuse the same deployment identity across unrelated applications sharing
+Redis. Image versions isolate cache schemas during rolling upgrades; old entries
+expire by TTL.
+
 Use these versions to match PR validation:
 
 | Tool                                               | Version |

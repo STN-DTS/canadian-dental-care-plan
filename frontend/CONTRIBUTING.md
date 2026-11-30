@@ -186,30 +186,99 @@ service. Use `userLogAttributes()` for the `cdcp.user.id` log attribute. See the
 
 ## Server-side caching
 
-Memoize server functions with `createMemoized` from
-`app/.server/utils/memoize-utils.ts`. Oxlint rejects direct `micro-memoize`
-imports outside the helper and tests.
+Inject `CacheFactory` from `app/.server/caching/cache-factory.ts` into
+injectable classes. Use `getGlobalCache` for shared named caches and
+`createLocalCache` for isolated in-process caches. Use `getOrSet` from
+`app/.server/caching/cache.ts` for asynchronous data. Each static uppercase
+cache name gets an independent BentoCache memory LRU. Global cache consumers
+use the application-owned `GlobalCache` type, not BentoCache provider types.
+Names, namespace segments and keys are normalized using Effect
+`String.configCase` at the cache boundary;
+already-canonical identifiers remain stable. Pass a finite `maxItems`;
+use `1` for a single list/success marker and the service's `*_CACHE_MAX_SIZE`
+setting for keyed caches. Sub-namespaces share their parent's capacity; use a
+different cache name when a scenario needs a different capacity.
 
-- Set a finite `maxSize`. micro-memoize silently treats `Infinity`, negative,
-  and non-numeric sizes as 1. Use `maxSize: 1` for functions without
-  arguments, and add a `*_CACHE_MAX_SIZE` setting in `env-utils.ts` and
-  `.env.example` for caches keyed by request data.
-- Keys compare by value only for primitives. Arrays, objects, dates, and
-  functions compare by reference, so a new array on each call never hits the
-  cache. When a parameter is not a primitive, the helper requires a `key`
-  function returning a primitive or a tuple of primitives. Normalize
-  equivalent inputs, for example by sorting and de-duplicating list members.
-- Pass `async: true` for promise-returning functions so rejected promises are
-  not cached, and `expiresMs` for entries that must expire.
-- Do not cache audit or other side effects. Audit in the public method on
-  every call, then delegate to a private memoized fetch.
-- Do not cache per-user data in a shared key. Include every input that
-  changes the result in the key.
-- Test cache behavior with the real library: equivalent inputs reuse one
-  entry, and different inputs do not.
+- Choose `mode: 'memory'` for per-pod health checks, with their short TTL and
+  no grace. Cache a success marker rather than `undefined`; failures must
+  remain observable and retriable.
+- Choose `mode: 'shared'` for shareable API data. On first use, the cache reuses
+  the application Redis singleton if it exists; it never initializes Redis.
+  Without that singleton, it remains memory-only. Each Redis-enabled pod keeps
+  its own bounded L1; Redis provides shared L2 and Pub/Sub invalidation.
+  Subscription readiness is awaited, missed invalidations are handled by
+  clearing L1 after fresh subscription acknowledgements, and failed recovery
+  retries with bounded backoff. Cache ownership is shared across the Express and
+  SSR bundles so shutdown closes all cache-owned connections.
+- The prefix derives from the existing `OTEL_SERVICE_NAME`, `OTEL_ENVIRONMENT`
+  and `BUILD_VERSION` environment variables. All replicas of one deployment and
+  image share it; another environment or application version gets a separate
+  namespace. Never use a per-pod instance ID. This version-scoped prefix is for
+  cache data only: session keys use the stable `SESSION_KEY_PREFIX` and must not
+  include `BUILD_VERSION`. Any future Keyv-to-BentoCache session migration must
+  preserve the existing namespace. If a session data-shape change needs
+  incompatible handling, whether to migrate sessions or deploy offline is an
+  explicit release decision for maintainers, not an automatic key-version
+  change. Redis must allow Pub/Sub and the cache commands.
+- Keep TTL and optional grace at the call site. Do not enable stale results
+  by default for health or eligibility. Redis failures after initialization
+  are logged by BentoCache and fall back to L1/API reads. Cache
+  connection and subscription initialization each have a five-second deadline;
+  failures propagate and are retriable. Per-process cold-miss
+  locks deduplicate concurrent calls within a pod, not across pods.
+- Cache JSON-compatible DTOs only. Reconstruct Maps and Effect Options after
+  retrieval, and never serialize validator instances. Normalize inputs and use
+  `cacheKey` for request-dependent keys; it hashes the original JSON tuple
+  before case normalization to preserve case-sensitive identifiers and avoid
+  ambiguous concatenation or raw identifiers in Redis keys. Hashing is not
+  anonymization, and eligibility payloads still require protected Redis access
+  and bounded retention.
+- Keep audits, metrics and other access side effects outside factories so
+  they run on cache hits. The shared wrapper restores original factory errors;
+  the logger forwards diagnostics without request-dependent keys, payloads or
+  raw errors.
+  BentoCache event diagnostics distinguish local, memory-only and configured
+  two-layer caches, with TRACE hit/miss and bus action messages and DEBUG
+  write, deletion, expiration, clear and stale-hit messages. They include
+  allowlisted code-defined store names and the hit's grace status; unlisted
+  stores are replaced with a placeholder. In development only, the approved
+  static keys `ALL`, `ALL_STATUSES` and `HEALTHY` are shown. All other keys,
+  including hashes, are redacted in every environment; values and arbitrary bus
+  payloads are never logged. Review new store names and static keys before
+  adding them to the logging allowlists. Redundant low-level BentoCache DEBUG
+  operations (method calls, layer hits/misses and item storage) are omitted.
+  Routine factory-start and factory-success diagnostics use TRACE;
+  factory failures retain WARN.
+  Application cache-event outcomes retain DEBUG. Scope does not identify
+  the hit layer or guarantee a remote write. If diagnostic logging fails, it
+  reports one fixed error per cache and falls back to a fixed process warning
+  if the logger is unavailable.
+- Use `createLocalCache` from `app/.server/caching/local-cache.ts` for bounded
+  isolated memory-only BentoCache stores for computations and class instances.
+  It disables serialization to retain object identity and never adds Redis.
+  Its methods are asynchronous, just like the native BentoCache API; await
+  build-info, application-year and validator-factory consumers. An omitted TTL
+  keeps entries until eviction, while zero TTL bypasses caching.
 
-See the [server caching skill](../.github/skills/server-caching/SKILL.md) for
-the review workflow.
+Test actual hits, misses, expiry, failures and serialization, rather than mocking
+the caching library. For service tests, pass an isolated
+`createTestCacheFactory()` from
+`__tests__/.server/caching/fixtures/test-cache-factory.ts`; each factory owns
+its own memory-only registry and should be closed after the test. The optional
+real-Redis regression uses two independent Node processes to check L2 reuse,
+peer invalidation, reconnects, expiry and privacy. Start a task-only Redis
+instance bound to loopback, then run:
+
+```sh
+CACHE_TEST_REDIS_URL=redis://127.0.0.1:6379 pnpm test frontend/__tests__/.server/caching
+```
+
+Set `CACHE_TEST_REDIS_SENTINEL_PORT` as well to repeat the same checks through a
+loopback Sentinel monitoring that Redis instance under the name `cdcp-cache-test`.
+
+It is explicitly skipped without `CACHE_TEST_REDIS_URL`. Stop the test-only
+Redis instance afterwards. See the
+[server caching skill](../.github/skills/server-caching/SKILL.md) for the workflow.
 
 ## Pull request checklist
 
@@ -221,7 +290,7 @@ For frontend changes, also:
 - Run formatting, typechecking, linting, focused tests, and `pnpm --filter @cdcp-rcsd/frontend run build`.
 - Build before running browser tests, and state which journeys were tested.
 - Keep screenshots and reproduction steps free of applicant information.
-- For new or changed server caches, use `createMemoized` with a finite size
+- For new or changed server caches, use a finite size
   and a value-based key, and test cache hits and misses.
 
 ## Related documentation

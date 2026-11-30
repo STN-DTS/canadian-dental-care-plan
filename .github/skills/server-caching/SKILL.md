@@ -1,50 +1,96 @@
 ---
 name: server-caching
-description: '**WORKFLOW SKILL** Add or review memoized server functions in the frontend. USE FOR: createMemoized, micro-memoize, cache keys, cache maxSize, *_CACHE_MAX_SIZE or *_CACHE_TTL settings, lookup or health-check caches, cache misses or stale per-user results. DO NOT USE FOR: HTTP cache headers, Redis session storage, browser caching, client-side state.'
+description: '**WORKFLOW SKILL** Add or review server-side caches in the frontend. USE FOR: BentoCache layers, local object caches, cache keys, maxItems, *_CACHE_MAX_SIZE or *_CACHE_TTL settings, lookup or health-check caches, cache misses or stale per-user results. DO NOT USE FOR: HTTP cache headers, Redis session storage, browser caching, client-side state.'
 ---
 
 # Server caching
 
-Applies to `frontend/app/.server/`. Conventions: [CONTRIBUTING](../../../frontend/CONTRIBUTING.md#server-side-caching).
-Helper: `frontend/app/.server/utils/memoize-utils.ts`.
+Applies to `frontend/app/.server/`. Follow
+[CONTRIBUTING](../../../frontend/CONTRIBUTING.md#server-side-caching).
 
 ## Workflow
 
-1. Use `createMemoized`. Never import `micro-memoize` directly; Oxlint rejects it outside the helper and tests.
-2. Choose `maxSize`:
-   - No arguments, or one shared entry: `1`.
-   - Keyed by request data: a `*_CACHE_MAX_SIZE` setting in `env-utils.ts` and `.env.example`, using `z.coerce.number().int().positive()`.
-   - Never `Infinity`. micro-memoize treats it as 1, and the helper throws.
-3. Choose the key. Primitives (string, number, boolean, bigint, null, undefined) compare by value. Arrays, objects, dates, functions and `AbortSignal` compare by reference.
-   - Map non-primitive arguments to a primitive or a tuple of primitives with `key`. The helper's types require it.
-   - Normalize equivalent inputs: sort and de-duplicate lists, use ISO strings for dates.
-   - Ignore arguments that never change the result, such as a health-check `AbortSignal` (`key: () => ''`).
-   - Include every input that changes the result. Never share per-user results across users.
-4. Set `async: true` for promise-returning functions, and `expiresMs` from a TTL setting when entries must expire.
-5. Keep side effects outside the cache. Audit, metrics and writes run in the public method on every call. Memoize a private fetch and assign it in `init()`.
-6. Test with the real library (no `vi.mock('micro-memoize')`):
-   - Equivalent inputs call the dependency once.
-   - Different inputs call it again.
-   - Side effects run on cache hits.
+1. Inject `CacheFactory` from `caching/cache-factory.ts` into injectable
+   classes. Use `getGlobalCache` and `createLocalCache` through that factory;
+   use `getOrSet` from `caching/cache.ts` for async data and the application-owned
+   `GlobalCache` type rather than BentoCache provider types in consumers. Use
+   `createLocalCache` for isolated native memory-only BentoCache stores that
+   preserve class identity with serialization disabled. Cache APIs are async;
+   await their consumers rather than casting drivers to force synchronous access.
+2. Select `mode: 'memory'` for health checks and `mode: 'shared'` for suitable
+   API responses. Shared caches use L1 plus Redis L2 and Pub/Sub when the
+   application Redis singleton already exists, otherwise memory L1 only.
+   Caches never initialize Redis themselves.
+   Prefixes derive from `OTEL_SERVICE_NAME`, `OTEL_ENVIRONMENT` and `BUILD_VERSION`.
+   All replicas of a deployment/image must share these values and Redis; never
+   use a per-pod instance ID. This version-scoped prefix is only for cache data.
+   Session storage must retain its stable `SESSION_KEY_PREFIX` across image
+   versions; do not use `BUILD_VERSION` for sessions. If a session data-shape
+   change needs incompatible handling, migration or offline deployment is an
+   explicit release decision for maintainers, not an automatic key-version
+   change.
+3. Use static cache names, not request data or namespace separators. Names and
+   keys are normalized with Effect `String.configCase` at the cache level, not
+   in services. Already-canonical identifiers remain stable. Each name has its
+   own L1 LRU; sub-namespaces share that limit.
+   Different options for an existing name throw.
+4. Set finite `maxItems`: `1` for one list or success marker, a positive
+   `*_CACHE_MAX_SIZE` environment setting for request-keyed scenarios. Counts
+   limit entries, not bytes; Redis retention is controlled by TTL/server policy.
+5. Cache JSON-compatible data. Reconstruct Maps and Effect Options outside the
+   cache. Health factories return a success marker, never `undefined`. Preserve
+   existing exception contracts with the shared `getOrSet` wrapper.
+6. Normalize every key input that affects the result. Use `cacheKey` to hash
+   original JSON tuples before case normalization, sorting/de-duplicating set-like lists. Include locale
+   or configuration scope when it changes the cached value. Hashing identifiers
+   does not anonymize payloads; do not log request-dependent keys, payloads or
+   raw errors. Cache diagnostics show only explicitly allowlisted static keys
+   in development; all other keys are redacted.
+7. Set TTL per scenario. Grace is opt-in according to freshness requirements;
+   do not serve stale health or eligibility by default. Keep audit and other
+   side effects outside factories so they run on hits.
+8. Test with real caching behavior: equivalent keys hit, different keys miss,
+   expiry and factory failures trigger fresh reads, and serialization preserves
+   public types. Use the opt-in Redis integration to verify independent pod-like
+   processes, invalidation, reconnects and privacy. The native cold-miss lock is
+   per process; it is not a distributed mutex.
 
 ## Example
 
 ```ts
-private init(): void {
-  const fetchItems = createMemoized(this.fetchItems, {
-    maxSize: this.serverConfig.LOOKUP_SVC_ITEM_CACHE_MAX_SIZE,
-    async: true,
-    expiresMs: 1000 * this.serverConfig.LOOKUP_SVC_ITEM_CACHE_TTL_SECONDS,
-    key: (ids) => [...new Set(ids)].toSorted(),
-  });
-  fetchItems.cache.on('add', () => this.log.debug('Item cache entry created'));
-  this.fetchItems = fetchItems;
+class ItemService {
+  private readonly itemsCache: GlobalCache;
+
+  constructor(
+    @inject(TYPES.CacheFactory) cacheFactory: CacheFactory,
+    private readonly serverConfig: ServerConfig,
+    private readonly repository: ItemRepository,
+  ) {
+    this.itemsCache = cacheFactory.getGlobalCache('ITEM_SERVICE_BY_ID', {
+      mode: 'shared',
+      maxItems: serverConfig.LOOKUP_SVC_ITEM_CACHE_MAX_SIZE,
+    });
+  }
+
+  async fetchItem(id: string): Promise<ItemDto> {
+    return await getOrSet(this.itemsCache, {
+      key: cacheKey([id]),
+      ttl: secondsToMilliseconds(this.serverConfig.LOOKUP_SVC_ITEM_CACHE_TTL_SECONDS),
+      factory: async () => await this.repository.fetchItem(id),
+    });
+  }
 }
 ```
 
 ## Review checklist
 
-- No direct `micro-memoize` import and no `Infinity` size.
-- The key is value-based, normalized and complete.
-- Side effects are not cached.
-- Tests prove hits, misses and side effects on hits.
+- Cache mode, names, capacities and TTLs are explicit.
+- Keys are normalized, complete and free of raw request identifiers.
+- Public types survive JSON round trips; local class identity is preserved.
+- Cache-backed APIs and consumers consistently await native BentoCache methods.
+- Health is pod-local, failures remain visible, and access side effects run on hits.
+- Shared caches reuse the Redis singleton and invalidate peer L1 entries.
+- Diagnostics contain no request-dependent keys, payloads or unapproved log attributes.
+- Service tests use the shared isolated `createTestCacheFactory()` helper
+  rather than global-cache module mocks.
+- Relevant tests pass; unavailable Redis/Sentinel verification is reported.

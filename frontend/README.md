@@ -169,6 +169,18 @@ Check [Authentication.md](other/docs/Authentication.md) before changing local
 authentication. Keep mock values local and use environment variables for all
 service credentials and endpoints.
 
+## Server-side caches
+
+Shared API caches keep a bounded in-memory L1 per pod and use Redis for shared
+L2 data and invalidation when the application Redis client is available. Without
+Redis, they remain memory-only; health-check caches are always memory-only.
+Redis cache namespaces use `OTEL_SERVICE_NAME`, `OTEL_ENVIRONMENT`, and
+`BUILD_VERSION`. Replicas of the same deployment and build must share these
+values; different environments or builds intentionally use separate namespaces.
+Do not include per-pod identifiers. See
+[Contributing: Server-side caching](CONTRIBUTING.md#server-side-caching) for
+cache configuration and implementation guidance.
+
 ## Local telemetry
 
 Optional Podman Compose stack sends frontend logs, metrics, and traces through
