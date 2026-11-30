@@ -38,7 +38,7 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   appContainer.get(TYPES.AuditService).createAudit(AUDIT_EVENT_PAGE_VIEW_APPLICATION_INDEX);
 
   const applicationYearService = appContainer.get(TYPES.ApplicationYearService);
-  const applicationYear = applicationYearService.getIntakeApplicationYear(getCurrentDateString());
+  const applicationYear = await applicationYearService.getIntakeApplicationYear(getCurrentDateString());
 
   // Only require client application if within renewal period, otherwise intake period does not require client application.
   let clientApplication: ClientApplicationRenewalEligibleDto | undefined;

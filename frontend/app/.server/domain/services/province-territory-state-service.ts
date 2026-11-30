@@ -1,6 +1,8 @@
 import { Option } from 'effect';
 import { inject, injectable } from 'inversify';
 
+import { cacheKey, getOrSet } from '~/.server/caching/cache';
+import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import type { ProvinceTerritoryStateDto, ProvinceTerritoryStateLocalizedDto } from '~/.server/domain/dtos';
@@ -10,8 +12,6 @@ import type { ProvinceTerritoryStateRepository } from '~/.server/domain/reposito
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { ATTR_CDCP_CACHE_ITEM_TTL_MS, ATTR_CDCP_CACHE_LIST_TTL_MS, ATTR_CDCP_LOCALE, ATTR_CDCP_REFERENCE_COUNT } from '~/.server/logging/log-attributes';
-import { createMemoized } from '~/.server/utils/memoize-utils';
-import type { MemoizedFunction } from '~/.server/utils/memoize-utils';
 
 /**
  * Service interface for managing province territory state data.
@@ -90,46 +90,30 @@ export class DefaultProvinceTerritoryStateService implements ProvinceTerritorySt
     @inject(TYPES.ProvinceTerritoryStateDtoMapper) provinceTerritoryStateDtoMapper: ProvinceTerritoryStateDtoMapper,
     @inject(TYPES.ProvinceTerritoryStateRepository) provinceTerritoryStateRepository: ProvinceTerritoryStateRepository,
     @inject(TYPES.ServerConfig) serverConfig: Pick<ServerConfig, 'LOOKUP_SVC_ALL_PROVINCE_TERRITORY_STATES_CACHE_TTL_SECONDS' | 'LOOKUP_SVC_PROVINCE_TERRITORY_STATE_CACHE_TTL_SECONDS' | 'LOOKUP_SVC_PROVINCE_TERRITORY_STATE_CACHE_MAX_SIZE'>,
+    @inject(TYPES.CacheFactory) cacheFactory: CacheFactory,
   ) {
     this.log = createLogger('DefaultProvinceTerritoryStateService');
     this.provinceTerritoryStateDtoMapper = provinceTerritoryStateDtoMapper;
     this.provinceTerritoryStateRepository = provinceTerritoryStateRepository;
     this.serverConfig = serverConfig;
-    this.init();
+    this.init(cacheFactory);
   }
 
-  private init(): void {
+  private init(cacheFactory: CacheFactory): void {
     const allProvinceTerritoryStatesCacheTTL = 1000 * this.serverConfig.LOOKUP_SVC_ALL_PROVINCE_TERRITORY_STATES_CACHE_TTL_SECONDS;
     const provinceTerritoryStateCacheTTL = 1000 * this.serverConfig.LOOKUP_SVC_PROVINCE_TERRITORY_STATE_CACHE_TTL_SECONDS;
 
     this.log.debug('Reference cache configured', { [ATTR_CDCP_CACHE_LIST_TTL_MS]: allProvinceTerritoryStatesCacheTTL, [ATTR_CDCP_CACHE_ITEM_TTL_MS]: provinceTerritoryStateCacheTTL });
 
-    this.listProvinceTerritoryStates = createMemoized(this.listProvinceTerritoryStates, {
-      maxSize: 1,
-      async: true,
-      expiresMs: allProvinceTerritoryStatesCacheTTL,
-    });
-
-    type MemoizedListProvinceTerritoryStates = MemoizedFunction<typeof this.listProvinceTerritoryStates>;
-    (this.listProvinceTerritoryStates as MemoizedListProvinceTerritoryStates).cache.on('add', () => this.log.debug('Creating new listProvinceTerritoryStates memo'));
-
-    this.getProvinceTerritoryStateById = createMemoized(this.getProvinceTerritoryStateById, {
-      async: true,
-      maxSize: this.serverConfig.LOOKUP_SVC_PROVINCE_TERRITORY_STATE_CACHE_MAX_SIZE,
-      expiresMs: provinceTerritoryStateCacheTTL,
-    });
-
-    type MemoizedGetProvinceTerritoryStateById = MemoizedFunction<typeof this.getProvinceTerritoryStateById>;
-    (this.getProvinceTerritoryStateById as MemoizedGetProvinceTerritoryStateById).cache.on('add', () => this.log.debug('Creating new getProvinceTerritoryStateById memo'));
-
-    this.getProvinceTerritoryStateByCode = createMemoized(this.getProvinceTerritoryStateByCode, {
-      async: true,
-      maxSize: this.serverConfig.LOOKUP_SVC_PROVINCE_TERRITORY_STATE_CACHE_MAX_SIZE,
-      expiresMs: provinceTerritoryStateCacheTTL,
-    });
-
-    type MemoizedGetProvinceTerritoryStateByCode = MemoizedFunction<typeof this.getProvinceTerritoryStateByCode>;
-    (this.getProvinceTerritoryStateByCode as MemoizedGetProvinceTerritoryStateByCode).cache.on('add', () => this.log.debug('Creating new getProvinceTerritoryStateByCode memo'));
+    const allStatesCache = cacheFactory.getGlobalCache('PROVINCE_TERRITORY_STATE_SERVICE_ALL', { maxItems: 1, mode: 'shared' });
+    const stateByIdCache = cacheFactory.getGlobalCache('PROVINCE_TERRITORY_STATE_SERVICE_BY_ID', { maxItems: this.serverConfig.LOOKUP_SVC_PROVINCE_TERRITORY_STATE_CACHE_MAX_SIZE, mode: 'shared' });
+    const stateByCodeCache = cacheFactory.getGlobalCache('PROVINCE_TERRITORY_STATE_SERVICE_BY_CODE', { maxItems: this.serverConfig.LOOKUP_SVC_PROVINCE_TERRITORY_STATE_CACHE_MAX_SIZE, mode: 'shared' });
+    const listProvinceTerritoryStates = this.listProvinceTerritoryStates.bind(this);
+    const getProvinceTerritoryStateById = this.getProvinceTerritoryStateById.bind(this);
+    const getProvinceTerritoryStateByCode = this.getProvinceTerritoryStateByCode.bind(this);
+    this.listProvinceTerritoryStates = async () => await getOrSet(allStatesCache, { key: 'ALL', factory: listProvinceTerritoryStates, ttl: allProvinceTerritoryStatesCacheTTL });
+    this.getProvinceTerritoryStateById = async (id) => await getOrSet(stateByIdCache, { key: cacheKey([id]), factory: async () => await getProvinceTerritoryStateById(id), ttl: provinceTerritoryStateCacheTTL });
+    this.getProvinceTerritoryStateByCode = async (code) => await getOrSet(stateByCodeCache, { key: cacheKey([code]), factory: async () => await getProvinceTerritoryStateByCode(code), ttl: provinceTerritoryStateCacheTTL });
 
     this.log.debug('DefaultProvinceTerritoryStateService initiated.');
   }

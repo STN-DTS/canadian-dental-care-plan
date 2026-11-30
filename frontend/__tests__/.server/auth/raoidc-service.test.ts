@@ -12,15 +12,18 @@ import type { RaoidcService } from '~/.server/auth/raoidc-service';
 import type { ServerConfig } from '~/.server/configs';
 import type { HttpClient } from '~/.server/http';
 import { generateCryptoKey, generateJwkId } from '~/.server/utils/crypto-utils';
-import type { MemoizedFunction } from '~/.server/utils/memoize-utils';
 import type { IdToken, JWKSet, ServerMetadata, UserinfoToken } from '~/.server/utils/raoidc-utils';
 import { fetchAccessToken, fetchServerMetadata, fetchUserInfo, generateAuthorizationRequest, generateCodeChallenge, generateRandomState } from '~/.server/utils/raoidc-utils';
 import { ErrorCodes } from '~/errors/error-codes';
 import { expandTemplate } from '~/utils/string-utils';
 
-vi.mock(import('node:crypto'), async () => {
+import { createTestCacheFactory } from '../caching/fixtures/test-cache-factory';
+import type { TestCacheFactory } from '../caching/fixtures/test-cache-factory';
+
+vi.mock(import('node:crypto'), async (importOriginal) => {
+  const actual = await importOriginal();
   const { mockDeep } = await import('vitest-mock-extended');
-  return await mockDeep();
+  return { ...actual, subtle: mockDeep<typeof actual.subtle>() };
 });
 
 vi.mock(import('react-router'), async (importOriginal) => {
@@ -31,7 +34,6 @@ vi.mock(import('react-router'), async (importOriginal) => {
   };
 });
 
-vi.mock(import('micro-memoize'));
 vi.mock(import('~/.server/utils/crypto-utils'));
 vi.mock(import('~/.server/utils/raoidc-utils'));
 vi.mock(import('~/utils/string-utils'));
@@ -48,27 +50,61 @@ describe('DefaultRaoidcService', () => {
 
   let mockHttpClient: MockProxy<HttpClient>;
   let service: RaoidcService;
+  let cacheFactory: TestCacheFactory;
 
   beforeEach(() => {
+    cacheFactory = createTestCacheFactory();
     mockHttpClient = mock<HttpClient>();
-    service = new DefaultRaoidcService(mockServerConfig, mockHttpClient);
+    service = new DefaultRaoidcService(mockServerConfig, mockHttpClient, cacheFactory);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await cacheFactory.close();
     vi.resetAllMocks();
     vi.clearAllMocks();
   });
 
-  describe('constructor', () => {
-    it('sets the correct expires for memoize options', () => {
-      class DefaultRaoidcServiceTest extends DefaultRaoidcService {
-        public readonly fetchServerMetadataTest = this.fetchServerMetadata;
-      }
+  describe('metadata cache', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ now: Temporal.Instant.from('2026-11-25T00:00:00Z') });
+      vi.mocked(generateCodeChallenge).mockReturnValue({ codeChallenge: 'challenge', codeVerifier: 'verifier' });
+      vi.mocked(fetchServerMetadata).mockResolvedValue({
+        serverMetadata: {
+          authorization_endpoint: 'https://example.com/authorize',
+          issuer: 'https://example.com',
+          jwks_uri: 'https://example.com/jwks',
+          token_endpoint: 'https://example.com/token',
+          userinfo_endpoint: 'https://example.com/userinfo',
+        },
+        jwkSet: { keys: [] },
+      });
+    });
 
-      const serviceTest = new DefaultRaoidcServiceTest(mockServerConfig, mockHttpClient);
+    it('reuses metadata and refreshes it after the configured TTL', async () => {
+      await service.generateSigninRequest('https://example.com/callback');
+      await vi.advanceTimersByTimeAsync(9999);
+      await service.generateSigninRequest('https://example.com/other-callback');
+      expect(fetchServerMetadata).toHaveBeenCalledOnce();
+      expect(generateCodeChallenge).toHaveBeenCalledTimes(2);
 
-      // Act and Assert
-      expect((serviceTest.fetchServerMetadataTest as MemoizedFunction<typeof serviceTest.fetchServerMetadataTest>).options.expires).toBe(10_000); // 10 seconds in milliseconds
+      await vi.advanceTimersByTimeAsync(2);
+      await service.generateSigninRequest('https://example.com/callback');
+      expect(fetchServerMetadata).toHaveBeenCalledTimes(2);
+    });
+
+    it('retries metadata retrieval after a failure without replacing the error', async () => {
+      const error = new Error('Synthetic metadata failure');
+      vi.mocked(fetchServerMetadata).mockRejectedValueOnce(error);
+      await expect(service.generateSigninRequest('https://example.com/callback')).rejects.toBe(error);
+      await service.generateSigninRequest('https://example.com/callback');
+      expect(fetchServerMetadata).toHaveBeenCalledTimes(2);
+    });
+
+    it('keys metadata by the authorization server URL', async () => {
+      await service.generateSigninRequest('https://example.com/callback');
+      const otherService = new DefaultRaoidcService({ ...mockServerConfig, AUTH_RAOIDC_BASE_URL: 'https://example.com/other-auth' }, mockHttpClient, cacheFactory);
+      await otherService.generateSigninRequest('https://example.com/callback');
+      expect(fetchServerMetadata).toHaveBeenCalledTimes(2);
     });
   });
 

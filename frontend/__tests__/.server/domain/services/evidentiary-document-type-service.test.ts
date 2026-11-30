@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import type { ServerConfig } from '~/.server/configs';
@@ -9,7 +9,8 @@ import type { EvidentiaryDocumentTypeRepository } from '~/.server/domain/reposit
 import { DefaultEvidentiaryDocumentTypeService } from '~/.server/domain/services';
 import { EVIDENTIARY_DOCUMENT_TYPE_STATUS } from '~/constants/evidentiary-document-type';
 
-vi.mock(import('micro-memoize'));
+import { createTestCacheFactory } from '../../caching/fixtures/test-cache-factory';
+import type { TestCacheFactory } from '../../caching/fixtures/test-cache-factory';
 
 function names(dtos: ReadonlyArray<EvidentiaryDocumentTypeLocalizedDto>) {
   return dtos.map(({ name }) => name);
@@ -25,6 +26,16 @@ describe('DefaultEvidentiaryDocumentTypeService', () => {
     LOOKUP_SVC_EVIDENTIARY_DOCUMENT_TYPE_CACHE_TTL_SECONDS: 5,
     LOOKUP_SVC_EVIDENTIARY_DOCUMENT_TYPE_CACHE_MAX_SIZE: 10,
   };
+
+  let cacheFactory: TestCacheFactory;
+
+  beforeEach(() => {
+    cacheFactory = createTestCacheFactory();
+  });
+
+  afterEach(async () => {
+    await cacheFactory.close();
+  });
 
   const entities: ReadonlyArray<EvidentiaryDocumentTypeEntity> = [
     {
@@ -58,13 +69,29 @@ describe('DefaultEvidentiaryDocumentTypeService', () => {
   const inactiveDtos: ReadonlyArray<EvidentiaryDocumentTypeDto> = [{ id: 'inactive-1', code: 'INACTIVE-1', nameEn: 'Inactive one', nameFr: 'Inactif un', status: EVIDENTIARY_DOCUMENT_TYPE_STATUS.inactive }];
   const allDtos = [...activeDtos, ...inactiveDtos];
 
+  it('reuses the list for status filtering and refreshes it after the TTL', async () => {
+    vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z') });
+    const repository = mock<EvidentiaryDocumentTypeRepository>();
+    repository.listAllEvidentiaryDocumentTypes.mockResolvedValue(entities);
+    const mapper = mock<EvidentiaryDocumentTypeDtoMapper>();
+    mapper.mapEvidentiaryDocumentTypeEntitiesToEvidentiaryDocumentTypeDtos.mockReturnValue(allDtos);
+    const service = new DefaultEvidentiaryDocumentTypeService(mapper, repository, mockServerConfig, cacheFactory);
+
+    await expect(service.listEvidentiaryDocumentTypesByStatus(EVIDENTIARY_DOCUMENT_TYPE_STATUS.active)).resolves.toEqual(activeDtos);
+    await expect(service.listEvidentiaryDocumentTypesByStatus(EVIDENTIARY_DOCUMENT_TYPE_STATUS.inactive)).resolves.toEqual(inactiveDtos);
+    expect(repository.listAllEvidentiaryDocumentTypes).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(10_001);
+    await service.listEvidentiaryDocumentTypes();
+    expect(repository.listAllEvidentiaryDocumentTypes).toHaveBeenCalledTimes(2);
+  });
+
   function createService(localizedDtos: ReadonlyArray<EvidentiaryDocumentTypeLocalizedDto>, serverConfig = mockServerConfig) {
     const repository = mock<EvidentiaryDocumentTypeRepository>();
     repository.listAllEvidentiaryDocumentTypes.mockResolvedValueOnce(entities);
     const mapper = mock<EvidentiaryDocumentTypeDtoMapper>();
     mapper.mapEvidentiaryDocumentTypeEntitiesToEvidentiaryDocumentTypeDtos.mockReturnValueOnce(allDtos);
     mapper.mapEvidentiaryDocumentTypeDtosToEvidentiaryDocumentTypeLocalizedDtos.mockReturnValueOnce(localizedDtos);
-    return { mapper, service: new DefaultEvidentiaryDocumentTypeService(mapper, repository, serverConfig) };
+    return { mapper, service: new DefaultEvidentiaryDocumentTypeService(mapper, repository, serverConfig, cacheFactory) };
   }
 
   it('lists all evidentiary document types without filtering', async () => {
@@ -72,7 +99,7 @@ describe('DefaultEvidentiaryDocumentTypeService', () => {
     repository.listAllEvidentiaryDocumentTypes.mockResolvedValueOnce(entities);
     const mapper = mock<EvidentiaryDocumentTypeDtoMapper>();
     mapper.mapEvidentiaryDocumentTypeEntitiesToEvidentiaryDocumentTypeDtos.mockReturnValueOnce(allDtos);
-    const service = new DefaultEvidentiaryDocumentTypeService(mapper, repository, mockServerConfig);
+    const service = new DefaultEvidentiaryDocumentTypeService(mapper, repository, mockServerConfig, cacheFactory);
 
     await expect(service.listEvidentiaryDocumentTypes()).resolves.toEqual(allDtos);
     expect(repository.listAllEvidentiaryDocumentTypes).toHaveBeenCalledOnce();
@@ -93,7 +120,7 @@ describe('DefaultEvidentiaryDocumentTypeService', () => {
     repository.listAllEvidentiaryDocumentTypes.mockResolvedValueOnce(entities);
     const mapper = mock<EvidentiaryDocumentTypeDtoMapper>();
     mapper.mapEvidentiaryDocumentTypeEntitiesToEvidentiaryDocumentTypeDtos.mockReturnValueOnce(allDtos);
-    const service = new DefaultEvidentiaryDocumentTypeService(mapper, repository, mockServerConfig);
+    const service = new DefaultEvidentiaryDocumentTypeService(mapper, repository, mockServerConfig, cacheFactory);
 
     await expect(service.listEvidentiaryDocumentTypesByStatus(status)).resolves.toEqual(expectedDtos);
     expect(repository.listAllEvidentiaryDocumentTypes).toHaveBeenCalledOnce();
@@ -105,7 +132,7 @@ describe('DefaultEvidentiaryDocumentTypeService', () => {
     repository.listAllEvidentiaryDocumentTypes.mockResolvedValueOnce([]);
     const mapper = mock<EvidentiaryDocumentTypeDtoMapper>();
     mapper.mapEvidentiaryDocumentTypeEntitiesToEvidentiaryDocumentTypeDtos.mockReturnValueOnce([]);
-    const service = new DefaultEvidentiaryDocumentTypeService(mapper, repository, mockServerConfig);
+    const service = new DefaultEvidentiaryDocumentTypeService(mapper, repository, mockServerConfig, cacheFactory);
 
     await expect(service.listEvidentiaryDocumentTypesByStatus(EVIDENTIARY_DOCUMENT_TYPE_STATUS.active)).resolves.toEqual([]);
     expect(mapper.mapEvidentiaryDocumentTypeEntitiesToEvidentiaryDocumentTypeDtos).toHaveBeenCalledExactlyOnceWith([]);
@@ -119,7 +146,7 @@ describe('DefaultEvidentiaryDocumentTypeService', () => {
     const mapper = mock<EvidentiaryDocumentTypeDtoMapper>();
     mapper.mapEvidentiaryDocumentTypeEntitiesToEvidentiaryDocumentTypeDtos.mockReturnValueOnce(allDtos);
     mapper.mapEvidentiaryDocumentTypeDtosToEvidentiaryDocumentTypeLocalizedDtos.mockReturnValueOnce(localizedDtos);
-    const service = new DefaultEvidentiaryDocumentTypeService(mapper, repository, mockServerConfig);
+    const service = new DefaultEvidentiaryDocumentTypeService(mapper, repository, mockServerConfig, cacheFactory);
 
     await expect(service.listLocalizedEvidentiaryDocumentTypesByStatus(EVIDENTIARY_DOCUMENT_TYPE_STATUS.inactive, locale)).resolves.toEqual(localizedDtos);
     expect(repository.listAllEvidentiaryDocumentTypes).toHaveBeenCalledOnce();

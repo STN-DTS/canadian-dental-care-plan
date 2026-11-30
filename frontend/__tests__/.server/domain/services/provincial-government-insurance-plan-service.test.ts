@@ -1,5 +1,5 @@
 import { Option } from 'effect';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import type { ServerConfig } from '~/.server/configs';
@@ -8,9 +8,9 @@ import { ProvincialGovernmentInsurancePlanNotFoundException } from '~/.server/do
 import type { ProvincialGovernmentInsurancePlanDtoMapper } from '~/.server/domain/mappers';
 import type { GovernmentInsurancePlanRepository } from '~/.server/domain/repositories';
 import { DefaultProvincialGovernmentInsurancePlanService } from '~/.server/domain/services';
-import type { MemoizedFunction } from '~/.server/utils/memoize-utils';
 
-vi.mock(import('micro-memoize'));
+import { createTestCacheFactory } from '../../caching/fixtures/test-cache-factory';
+import type { TestCacheFactory } from '../../caching/fixtures/test-cache-factory';
 
 describe('DefaultProvincialGovernmentInsurancePlanService', () => {
   const mockServerConfig: Pick<
@@ -22,16 +22,46 @@ describe('DefaultProvincialGovernmentInsurancePlanService', () => {
     LOOKUP_SVC_PROVINCIAL_GOVERNMENT_INSURANCE_PLAN_CACHE_MAX_SIZE: 10,
   };
 
-  describe('constructor', () => {
-    it('sets the correct expires for memoize options', () => {
-      const mockProvincialGovernmentInsurancePlanDtoMapper = mock<ProvincialGovernmentInsurancePlanDtoMapper>();
-      const mockGovernmentInsurancePlanRepository = mock<GovernmentInsurancePlanRepository>();
+  let cacheFactory: TestCacheFactory;
 
-      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig); // Act and Assert
+  beforeEach(() => {
+    cacheFactory = createTestCacheFactory();
+  });
 
-      expect((service.listProvincialGovernmentInsurancePlans as MemoizedFunction<typeof service.listProvincialGovernmentInsurancePlans>).options.expires).toBe(10_000); // 10 seconds in milliseconds
-      expect((service.getProvincialGovernmentInsurancePlanById as MemoizedFunction<typeof service.getProvincialGovernmentInsurancePlanById>).options.expires).toBe(5000); // 5 seconds in milliseconds
-      expect((service.getProvincialGovernmentInsurancePlanById as MemoizedFunction<typeof service.getProvincialGovernmentInsurancePlanById>).options.maxSize).toBe(10);
+  afterEach(async () => {
+    await cacheFactory.close();
+  });
+
+  describe('cache', () => {
+    it('reconstructs Options on hits and expires keyed entries', async () => {
+      vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z') });
+      const service = new DefaultProvincialGovernmentInsurancePlanService(mock<ProvincialGovernmentInsurancePlanDtoMapper>(), mock<GovernmentInsurancePlanRepository>(), mockServerConfig, cacheFactory);
+      const dto: ProvincialGovernmentInsurancePlanDto = { id: '1', nameEn: 'Plan', nameFr: 'Plan', provinceTerritoryStateId: '10' };
+      const list = vi.spyOn(service, 'listProvincialGovernmentInsurancePlans').mockResolvedValue([dto]);
+
+      const first = await service.findProvincialGovernmentInsurancePlanById('1');
+      const second = await service.findProvincialGovernmentInsurancePlanById('1');
+      expect(first).toEqual(Option.some(dto));
+      expect(second).toEqual(first);
+      expect(second).not.toBe(first);
+      await expect(service.getProvincialGovernmentInsurancePlanById('1')).resolves.toEqual(dto);
+      await expect(service.getProvincialGovernmentInsurancePlanById('1')).resolves.toEqual(dto);
+      expect(list).toHaveBeenCalledOnce();
+
+      await vi.advanceTimersByTimeAsync(5001);
+      await service.getProvincialGovernmentInsurancePlanById('1');
+      expect(list).toHaveBeenCalledTimes(2);
+    });
+
+    it('caches null misses while preserving the not-found exception', async () => {
+      const service = new DefaultProvincialGovernmentInsurancePlanService(mock<ProvincialGovernmentInsurancePlanDtoMapper>(), mock<GovernmentInsurancePlanRepository>(), mockServerConfig, cacheFactory);
+      const list = vi.spyOn(service, 'listProvincialGovernmentInsurancePlans').mockResolvedValue([]);
+
+      await expect(service.findProvincialGovernmentInsurancePlanById('missing')).resolves.toEqual(Option.none());
+      await expect(service.findProvincialGovernmentInsurancePlanById('missing')).resolves.toEqual(Option.none());
+      await expect(service.getProvincialGovernmentInsurancePlanById('missing')).rejects.toThrow(ProvincialGovernmentInsurancePlanNotFoundException);
+      await expect(service.getProvincialGovernmentInsurancePlanById('missing')).rejects.toThrow(ProvincialGovernmentInsurancePlanNotFoundException);
+      expect(list).toHaveBeenCalledOnce();
     });
   });
 
@@ -77,7 +107,7 @@ describe('DefaultProvincialGovernmentInsurancePlanService', () => {
       const mockProvincialGovernmentInsurancePlanDtoMapper = mock<ProvincialGovernmentInsurancePlanDtoMapper>();
       mockProvincialGovernmentInsurancePlanDtoMapper.mapGovernmentInsurancePlanEntitiesToProvincialGovernmentInsurancePlanDtos.mockReturnValueOnce(mockDtos);
 
-      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig);
+      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig, cacheFactory);
 
       const dtos = await service.listProvincialGovernmentInsurancePlans();
 
@@ -125,7 +155,7 @@ describe('DefaultProvincialGovernmentInsurancePlanService', () => {
       const mockProvincialGovernmentInsurancePlanDtoMapper = mock<ProvincialGovernmentInsurancePlanDtoMapper>();
       mockProvincialGovernmentInsurancePlanDtoMapper.mapGovernmentInsurancePlanEntitiesToProvincialGovernmentInsurancePlanDtos.mockReturnValueOnce(mockDtos);
 
-      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig);
+      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig, cacheFactory);
 
       const dto = await service.getProvincialGovernmentInsurancePlanById(id);
 
@@ -147,7 +177,7 @@ describe('DefaultProvincialGovernmentInsurancePlanService', () => {
       const mockProvincialGovernmentInsurancePlanDtoMapper = mock<ProvincialGovernmentInsurancePlanDtoMapper>();
       mockProvincialGovernmentInsurancePlanDtoMapper.mapGovernmentInsurancePlanEntitiesToProvincialGovernmentInsurancePlanDtos.mockReturnValueOnce([]);
 
-      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig);
+      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig, cacheFactory);
 
       await expect(service.getProvincialGovernmentInsurancePlanById(id)).rejects.toThrow(ProvincialGovernmentInsurancePlanNotFoundException);
       expect(mockGovernmentInsurancePlanRepository.listAllGovernmentInsurancePlans).toHaveBeenCalledOnce();
@@ -180,7 +210,7 @@ describe('DefaultProvincialGovernmentInsurancePlanService', () => {
       const mockProvincialGovernmentInsurancePlanDtoMapper = mock<ProvincialGovernmentInsurancePlanDtoMapper>();
       mockProvincialGovernmentInsurancePlanDtoMapper.mapGovernmentInsurancePlanEntitiesToProvincialGovernmentInsurancePlanDtos.mockReturnValueOnce(mockDtos);
 
-      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig);
+      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig, cacheFactory);
 
       const dto = await service.findProvincialGovernmentInsurancePlanById(id);
 
@@ -202,7 +232,7 @@ describe('DefaultProvincialGovernmentInsurancePlanService', () => {
       const mockProvincialGovernmentInsurancePlanDtoMapper = mock<ProvincialGovernmentInsurancePlanDtoMapper>();
       mockProvincialGovernmentInsurancePlanDtoMapper.mapGovernmentInsurancePlanEntitiesToProvincialGovernmentInsurancePlanDtos.mockReturnValueOnce([]);
 
-      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig);
+      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig, cacheFactory);
 
       const dto = await service.findProvincialGovernmentInsurancePlanById(id);
 
@@ -250,7 +280,7 @@ describe('DefaultProvincialGovernmentInsurancePlanService', () => {
       mockProvincialGovernmentInsurancePlanDtoMapper.mapGovernmentInsurancePlanEntitiesToProvincialGovernmentInsurancePlanDtos.mockReturnValueOnce(mockDtos);
       mockProvincialGovernmentInsurancePlanDtoMapper.mapProvincialGovernmentInsurancePlanDtosToProvincialGovernmentInsurancePlanLocalizedDtos.mockReturnValueOnce(mockLocalizedDtos);
 
-      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig);
+      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig, cacheFactory);
 
       const dtos = await service.listAndSortLocalizedProvincialGovernmentInsurancePlans('en');
 
@@ -306,7 +336,7 @@ describe('DefaultProvincialGovernmentInsurancePlanService', () => {
       mockProvincialGovernmentInsurancePlanDtoMapper.mapGovernmentInsurancePlanEntitiesToProvincialGovernmentInsurancePlanDtos.mockReturnValueOnce(mockDtos);
       mockProvincialGovernmentInsurancePlanDtoMapper.mapProvincialGovernmentInsurancePlanDtoToProvincialGovernmentInsurancePlanLocalizedDto.mockReturnValueOnce(mockLocalizedDto);
 
-      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig);
+      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig, cacheFactory);
 
       const dto = await service.findLocalizedProvincialGovernmentInsurancePlanById(id, 'en');
 
@@ -324,7 +354,7 @@ describe('DefaultProvincialGovernmentInsurancePlanService', () => {
       const mockProvincialGovernmentInsurancePlanDtoMapper = mock<ProvincialGovernmentInsurancePlanDtoMapper>();
       mockProvincialGovernmentInsurancePlanDtoMapper.mapGovernmentInsurancePlanEntitiesToProvincialGovernmentInsurancePlanDtos.mockReturnValueOnce([]);
 
-      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig);
+      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig, cacheFactory);
 
       const dto = await service.findLocalizedProvincialGovernmentInsurancePlanById(id, 'en');
 
@@ -354,7 +384,7 @@ describe('DefaultProvincialGovernmentInsurancePlanService', () => {
       mockProvincialGovernmentInsurancePlanDtoMapper.mapGovernmentInsurancePlanEntitiesToProvincialGovernmentInsurancePlanDtos.mockReturnValueOnce(mockDtos);
       mockProvincialGovernmentInsurancePlanDtoMapper.mapProvincialGovernmentInsurancePlanDtoToProvincialGovernmentInsurancePlanLocalizedDto.mockReturnValueOnce(mockLocalizedDto);
 
-      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig);
+      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig, cacheFactory);
 
       const dtos = await service.getLocalizedProvincialGovernmentInsurancePlanById('1', 'en');
 
@@ -371,7 +401,7 @@ describe('DefaultProvincialGovernmentInsurancePlanService', () => {
       const mockProvincialGovernmentInsurancePlanDtoMapper = mock<ProvincialGovernmentInsurancePlanDtoMapper>();
       mockProvincialGovernmentInsurancePlanDtoMapper.mapGovernmentInsurancePlanEntitiesToProvincialGovernmentInsurancePlanDtos.mockReturnValueOnce([]);
 
-      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig);
+      const service = new DefaultProvincialGovernmentInsurancePlanService(mockProvincialGovernmentInsurancePlanDtoMapper, mockGovernmentInsurancePlanRepository, mockServerConfig, cacheFactory);
 
       await expect(service.getLocalizedProvincialGovernmentInsurancePlanById('1', 'en')).rejects.toThrow(ProvincialGovernmentInsurancePlanNotFoundException);
       expect(mockGovernmentInsurancePlanRepository.listAllGovernmentInsurancePlans).toHaveBeenCalledOnce();

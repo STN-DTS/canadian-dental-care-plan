@@ -10,6 +10,7 @@ import type { RouteObject, ServerBuild } from 'react-router';
 
 import type { Logger } from 'winston';
 
+import type { GlobalCacheRegistry } from '~/.server/caching/global-cache';
 import type { RedisClient } from '~/.server/data/redis-client';
 import type { JsonValue, Store, StoreOptions } from '~/.server/data/store';
 import type { LoggingConfig } from '~/.server/logging/logging-config';
@@ -26,6 +27,7 @@ import type { ClientEnv } from '~/utils/env-utils';
 interface InstanceTypeMap {
   agnosticRoutes: ReadonlyArray<RouteObject>;
   clientEnv: ClientEnv;
+  globalCacheRegistry: GlobalCacheRegistry;
   loggingConfig: LoggingConfig;
   redisClient: RedisClient;
   serverBuild: ServerBuild;

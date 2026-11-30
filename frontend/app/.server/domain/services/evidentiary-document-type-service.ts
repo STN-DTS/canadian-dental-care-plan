@@ -1,6 +1,8 @@
 import { Option } from 'effect';
 import { inject, injectable } from 'inversify';
 
+import { cacheKey, getOrSet } from '~/.server/caching/cache';
+import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import type { EvidentiaryDocumentTypeDto, EvidentiaryDocumentTypeLocalizedDto } from '~/.server/domain/dtos';
@@ -10,8 +12,6 @@ import type { EvidentiaryDocumentTypeRepository } from '~/.server/domain/reposit
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { ATTR_CDCP_CACHE_ITEM_TTL_MS, ATTR_CDCP_CACHE_LIST_TTL_MS, ATTR_CDCP_LOCALE, ATTR_CDCP_REFERENCE_COUNT } from '~/.server/logging/log-attributes';
-import { createMemoized } from '~/.server/utils/memoize-utils';
-import type { MemoizedFunction } from '~/.server/utils/memoize-utils';
 import type { EvidentiaryDocumentTypeStatus } from '~/constants/evidentiary-document-type';
 
 /**
@@ -96,38 +96,28 @@ export class DefaultEvidentiaryDocumentTypeService implements EvidentiaryDocumen
       ServerConfig,
       'EVIDENTIARY_DOCUMENT_TYPE_CODE_OTHER' | 'LOOKUP_SVC_ALL_EVIDENTIARY_DOCUMENT_TYPES_CACHE_TTL_SECONDS' | 'LOOKUP_SVC_EVIDENTIARY_DOCUMENT_TYPE_CACHE_TTL_SECONDS' | 'LOOKUP_SVC_EVIDENTIARY_DOCUMENT_TYPE_CACHE_MAX_SIZE'
     >,
+    @inject(TYPES.CacheFactory) cacheFactory: CacheFactory,
   ) {
     this.log = createLogger('DefaultEvidentiaryDocumentTypeService');
     this.evidentiaryDocumentTypeDtoMapper = evidentiaryDocumentTypeDtoMapper;
     this.evidentiaryDocumentTypeRepository = evidentiaryDocumentTypeRepository;
     this.serverConfig = serverConfig;
-    this.init();
+    this.init(cacheFactory);
   }
 
-  private init(): void {
+  private init(cacheFactory: CacheFactory): void {
     // Configure caching for evidentiary document type operations
     const allEvidentiaryDocumentTypesCacheTTL = 1000 * this.serverConfig.LOOKUP_SVC_ALL_EVIDENTIARY_DOCUMENT_TYPES_CACHE_TTL_SECONDS;
     const evidentiaryDocumentTypeCacheTTL = 1000 * this.serverConfig.LOOKUP_SVC_EVIDENTIARY_DOCUMENT_TYPE_CACHE_TTL_SECONDS;
 
     this.log.debug('Reference cache configured', { [ATTR_CDCP_CACHE_LIST_TTL_MS]: allEvidentiaryDocumentTypesCacheTTL, [ATTR_CDCP_CACHE_ITEM_TTL_MS]: evidentiaryDocumentTypeCacheTTL });
 
-    this.listEvidentiaryDocumentTypes = createMemoized(this.listEvidentiaryDocumentTypes, {
-      maxSize: 1,
-      async: true,
-      expiresMs: allEvidentiaryDocumentTypesCacheTTL,
-    });
-
-    type MemoizedListEvidentiaryDocumentTypes = MemoizedFunction<typeof this.listEvidentiaryDocumentTypes>;
-    (this.listEvidentiaryDocumentTypes as MemoizedListEvidentiaryDocumentTypes).cache.on('add', () => this.log.debug('Creating new listEvidentiaryDocumentTypes memo'));
-
-    this.getEvidentiaryDocumentTypeById = createMemoized(this.getEvidentiaryDocumentTypeById, {
-      async: true,
-      maxSize: this.serverConfig.LOOKUP_SVC_EVIDENTIARY_DOCUMENT_TYPE_CACHE_MAX_SIZE,
-      expiresMs: evidentiaryDocumentTypeCacheTTL,
-    });
-
-    type MemoizedGetEvidentiaryDocumentTypeById = MemoizedFunction<typeof this.getEvidentiaryDocumentTypeById>;
-    (this.getEvidentiaryDocumentTypeById as MemoizedGetEvidentiaryDocumentTypeById).cache.on('add', () => this.log.debug('Creating new getEvidentiaryDocumentTypeById memo'));
+    const allTypesCache = cacheFactory.getGlobalCache('EVIDENTIARY_DOCUMENT_TYPE_SERVICE_ALL', { maxItems: 1, mode: 'shared' });
+    const typeCache = cacheFactory.getGlobalCache('EVIDENTIARY_DOCUMENT_TYPE_SERVICE_BY_ID', { maxItems: this.serverConfig.LOOKUP_SVC_EVIDENTIARY_DOCUMENT_TYPE_CACHE_MAX_SIZE, mode: 'shared' });
+    const listEvidentiaryDocumentTypes = this.listEvidentiaryDocumentTypes.bind(this);
+    const getEvidentiaryDocumentTypeById = this.getEvidentiaryDocumentTypeById.bind(this);
+    this.listEvidentiaryDocumentTypes = async () => await getOrSet(allTypesCache, { key: 'ALL', factory: listEvidentiaryDocumentTypes, ttl: allEvidentiaryDocumentTypesCacheTTL });
+    this.getEvidentiaryDocumentTypeById = async (id) => await getOrSet(typeCache, { key: cacheKey([id]), factory: async () => await getEvidentiaryDocumentTypeById(id), ttl: evidentiaryDocumentTypeCacheTTL });
 
     this.log.debug('DefaultEvidentiaryDocumentTypeService initiated.');
   }

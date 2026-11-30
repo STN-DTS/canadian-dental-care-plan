@@ -1,5 +1,7 @@
 import { inject, injectable } from 'inversify';
 
+import type { CacheFactory } from '~/.server/caching/cache-factory';
+import type { LocalCache } from '~/.server/caching/local-cache';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import type { ApplicationYearResultDto } from '~/.server/domain/dtos';
@@ -7,30 +9,30 @@ import type { ApplicationYearDtoMapper } from '~/.server/domain/mappers';
 import type { ApplicationYearRepository } from '~/.server/domain/repositories';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
-import { ATTR_CDCP_CACHE_TTL_MS } from '~/.server/logging/log-attributes';
-import { createMemoized } from '~/.server/utils/memoize-utils';
 
 export interface ApplicationYearService {
   /**
    * Fetches the intake application year DTO for a given date
    *
    * @param date The date sent to get the intake application year result in ISO 8601 format (e.g., "2024-12-25").
-   * @returns An `ApplicationYearResultDto` object containing the intake application year result DTO
+   * @returns A promise containing the intake application year result DTO
    * @throws {ApplicationYearNotFoundException} If no matching intake application year is found for the given date
    */
-  getIntakeApplicationYear(date: string): ApplicationYearResultDto;
+  getIntakeApplicationYear(date: string): Promise<ApplicationYearResultDto>;
 
   /**
    * Fetches the renewal application year DTO for a given date
    *
    * @param date The date sent to get the renewal application year result in ISO 8601 format (e.g., "2024-12-25").
-   * @returns An `ApplicationYearResultDto` object containing the renewal application year result DTO
+   * @returns A promise containing the renewal application year result DTO
    */
-  getRenewalApplicationYear(date: string): ApplicationYearResultDto;
+  getRenewalApplicationYear(date: string): Promise<ApplicationYearResultDto>;
 }
 
 @injectable()
 export class DefaultApplicationYearService implements ApplicationYearService {
+  private readonly intakeCache: LocalCache<ApplicationYearResultDto>;
+  private readonly renewalCache: LocalCache<ApplicationYearResultDto>;
   private readonly log: Logger;
   private readonly applicationYearDtoMapper: ApplicationYearDtoMapper;
   private readonly applicationYearRepository: ApplicationYearRepository;
@@ -40,51 +42,43 @@ export class DefaultApplicationYearService implements ApplicationYearService {
     @inject(TYPES.ApplicationYearDtoMapper) applicationYearDtoMapper: ApplicationYearDtoMapper,
     @inject(TYPES.ApplicationYearRepository) applicationYearRepository: ApplicationYearRepository,
     @inject(TYPES.ServerConfig) serverConfig: Pick<ServerConfig, 'LOOKUP_SVC_APPLICATION_YEAR_CACHE_TTL_SECONDS' | 'LOOKUP_SVC_APPLICATION_YEAR_CACHE_MAX_SIZE'>,
+    @inject(TYPES.CacheFactory) cacheFactory: CacheFactory,
   ) {
     this.log = createLogger('DefaultApplicationYearService');
     this.applicationYearDtoMapper = applicationYearDtoMapper;
     this.applicationYearRepository = applicationYearRepository;
     this.serverConfig = serverConfig;
-    this.init();
-  }
-
-  private init(): void {
-    this.log.debug('Reference cache configured', { [ATTR_CDCP_CACHE_TTL_MS]: 1000 * this.serverConfig.LOOKUP_SVC_APPLICATION_YEAR_CACHE_TTL_SECONDS });
-
-    const memoizedGetIntakeApplicationYear = createMemoized(this.getIntakeApplicationYear, {
-      maxSize: this.serverConfig.LOOKUP_SVC_APPLICATION_YEAR_CACHE_MAX_SIZE,
-      expiresMs: this.serverConfig.LOOKUP_SVC_APPLICATION_YEAR_CACHE_TTL_SECONDS * 1000,
+    this.intakeCache = cacheFactory.createLocalCache<ApplicationYearResultDto>({
+      maxItems: this.serverConfig.LOOKUP_SVC_APPLICATION_YEAR_CACHE_MAX_SIZE,
+      ttlMilliseconds: this.serverConfig.LOOKUP_SVC_APPLICATION_YEAR_CACHE_TTL_SECONDS * 1000,
     });
-    memoizedGetIntakeApplicationYear.cache.on('add', () => this.log.debug('Creating new getIntakeApplicationYear memo'));
-    this.getIntakeApplicationYear = memoizedGetIntakeApplicationYear;
-
-    const memoizedGetRenewalApplicationYear = createMemoized(this.getRenewalApplicationYear, {
-      maxSize: this.serverConfig.LOOKUP_SVC_APPLICATION_YEAR_CACHE_MAX_SIZE,
-      expiresMs: this.serverConfig.LOOKUP_SVC_APPLICATION_YEAR_CACHE_TTL_SECONDS * 1000,
+    this.renewalCache = cacheFactory.createLocalCache<ApplicationYearResultDto>({
+      maxItems: this.serverConfig.LOOKUP_SVC_APPLICATION_YEAR_CACHE_MAX_SIZE,
+      ttlMilliseconds: this.serverConfig.LOOKUP_SVC_APPLICATION_YEAR_CACHE_TTL_SECONDS * 1000,
     });
-    memoizedGetRenewalApplicationYear.cache.on('add', () => this.log.debug('Creating new getRenewalApplicationYear memo'));
-    this.getRenewalApplicationYear = memoizedGetRenewalApplicationYear;
-
-    this.log.debug('DefaultApplicationYearService initiated.');
   }
 
-  getIntakeApplicationYear(date: string): ApplicationYearResultDto {
-    this.log.trace('Finding intake application year results');
+  async getIntakeApplicationYear(date: string): Promise<ApplicationYearResultDto> {
+    return await this.intakeCache.getOrSet(date, () => {
+      this.log.trace('Finding intake application year results');
 
-    const intakeApplicationYearEntity = this.applicationYearRepository.getIntakeApplicationYear(date);
-    const intakeApplicationYearResultDto = this.applicationYearDtoMapper.mapApplicationYearResultEntityToApplicationYearResultDto(intakeApplicationYearEntity);
+      const intakeApplicationYearEntity = this.applicationYearRepository.getIntakeApplicationYear(date);
+      const intakeApplicationYearResultDto = this.applicationYearDtoMapper.mapApplicationYearResultEntityToApplicationYearResultDto(intakeApplicationYearEntity);
 
-    this.log.trace('Returning intake application year result');
-    return intakeApplicationYearResultDto;
+      this.log.trace('Returning intake application year result');
+      return intakeApplicationYearResultDto;
+    });
   }
 
-  getRenewalApplicationYear(date: string): ApplicationYearResultDto {
-    this.log.trace('Finding renewal application year results');
+  async getRenewalApplicationYear(date: string): Promise<ApplicationYearResultDto> {
+    return await this.renewalCache.getOrSet(date, () => {
+      this.log.trace('Finding renewal application year results');
 
-    const renewalApplicationYearEntity = this.applicationYearRepository.getRenewalApplicationYear(date);
-    const renewalApplicationYearResultDto = this.applicationYearDtoMapper.mapApplicationYearResultEntityToApplicationYearResultDto(renewalApplicationYearEntity);
+      const renewalApplicationYearEntity = this.applicationYearRepository.getRenewalApplicationYear(date);
+      const renewalApplicationYearResultDto = this.applicationYearDtoMapper.mapApplicationYearResultEntityToApplicationYearResultDto(renewalApplicationYearEntity);
 
-    this.log.trace('Returning renewal application year result');
-    return renewalApplicationYearResultDto;
+      this.log.trace('Returning renewal application year result');
+      return renewalApplicationYearResultDto;
+    });
   }
 }

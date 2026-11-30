@@ -1,19 +1,17 @@
 import type { HealthCheck } from '@dts-stn/health-checks';
 import { inject, injectable } from 'inversify';
 
+import { getOrSet } from '~/.server/caching/cache';
+import type { GlobalCache } from '~/.server/caching/cache';
+import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import type { CountryRepository } from '~/.server/domain/repositories';
-import { createLogger } from '~/.server/logging';
-import type { Logger } from '~/.server/logging';
-import { ATTR_CDCP_CACHE_TTL_MS } from '~/.server/logging/log-attributes';
 import { Traced } from '~/.server/observability/decorator';
-import { createMemoized } from '~/.server/utils/memoize-utils';
-import type { MemoizedFunction } from '~/.server/utils/memoize-utils';
 
 @injectable()
 export class CountryHealthCheck implements HealthCheck {
-  private readonly log: Logger;
+  private readonly healthCache: GlobalCache;
   private readonly serverConfig: Pick<ServerConfig, 'HEALTH_CACHE_TTL'>;
   private readonly countryRepository: CountryRepository;
   readonly name: string;
@@ -23,36 +21,24 @@ export class CountryHealthCheck implements HealthCheck {
     @inject(TYPES.ServerConfig)
     serverConfig: Pick<ServerConfig, 'HEALTH_CACHE_TTL'>,
     @inject(TYPES.CountryRepository) countryRepository: CountryRepository,
+    @inject(TYPES.CacheFactory) cacheFactory: CacheFactory,
   ) {
-    this.log = createLogger('CountryHealthCheck');
+    this.healthCache = cacheFactory.getGlobalCache('HEALTH_COUNTRY', { maxItems: 1, mode: 'memory' });
     this.serverConfig = serverConfig;
     this.countryRepository = countryRepository;
     this.name = 'country';
     this.metadata = this.countryRepository.getMetadata();
-
-    this.init();
-  }
-
-  private init(): void {
-    const healthCacheTTL = this.serverConfig.HEALTH_CACHE_TTL;
-    this.log.debug('Initializing CountryHealthCheck', { [ATTR_CDCP_CACHE_TTL_MS]: healthCacheTTL });
-
-    this.check = createMemoized(this.check, {
-      maxSize: 1,
-      async: true,
-      expiresMs: healthCacheTTL,
-      // Ignore the abort signal sent from @dts-stn/health-checks so every check shares one cache entry
-      key: () => '',
-    });
-
-    type MemoizedCheck = MemoizedFunction<typeof this.check>;
-    (this.check as MemoizedCheck).cache.on('add', () => this.log.info('Cached function for CountryHealthCheck has been initialized.'));
-
-    this.log.debug('CountryHealthCheck initialization complete.');
   }
 
   @Traced()
   async check(signal?: AbortSignal): Promise<void> {
-    await this.countryRepository.checkHealth();
+    await getOrSet(this.healthCache, {
+      key: 'healthy',
+      ttl: this.serverConfig.HEALTH_CACHE_TTL,
+      factory: async () => {
+        await this.countryRepository.checkHealth();
+        return true;
+      },
+    });
   }
 }

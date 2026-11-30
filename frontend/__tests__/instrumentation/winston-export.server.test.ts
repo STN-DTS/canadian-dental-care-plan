@@ -77,6 +77,7 @@ test('the application preload preserves event schemas, severity and privacy thro
           import { RouterContextProvider } from 'react-router';
           import { userContext } from './app/.server/context/user-context.ts';
           import { DefaultAuditService } from './app/.server/audit/audit-service.ts';
+          import { createCacheProvider } from './app/.server/caching/global-cache.ts';
           import { contextStorageMiddleware } from './app/.server/middlewares/context-storage.ts';
           import { DefaultDocumentUploadService } from './app/.server/domain/services/document-upload-service.ts';
           import { createRequestLoggerMiddleware } from './app/.server/express-server/middleware.ts';
@@ -257,6 +258,41 @@ test('the application preload preserves event schemas, severity and privacy thro
           process.env.NODE_ENV = 'production';
 
           winston.level = 'trace';
+          const cacheKey = 'cache-person@example.invalid-999999997-cache-key-token-canary';
+          const cacheValue = 'cache-value-token-canary';
+          process.env.NODE_ENV = 'development';
+          const developmentCache = await createCacheProvider('COUNTRY_SERVICE_ALL', 2, 'TEST', logger);
+          await developmentCache.set({ key: cacheKey, value: cacheValue });
+          assert.equal(await developmentCache.get({ key: cacheKey }), cacheValue);
+          await developmentCache.set({ key: 'ALL', value: 'countries' });
+          assert.equal(await developmentCache.get({ key: 'ALL' }), 'countries');
+          await developmentCache.disconnect();
+          process.env.NODE_ENV = 'production';
+          const cache = await createCacheProvider('COUNTRY_SERVICE_ALL', 1, 'TEST', logger);
+          assert.equal(await cache.get({ key: cacheKey }), undefined);
+          await cache.set({ key: cacheKey, value: cacheValue });
+          assert.equal(await cache.get({ key: cacheKey }), cacheValue);
+          await cache.delete({ key: cacheKey });
+          await cache.disconnect();
+          const unlistedCache = await createCacheProvider('CACHE_STORE_TOKEN_CANARY_999999997', 1, 'TEST', logger);
+          await unlistedCache.set({ key: cacheKey, value: cacheValue });
+          assert.equal(await unlistedCache.get({ key: cacheKey }), cacheValue);
+          await unlistedCache.disconnect();
+          const failingLogger = {
+            trace(message) {
+              if (typeof message === 'string' && message.includes('lookup hit')) {
+                throw new Error('cache-event-failure-token-canary');
+              }
+            },
+            debug() {},
+            info() {},
+            warn() {},
+            error() { throw new Error('cache-fallback-failure-token-canary'); },
+          };
+          const failingCache = await createCacheProvider('COUNTRY_SERVICE_ALL', 1, 'TEST', failingLogger);
+          await failingCache.set({ key: cacheKey, value: cacheValue });
+          assert.equal(await failingCache.get({ key: cacheKey }), cacheValue);
+          await failingCache.disconnect();
           logger.trace('Synthetic trace diagnostic');
           logger.debug('Synthetic debug diagnostic');
           logger.http('Synthetic HTTP request completed');
@@ -349,6 +385,7 @@ test('the application preload preserves event schemas, severity and privacy thro
     const exported = Buffer.concat(payloads).toString('utf8');
     const recordPrefix = 'OTEL_TEST_RECORD:';
     expect(stdout).not.toContain('document-token-canary');
+    expect(stderr).toContain('BentoCache diagnostic logging failed');
     const records = stdout
       .split('\n')
       .filter((line) => line.startsWith(recordPrefix))
@@ -469,6 +506,12 @@ test('the application preload preserves event schemas, severity and privacy thro
         'document-filename-canary',
         'document-response-body-canary',
         'document-undeclared-field-canary',
+        'cache-person',
+        'cache-key-token-canary',
+        'cache-value-token-canary',
+        'cache-event-failure-token-canary',
+        'cache-fallback-failure-token-canary',
+        'CACHE_STORE_TOKEN_CANARY',
         'sink-person',
         'sink-token-canary',
         'query-token-canary',
@@ -489,6 +532,11 @@ test('the application preload preserves event schemas, severity and privacy thro
     for (const [message, level, severityNumber] of [
       ['Synthetic trace diagnostic', 'trace', SeverityNumber.TRACE],
       ['Synthetic debug diagnostic', 'debug', SeverityNumber.DEBUG],
+      ['BentoCache memory-only: lookup miss (store=COUNTRY_SERVICE_ALL, key=[redacted])', 'trace', SeverityNumber.TRACE],
+      ['BentoCache memory-only: lookup hit (store=COUNTRY_SERVICE_ALL, key=[redacted], graced=false)', 'trace', SeverityNumber.TRACE],
+      ['BentoCache memory-only: lookup hit (store=COUNTRY_SERVICE_ALL, key=ALL, graced=false)', 'trace', SeverityNumber.TRACE],
+      ['BentoCache memory-only: entry write completed (store=COUNTRY_SERVICE_ALL, key=[redacted])', 'debug', SeverityNumber.DEBUG],
+      ['BentoCache memory-only: entry deletion completed (store=COUNTRY_SERVICE_ALL, key=[redacted])', 'debug', SeverityNumber.DEBUG],
       ['Synthetic dependency request finished', 'info', SeverityNumber.INFO],
       ['Synthetic HTTP request completed', 'http', SeverityNumber.DEBUG4],
       ['Synthetic warning diagnostic', 'warn', SeverityNumber.WARN],
@@ -497,6 +545,11 @@ test('the application preload preserves event schemas, severity and privacy thro
       const record = records.find((entry) => entry.body === message);
       expect(record).toMatchObject({ severityNumber, severityText: level });
       expect(record?.eventName).toBeUndefined();
+    }
+
+    for (const record of records.filter((entry) => entry.body.startsWith('BentoCache '))) {
+      expect(record.attributes).toMatchObject({ label: 'winston-export-test' });
+      expect(Object.keys(record.attributes).filter((key) => ['key', 'value', 'store', 'graced', 'cdcp.cache.key'].includes(key))).toEqual([]);
     }
 
     for (const message of ['Synthetic request-path diagnostic', 'Synthetic SDK request-path diagnostic']) {

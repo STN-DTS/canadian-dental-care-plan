@@ -1,6 +1,8 @@
 import { Option } from 'effect';
 import { inject, injectable } from 'inversify';
 
+import { cacheKey, getOrSet } from '~/.server/caching/cache';
+import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import type { DocumentUploadReasonDto, DocumentUploadReasonLocalizedDto } from '~/.server/domain/dtos';
@@ -10,8 +12,6 @@ import type { DocumentUploadReasonRepository } from '~/.server/domain/repositori
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { ATTR_CDCP_CACHE_ITEM_TTL_MS, ATTR_CDCP_CACHE_LIST_TTL_MS, ATTR_CDCP_LOCALE, ATTR_CDCP_REFERENCE_COUNT } from '~/.server/logging/log-attributes';
-import { createMemoized } from '~/.server/utils/memoize-utils';
-import type { MemoizedFunction } from '~/.server/utils/memoize-utils';
 
 /**
  * Service interface for managing document upload reason data.
@@ -63,38 +63,28 @@ export class DefaultDocumentUploadReasonService implements DocumentUploadReasonS
     @inject(TYPES.DocumentUploadReasonDtoMapper) documentUploadReasonDtoMapper: DocumentUploadReasonDtoMapper,
     @inject(TYPES.DocumentUploadReasonRepository) documentUploadReasonRepository: DocumentUploadReasonRepository,
     @inject(TYPES.ServerConfig) serverConfig: Pick<ServerConfig, 'LOOKUP_SVC_ALL_DOCUMENT_UPLOAD_REASONS_CACHE_TTL_SECONDS' | 'LOOKUP_SVC_DOCUMENT_UPLOAD_REASON_CACHE_TTL_SECONDS' | 'LOOKUP_SVC_DOCUMENT_UPLOAD_REASON_CACHE_MAX_SIZE'>,
+    @inject(TYPES.CacheFactory) cacheFactory: CacheFactory,
   ) {
     this.log = createLogger('DefaultDocumentUploadReasonService');
     this.documentUploadReasonDtoMapper = documentUploadReasonDtoMapper;
     this.documentUploadReasonRepository = documentUploadReasonRepository;
     this.serverConfig = serverConfig;
-    this.init();
+    this.init(cacheFactory);
   }
 
-  private init(): void {
+  private init(cacheFactory: CacheFactory): void {
     // Configure caching for document upload reason operations
     const allDocumentUploadReasonsCacheTTL = 1000 * this.serverConfig.LOOKUP_SVC_ALL_DOCUMENT_UPLOAD_REASONS_CACHE_TTL_SECONDS;
     const documentUploadReasonCacheTTL = 1000 * this.serverConfig.LOOKUP_SVC_DOCUMENT_UPLOAD_REASON_CACHE_TTL_SECONDS;
 
     this.log.debug('Reference cache configured', { [ATTR_CDCP_CACHE_LIST_TTL_MS]: allDocumentUploadReasonsCacheTTL, [ATTR_CDCP_CACHE_ITEM_TTL_MS]: documentUploadReasonCacheTTL });
 
-    this.listDocumentUploadReasons = createMemoized(this.listDocumentUploadReasons, {
-      maxSize: 1,
-      async: true,
-      expiresMs: allDocumentUploadReasonsCacheTTL,
-    });
-
-    type MemoizedListDocumentUploadReasons = MemoizedFunction<typeof this.listDocumentUploadReasons>;
-    (this.listDocumentUploadReasons as MemoizedListDocumentUploadReasons).cache.on('add', () => this.log.debug('Creating new listDocumentUploadReasons memo'));
-
-    this.getDocumentUploadReasonById = createMemoized(this.getDocumentUploadReasonById, {
-      async: true,
-      maxSize: this.serverConfig.LOOKUP_SVC_DOCUMENT_UPLOAD_REASON_CACHE_MAX_SIZE,
-      expiresMs: documentUploadReasonCacheTTL,
-    });
-
-    type MemoizedGetDocumentUploadReasonById = MemoizedFunction<typeof this.getDocumentUploadReasonById>;
-    (this.getDocumentUploadReasonById as MemoizedGetDocumentUploadReasonById).cache.on('add', () => this.log.debug('Creating new getDocumentUploadReasonById memo'));
+    const allReasonsCache = cacheFactory.getGlobalCache('DOCUMENT_UPLOAD_REASON_SERVICE_ALL', { maxItems: 1, mode: 'shared' });
+    const reasonCache = cacheFactory.getGlobalCache('DOCUMENT_UPLOAD_REASON_SERVICE_BY_ID', { maxItems: this.serverConfig.LOOKUP_SVC_DOCUMENT_UPLOAD_REASON_CACHE_MAX_SIZE, mode: 'shared' });
+    const listDocumentUploadReasons = this.listDocumentUploadReasons.bind(this);
+    const getDocumentUploadReasonById = this.getDocumentUploadReasonById.bind(this);
+    this.listDocumentUploadReasons = async () => await getOrSet(allReasonsCache, { key: 'ALL', factory: listDocumentUploadReasons, ttl: allDocumentUploadReasonsCacheTTL });
+    this.getDocumentUploadReasonById = async (id) => await getOrSet(reasonCache, { key: cacheKey([id]), factory: async () => await getDocumentUploadReasonById(id), ttl: documentUploadReasonCacheTTL });
 
     this.log.debug('DefaultDocumentUploadReasonService initiated.');
   }

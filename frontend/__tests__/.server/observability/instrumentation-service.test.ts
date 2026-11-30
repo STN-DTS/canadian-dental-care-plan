@@ -1,4 +1,4 @@
-import { metrics } from '@opentelemetry/api';
+import { metrics, trace } from '@opentelemetry/api';
 import { AggregationTemporality, InMemoryMetricExporter, MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +17,7 @@ describe('DefaultInstrumentationService', () => {
     mockLogger = mock<Logger>();
     vi.mocked(createLogger).mockReturnValueOnce(mockLogger);
 
-    service = new DefaultInstrumentationService({ OTEL_SERVICE_NAME: 'test-service' }, { getBuildInfo: vi.fn().mockReturnValue({ buildVersion: '1.0.0' }) });
+    service = new DefaultInstrumentationService({ OTEL_SERVICE_NAME: 'test-service', BUILD_VERSION: '1.0.0' });
 
     // Reset the mock before each test
     vi.clearAllMocks();
@@ -63,6 +63,20 @@ describe('DefaultInstrumentationService', () => {
   });
 
   describe('metric helpers', () => {
+    it('keeps span callbacks synchronous and uses the configured version for default and explicit scopes', () => {
+      const getTracer = vi.spyOn(trace, 'getTracer');
+
+      try {
+        expect(service.startActiveSpan('cdcp.test.span', {}, () => 'result')).toBe('result');
+        expect(getTracer).toHaveBeenCalledWith('test-service', '1.0.0');
+
+        expect(service.startActiveSpan('cdcp.test.custom', {}, () => 42, 'custom-scope')).toBe(42);
+        expect(getTracer).toHaveBeenCalledWith('custom-scope', '1.0.0');
+      } finally {
+        getTracer.mockRestore();
+      }
+    });
+
     it('records delta histogram measurements and counter increments through OpenTelemetry', async () => {
       const exporter = new InMemoryMetricExporter(AggregationTemporality.DELTA);
       const reader = new PeriodicExportingMetricReader({ exporter, exportIntervalMillis: 60_000 });
@@ -75,7 +89,9 @@ describe('DefaultInstrumentationService', () => {
 
         await provider.forceFlush();
 
-        const metricsList = exporter.getMetrics().flatMap((resourceMetrics) => resourceMetrics.scopeMetrics.flatMap((scope) => scope.metrics));
+        const scopeMetrics = exporter.getMetrics().flatMap((resourceMetrics) => resourceMetrics.scopeMetrics);
+        expect(scopeMetrics).toEqual(expect.arrayContaining([expect.objectContaining({ scope: expect.objectContaining({ name: 'test-service', version: '1.0.0' }) })]));
+        const metricsList = scopeMetrics.flatMap((scope) => scope.metrics);
         const histogram = metricsList.find((metric) => metric.descriptor.name === 'cdcp.test.duration');
         const counter = metricsList.find((metric) => metric.descriptor.name === 'cdcp.test.retries');
 

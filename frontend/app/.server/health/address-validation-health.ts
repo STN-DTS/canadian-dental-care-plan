@@ -1,19 +1,17 @@
 import type { HealthCheck } from '@dts-stn/health-checks';
 import { inject, injectable } from 'inversify';
 
+import { getOrSet } from '~/.server/caching/cache';
+import type { GlobalCache } from '~/.server/caching/cache';
+import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import type { AddressValidationRepository } from '~/.server/domain/repositories';
-import { createLogger } from '~/.server/logging';
-import type { Logger } from '~/.server/logging';
-import { ATTR_CDCP_CACHE_TTL_MS } from '~/.server/logging/log-attributes';
 import { Traced } from '~/.server/observability/decorator';
-import { createMemoized } from '~/.server/utils/memoize-utils';
-import type { MemoizedFunction } from '~/.server/utils/memoize-utils';
 
 @injectable()
 export class AddressValidationHealthCheck implements HealthCheck {
-  private readonly log: Logger;
+  private readonly healthCache: GlobalCache;
   private readonly serverConfig: Pick<ServerConfig, 'HEALTH_CACHE_TTL'>;
   private readonly addressValidationRepository: AddressValidationRepository;
   readonly name: string;
@@ -23,36 +21,24 @@ export class AddressValidationHealthCheck implements HealthCheck {
     @inject(TYPES.ServerConfig)
     serverConfig: Pick<ServerConfig, 'HEALTH_CACHE_TTL'>,
     @inject(TYPES.AddressValidationRepository) addressValidationRepository: AddressValidationRepository,
+    @inject(TYPES.CacheFactory) cacheFactory: CacheFactory,
   ) {
-    this.log = createLogger('AddressValidationHealthCheck');
+    this.healthCache = cacheFactory.getGlobalCache('HEALTH_ADDRESS_VALIDATION', { maxItems: 1, mode: 'memory' });
     this.serverConfig = serverConfig;
     this.addressValidationRepository = addressValidationRepository;
     this.name = 'addressValidation';
     this.metadata = this.addressValidationRepository.getMetadata();
-
-    this.init();
-  }
-
-  private init(): void {
-    const healthCacheTTL = this.serverConfig.HEALTH_CACHE_TTL;
-    this.log.debug('Initializing AddressValidationHealthCheck', { [ATTR_CDCP_CACHE_TTL_MS]: healthCacheTTL });
-
-    this.check = createMemoized(this.check, {
-      maxSize: 1,
-      async: true,
-      expiresMs: healthCacheTTL,
-      // Ignore the abort signal sent from @dts-stn/health-checks so every check shares one cache entry
-      key: () => '',
-    });
-
-    type MemoizedCheck = MemoizedFunction<typeof this.check>;
-    (this.check as MemoizedCheck).cache.on('add', () => this.log.info('Cached function for AddressValidationHealthCheck has been initialized.'));
-
-    this.log.debug('AddressValidationHealthCheck initialization complete.');
   }
 
   @Traced()
   async check(signal?: AbortSignal): Promise<void> {
-    await this.addressValidationRepository.checkHealth();
+    await getOrSet(this.healthCache, {
+      key: 'healthy',
+      ttl: this.serverConfig.HEALTH_CACHE_TTL,
+      factory: async () => {
+        await this.addressValidationRepository.checkHealth();
+        return true;
+      },
+    });
   }
 }

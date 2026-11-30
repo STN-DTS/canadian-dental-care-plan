@@ -1,4 +1,4 @@
-import { Option, Redacted } from 'effect';
+import { Redacted } from 'effect';
 import { inject, injectable } from 'inversify';
 
 import type { ServerConfig } from '~/.server/configs';
@@ -21,13 +21,6 @@ export interface ClientFriendlyStatusRepository {
    * @returns All client-friendly status entities.
    */
   listAllClientFriendlyStatuses(): Promise<ReadonlyArray<ClientFriendlyStatusEntity>>;
-
-  /**
-   * Fetch a client-friendly status entity by its id.
-   * @param id The id of the client-friendly status entity.
-   * @returns The client-friendly status entity or null if not found.
-   */
-  findClientFriendlyStatusById(id: string): Promise<Option.Option<ClientFriendlyStatusEntity>>;
 
   /**
    * Retrieves metadata associated with the country repository.
@@ -106,21 +99,6 @@ export class DefaultClientFriendlyStatusRepository implements ClientFriendlyStat
     return clientFriendlyStatusEntities;
   }
 
-  async findClientFriendlyStatusById(id: string): Promise<Option.Option<ClientFriendlyStatusEntity>> {
-    this.log.debug('Fetching client friendly status');
-
-    const clientFriendlyStatusEntities = await this.listAllClientFriendlyStatuses();
-    const clientFriendlyStatusEntity = clientFriendlyStatusEntities.find((status) => status.esdc_clientfriendlystatusid === id);
-
-    if (!clientFriendlyStatusEntity) {
-      this.log.debug('Client friendly status not found');
-      return Option.none();
-    }
-
-    this.log.trace('Returning client friendly status');
-    return Option.some(clientFriendlyStatusEntity);
-  }
-
   getMetadata(): Record<string, string> {
     return {
       clientFriendlyStatusesUrl: this.clientFriendlyStatusesUrl,
@@ -151,20 +129,6 @@ export class MockClientFriendlyStatusRepository implements ClientFriendlyStatusR
 
     this.log.trace('Returning client friendly statuses', { [ATTR_CDCP_REFERENCE_COUNT]: clientFriendlyStatusEntities.length });
     return await Promise.resolve(clientFriendlyStatusEntities);
-  }
-
-  async findClientFriendlyStatusById(id: string): Promise<Option.Option<ClientFriendlyStatusEntity>> {
-    this.log.debug('Fetching client friendly status');
-
-    const clientFriendlyStatusEntities = clientFriendlyStatusJsonDataSource.value;
-    const clientFriendlyStatusEntity = clientFriendlyStatusEntities.find(({ esdc_clientfriendlystatusid }) => esdc_clientfriendlystatusid === id);
-
-    if (!clientFriendlyStatusEntity) {
-      this.log.debug('Client friendly status not found');
-      return Option.none();
-    }
-
-    return await Promise.resolve(Option.some(clientFriendlyStatusEntity));
   }
 
   getMetadata(): Record<string, string> {

@@ -14,7 +14,6 @@ import { inject, injectable } from 'inversify';
 
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
-import type { BuildInfo, BuildInfoService } from '~/.server/core';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 
@@ -72,18 +71,16 @@ export interface InstrumentationService {
   startActiveSpan<T extends (span: Span) => unknown>(name: string, options: SpanOptions, fn: T, scope?: string): ReturnType<T>;
 }
 
-type DefaultInstrumentationServiceServerConfig = Pick<ServerConfig, 'OTEL_SERVICE_NAME'>;
+type DefaultInstrumentationServiceServerConfig = Pick<ServerConfig, 'OTEL_SERVICE_NAME' | 'BUILD_VERSION'>;
 
 @injectable()
 export class DefaultInstrumentationService implements InstrumentationService {
   private readonly log: Logger;
   private readonly serverConfig: DefaultInstrumentationServiceServerConfig;
-  private readonly buildInfo: BuildInfo;
 
-  constructor(@inject(TYPES.ServerConfig) serverConfig: DefaultInstrumentationServiceServerConfig, @inject(TYPES.BuildInfoService) buildInfoService: BuildInfoService) {
+  constructor(@inject(TYPES.ServerConfig) serverConfig: DefaultInstrumentationServiceServerConfig) {
     this.log = createLogger('DefaultInstrumentationService');
     this.serverConfig = serverConfig;
-    this.buildInfo = buildInfoService.getBuildInfo();
   }
 
   /**
@@ -91,7 +88,7 @@ export class DefaultInstrumentationService implements InstrumentationService {
    */
   createCounter(name: string, options?: MetricOptions): Counter<Attributes> {
     const sanitizedName = this.sanitizeMetricName(name);
-    return metrics.getMeter(this.serverConfig.OTEL_SERVICE_NAME, this.buildInfo.buildVersion).createCounter(sanitizedName, options);
+    return metrics.getMeter(this.serverConfig.OTEL_SERVICE_NAME, this.serverConfig.BUILD_VERSION).createCounter(sanitizedName, options);
   }
 
   /**
@@ -99,14 +96,14 @@ export class DefaultInstrumentationService implements InstrumentationService {
    */
   createHistogram(name: string, options?: MetricOptions): Histogram<Attributes> {
     const sanitizedName = this.sanitizeMetricName(name);
-    return metrics.getMeter(this.serverConfig.OTEL_SERVICE_NAME, this.buildInfo.buildVersion).createHistogram(sanitizedName, options);
+    return metrics.getMeter(this.serverConfig.OTEL_SERVICE_NAME, this.serverConfig.BUILD_VERSION).createHistogram(sanitizedName, options);
   }
 
   /**
    * @see https://opentelemetry.io/docs/languages/js/instrumentation/#create-spans
    */
   startActiveSpan<T extends (span: Span) => unknown>(name: string, options: SpanOptions, fn: T, scope = this.serverConfig.OTEL_SERVICE_NAME): ReturnType<T> {
-    return trace.getTracer(scope, this.buildInfo.buildVersion).startActiveSpan(name, options, fn);
+    return trace.getTracer(scope, this.serverConfig.BUILD_VERSION).startActiveSpan(name, options, fn);
   }
 
   /**

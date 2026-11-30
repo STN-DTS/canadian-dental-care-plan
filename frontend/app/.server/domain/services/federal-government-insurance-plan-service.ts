@@ -1,6 +1,8 @@
 import { Option } from 'effect';
 import { inject, injectable } from 'inversify';
 
+import { cacheKey, getOrSet } from '~/.server/caching/cache';
+import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import type { FederalGovernmentInsurancePlanDto, FederalGovernmentInsurancePlanLocalizedDto } from '~/.server/domain/dtos';
@@ -10,8 +12,6 @@ import type { GovernmentInsurancePlanRepository } from '~/.server/domain/reposit
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { ATTR_CDCP_CACHE_ITEM_TTL_MS, ATTR_CDCP_CACHE_LIST_TTL_MS, ATTR_CDCP_LOCALE, ATTR_CDCP_REFERENCE_COUNT } from '~/.server/logging/log-attributes';
-import { createMemoized } from '~/.server/utils/memoize-utils';
-import type { MemoizedFunction } from '~/.server/utils/memoize-utils';
 
 /**
  * Service interface for managing federal government insurance plan data.
@@ -85,46 +85,40 @@ export class DefaultFederalGovernmentInsurancePlanService implements FederalGove
       ServerConfig,
       'LOOKUP_SVC_ALL_FEDERAL_GOVERNMENT_INSURANCE_PLANS_CACHE_TTL_SECONDS' | 'LOOKUP_SVC_FEDERAL_GOVERNMENT_INSURANCE_PLAN_CACHE_TTL_SECONDS' | 'LOOKUP_SVC_FEDERAL_GOVERNMENT_INSURANCE_PLAN_CACHE_MAX_SIZE'
     >,
+    @inject(TYPES.CacheFactory) cacheFactory: CacheFactory,
   ) {
     this.log = createLogger('DefaultFederalGovernmentInsurancePlanService');
     this.federalGovernmentInsurancePlanDtoMapper = federalGovernmentInsurancePlanDtoMapper;
     this.governmentInsurancePlanRepository = governmentInsurancePlanRepository;
     this.serverConfig = serverConfig;
-    this.init();
+    this.init(cacheFactory);
   }
 
-  private init(): void {
+  private init(cacheFactory: CacheFactory): void {
     const allFederalGovernmentInsurancePlansCacheTTL = 1000 * this.serverConfig.LOOKUP_SVC_ALL_FEDERAL_GOVERNMENT_INSURANCE_PLANS_CACHE_TTL_SECONDS;
     const federalGovernmentInsurancePlanCacheTTL = 1000 * this.serverConfig.LOOKUP_SVC_FEDERAL_GOVERNMENT_INSURANCE_PLAN_CACHE_TTL_SECONDS;
 
     this.log.debug('Reference cache configured', { [ATTR_CDCP_CACHE_LIST_TTL_MS]: allFederalGovernmentInsurancePlansCacheTTL, [ATTR_CDCP_CACHE_ITEM_TTL_MS]: federalGovernmentInsurancePlanCacheTTL });
 
-    this.listFederalGovernmentInsurancePlans = createMemoized(this.listFederalGovernmentInsurancePlans, {
-      maxSize: 1,
-      async: true,
-      expiresMs: allFederalGovernmentInsurancePlansCacheTTL,
-    });
+    const allPlansCache = cacheFactory.getGlobalCache('FEDERAL_GOVERNMENT_INSURANCE_PLAN_SERVICE_ALL', { maxItems: 1, mode: 'shared' });
+    const findPlanCache = cacheFactory.getGlobalCache('FEDERAL_GOVERNMENT_INSURANCE_PLAN_SERVICE_FIND_BY_ID', { maxItems: this.serverConfig.LOOKUP_SVC_FEDERAL_GOVERNMENT_INSURANCE_PLAN_CACHE_MAX_SIZE, mode: 'shared' });
+    const getPlanCache = cacheFactory.getGlobalCache('FEDERAL_GOVERNMENT_INSURANCE_PLAN_SERVICE_GET_BY_ID', { maxItems: this.serverConfig.LOOKUP_SVC_FEDERAL_GOVERNMENT_INSURANCE_PLAN_CACHE_MAX_SIZE, mode: 'shared' });
+    const listFederalGovernmentInsurancePlans = this.listFederalGovernmentInsurancePlans.bind(this);
+    const findFederalGovernmentInsurancePlanById = this.findFederalGovernmentInsurancePlanById.bind(this);
+    const getFederalGovernmentInsurancePlanById = this.getFederalGovernmentInsurancePlanById.bind(this);
+    this.listFederalGovernmentInsurancePlans = async () => await getOrSet(allPlansCache, { key: 'ALL', factory: listFederalGovernmentInsurancePlans, ttl: allFederalGovernmentInsurancePlansCacheTTL });
 
-    type MemoizedListFederalGovernmentInsurancePlans = MemoizedFunction<typeof this.listFederalGovernmentInsurancePlans>;
-    (this.listFederalGovernmentInsurancePlans as MemoizedListFederalGovernmentInsurancePlans).cache.on('add', () => this.log.debug('Creating new listFederalGovernmentInsurancePlans memo'));
+    this.findFederalGovernmentInsurancePlanById = async (id) => {
+      const dto = await getOrSet<FederalGovernmentInsurancePlanDto | null>(findPlanCache, {
+        key: cacheKey([id]),
+        factory: async () => Option.getOrNull(await findFederalGovernmentInsurancePlanById(id)),
+        ttl: federalGovernmentInsurancePlanCacheTTL,
+      });
 
-    this.findFederalGovernmentInsurancePlanById = createMemoized(this.findFederalGovernmentInsurancePlanById, {
-      async: true,
-      maxSize: this.serverConfig.LOOKUP_SVC_FEDERAL_GOVERNMENT_INSURANCE_PLAN_CACHE_MAX_SIZE,
-      expiresMs: federalGovernmentInsurancePlanCacheTTL,
-    });
+      return Option.fromNullishOr(dto);
+    };
 
-    type MemoizedFindFederalGovernmentInsurancePlanById = MemoizedFunction<typeof this.findFederalGovernmentInsurancePlanById>;
-    (this.findFederalGovernmentInsurancePlanById as MemoizedFindFederalGovernmentInsurancePlanById).cache.on('add', () => this.log.debug('Creating new findFederalGovernmentInsurancePlanById memo'));
-
-    this.getFederalGovernmentInsurancePlanById = createMemoized(this.getFederalGovernmentInsurancePlanById, {
-      async: true,
-      maxSize: this.serverConfig.LOOKUP_SVC_FEDERAL_GOVERNMENT_INSURANCE_PLAN_CACHE_MAX_SIZE,
-      expiresMs: federalGovernmentInsurancePlanCacheTTL,
-    });
-
-    type MemoizedGetFederalGovernmentInsurancePlanById = MemoizedFunction<typeof this.getFederalGovernmentInsurancePlanById>;
-    (this.getFederalGovernmentInsurancePlanById as MemoizedGetFederalGovernmentInsurancePlanById).cache.on('add', () => this.log.debug('Creating new getFederalGovernmentInsurancePlanById memo'));
+    this.getFederalGovernmentInsurancePlanById = async (id) => await getOrSet(getPlanCache, { key: cacheKey([id]), factory: async () => await getFederalGovernmentInsurancePlanById(id), ttl: federalGovernmentInsurancePlanCacheTTL });
 
     this.log.debug('DefaultFederalGovernmentInsurancePlanService initiated.');
   }

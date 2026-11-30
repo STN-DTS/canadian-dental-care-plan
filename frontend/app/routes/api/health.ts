@@ -14,7 +14,7 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
   const allHealthChecks = appContainer.findAll(TYPES.HealthCheck);
   const buildInfoService = appContainer.get(TYPES.BuildInfoService);
 
-  const { buildRevision: buildId, buildVersion: version } = buildInfoService.getBuildInfo();
+  const { buildRevision: buildId, buildVersion: version } = await buildInfoService.getBuildInfo();
 
   const healthCheckOptions: HealthCheckOptions = {
     excludeComponents: toArray(exclude),

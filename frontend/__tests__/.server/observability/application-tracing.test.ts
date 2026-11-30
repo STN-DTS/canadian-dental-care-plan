@@ -7,7 +7,7 @@ import { Option, Redacted } from 'effect';
 import type { Request } from 'express';
 import { Container } from 'inversify';
 import { Headers, Response } from 'undici';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import { DefaultAppContainerProvider } from '~/.server/app-container-provider';
@@ -18,6 +18,7 @@ import { AppIdentityTokenCache } from '~/.server/auth/app-identity-token-cache';
 import { AppIdentityTokenCacheConfig } from '~/.server/auth/app-identity-token-cache-config';
 import { appIdentityTokenCacheConfigSchema } from '~/.server/auth/app-identity-token-cache-config-schema';
 import { OpenIdAppIdentityClient } from '~/.server/auth/openid-app-identity-client';
+import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { DocumentUploadRequestEntity } from '~/.server/domain/entities';
 import { DefaultCountryDtoMapper } from '~/.server/domain/mappers/country-dto-mapper';
 import { DefaultLanguageDtoMapper } from '~/.server/domain/mappers/language-dto-mapper';
@@ -39,9 +40,12 @@ import { deleteSingleton, setSingleton } from '~/.server/utils/instance-registry
 import { ExpressSession, NoopSession } from '~/.server/web/session';
 import { CSRF_FORM_DATA_KEY } from '~/constants/csrf-token';
 
+import { createTestCacheFactory } from '../caching/fixtures/test-cache-factory';
+import type { TestCacheFactory } from '../caching/fixtures/test-cache-factory';
+
 vi.unmock(import('~/.server/observability/decorator'));
 
-function createCountryService() {
+function createCountryService(cacheFactory: CacheFactory) {
   const httpClient = mock<HttpClient>();
   httpClient.instrumentedFetch.mockResolvedValue(
     Response.json({
@@ -60,12 +64,17 @@ function createCountryService() {
     httpClient,
   );
 
-  const service = new DefaultCountryService(new DefaultCountryDtoMapper(), repository, {
-    CANADA_COUNTRY_ID: '1',
-    LOOKUP_SVC_ALL_COUNTRIES_CACHE_TTL_SECONDS: 60,
-    LOOKUP_SVC_COUNTRY_CACHE_TTL_SECONDS: 60,
-    LOOKUP_SVC_COUNTRY_CACHE_MAX_SIZE: 10,
-  });
+  const service = new DefaultCountryService(
+    new DefaultCountryDtoMapper(),
+    repository,
+    {
+      CANADA_COUNTRY_ID: '1',
+      LOOKUP_SVC_ALL_COUNTRIES_CACHE_TTL_SECONDS: 60,
+      LOOKUP_SVC_COUNTRY_CACHE_TTL_SECONDS: 60,
+      LOOKUP_SVC_COUNTRY_CACHE_MAX_SIZE: 10,
+    },
+    cacheFactory,
+  );
 
   return { service, repository, httpClient };
 }
@@ -89,11 +98,18 @@ describe('application method spans', () => {
     metricReaders: [],
   });
 
+  let cacheFactory: TestCacheFactory;
+
   beforeAll(() => {
     sdk.start();
   });
 
+  beforeEach(() => {
+    cacheFactory = createTestCacheFactory();
+  });
+
   afterEach(async () => {
+    await cacheFactory.close();
     await processor.forceFlush();
     exporter.reset();
     deleteSingleton('serverEnv');
@@ -316,7 +332,7 @@ describe('application method spans', () => {
   });
 
   it('parents repository I/O directly under the caller without lookup service, mapper, or wrapper spans', async () => {
-    const { service } = createCountryService();
+    const { service } = createCountryService(cacheFactory);
 
     await trace.getTracer('application-tracing-test').startActiveSpan('test.request', async (span) => {
       try {
@@ -343,7 +359,7 @@ describe('application method spans', () => {
   });
 
   it('keeps metadata and delegated health checks untraced while retaining repository I/O spans', async () => {
-    const { repository, httpClient } = createCountryService();
+    const { repository, httpClient } = createCountryService(cacheFactory);
 
     expect(repository.getMetadata()).toEqual({ countriesUrl: 'https://api.example.test/dental-care/code-list/pp/v1/esdc_countries' });
     await expect(repository.checkHealth()).resolves.toBeUndefined();
@@ -353,11 +369,11 @@ describe('application method spans', () => {
     expect(exporter.getFinishedSpans().map((span) => span.name)).toEqual(['DefaultCountryRepository.listAllCountries']);
   });
 
-  it('preserves memoization and emits method spans only on cache misses', async () => {
-    const { service, httpClient } = createCountryService();
+  it('preserves cached DTO values and emits method spans only on cache misses', async () => {
+    const { service, httpClient } = createCountryService(cacheFactory);
 
     const first = await service.getCountryById('1');
-    expect(await service.getCountryById('1')).toBe(first);
+    expect(await service.getCountryById('1')).toStrictEqual(first);
     expect(httpClient.instrumentedFetch).toHaveBeenCalledOnce();
     await processor.forceFlush();
 
@@ -365,7 +381,7 @@ describe('application method spans', () => {
   });
 
   it('preserves rejected errors and records failures on the retained repository I/O span', async () => {
-    const { service, httpClient } = createCountryService();
+    const { service, httpClient } = createCountryService(cacheFactory);
     const error = new Error('Synthetic upstream failure');
     httpClient.instrumentedFetch.mockRejectedValueOnce(error);
 
@@ -499,7 +515,7 @@ describe('application method spans', () => {
     { name: 'protected', Resolver: DefaultProtectedApplicationStateResolver },
     { name: 'public', Resolver: DefaultPublicApplicationStateResolver },
   ])('keeps $name phone/email selection untraced while retaining address lookup spans', async ({ Resolver }) => {
-    const { service } = createCountryService();
+    const { service } = createCountryService(cacheFactory);
     const resolver = new Resolver(
       service,
       mock<FederalGovernmentInsurancePlanService>(),

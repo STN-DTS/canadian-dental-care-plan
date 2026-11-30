@@ -1,5 +1,5 @@
 import { Option } from 'effect';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import type { ServerConfig } from '~/.server/configs';
@@ -8,9 +8,9 @@ import { ProvinceTerritoryStateNotFoundException } from '~/.server/domain/except
 import type { ProvinceTerritoryStateDtoMapper } from '~/.server/domain/mappers';
 import type { ProvinceTerritoryStateRepository } from '~/.server/domain/repositories';
 import { DefaultProvinceTerritoryStateService } from '~/.server/domain/services';
-import type { MemoizedFunction } from '~/.server/utils/memoize-utils';
 
-vi.mock(import('micro-memoize'));
+import { createTestCacheFactory } from '../../caching/fixtures/test-cache-factory';
+import type { TestCacheFactory } from '../../caching/fixtures/test-cache-factory';
 
 describe('DefaultProvinceTerritoryStateService', () => {
   const mockServerConfig: Pick<ServerConfig, 'LOOKUP_SVC_ALL_PROVINCE_TERRITORY_STATES_CACHE_TTL_SECONDS' | 'LOOKUP_SVC_PROVINCE_TERRITORY_STATE_CACHE_TTL_SECONDS' | 'LOOKUP_SVC_PROVINCE_TERRITORY_STATE_CACHE_MAX_SIZE'> = {
@@ -19,16 +19,39 @@ describe('DefaultProvinceTerritoryStateService', () => {
     LOOKUP_SVC_PROVINCE_TERRITORY_STATE_CACHE_MAX_SIZE: 10,
   };
 
-  describe('constructor', () => {
-    it('sets the correct expires for memoize options', () => {
-      const mockProvinceTerritoryStateDtoMapper = mock<ProvinceTerritoryStateDtoMapper>();
-      const mockProvinceTerritoryStateRepository = mock<ProvinceTerritoryStateRepository>();
+  let cacheFactory: TestCacheFactory;
 
-      const service = new DefaultProvinceTerritoryStateService(mockProvinceTerritoryStateDtoMapper, mockProvinceTerritoryStateRepository, mockServerConfig); // Act and Assert
+  beforeEach(() => {
+    cacheFactory = createTestCacheFactory();
+  });
 
-      expect((service.listProvinceTerritoryStates as MemoizedFunction<typeof service.listProvinceTerritoryStates>).options.expires).toBe(10_000); // 10 seconds in milliseconds
-      expect((service.getProvinceTerritoryStateById as MemoizedFunction<typeof service.getProvinceTerritoryStateById>).options.expires).toBe(5000); // 5 seconds in milliseconds
-      expect((service.getProvinceTerritoryStateById as MemoizedFunction<typeof service.getProvinceTerritoryStateById>).options.maxSize).toBe(10);
+  afterEach(async () => {
+    await cacheFactory.close();
+  });
+
+  describe('cache', () => {
+    it('isolates ID and code keys and expires keyed entries', async () => {
+      vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z') });
+      const mapper = mock<ProvinceTerritoryStateDtoMapper>();
+      const repository = mock<ProvinceTerritoryStateRepository>();
+      const entity = { esdc_provinceterritorystateid: '1', _esdc_countryid_value: '1', esdc_nameenglish: 'Ontario', esdc_namefrench: 'Ontario', esdc_internationalalphacode: 'ON' };
+      repository.findProvinceTerritoryStateById.mockResolvedValue(Option.some(entity));
+      repository.findProvinceTerritoryStateByCode.mockResolvedValue(Option.some(entity));
+      mapper.mapProvinceTerritoryStateEntityToProvinceTerritoryStateDto.mockReturnValue({ id: '1', countryId: '1', nameEn: 'Ontario', nameFr: 'Ontario', abbr: 'ON' });
+      const service = new DefaultProvinceTerritoryStateService(mapper, repository, mockServerConfig, cacheFactory);
+
+      await service.getProvinceTerritoryStateById('1');
+      await service.getProvinceTerritoryStateById('1');
+      await service.getProvinceTerritoryStateByCode('1');
+      await service.getProvinceTerritoryStateByCode('1');
+      expect(repository.findProvinceTerritoryStateById).toHaveBeenCalledOnce();
+      expect(repository.findProvinceTerritoryStateByCode).toHaveBeenCalledOnce();
+
+      await vi.advanceTimersByTimeAsync(5001);
+      await service.getProvinceTerritoryStateById('1');
+      await service.getProvinceTerritoryStateByCode('1');
+      expect(repository.findProvinceTerritoryStateById).toHaveBeenCalledTimes(2);
+      expect(repository.findProvinceTerritoryStateByCode).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -60,7 +83,7 @@ describe('DefaultProvinceTerritoryStateService', () => {
       const mockProvinceTerritoryStateDtoMapper = mock<ProvinceTerritoryStateDtoMapper>();
       mockProvinceTerritoryStateDtoMapper.mapProvinceTerritoryStateEntitiesToProvinceTerritoryStateDtos.mockReturnValueOnce(mockDtos);
 
-      const service = new DefaultProvinceTerritoryStateService(mockProvinceTerritoryStateDtoMapper, mockProvinceTerritoryStateRepository, mockServerConfig);
+      const service = new DefaultProvinceTerritoryStateService(mockProvinceTerritoryStateDtoMapper, mockProvinceTerritoryStateRepository, mockServerConfig, cacheFactory);
 
       const dtos = await service.listProvinceTerritoryStates();
 
@@ -89,7 +112,7 @@ describe('DefaultProvinceTerritoryStateService', () => {
       const mockProvinceTerritoryStateDtoMapper = mock<ProvinceTerritoryStateDtoMapper>();
       mockProvinceTerritoryStateDtoMapper.mapProvinceTerritoryStateEntityToProvinceTerritoryStateDto.mockReturnValueOnce(mockDto);
 
-      const service = new DefaultProvinceTerritoryStateService(mockProvinceTerritoryStateDtoMapper, mockProvinceTerritoryStateRepository, mockServerConfig);
+      const service = new DefaultProvinceTerritoryStateService(mockProvinceTerritoryStateDtoMapper, mockProvinceTerritoryStateRepository, mockServerConfig, cacheFactory);
 
       const dto = await service.getProvinceTerritoryStateById(id);
 
@@ -105,7 +128,7 @@ describe('DefaultProvinceTerritoryStateService', () => {
 
       const mockProvinceTerritoryStateDtoMapper = mock<ProvinceTerritoryStateDtoMapper>();
 
-      const service = new DefaultProvinceTerritoryStateService(mockProvinceTerritoryStateDtoMapper, mockProvinceTerritoryStateRepository, mockServerConfig);
+      const service = new DefaultProvinceTerritoryStateService(mockProvinceTerritoryStateDtoMapper, mockProvinceTerritoryStateRepository, mockServerConfig, cacheFactory);
 
       await expect(service.getProvinceTerritoryStateById(id)).rejects.toThrow(ProvinceTerritoryStateNotFoundException);
       expect(mockProvinceTerritoryStateRepository.findProvinceTerritoryStateById).toHaveBeenCalledOnce();
@@ -148,7 +171,7 @@ describe('DefaultProvinceTerritoryStateService', () => {
       mockProvinceTerritoryStateDtoMapper.mapProvinceTerritoryStateEntitiesToProvinceTerritoryStateDtos.mockReturnValueOnce(mockDtos);
       mockProvinceTerritoryStateDtoMapper.mapProvinceTerritoryStateDtosToProvinceTerritoryStateLocalizedDtos.mockReturnValueOnce(mockLocalizedDtos);
 
-      const service = new DefaultProvinceTerritoryStateService(mockProvinceTerritoryStateDtoMapper, mockProvinceTerritoryStateRepository, mockServerConfig);
+      const service = new DefaultProvinceTerritoryStateService(mockProvinceTerritoryStateDtoMapper, mockProvinceTerritoryStateRepository, mockServerConfig, cacheFactory);
 
       const dtos = await service.listAndSortLocalizedProvinceTerritoryStates(locale);
 
@@ -203,7 +226,7 @@ describe('DefaultProvinceTerritoryStateService', () => {
       mockProvinceTerritoryStateDtoMapper.mapProvinceTerritoryStateEntitiesToProvinceTerritoryStateDtos.mockReturnValueOnce(mockDtos);
       mockProvinceTerritoryStateDtoMapper.mapProvinceTerritoryStateDtosToProvinceTerritoryStateLocalizedDtos.mockReturnValueOnce(mockLocalizedDtos);
 
-      const service = new DefaultProvinceTerritoryStateService(mockProvinceTerritoryStateDtoMapper, mockProvinceTerritoryStateRepository, mockServerConfig);
+      const service = new DefaultProvinceTerritoryStateService(mockProvinceTerritoryStateDtoMapper, mockProvinceTerritoryStateRepository, mockServerConfig, cacheFactory);
 
       const dtos = await service.listAndSortLocalizedProvinceTerritoryStatesByCountryId(countryId, locale);
 
@@ -236,7 +259,7 @@ describe('DefaultProvinceTerritoryStateService', () => {
       mockProvinceTerritoryStateDtoMapper.mapProvinceTerritoryStateEntityToProvinceTerritoryStateDto.mockReturnValueOnce(mockDto);
       mockProvinceTerritoryStateDtoMapper.mapProvinceTerritoryStateDtoToProvinceTerritoryStateLocalizedDto.mockReturnValueOnce(mockLocalizedDto);
 
-      const service = new DefaultProvinceTerritoryStateService(mockProvinceTerritoryStateDtoMapper, mockProvinceTerritoryStateRepository, mockServerConfig);
+      const service = new DefaultProvinceTerritoryStateService(mockProvinceTerritoryStateDtoMapper, mockProvinceTerritoryStateRepository, mockServerConfig, cacheFactory);
 
       const dto = await service.getLocalizedProvinceTerritoryStateById(id, locale);
 

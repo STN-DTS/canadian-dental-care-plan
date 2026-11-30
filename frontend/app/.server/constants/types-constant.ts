@@ -8,6 +8,7 @@ import type { AppIdentityDiscoveryCacheConfig } from '~/.server/auth/app-identit
 import type { AppIdentityTokenCache } from '~/.server/auth/app-identity-token-cache';
 import type { AppIdentityTokenCacheConfig } from '~/.server/auth/app-identity-token-cache-config';
 import type { RaoidcService } from '~/.server/auth/raoidc-service';
+import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ClientConfig, ServerConfig } from '~/.server/configs';
 import type { BuildInfoService } from '~/.server/core';
 import type { RedisService } from '~/.server/data/redis-service';
@@ -192,6 +193,7 @@ export const TYPES = assignServiceIdentifiers({
   BenefitRenewalService: serviceId<BenefitRenewalService>(),
   BenefitRenewalStateMapper: serviceId<BenefitRenewalStateMapper>(),
   BuildInfoService: serviceId<BuildInfoService>(),
+  CacheFactory: serviceId<CacheFactory>(),
   ClientApplicationDtoMapper: serviceId<ClientApplicationDtoMapper>(),
   ClientApplicationRepository: serviceId<ClientApplicationRepository>(),
   ClientApplicationService: serviceId<ClientApplicationService>(),

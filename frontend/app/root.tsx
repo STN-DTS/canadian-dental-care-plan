@@ -74,7 +74,7 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
   const locale = getLocale(url);
   const t = await getFixedT(url, 'gcweb');
 
-  const buildInfo = buildInfoService.getBuildInfo();
+  const buildInfo = await buildInfoService.getBuildInfo();
   const dynatraceRumScript = await dynatraceService.findDynatraceRumScript();
   const env = appContainer.get(TYPES.ClientConfig);
   const meta = {

@@ -1,4 +1,5 @@
 export * from './auth-container-module';
+export * from './caching-container-module';
 export * from './configs-container-module';
 export * from './health-container-module';
 export * from './mappers-container-module';

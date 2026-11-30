@@ -3,6 +3,7 @@ import compression from 'compression';
 import express from 'express';
 import sourceMapSupport from 'source-map-support';
 
+import { closeGlobalCaches } from '~/.server/caching/global-cache';
 import { closeRedisClient } from '~/.server/data/redis-client';
 import { createRequestLoggerMiddleware, createResponseMaxListenersMiddleware, createSecurityHeadersMiddleware, createSessionMiddleware } from '~/.server/express-server/middleware';
 import { createGlobalErrorHandler } from '~/.server/express-server/request-handlers';
@@ -111,4 +112,9 @@ server.on('error', (error: Error) => {
   process.exit(1);
 });
 
-configureGracefulShutdown(server, { onShutdown: closeRedisClient });
+configureGracefulShutdown(server, {
+  onShutdown: async () => {
+    await closeGlobalCaches();
+    await closeRedisClient();
+  },
+});

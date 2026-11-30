@@ -1,6 +1,8 @@
 import { Option } from 'effect';
 import { inject, injectable } from 'inversify';
 
+import { cacheKey, getOrSet } from '~/.server/caching/cache';
+import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import type { ProvincialGovernmentInsurancePlanDto, ProvincialGovernmentInsurancePlanLocalizedDto } from '~/.server/domain/dtos';
@@ -10,8 +12,6 @@ import type { GovernmentInsurancePlanRepository } from '~/.server/domain/reposit
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { ATTR_CDCP_CACHE_ITEM_TTL_MS, ATTR_CDCP_CACHE_LIST_TTL_MS, ATTR_CDCP_LOCALE, ATTR_CDCP_REFERENCE_COUNT } from '~/.server/logging/log-attributes';
-import { createMemoized } from '~/.server/utils/memoize-utils';
-import type { MemoizedFunction } from '~/.server/utils/memoize-utils';
 
 export interface ProvincialGovernmentInsurancePlanService {
   listProvincialGovernmentInsurancePlans(): Promise<ReadonlyArray<ProvincialGovernmentInsurancePlanDto>>;
@@ -39,46 +39,40 @@ export class DefaultProvincialGovernmentInsurancePlanService implements Provinci
       ServerConfig,
       'LOOKUP_SVC_ALL_PROVINCIAL_GOVERNMENT_INSURANCE_PLANS_CACHE_TTL_SECONDS' | 'LOOKUP_SVC_PROVINCIAL_GOVERNMENT_INSURANCE_PLAN_CACHE_TTL_SECONDS' | 'LOOKUP_SVC_PROVINCIAL_GOVERNMENT_INSURANCE_PLAN_CACHE_MAX_SIZE'
     >,
+    @inject(TYPES.CacheFactory) cacheFactory: CacheFactory,
   ) {
     this.log = createLogger('DefaultProvincialGovernmentInsurancePlanService');
     this.provincialGovernmentInsurancePlanDtoMapper = provincialGovernmentInsurancePlanDtoMapper;
     this.governmentInsurancePlanRepository = governmentInsurancePlanRepository;
     this.serverConfig = serverConfig;
-    this.init();
+    this.init(cacheFactory);
   }
 
-  private init(): void {
+  private init(cacheFactory: CacheFactory): void {
     const allProvincialGovernmentInsurancePlansCacheTTL = 1000 * this.serverConfig.LOOKUP_SVC_ALL_PROVINCIAL_GOVERNMENT_INSURANCE_PLANS_CACHE_TTL_SECONDS;
     const provincialGovernmentInsurancePlanCacheTTL = 1000 * this.serverConfig.LOOKUP_SVC_PROVINCIAL_GOVERNMENT_INSURANCE_PLAN_CACHE_TTL_SECONDS;
 
     this.log.debug('Reference cache configured', { [ATTR_CDCP_CACHE_LIST_TTL_MS]: allProvincialGovernmentInsurancePlansCacheTTL, [ATTR_CDCP_CACHE_ITEM_TTL_MS]: provincialGovernmentInsurancePlanCacheTTL });
 
-    this.listProvincialGovernmentInsurancePlans = createMemoized(this.listProvincialGovernmentInsurancePlans, {
-      maxSize: 1,
-      async: true,
-      expiresMs: allProvincialGovernmentInsurancePlansCacheTTL,
-    });
+    const allPlansCache = cacheFactory.getGlobalCache('PROVINCIAL_GOVERNMENT_INSURANCE_PLAN_SERVICE_ALL', { maxItems: 1, mode: 'shared' });
+    const findPlanCache = cacheFactory.getGlobalCache('PROVINCIAL_GOVERNMENT_INSURANCE_PLAN_SERVICE_FIND_BY_ID', { maxItems: this.serverConfig.LOOKUP_SVC_PROVINCIAL_GOVERNMENT_INSURANCE_PLAN_CACHE_MAX_SIZE, mode: 'shared' });
+    const getPlanCache = cacheFactory.getGlobalCache('PROVINCIAL_GOVERNMENT_INSURANCE_PLAN_SERVICE_GET_BY_ID', { maxItems: this.serverConfig.LOOKUP_SVC_PROVINCIAL_GOVERNMENT_INSURANCE_PLAN_CACHE_MAX_SIZE, mode: 'shared' });
+    const listProvincialGovernmentInsurancePlans = this.listProvincialGovernmentInsurancePlans.bind(this);
+    const findProvincialGovernmentInsurancePlanById = this.findProvincialGovernmentInsurancePlanById.bind(this);
+    const getProvincialGovernmentInsurancePlanById = this.getProvincialGovernmentInsurancePlanById.bind(this);
+    this.listProvincialGovernmentInsurancePlans = async () => await getOrSet(allPlansCache, { key: 'ALL', factory: listProvincialGovernmentInsurancePlans, ttl: allProvincialGovernmentInsurancePlansCacheTTL });
 
-    type MemoizedListProvincialGovernmentInsurancePlans = MemoizedFunction<typeof this.listProvincialGovernmentInsurancePlans>;
-    (this.listProvincialGovernmentInsurancePlans as MemoizedListProvincialGovernmentInsurancePlans).cache.on('add', () => this.log.debug('Creating new listProvincialGovernmentInsurancePlans memo'));
+    this.findProvincialGovernmentInsurancePlanById = async (id) => {
+      const dto = await getOrSet<ProvincialGovernmentInsurancePlanDto | null>(findPlanCache, {
+        key: cacheKey([id]),
+        factory: async () => Option.getOrNull(await findProvincialGovernmentInsurancePlanById(id)),
+        ttl: provincialGovernmentInsurancePlanCacheTTL,
+      });
 
-    this.findProvincialGovernmentInsurancePlanById = createMemoized(this.findProvincialGovernmentInsurancePlanById, {
-      async: true,
-      maxSize: this.serverConfig.LOOKUP_SVC_PROVINCIAL_GOVERNMENT_INSURANCE_PLAN_CACHE_MAX_SIZE,
-      expiresMs: provincialGovernmentInsurancePlanCacheTTL,
-    });
+      return Option.fromNullishOr(dto);
+    };
 
-    type MemoizedFindProvincialGovernmentInsurancePlanById = MemoizedFunction<typeof this.findProvincialGovernmentInsurancePlanById>;
-    (this.findProvincialGovernmentInsurancePlanById as MemoizedFindProvincialGovernmentInsurancePlanById).cache.on('add', () => this.log.debug('Creating new findProvincialGovernmentInsurancePlanById memo'));
-
-    this.getProvincialGovernmentInsurancePlanById = createMemoized(this.getProvincialGovernmentInsurancePlanById, {
-      async: true,
-      maxSize: this.serverConfig.LOOKUP_SVC_PROVINCIAL_GOVERNMENT_INSURANCE_PLAN_CACHE_MAX_SIZE,
-      expiresMs: provincialGovernmentInsurancePlanCacheTTL,
-    });
-
-    type MemoizedGetProvincialGovernmentInsurancePlanById = MemoizedFunction<typeof this.getProvincialGovernmentInsurancePlanById>;
-    (this.getProvincialGovernmentInsurancePlanById as MemoizedGetProvincialGovernmentInsurancePlanById).cache.on('add', () => this.log.debug('Creating new getProvincialGovernmentInsurancePlanById memo'));
+    this.getProvincialGovernmentInsurancePlanById = async (id) => await getOrSet(getPlanCache, { key: cacheKey([id]), factory: async () => await getProvincialGovernmentInsurancePlanById(id), ttl: provincialGovernmentInsurancePlanCacheTTL });
 
     this.log.debug('DefaultProvincialGovernmentInsurancePlanService initiated.');
   }

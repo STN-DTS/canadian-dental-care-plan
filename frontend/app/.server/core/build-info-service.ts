@@ -1,12 +1,12 @@
 import { inject, injectable } from 'inversify';
 
+import type { CacheFactory } from '~/.server/caching/cache-factory';
+import type { LocalCache } from '~/.server/caching/local-cache';
 import type { ClientConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { ATTR_CDCP_BUILD_DATE, ATTR_CDCP_BUILD_ID, ATTR_CDCP_BUILD_REVISION, ATTR_CDCP_BUILD_VERSION } from '~/.server/logging/log-attributes';
-import { createMemoized } from '~/.server/utils/memoize-utils';
-import type { MemoizedFunction } from '~/.server/utils/memoize-utils';
 
 export interface BuildInfo {
   buildDate: string;
@@ -16,7 +16,7 @@ export interface BuildInfo {
 }
 
 export interface BuildInfoService {
-  getBuildInfo(): BuildInfo;
+  getBuildInfo(): Promise<BuildInfo>;
 }
 
 type DefaultBuildInfoService_ClientConfig = Pick<ClientConfig, 'BUILD_DATE' | 'BUILD_ID' | 'BUILD_REVISION' | 'BUILD_VERSION'>;
@@ -26,25 +26,19 @@ export class DefaultBuildInfoService implements BuildInfoService {
   private readonly log: Logger;
 
   private readonly clientConfig: DefaultBuildInfoService_ClientConfig;
+  private readonly buildInfoCache: LocalCache<BuildInfo>;
 
-  constructor(@inject(TYPES.ClientConfig) clientConfig: DefaultBuildInfoService_ClientConfig) {
+  constructor(@inject(TYPES.ClientConfig) clientConfig: DefaultBuildInfoService_ClientConfig, @inject(TYPES.CacheFactory) cacheFactory: CacheFactory) {
     this.log = createLogger('DefaultBuildInfoService');
+    this.buildInfoCache = cacheFactory.createLocalCache<BuildInfo>({ maxItems: 1 });
     this.clientConfig = clientConfig;
-    this.init();
   }
 
-  private init(): void {
-    this.getBuildInfo = createMemoized(this.getBuildInfo, { maxSize: 1 });
-
-    type MemoizedGetBuildInfo = MemoizedFunction<typeof this.getBuildInfo>;
-    (this.getBuildInfo as MemoizedGetBuildInfo).cache.on('add', () => {
-      this.log.info('Creating new getBuildInfo memo');
-    });
-
-    this.log.debug('DefaultBuildInfoService initiated.');
+  async getBuildInfo(): Promise<BuildInfo> {
+    return await this.buildInfoCache.getOrSet('', () => this.createBuildInfo());
   }
 
-  getBuildInfo(): BuildInfo {
+  private createBuildInfo(): BuildInfo {
     this.log.debug('Getting application build info');
 
     const buildInfo: BuildInfo = {

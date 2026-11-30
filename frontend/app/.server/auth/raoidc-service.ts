@@ -2,6 +2,9 @@ import { Redacted } from 'effect';
 import { inject, injectable } from 'inversify';
 import { subtle } from 'node:crypto';
 
+import { cacheKey, getOrSet } from '~/.server/caching/cache';
+import type { GlobalCache } from '~/.server/caching/cache';
+import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import type { FetchFn, HttpClient } from '~/.server/http';
@@ -10,8 +13,6 @@ import type { Logger } from '~/.server/logging';
 import { Traced } from '~/.server/observability/decorator';
 import { generateCryptoKey, generateJwkId } from '~/.server/utils/crypto-utils';
 import { throwAppError } from '~/.server/utils/error-utils';
-import { createMemoized } from '~/.server/utils/memoize-utils';
-import type { MemoizedFunction } from '~/.server/utils/memoize-utils';
 import type { ClientMetadata, IdToken, UserinfoToken } from '~/.server/utils/raoidc-utils';
 import * as raoidcUtils from '~/.server/utils/raoidc-utils';
 import { ErrorCodes } from '~/errors/error-codes';
@@ -106,35 +107,17 @@ export class DefaultRaoidcService implements RaoidcService {
   private readonly log: Logger;
   private readonly serverConfig: Pick<ServerConfig, 'AUTH_RAOIDC_BASE_URL' | 'AUTH_RAOIDC_CLIENT_ID' | 'AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS' | 'AUTH_JWT_PRIVATE_KEY' | 'AUTH_LOGOUT_REDIRECT_URL' | 'HTTP_PROXY_URL'>;
   private readonly fetchFn: FetchFn;
+  private readonly metadataCache: GlobalCache;
 
   constructor(
     @inject(TYPES.ServerConfig) serverConfig: Pick<ServerConfig, 'AUTH_RAOIDC_BASE_URL' | 'AUTH_RAOIDC_CLIENT_ID' | 'AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS' | 'AUTH_JWT_PRIVATE_KEY' | 'AUTH_LOGOUT_REDIRECT_URL' | 'HTTP_PROXY_URL'>,
     @inject(TYPES.HttpClient) httpClient: HttpClient,
+    @inject(TYPES.CacheFactory) cacheFactory: CacheFactory,
   ) {
     this.log = createLogger('DefaultRaoidcService');
+    this.metadataCache = cacheFactory.getGlobalCache('RAOIDC_SERVER_METADATA', { maxItems: 1, mode: 'shared' });
     this.serverConfig = serverConfig;
     this.fetchFn = httpClient.getFetchFn({ proxyUrl: serverConfig.HTTP_PROXY_URL });
-    this.init();
-  }
-
-  private init(): void {
-    // Configure caching for raoidc operations
-    const raoidcMetadataCacheTTL = 1000 * this.serverConfig.AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS;
-
-    this.fetchServerMetadata = createMemoized(this.fetchServerMetadata, {
-      maxSize: 1,
-      async: true,
-      expiresMs: raoidcMetadataCacheTTL,
-      // fetchFn is the same instance on every call, so the base URL identifies the entry
-      key: (authServerUrl) => authServerUrl,
-    });
-
-    type MemoizedFetchServerMetadata = MemoizedFunction<typeof this.fetchServerMetadata>;
-    (this.fetchServerMetadata as MemoizedFetchServerMetadata).cache.on('add', () => {
-      this.log.debug('RAOIDC server metadata cache entry created');
-    });
-
-    this.log.debug('DefaultRaoidcService initiated.');
   }
 
   @Traced()
@@ -146,7 +129,7 @@ export class DefaultRaoidcService implements RaoidcService {
     const clientId = this.serverConfig.AUTH_RAOIDC_CLIENT_ID;
     const scope = 'openid profile';
     const state = raoidcUtils.generateRandomState();
-    const { serverMetadata } = await this.fetchServerMetadata(AUTH_RAOIDC_BASE_URL, this.fetchFn);
+    const { serverMetadata } = await this.fetchServerMetadata(AUTH_RAOIDC_BASE_URL);
     const authUrl = raoidcUtils.generateAuthorizationRequest(serverMetadata.authorization_endpoint, clientId, codeChallenge, redirectUri, scope, state);
 
     return { authUrl, codeVerifier, state };
@@ -192,12 +175,18 @@ export class DefaultRaoidcService implements RaoidcService {
       privateKeyId: privateKeyId,
     };
 
-    const { jwkSet, serverMetadata } = await this.fetchServerMetadata(AUTH_RAOIDC_BASE_URL, this.fetchFn);
+    const { jwkSet, serverMetadata } = await this.fetchServerMetadata(AUTH_RAOIDC_BASE_URL);
     const { accessToken, idToken } = await raoidcUtils.fetchAccessToken(serverMetadata, jwkSet, authCode, client, codeVerifier, redirectUri, this.fetchFn);
     const userInfoToken = await raoidcUtils.fetchUserInfo(serverMetadata.userinfo_endpoint, jwkSet, accessToken, client, this.fetchFn);
 
     return { accessToken, idToken, userInfoToken };
   }
 
-  protected fetchServerMetadata = raoidcUtils.fetchServerMetadata;
+  private async fetchServerMetadata(authServerUrl: string): ReturnType<typeof raoidcUtils.fetchServerMetadata> {
+    return await getOrSet(this.metadataCache, {
+      key: cacheKey([authServerUrl]),
+      ttl: 1000 * this.serverConfig.AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS,
+      factory: async () => await raoidcUtils.fetchServerMetadata(authServerUrl, this.fetchFn),
+    });
+  }
 }

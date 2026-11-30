@@ -1,14 +1,12 @@
 import { inject, injectable } from 'inversify';
 
+import type { CacheFactory } from '~/.server/caching/cache-factory';
+import type { LocalCache } from '~/.server/caching/local-cache';
 import { TYPES } from '~/.server/constants';
-import { createLogger } from '~/.server/logging';
-import type { Logger } from '~/.server/logging';
 import { Traced } from '~/.server/observability/decorator';
 import type { AddressValidatorFactory } from '~/.server/routes/validators/';
 import { DefaultMailingAddressValidator } from '~/.server/routes/validators/mailing-address-validator';
 import type { MailingAddressValidator } from '~/.server/routes/validators/mailing-address-validator';
-import { createMemoized } from '~/.server/utils/memoize-utils';
-import type { MemoizedFunction } from '~/.server/utils/memoize-utils';
 
 /**
  * Factory interface for creating mailing address validators.
@@ -19,37 +17,25 @@ export interface MailingAddressValidatorFactory {
    * @param locale The locale to use for validation.
    * @returns A new mailing address validator.
    */
-  createMailingAddressValidator(locale: AppLocale): MailingAddressValidator;
+  createMailingAddressValidator(locale: AppLocale): Promise<MailingAddressValidator>;
 }
 
 @injectable()
 export class DefaultMailingAddressValidatorFactory implements MailingAddressValidatorFactory {
-  private readonly log: Logger;
   private readonly addressValidatorFactory: AddressValidatorFactory;
+  private readonly validatorCache: LocalCache<MailingAddressValidator>;
 
-  constructor(@inject(TYPES.AddressValidatorFactory) addressValidatorFactory: AddressValidatorFactory) {
-    this.log = createLogger('DefaultMailingAddressValidatorFactory');
+  constructor(@inject(TYPES.AddressValidatorFactory) addressValidatorFactory: AddressValidatorFactory, @inject(TYPES.CacheFactory) cacheFactory: CacheFactory) {
+    this.validatorCache = cacheFactory.createLocalCache<MailingAddressValidator>({ maxItems: 1 });
     this.addressValidatorFactory = addressValidatorFactory;
-    this.init();
-  }
-
-  private init(): void {
-    this.createMailingAddressValidator = createMemoized(this.createMailingAddressValidator, { maxSize: 1 });
-
-    type MemoizedCreateMailingAddressValidator = MemoizedFunction<typeof this.createMailingAddressValidator>;
-    (this.createMailingAddressValidator as MemoizedCreateMailingAddressValidator).cache.on('add', () => {
-      this.log.debug('Mailing address validator cache entry created');
-    });
-
-    this.log.debug('DefaultMailingAddressValidatorFactory initiated.');
   }
 
   /**
    * Memoizes the creation of mailing address validators to reduce the number of times i18next files are read.
-   * Each locale will have its own memoized validator.
+   * The most recently requested locale retains its validator instance.
    */
   @Traced()
-  createMailingAddressValidator(locale: AppLocale): MailingAddressValidator {
-    return new DefaultMailingAddressValidator(locale, this.addressValidatorFactory);
+  async createMailingAddressValidator(locale: AppLocale): Promise<MailingAddressValidator> {
+    return await this.validatorCache.getOrSet(locale, () => new DefaultMailingAddressValidator(locale, this.addressValidatorFactory));
   }
 }

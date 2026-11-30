@@ -15,6 +15,7 @@ import { DefaultAppContainerProvider } from '~/.server/app-container-provider';
 import { TYPES } from '~/.server/constants';
 import {
   createAuthContainerModule,
+  createCachingContainerModule,
   createConfigsContainerModule,
   createHealthContainerModule,
   createMappersContainerModule,
@@ -55,6 +56,7 @@ function createContainer() {
   // Load other container modules
   container.load(
     createAuthContainerModule(),
+    createCachingContainerModule(),
     createHealthContainerModule(serverConfig),
     createMappersContainerModule(),
     createRepositoriesContainerModule(serverConfig),

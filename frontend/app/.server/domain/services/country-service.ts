@@ -1,6 +1,8 @@
 import { Option } from 'effect';
 import { inject, injectable } from 'inversify';
 
+import { cacheKey, getOrSet } from '~/.server/caching/cache';
+import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import type { CountryDto, CountryLocalizedDto } from '~/.server/domain/dtos';
@@ -11,8 +13,6 @@ import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { ATTR_CDCP_CACHE_ITEM_TTL_MS, ATTR_CDCP_CACHE_LIST_TTL_MS, ATTR_CDCP_LOCALE, ATTR_CDCP_REFERENCE_COUNT } from '~/.server/logging/log-attributes';
 import { moveToTop } from '~/.server/utils/collection-utils';
-import { createMemoized } from '~/.server/utils/memoize-utils';
-import type { MemoizedFunction } from '~/.server/utils/memoize-utils';
 
 /**
  * Service interface for managing country data.
@@ -77,43 +77,34 @@ export class DefaultCountryService implements CountryService {
    * @param countryDtoMapper - The mapper responsible for transforming country entities into DTOs.
    * @param countryRepository - The repository for accessing country data.
    * @param serverConfig - The server configuration containing necessary constants and cache TTL values.
+   * @param cacheFactory - Supplies the caches used by this service.
    */
-  constructor(@inject(TYPES.CountryDtoMapper) countryDtoMapper: CountryDtoMapper, @inject(TYPES.CountryRepository) countryRepository: CountryRepository, @inject(TYPES.ServerConfig) serverConfig: CountryServiceImpl_ServiceConfig) {
+  constructor(
+    @inject(TYPES.CountryDtoMapper) countryDtoMapper: CountryDtoMapper,
+    @inject(TYPES.CountryRepository) countryRepository: CountryRepository,
+    @inject(TYPES.ServerConfig) serverConfig: CountryServiceImpl_ServiceConfig,
+    @inject(TYPES.CacheFactory) cacheFactory: CacheFactory,
+  ) {
     this.log = createLogger('DefaultCountryService');
     this.countryDtoMapper = countryDtoMapper;
     this.countryRepository = countryRepository;
     this.serverConfig = serverConfig;
-    this.init();
+    this.init(cacheFactory);
   }
 
-  private init(): void {
+  private init(cacheFactory: CacheFactory): void {
     // Configure caching for country operations
     const allCountriesCacheTTL = 1000 * this.serverConfig.LOOKUP_SVC_ALL_COUNTRIES_CACHE_TTL_SECONDS;
     const countryCacheTTL = 1000 * this.serverConfig.LOOKUP_SVC_COUNTRY_CACHE_TTL_SECONDS;
 
     this.log.debug('Reference cache configured', { [ATTR_CDCP_CACHE_LIST_TTL_MS]: allCountriesCacheTTL, [ATTR_CDCP_CACHE_ITEM_TTL_MS]: countryCacheTTL });
 
-    this.listCountries = createMemoized(this.listCountries, {
-      maxSize: 1,
-      async: true,
-      expiresMs: allCountriesCacheTTL,
-    });
-
-    type MemoizedListCountries = MemoizedFunction<typeof this.listCountries>;
-    (this.listCountries as MemoizedListCountries).cache.on('add', () => {
-      this.log.debug('Creating new listCountries memo');
-    });
-
-    this.getCountryById = createMemoized(this.getCountryById, {
-      async: true,
-      expiresMs: countryCacheTTL,
-      maxSize: this.serverConfig.LOOKUP_SVC_COUNTRY_CACHE_MAX_SIZE,
-    });
-
-    type MemoizedGetCountryById = MemoizedFunction<typeof this.getCountryById>;
-    (this.getCountryById as MemoizedGetCountryById).cache.on('add', () => {
-      this.log.debug('Creating new getCountryById memo');
-    });
+    const allCountriesCache = cacheFactory.getGlobalCache('COUNTRY_SERVICE_ALL', { maxItems: 1, mode: 'shared' });
+    const countryCache = cacheFactory.getGlobalCache('COUNTRY_SERVICE_BY_ID', { maxItems: this.serverConfig.LOOKUP_SVC_COUNTRY_CACHE_MAX_SIZE, mode: 'shared' });
+    const listCountries = this.listCountries.bind(this);
+    const getCountryById = this.getCountryById.bind(this);
+    this.listCountries = async () => await getOrSet(allCountriesCache, { key: 'ALL', factory: listCountries, ttl: allCountriesCacheTTL });
+    this.getCountryById = async (id) => await getOrSet(countryCache, { key: cacheKey([id]), factory: async () => await getCountryById(id), ttl: countryCacheTTL });
 
     this.log.debug('DefaultCountryService initialized.');
   }

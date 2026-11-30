@@ -1,6 +1,8 @@
 import { Option } from 'effect';
 import { inject, injectable } from 'inversify';
 
+import { cacheKey, getOrSet } from '~/.server/caching/cache';
+import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import type { LetterTypeDto, LetterTypeLocalizedDto } from '~/.server/domain/dtos';
@@ -10,8 +12,6 @@ import type { LetterTypeRepository } from '~/.server/domain/repositories';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { ATTR_CDCP_CACHE_ITEM_TTL_MS, ATTR_CDCP_CACHE_LIST_TTL_MS, ATTR_CDCP_LOCALE, ATTR_CDCP_REFERENCE_COUNT } from '~/.server/logging/log-attributes';
-import { createMemoized } from '~/.server/utils/memoize-utils';
-import type { MemoizedFunction } from '~/.server/utils/memoize-utils';
 
 /**
  * Service interface for managing letter type data.
@@ -63,38 +63,29 @@ export class DefaultLetterTypeService implements LetterTypeService {
     @inject(TYPES.LetterTypeDtoMapper) letterTypeDtoMapper: LetterTypeDtoMapper,
     @inject(TYPES.LetterTypeRepository) letterTypeRepository: LetterTypeRepository,
     @inject(TYPES.ServerConfig) serverConfig: Pick<ServerConfig, 'LOOKUP_SVC_ALL_LETTER_TYPES_CACHE_TTL_SECONDS' | 'LOOKUP_SVC_LETTER_TYPE_CACHE_TTL_SECONDS' | 'LOOKUP_SVC_LETTER_TYPE_CACHE_MAX_SIZE' | 'INVALID_LETTER_TYPE_IDS'>,
+    @inject(TYPES.CacheFactory) cacheFactory: CacheFactory,
   ) {
     this.log = createLogger('DefaultLetterTypeService');
     this.letterTypeDtoMapper = letterTypeDtoMapper;
     this.letterTypeRepository = letterTypeRepository;
     this.serverConfig = serverConfig;
-    this.init();
+    this.init(cacheFactory);
   }
 
-  private init(): void {
+  private init(cacheFactory: CacheFactory): void {
     // Configure caching for letter type operations
     const allLetterTypesCacheTTL = 1000 * this.serverConfig.LOOKUP_SVC_ALL_LETTER_TYPES_CACHE_TTL_SECONDS;
     const letterTypeCacheTTL = 1000 * this.serverConfig.LOOKUP_SVC_LETTER_TYPE_CACHE_TTL_SECONDS;
 
     this.log.debug('Reference cache configured', { [ATTR_CDCP_CACHE_LIST_TTL_MS]: allLetterTypesCacheTTL, [ATTR_CDCP_CACHE_ITEM_TTL_MS]: letterTypeCacheTTL });
 
-    this.listLetterTypes = createMemoized(this.listLetterTypes, {
-      maxSize: 1,
-      async: true,
-      expiresMs: allLetterTypesCacheTTL,
-    });
-
-    type MemoizedListLetterTypes = MemoizedFunction<typeof this.listLetterTypes>;
-    (this.listLetterTypes as MemoizedListLetterTypes).cache.on('add', () => this.log.debug('Creating new listLetterTypes memo'));
-
-    this.getLetterTypeById = createMemoized(this.getLetterTypeById, {
-      async: true,
-      maxSize: this.serverConfig.LOOKUP_SVC_LETTER_TYPE_CACHE_MAX_SIZE,
-      expiresMs: letterTypeCacheTTL,
-    });
-
-    type MemoizedGetLetterTypeById = MemoizedFunction<typeof this.getLetterTypeById>;
-    (this.getLetterTypeById as MemoizedGetLetterTypeById).cache.on('add', () => this.log.debug('Creating new getLetterTypeById memo'));
+    const allLetterTypesCache = cacheFactory.getGlobalCache('LETTER_TYPE_SERVICE_ALL', { maxItems: 1, mode: 'shared' });
+    const letterTypeCache = cacheFactory.getGlobalCache('LETTER_TYPE_SERVICE_BY_ID', { maxItems: this.serverConfig.LOOKUP_SVC_LETTER_TYPE_CACHE_MAX_SIZE, mode: 'shared' });
+    const excludedIds = [...new Set(this.serverConfig.INVALID_LETTER_TYPE_IDS)].toSorted();
+    const listLetterTypes = this.listLetterTypes.bind(this);
+    const getLetterTypeById = this.getLetterTypeById.bind(this);
+    this.listLetterTypes = async () => await getOrSet(allLetterTypesCache, { key: cacheKey(excludedIds), factory: listLetterTypes, ttl: allLetterTypesCacheTTL });
+    this.getLetterTypeById = async (id) => await getOrSet(letterTypeCache, { key: cacheKey([id, ...excludedIds]), factory: async () => await getLetterTypeById(id), ttl: letterTypeCacheTTL });
 
     this.log.debug('DefaultLetterTypeService initiated.');
   }

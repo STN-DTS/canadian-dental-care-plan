@@ -1,5 +1,5 @@
 import { Option } from 'effect';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import type { CountryDto, CountryLocalizedDto } from '~/.server/domain/dtos';
@@ -8,9 +8,9 @@ import type { CountryDtoMapper } from '~/.server/domain/mappers';
 import type { CountryRepository } from '~/.server/domain/repositories';
 import type { CountryServiceImpl_ServiceConfig } from '~/.server/domain/services';
 import { DefaultCountryService } from '~/.server/domain/services';
-import type { MemoizedFunction } from '~/.server/utils/memoize-utils';
 
-vi.mock(import('micro-memoize'));
+import { createTestCacheFactory } from '../../caching/fixtures/test-cache-factory';
+import type { TestCacheFactory } from '../../caching/fixtures/test-cache-factory';
 
 describe('DefaultCountryService', () => {
   const mockServerConfig: CountryServiceImpl_ServiceConfig = {
@@ -20,16 +20,62 @@ describe('DefaultCountryService', () => {
     LOOKUP_SVC_COUNTRY_CACHE_MAX_SIZE: 10,
   };
 
-  describe('constructor', () => {
-    it('sets the correct expires for memoize options', () => {
-      const mockCountryDtoMapper = mock<CountryDtoMapper>();
-      const mockCountryRepository = mock<CountryRepository>();
+  let cacheFactory: TestCacheFactory;
 
-      const service = new DefaultCountryService(mockCountryDtoMapper, mockCountryRepository, mockServerConfig); // Act and Assert
+  beforeEach(() => {
+    cacheFactory = createTestCacheFactory();
+  });
 
-      expect((service.listCountries as MemoizedFunction<typeof service.listCountries>).options.expires).toBe(10_000); // 10 seconds in milliseconds
-      expect((service.getCountryById as MemoizedFunction<typeof service.getCountryById>).options.expires).toBe(5000); // 5 seconds in milliseconds
-      expect((service.getCountryById as MemoizedFunction<typeof service.getCountryById>).options.maxSize).toBe(10);
+  afterEach(async () => {
+    await cacheFactory.close();
+  });
+
+  describe('cache', () => {
+    it('shares DTOs across service instances and expires list and item caches independently', async () => {
+      vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z') });
+      const mapper = mock<CountryDtoMapper>();
+      const repository = mock<CountryRepository>();
+      const dto: CountryDto = { id: '1', nameEn: 'Canada', nameFr: 'Canada' };
+      repository.listAllCountries.mockResolvedValue([]);
+      repository.findCountryById.mockResolvedValue(Option.some({ esdc_countryid: '1', esdc_nameenglish: 'Canada', esdc_namefrench: 'Canada', esdc_countrycodealpha3: 'CAN' }));
+      mapper.mapCountryEntitiesToCountryDtos.mockReturnValue([dto]);
+      mapper.mapCountryEntityToCountryDto.mockReturnValue(dto);
+      const service = new DefaultCountryService(mapper, repository, mockServerConfig, cacheFactory);
+      const secondService = new DefaultCountryService(mapper, repository, mockServerConfig, cacheFactory);
+
+      await expect(service.listCountries()).resolves.toEqual([dto]);
+      await expect(secondService.listCountries()).resolves.toEqual([dto]);
+      await expect(service.getCountryById('1')).resolves.toEqual(dto);
+      await expect(secondService.getCountryById('1')).resolves.toEqual(dto);
+      expect(repository.listAllCountries).toHaveBeenCalledOnce();
+      expect(repository.findCountryById).toHaveBeenCalledOnce();
+
+      await vi.advanceTimersByTimeAsync(5001);
+      await service.listCountries();
+      await service.getCountryById('1');
+      expect(repository.listAllCountries).toHaveBeenCalledOnce();
+      expect(repository.findCountryById).toHaveBeenCalledTimes(2);
+
+      await vi.advanceTimersByTimeAsync(5000);
+      await service.listCountries();
+      expect(repository.listAllCountries).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not retain missing items or repository rejections', async () => {
+      const mapper = mock<CountryDtoMapper>();
+      const repository = mock<CountryRepository>();
+      const error = new Error('Unavailable');
+      repository.findCountryById.mockResolvedValue(Option.none());
+      repository.listAllCountries.mockRejectedValueOnce(error).mockResolvedValueOnce([]);
+      mapper.mapCountryEntitiesToCountryDtos.mockReturnValue([]);
+      const service = new DefaultCountryService(mapper, repository, mockServerConfig, cacheFactory);
+
+      await expect(service.getCountryById('missing')).rejects.toThrow(CountryNotFoundException);
+      await expect(service.getCountryById('missing')).rejects.toThrow(CountryNotFoundException);
+      expect(repository.findCountryById).toHaveBeenCalledTimes(2);
+      await expect(service.listCountries()).rejects.toBe(error);
+      await expect(service.listCountries()).resolves.toEqual([]);
+      expect(repository.listAllCountries).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -59,7 +105,7 @@ describe('DefaultCountryService', () => {
       const mockCountryDtoMapper = mock<CountryDtoMapper>();
       mockCountryDtoMapper.mapCountryEntitiesToCountryDtos.mockReturnValueOnce(mockDtos);
 
-      const service = new DefaultCountryService(mockCountryDtoMapper, mockCountryRepository, mockServerConfig);
+      const service = new DefaultCountryService(mockCountryDtoMapper, mockCountryRepository, mockServerConfig, cacheFactory);
 
       const dtos = await service.listCountries();
 
@@ -87,7 +133,7 @@ describe('DefaultCountryService', () => {
       const mockCountryDtoMapper = mock<CountryDtoMapper>();
       mockCountryDtoMapper.mapCountryEntityToCountryDto.mockReturnValueOnce(mockDto);
 
-      const service = new DefaultCountryService(mockCountryDtoMapper, mockCountryRepository, mockServerConfig);
+      const service = new DefaultCountryService(mockCountryDtoMapper, mockCountryRepository, mockServerConfig, cacheFactory);
 
       const dto = await service.getCountryById(id);
 
@@ -103,7 +149,7 @@ describe('DefaultCountryService', () => {
 
       const mockCountryDtoMapper = mock<CountryDtoMapper>();
 
-      const service = new DefaultCountryService(mockCountryDtoMapper, mockCountryRepository, mockServerConfig);
+      const service = new DefaultCountryService(mockCountryDtoMapper, mockCountryRepository, mockServerConfig, cacheFactory);
 
       await expect(service.getCountryById(id)).rejects.toThrow(CountryNotFoundException);
       expect(mockCountryRepository.findCountryById).toHaveBeenCalledOnce();
@@ -151,7 +197,7 @@ describe('DefaultCountryService', () => {
       mockCountryDtoMapper.mapCountryEntitiesToCountryDtos.mockReturnValueOnce(mockMappedCountryLocalizedDtos.map(({ id, name }) => ({ id, nameEn: name, nameFr: name })));
       mockCountryDtoMapper.mapCountryDtosToCountryLocalizedDtos.mockReturnValueOnce(mockMappedCountryLocalizedDtos);
 
-      const service = new DefaultCountryService(mockCountryDtoMapper, mockCountryRepository, mockServerConfig);
+      const service = new DefaultCountryService(mockCountryDtoMapper, mockCountryRepository, mockServerConfig, cacheFactory);
 
       const dtos = await service.listAndSortLocalizedCountries('en');
 
@@ -177,9 +223,10 @@ describe('DefaultCountryService', () => {
       const mockDto: CountryLocalizedDto = { id: '1', name: 'Canada English' };
 
       const mockCountryDtoMapper = mock<CountryDtoMapper>();
+      mockCountryDtoMapper.mapCountryEntityToCountryDto.mockReturnValueOnce({ id: '1', nameEn: 'Canada English', nameFr: 'Canada Français' });
       mockCountryDtoMapper.mapCountryDtoToCountryLocalizedDto.mockReturnValueOnce(mockDto);
 
-      const service = new DefaultCountryService(mockCountryDtoMapper, mockCountryRepository, mockServerConfig);
+      const service = new DefaultCountryService(mockCountryDtoMapper, mockCountryRepository, mockServerConfig, cacheFactory);
 
       const dto = await service.getLocalizedCountryById(id, 'en');
 
@@ -195,7 +242,7 @@ describe('DefaultCountryService', () => {
 
       const mockCountryDtoMapper = mock<CountryDtoMapper>();
 
-      const service = new DefaultCountryService(mockCountryDtoMapper, mockCountryRepository, mockServerConfig);
+      const service = new DefaultCountryService(mockCountryDtoMapper, mockCountryRepository, mockServerConfig, cacheFactory);
 
       await expect(service.getLocalizedCountryById(id, 'en')).rejects.toThrow(CountryNotFoundException);
       expect(mockCountryRepository.findCountryById).toHaveBeenCalledOnce();
