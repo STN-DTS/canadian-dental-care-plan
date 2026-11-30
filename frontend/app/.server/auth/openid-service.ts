@@ -115,16 +115,16 @@ export class DefaultOpenIdService implements AuthService {
       throw callbackInvalidError('unexpected_callback_path');
     }
 
+    if (searchParams.get('state') !== correlation.state) {
+      throw callbackInvalidError('state_missing_mismatched_or_duplicated');
+    }
+
     if (searchParams.has('error')) {
       throw providerError(searchParams.get('error'));
     }
 
     if (searchParams.getAll('code').length !== 1 || !searchParams.get('code')) {
       throw callbackInvalidError('authorization_code_missing_or_duplicated');
-    }
-
-    if (searchParams.getAll('state').length !== 1 || searchParams.get('state') !== correlation.state) {
-      throw callbackInvalidError('state_missing_mismatched_or_duplicated');
     }
 
     if (searchParams.getAll('code').length !== 1 || searchParams.getAll('state').length !== 1) {
