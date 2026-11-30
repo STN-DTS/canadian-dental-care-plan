@@ -16,9 +16,9 @@ import type { ServerConfig } from '~/.server/configs';
 import { correlationIdContext } from '~/.server/context/correlation-context';
 import type { HttpClient } from '~/.server/http';
 import type { Logger } from '~/.server/logging';
+import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
 import { AppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
-import { contextStorageMiddleware } from '~/middlewares/context-storage.server';
 
 const logger = vi.hoisted(() => ({ trace: vi.fn(), debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), fatal: vi.fn() }));
 

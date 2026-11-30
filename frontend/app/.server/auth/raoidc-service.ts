@@ -114,11 +114,7 @@ export class DefaultRaoidcService implements RaoidcService {
   private readonly fetchFn: FetchFn;
   private readonly metadataCache: GlobalCache;
 
-  constructor(
-    @inject(TYPES.ServerConfig) serverConfig: DefaultRaoidcService_ServerConfig,
-    @inject(TYPES.HttpClient) httpClient: HttpClient,
-    @inject(TYPES.CacheFactory) cacheFactory: CacheFactory,
-  ) {
+  constructor(@inject(TYPES.ServerConfig) serverConfig: DefaultRaoidcService_ServerConfig, @inject(TYPES.HttpClient) httpClient: HttpClient, @inject(TYPES.CacheFactory) cacheFactory: CacheFactory) {
     this.log = createLogger('DefaultRaoidcService');
     this.metadataCache = cacheFactory.getGlobalCache('RAOIDC_SERVER_METADATA', { maxItems: 1, mode: 'shared' });
     this.serverConfig = serverConfig;

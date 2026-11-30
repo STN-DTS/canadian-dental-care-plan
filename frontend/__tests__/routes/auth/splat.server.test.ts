@@ -14,12 +14,12 @@ import { appContext } from '~/.server/context/app-context';
 import { correlationIdContext } from '~/.server/context/correlation-context';
 import type { Logger } from '~/.server/logging';
 import * as logging from '~/.server/logging';
+import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
 import type { InstrumentationService } from '~/.server/observability/instrumentation-service';
 import type { Session } from '~/.server/web/session';
 import { HttpStatusCodes } from '~/constants/http-status-codes';
 import { AppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
-import { contextStorageMiddleware } from '~/middlewares/context-storage.server';
 import { loader } from '~/routes/auth/$';
 
 const correlation: AuthCorrelation = { state: 'synthetic-state', nonce: 'synthetic-nonce', codeVerifier: 'synthetic-verifier' };
