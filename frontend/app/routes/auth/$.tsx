@@ -16,6 +16,7 @@ import { ErrorCodes } from '~/errors/error-codes';
 
 import type { Route } from './+types/$';
 
+// AUTH_PROVIDER=raoidc and mock both use the RAOIDC routes.
 const defaultProviderId = 'raoidc';
 const defaultReturnUrl = '/';
 
@@ -106,8 +107,8 @@ async function handleLogoutRequest({ context, url }: Pick<Route.LoaderArgs, 'con
   const detectedLocale = url.searchParams.get('locale');
   const locale: AppLocale = detectedLocale === 'fr' ? 'fr' : 'en';
 
-  const raoidcService = appContainer.get(TYPES.RaoidcService);
-  const signoutUrl = raoidcService.generateSignoutRequest({ sessionId: idToken.sid, locale });
+  const authService = appContainer.get(TYPES.AuthService);
+  const signoutUrl = authService.generateSignoutRequest({ sessionId: idToken.sid, locale });
 
   log.debug('Destroying application session before provider logout', { [ATTR_SESSION_ID]: session.id });
   const auditService = appContainer.get(TYPES.AuditService);
@@ -139,8 +140,8 @@ async function handleRaoidcLoginRequest({ context, url }: Pick<Route.LoaderArgs,
 
   const redirectUri = generateCallbackUri(origin, 'raoidc');
 
-  const raoidcService = appContainer.get(TYPES.RaoidcService);
-  const { authUrl, codeVerifier, state } = await raoidcService.generateSigninRequest(redirectUri);
+  const authService = appContainer.get(TYPES.AuthService);
+  const { authUrl, codeVerifier, state } = await authService.generateSigninRequest(redirectUri);
 
   log.debug('Regenerate session to prevent fixation and wipe prior session data');
   await session.regenerate();
@@ -164,7 +165,7 @@ async function handleRaoidcCallbackRequest({ context, url }: Pick<Route.LoaderAr
   const instrumentationService = appContainer.get(TYPES.InstrumentationService);
   instrumentationService.createCounter('auth.callback.raoidc.requests').add(1);
 
-  const raoidcService = appContainer.get(TYPES.RaoidcService);
+  const authService = appContainer.get(TYPES.AuthService);
   const codeVerifier = session.find('authCodeVerifier');
   const rawReturnUrl = Option.getOrElse(session.find('authReturnUrl'), () => defaultReturnUrl);
   const returnUrl = isSafeReturnUrl(rawReturnUrl) ? rawReturnUrl : defaultReturnUrl;
@@ -192,7 +193,7 @@ async function handleRaoidcCallbackRequest({ context, url }: Pick<Route.LoaderAr
   }
 
   const redirectUri = generateCallbackUri(url.origin, 'raoidc');
-  const callbackResult = await raoidcService.handleCallback({ requestUrl: url, codeVerifier: Option.getOrThrow(codeVerifier), expectedState: Option.getOrThrow(state), redirectUri }).catch((error: unknown) => {
+  const callbackResult = await authService.handleCallback({ requestUrl: url, codeVerifier: Option.getOrThrow(codeVerifier), expectedState: Option.getOrThrow(state), redirectUri }).catch((error: unknown) => {
     // A newer login in another tab, a back navigation, or a double submit replaces the stored state.
     // No authorization code has been exchanged yet, so restarting login is safe.
     if (isAppError(error) && error.errorCode === ErrorCodes.AUTH_OIDC_CALLBACK_STATE_MISMATCH) {

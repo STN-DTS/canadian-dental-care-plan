@@ -18,6 +18,21 @@ OAuth flow to authenticate users.
 To sign in to a local frontend with the real nonprod RAOIDC service, see
 [Testing RAOIDC locally through the cluster Squid proxy](./raoidc-local-testing-with-squid-proxy.md).
 
+## Authentication provider
+
+`AUTH_PROVIDER` selects the sign-in provider. The `/auth/*` routes use it
+through the shared `AuthService` contract in
+[`auth-service.ts`](../../app/.server/auth/auth-service.ts).
+
+| Value              | Sign-in                                                                                                                          |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `raoidc` (default) | The RAOIDC service at `AUTH_RAOIDC_BASE_URL`. Environments that also set `raoidc` in `ENABLED_MOCKS` point it at the local mock. |
+| `mock`             | The RAOIDC flow against the local mock at `/oidc`. Requires `raoidc` in `ENABLED_MOCKS`.                                         |
+| `oidc`             | iSAMS OpenID Connect. Not implemented yet: sign-in fails with error `PLT-CONFIG-0003` rather than falling back to RAOIDC.        |
+
+`AUTH_RAOIDC_BASE_URL` and `AUTH_RAOIDC_CLIENT_ID` are required only for
+`raoidc` and `mock`.
+
 ## Authentication routes
 
 The CDCP frontend provides the following routes/endpoints to handle the

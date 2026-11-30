@@ -2,6 +2,9 @@ import { Redacted } from 'effect';
 import { inject, injectable } from 'inversify';
 import { subtle } from 'node:crypto';
 
+import type { AuthProviderConfig, RaoidcAuthProviderConfig } from '~/.server/auth/auth-provider-config-schema';
+import { usesRaoidc } from '~/.server/auth/auth-provider-config-schema';
+import type { AuthService, GenerateSignoutRequestArgs, HandleCallbackArgs, HandleCallbackResult, SigninRequest } from '~/.server/auth/auth-service';
 import { cacheKey, getOrSet } from '~/.server/caching/cache';
 import type { GlobalCache } from '~/.server/caching/cache';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
@@ -13,84 +16,13 @@ import type { Logger } from '~/.server/logging';
 import { Traced } from '~/.server/observability/decorator';
 import { generateCryptoKey, generateJwkId } from '~/.server/utils/crypto-utils';
 import { throwAppError } from '~/.server/utils/error-utils';
-import type { ClientMetadata, IdToken, UserinfoToken } from '~/.server/utils/raoidc-utils';
+import type { ClientMetadata } from '~/.server/utils/raoidc-utils';
 import * as raoidcUtils from '~/.server/utils/raoidc-utils';
 import { ErrorCodes } from '~/errors/error-codes';
 import { expandTemplate } from '~/utils/string-utils';
 
-export interface RaoidcService {
-  /**
-   * Generates an OIDC signin request.
-   *
-   * @param redirectUri - The URI to redirect the user to after successful authentication.
-   * @returns A promise resolving to a `SigninRequest` containing the authentication URL, code verifier, and state.
-   */
-  generateSigninRequest(redirectUri: string): Promise<SigninRequest>;
-
-  /**
-   * Generates an OIDC signout request.
-   *
-   * @param args - Parameters for the signout request.
-   * @returns A URL string to redirect the user for signing out.
-   */
-  generateSignoutRequest(args: GenerateSignoutRequestArgs): string;
-
-  /**
-   * Handles the OIDC callback request.
-   *
-   * @param args - Parameters for handling the callback.
-   * @returns A promise resolving to an object containing the access token, ID token, and user info token.
-   */
-  handleCallback(args: HandleCallbackArgs): Promise<HandleCallbackResult>;
-}
-
-/**
- * Parameters for generating an OIDC signout request.
- */
-interface GenerateSignoutRequestArgs {
-  /** The session ID to be terminated. */
-  sessionId: string;
-  /** The locale for the signout request. */
-  locale: AppLocale;
-}
-
-/**
- * Parameters for handling the OIDC callback request.
- */
-interface HandleCallbackArgs {
-  /** The HTTP request URL containing the callback data. */
-  requestUrl: URL;
-  /** The code verifier used in the initial signin request. */
-  codeVerifier: string;
-  /** The expected state to validate against the callback state parameter. */
-  expectedState: string;
-  /** The URI to redirect the user to after handling the callback. */
-  redirectUri: string;
-}
-
-/**
- * Result of handling the OIDC callback request.
- */
-interface HandleCallbackResult {
-  /** The access token issued by the OIDC provider. */
-  accessToken: string;
-  /** The ID token issued by the OIDC provider. */
-  idToken: IdToken;
-  /** The user information token. */
-  userInfoToken: UserinfoToken;
-}
-
-/**
- * Details of a signin request.
- */
-interface SigninRequest {
-  /** The URL to initiate the signin process. */
-  authUrl: URL;
-  /** The code verifier for the PKCE flow. */
-  codeVerifier: string;
-  /** The state to maintain session consistency. */
-  state: string;
-}
+/** Server config used by the RAOIDC service. It is bound only for `AUTH_PROVIDER=raoidc` or `mock`. */
+export type DefaultRaoidcService_ServerConfig = Pick<ServerConfig, 'AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS' | 'AUTH_JWT_PRIVATE_KEY' | 'AUTH_LOGOUT_REDIRECT_URL' | 'HTTP_PROXY_URL'> & AuthProviderConfig;
 
 /**
  * The RAOIDC Service is responsible for all RAOIDC interactions in the
@@ -103,17 +35,17 @@ interface SigninRequest {
  * the ESDC network.
  */
 @injectable()
-export class DefaultRaoidcService implements RaoidcService {
+export class DefaultRaoidcService implements AuthService {
   private readonly log: Logger;
-  private readonly serverConfig: Pick<ServerConfig, 'AUTH_RAOIDC_BASE_URL' | 'AUTH_RAOIDC_CLIENT_ID' | 'AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS' | 'AUTH_JWT_PRIVATE_KEY' | 'AUTH_LOGOUT_REDIRECT_URL' | 'HTTP_PROXY_URL'>;
+  private readonly serverConfig: DefaultRaoidcService_ServerConfig & RaoidcAuthProviderConfig;
   private readonly fetchFn: FetchFn;
   private readonly metadataCache: GlobalCache;
 
-  constructor(
-    @inject(TYPES.ServerConfig) serverConfig: Pick<ServerConfig, 'AUTH_RAOIDC_BASE_URL' | 'AUTH_RAOIDC_CLIENT_ID' | 'AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS' | 'AUTH_JWT_PRIVATE_KEY' | 'AUTH_LOGOUT_REDIRECT_URL' | 'HTTP_PROXY_URL'>,
-    @inject(TYPES.HttpClient) httpClient: HttpClient,
-    @inject(TYPES.CacheFactory) cacheFactory: CacheFactory,
-  ) {
+  constructor(@inject(TYPES.ServerConfig) serverConfig: DefaultRaoidcService_ServerConfig, @inject(TYPES.HttpClient) httpClient: HttpClient, @inject(TYPES.CacheFactory) cacheFactory: CacheFactory) {
+    if (!usesRaoidc(serverConfig)) {
+      throwAppError('RAOIDC service requires AUTH_PROVIDER=raoidc or mock.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID);
+    }
+
     this.log = createLogger('DefaultRaoidcService');
     this.metadataCache = cacheFactory.getGlobalCache('RAOIDC_SERVER_METADATA', { maxItems: 1, mode: 'shared' });
     this.serverConfig = serverConfig;

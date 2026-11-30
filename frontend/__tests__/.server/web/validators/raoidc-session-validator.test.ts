@@ -20,7 +20,7 @@ describe('DefaultRaoidcSessionValidator', () => {
 
   let mockLogger: MockProxy<Logger>;
   let mockSession: MockProxy<Session>;
-  let mockServerConfig;
+  let mockServerConfig: ConstructorParameters<typeof DefaultRaoidcSessionValidator>[0];
   let validator: DefaultRaoidcSessionValidator;
 
   beforeEach(() => {
@@ -29,6 +29,7 @@ describe('DefaultRaoidcSessionValidator', () => {
     vi.mocked(createLogger).mockReturnValue(mockLogger);
 
     mockServerConfig = {
+      AUTH_PROVIDER: 'raoidc' as const,
       AUTH_RAOIDC_BASE_URL: 'https://auth.example.com',
       AUTH_RAOIDC_CLIENT_ID: 'client-id',
       HTTP_PROXY_URL: 'https://proxy.example.com',
@@ -109,6 +110,26 @@ describe('DefaultRaoidcSessionValidator', () => {
           retryConditions: { 500: [], 502: [], 503: [], 504: [] },
         },
       });
+    });
+
+    it('treats the session as invalid without contacting RAOIDC when the auth provider does not use RAOIDC', async () => {
+      const oidcValidator = new DefaultRaoidcSessionValidator({ AUTH_PROVIDER: 'oidc', HTTP_PROXY_URL: undefined }, mockHttpClient);
+      vi.mocked(validateSession).mockClear();
+      mockSession.find.calledWith('idToken').mockReturnValue(Option.some({ sid: 'session-id' } as IdToken));
+      mockSession.find.calledWith('userInfoToken').mockReturnValue(Option.some({ mocked: true } as UserinfoToken));
+
+      const result = await oidcValidator.validateRaoidcSession({ session: mockSession });
+
+      expect(result).toEqual({ isValid: false, errorMessage: 'RAOIDC session validation failed; RAOIDC is not the configured auth provider [test-session-id]' });
+      expect(validateSession).not.toHaveBeenCalled();
+    });
+
+    it('validates mocked sessions for AUTH_PROVIDER=mock', async () => {
+      const mockValidator = new DefaultRaoidcSessionValidator({ AUTH_PROVIDER: 'mock', AUTH_RAOIDC_BASE_URL: 'https://auth.example.com', AUTH_RAOIDC_CLIENT_ID: 'client-id', HTTP_PROXY_URL: undefined }, mockHttpClient);
+      mockSession.find.calledWith('idToken').mockReturnValueOnce(Option.some({ sid: 'session-id' } as IdToken));
+      mockSession.find.calledWith('userInfoToken').mockReturnValueOnce(Option.some({ mocked: true } as UserinfoToken));
+
+      await expect(mockValidator.validateRaoidcSession({ session: mockSession })).resolves.toEqual({ isValid: true });
     });
   });
 });

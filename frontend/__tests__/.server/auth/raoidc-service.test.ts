@@ -7,9 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 
+import type { AuthService } from '~/.server/auth/auth-service';
 import { DefaultRaoidcService } from '~/.server/auth/raoidc-service';
-import type { RaoidcService } from '~/.server/auth/raoidc-service';
-import type { ServerConfig } from '~/.server/configs';
+import type { DefaultRaoidcService_ServerConfig } from '~/.server/auth/raoidc-service';
 import type { HttpClient } from '~/.server/http';
 import { generateCryptoKey, generateJwkId } from '~/.server/utils/crypto-utils';
 import type { IdToken, JWKSet, ServerMetadata, UserinfoToken } from '~/.server/utils/raoidc-utils';
@@ -39,7 +39,8 @@ vi.mock(import('~/.server/utils/raoidc-utils'));
 vi.mock(import('~/utils/string-utils'));
 
 describe('DefaultRaoidcService', () => {
-  const mockServerConfig: Pick<ServerConfig, 'AUTH_RAOIDC_BASE_URL' | 'AUTH_RAOIDC_CLIENT_ID' | 'AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS' | 'AUTH_JWT_PRIVATE_KEY' | 'AUTH_LOGOUT_REDIRECT_URL' | 'HTTP_PROXY_URL'> = {
+  const mockServerConfig: DefaultRaoidcService_ServerConfig = {
+    AUTH_PROVIDER: 'raoidc',
     AUTH_RAOIDC_BASE_URL: 'https://example.com/auth',
     AUTH_RAOIDC_CLIENT_ID: 'mock_client_id',
     AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS: 10,
@@ -49,7 +50,7 @@ describe('DefaultRaoidcService', () => {
   };
 
   let mockHttpClient: MockProxy<HttpClient>;
-  let service: RaoidcService;
+  let service: AuthService;
   let cacheFactory: TestCacheFactory;
 
   beforeEach(() => {
@@ -106,6 +107,16 @@ describe('DefaultRaoidcService', () => {
       await otherService.generateSigninRequest('https://example.com/callback');
       expect(fetchServerMetadata).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('refuses to run for a provider that does not use the RAOIDC flow', () => {
+    expect(() => new DefaultRaoidcService({ ...mockServerConfig, AUTH_PROVIDER: 'oidc' } as unknown as DefaultRaoidcService_ServerConfig, mockHttpClient, cacheFactory)).toThrow(
+      expect.objectContaining({ errorCode: ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID }),
+    );
+  });
+
+  it('runs the RAOIDC flow for AUTH_PROVIDER=mock', () => {
+    expect(new DefaultRaoidcService({ ...mockServerConfig, AUTH_PROVIDER: 'mock' }, mockHttpClient, cacheFactory)).toBeInstanceOf(DefaultRaoidcService);
   });
 
   describe('generateSigninRequest', () => {

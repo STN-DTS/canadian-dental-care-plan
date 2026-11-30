@@ -6,6 +6,7 @@ import { CompactEncrypt, SignJWT } from 'jose';
 import { subtle } from 'node:crypto';
 import * as z from 'zod';
 
+import { usesRaoidc } from '~/.server/auth/auth-provider-config-schema';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { createLogger } from '~/.server/logging';
@@ -80,10 +81,11 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
 function validateRaoidcMockEnabled({ context }: Pick<Route.LoaderArgs, 'context'>): void {
   const { appContainer } = context.get(appContext);
-  const { ENABLED_MOCKS } = appContainer.get(TYPES.ServerConfig);
+  const serverConfig = appContainer.get(TYPES.ServerConfig);
   const mockName = 'raoidc' satisfies MockName;
 
-  if (!ENABLED_MOCKS.includes(mockName)) {
+  // The mock simulates RAOIDC, so it is only served for the providers that use the RAOIDC flow.
+  if (!usesRaoidc(serverConfig) || !serverConfig.ENABLED_MOCKS.includes(mockName)) {
     const log = createLogger('routes/oidc/validateRaoidcMockEnabled');
     log.debug('RAOIDC mock is disabled');
     throw Response.json(null, { status: 404 });
@@ -95,7 +97,13 @@ function validateRaoidcMockEnabled({ context }: Pick<Route.LoaderArgs, 'context'
 //
 function handleOpenidConfigurationRequest({ context }: Pick<Route.LoaderArgs, 'context'>): Response {
   const { appContainer } = context.get(appContext);
-  const { AUTH_RAOIDC_BASE_URL } = appContainer.get(TYPES.ServerConfig);
+  const serverConfig = appContainer.get(TYPES.ServerConfig);
+
+  if (!usesRaoidc(serverConfig)) {
+    throw Response.json(null, { status: 404 });
+  }
+
+  const { AUTH_RAOIDC_BASE_URL } = serverConfig;
   const ServerMetadata: ServerMetadata = {
     issuer: 'GC-ECAS-MOCK',
     authorization_endpoint: `${AUTH_RAOIDC_BASE_URL}/authorize`,
