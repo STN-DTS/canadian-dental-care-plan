@@ -3,6 +3,7 @@ const ns = {
   optionalLabel: "Complete all fields unless marked as optional.",
   allOptionalLabel: "All fields are optional.",
   none: "None",
+  applicationOnHoldAlert: "If you received a letter from Service Canada saying your Canadian Dental Care Plan (CDCP) application is on hold, call Service Canada at 1\u2011833\u2011537\u20114342 before making any changes on this page.",
   eligibility: {
     pageTitle: "Member eligibility",
     details: "Members should always verify their coverage and confirm what costs, if any, will not be covered by the Canadian Dental Care Plan with their oral health provider before receiving care.",

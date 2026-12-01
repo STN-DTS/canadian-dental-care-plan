@@ -3,6 +3,8 @@ const ns = {
   optionalLabel: "Veuillez remplir tous les champs, sauf ceux marqués comme facultatifs.",
   allOptionalLabel: "Tous les champs sont facultatifs.",
   none: "Aucun",
+  applicationOnHoldAlert:
+    "Si vous avez reçu une lettre de Service Canada indiquant que votre demande de Régime canadien de soins dentaires (RCSD) est en pause, appelez Service Canada au 1\u2011833\u2011537\u20114342 avant d'apporter des modifications à cette page.",
   eligibility: {
     pageTitle: "Admissibilité des membres",
     details: "Les membres doivent toujours vérifier leur couverture et confirmer avec leur professionnel de la santé bucco-dentaire quels frais, le cas échéant, ne seront pas couverts par le Régime canadien de soins dentaires avant de recevoir des soins.",

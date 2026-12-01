@@ -12,6 +12,7 @@ import type { AddressDetails } from '~/components/address';
 import { AppPageTitle } from '~/components/app-page-title';
 import { Badge } from '~/components/badge';
 import { ButtonLink } from '~/components/buttons';
+import { ContextualAlert } from '~/components/contextual-alert';
 import { DefinitionList, DefinitionListItem } from '~/components/definition-list';
 import { InlineLink } from '~/components/inline-link';
 import { pageIds } from '~/page-ids';
@@ -91,6 +92,9 @@ export default function ViewContactInformation({ loaderData, params }: Route.Com
     <>
       <AppPageTitle>{t(($) => $.contactInformation.pageTitle)}</AppPageTitle>
       <div className="max-w-prose space-y-10">
+        <ContextualAlert type="warning" id="application-on-hold-alert">
+          <p>{t(($) => $.applicationOnHoldAlert)}</p>
+        </ContextualAlert>
         <DefinitionList border>
           <DefinitionListItem term={t(($) => $.contactInformation.phoneNumber)} className="border-none pb-0 sm:pb-0">
             {phoneNumber ?? t(($) => $.none)}
