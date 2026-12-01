@@ -5,7 +5,7 @@ import type { ReadonlyDeep } from 'type-fest';
 import { SINGLE_ENTRY_KEY } from '~/.server/data/session-storage';
 import type { SessionStorage, SessionStorageOptions } from '~/.server/data/session-storage';
 import { SessionStorageImpl } from '~/.server/data/session-storage-impl';
-import type { ApplicantDto, ClientApplicationDto, LetterDto, ProgramApplicantDto } from '~/.server/domain/dtos';
+import type { ApplicantDto, ClientApplicationDto, EvidentiaryDocumentDto, LetterDto, ProgramApplicantDto } from '~/.server/domain/dtos';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import type { DocumentUploadState } from '~/.server/routes/helpers/document-upload-route-helpers';
@@ -43,6 +43,7 @@ export function createSessionStorageConfigs(env: Pick<ServerEnv, 'SESSION_STORAG
     APPLICANT: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
     CLIENT_APPLICATION: { storageType: 'fixed', ttlSeconds: env.SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS },
     DOCUMENT_UPLOAD: { storageType: 'sliding' },
+    EVIDENTIARY_DOCUMENTS: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
     LETTERS: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
     PROFILE_EMAIL_ADDRESS: { storageType: 'sliding', fixedKey: SINGLE_ENTRY_KEY },
     PROGRAM_APPLICANT: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
@@ -116,6 +117,7 @@ type SessionStorageByNamespace = {
   readonly APPLICANT: SessionStorage<ApplicantDto>;
   readonly CLIENT_APPLICATION: SessionStorage<ClientApplicationDto>;
   readonly DOCUMENT_UPLOAD: SessionStorage<DocumentUploadState>;
+  readonly EVIDENTIARY_DOCUMENTS: SessionStorage<ReadonlyArray<EvidentiaryDocumentDto>>;
   readonly LETTERS: SessionStorage<ReadonlyArray<LetterDto>>;
   readonly PROFILE_EMAIL_ADDRESS: SessionStorage<ProfileEmailAddressFlowState>;
   readonly PROGRAM_APPLICANT: SessionStorage<ProgramApplicantDto>;
@@ -151,6 +153,11 @@ export type SessionStorages = {
    * The document upload storage for the current session.
    */
   readonly documentUpload: KeyedStorage<DocumentUploadState>;
+
+  /**
+   * The evidentiary documents storage for the current session.
+   */
+  readonly evidentiaryDocuments: SingleEntryStorage<ReadonlyArray<EvidentiaryDocumentDto>>;
 
   /**
    * The letters storage for the current session.
@@ -297,6 +304,7 @@ export class SessionStorageRegistry {
       APPLICANT: new SessionStorageImpl<ApplicantDto>('APPLICANT', configs.APPLICANT),
       CLIENT_APPLICATION: new SessionStorageImpl<ClientApplicationDto>('CLIENT_APPLICATION', configs.CLIENT_APPLICATION),
       DOCUMENT_UPLOAD: new SessionStorageImpl<DocumentUploadState>('DOCUMENT_UPLOAD', configs.DOCUMENT_UPLOAD),
+      EVIDENTIARY_DOCUMENTS: new SessionStorageImpl<ReadonlyArray<EvidentiaryDocumentDto>>('EVIDENTIARY_DOCUMENTS', configs.EVIDENTIARY_DOCUMENTS),
       LETTERS: new SessionStorageImpl<ReadonlyArray<LetterDto>>('LETTERS', configs.LETTERS),
       PROFILE_EMAIL_ADDRESS: new SessionStorageImpl<ProfileEmailAddressFlowState>('PROFILE_EMAIL_ADDRESS', configs.PROFILE_EMAIL_ADDRESS),
       PROGRAM_APPLICANT: new SessionStorageImpl<ProgramApplicantDto>('PROGRAM_APPLICANT', configs.PROGRAM_APPLICANT),
@@ -354,6 +362,9 @@ export class SessionStorageRegistry {
       },
       get documentUpload() {
         return new SessionKeyedStorage(namespaceStorages.DOCUMENT_UPLOAD, session);
+      },
+      get evidentiaryDocuments() {
+        return new SessionSingleEntryStorage(namespaceStorages.EVIDENTIARY_DOCUMENTS, session);
       },
       get letters() {
         return new SessionSingleEntryStorage(namespaceStorages.LETTERS, session);

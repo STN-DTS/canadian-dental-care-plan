@@ -3,7 +3,6 @@ import { Trans, useTranslation } from 'react-i18next';
 import { AUDIT_EVENT_PAGE_VIEW_DOCUMENTS } from '~/.server/audit/audit-event-ids';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
-import { getApplicant } from '~/.server/context/applicant-context';
 import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { AppPageTitle } from '~/components/app-page-title';
 import { ButtonLink } from '~/components/buttons';
@@ -18,6 +17,10 @@ import type { RouteHandleData } from '~/utils/route-utils';
 import { getTitleMetaTags } from '~/utils/seo-utils';
 
 import type { Route } from './+types/index';
+import { getEvidentiaryDocuments } from './evidentiary-documents-context.server';
+import { evidentiaryDocumentsMiddleware } from './evidentiary-documents-middleware.server';
+
+export const middleware: Route.MiddlewareFunction[] = [evidentiaryDocumentsMiddleware];
 
 export const handle = {
   i18nPreloadNamespace: ['documents', 'gcweb'],
@@ -28,12 +31,11 @@ export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMe
 
 export async function loader({ context, request, url }: Route.LoaderArgs) {
   const { appContainer } = context.get(appContext);
-  const applicant = getApplicant(context);
   const locale = getLocale(url);
 
-  const evidentiaryDocumentService = appContainer.get(TYPES.EvidentiaryDocumentService);
+  const evidentiaryDocumentDtoMapper = appContainer.get(TYPES.EvidentiaryDocumentDtoMapper);
   const recordSourceService = appContainer.get(TYPES.RecordSourceService);
-  const evidentiaryDocuments = await evidentiaryDocumentService.listLocalizedEvidentiaryDocuments({ clientId: applicant.clientId }, locale);
+  const evidentiaryDocuments = evidentiaryDocumentDtoMapper.mapEvidentiaryDocumentDtosToEvidentiaryDocumentLocalizedDtos(getEvidentiaryDocuments(context), locale);
   const localizedRecordSources = recordSourceService.listLocalizedRecordSources(locale);
   const recordSourceMap = new Map(localizedRecordSources.map(({ id, name }) => [id, name]));
 

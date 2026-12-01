@@ -2,11 +2,14 @@ import { RouterContextProvider } from 'react-router';
 
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
+import type { MockProxy } from 'vitest-mock-extended';
 
 import { appContext } from '~/.server/context/app-context';
 import type { AppContext } from '~/.server/context/app-context';
+import { getSessionStorages } from '~/.server/context/session-storages-context';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
+import type { SessionStorages } from '~/.server/routes/data/session-storage-registry';
 import { finishDocumentUploadState, getDocumentUploadStateIdFromUrl, getDocumentUploadSubmittedUrl, loadDocumentUploadState, recordDocumentUploadAttempt, updateDocumentUploadState } from '~/.server/routes/helpers/document-upload-route-helpers';
 import { getLocale } from '~/.server/utils/locale-utils';
 import type { Session } from '~/.server/web/session';
@@ -17,6 +20,7 @@ import { action } from '~/routes/protected/documents/upload/upload-form-action.s
 import { getLanguage } from '~/utils/locale-utils';
 
 vi.mock(import('node:crypto'));
+vi.mock(import('~/.server/context/session-storages-context'));
 vi.mock(import('~/.server/routes/helpers/document-upload-route-helpers'));
 vi.mock(import('~/.server/utils/locale-utils'));
 vi.mock(import('~/route-helpers/protected-documents-upload-helpers.server'));
@@ -68,8 +72,13 @@ const validUploadFormData = () => createUploadFormData([{ id: 'file-1', file: ne
 
 const parsedFiles: Awaited<ReturnType<typeof getFiles>> = new Map([['file-1', { file: new File(['content'], 'document.pdf'), fileBuffer: new ArrayBuffer(7), fileHash: 'file-hash', documentType: 'receipt' }]]);
 
+let evidentiaryDocumentsStorage: MockProxy<SessionStorages['evidentiaryDocuments']>;
+
 beforeEach(() => {
   vi.clearAllMocks();
+  evidentiaryDocumentsStorage = mock<SessionStorages['evidentiaryDocuments']>();
+  evidentiaryDocumentsStorage.delete.mockResolvedValue();
+  vi.mocked(getSessionStorages).mockReturnValue(mock<SessionStorages>({ evidentiaryDocuments: evidentiaryDocumentsStorage }));
   vi.stubGlobal('crypto', { randomUUID: vi.fn().mockReturnValue(uploadId) });
   vi.stubGlobal('env', {
     DOCUMENT_UPLOAD_ALLOWED_FILE_TYPES: [{ extension: '.pdf', nameEn: 'PDF document', nameFr: 'Document PDF' }],
@@ -390,6 +399,7 @@ describe('action', () => {
         ],
       },
     });
+    expect(evidentiaryDocumentsStorage.delete).toHaveBeenCalledOnce();
     expect(getDocumentUploadSubmittedUrl).toHaveBeenCalledWith(uploadId, args.params);
     assert(result instanceof Response);
     expect(result.status).toBe(302);

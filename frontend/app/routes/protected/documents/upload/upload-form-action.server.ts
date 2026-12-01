@@ -7,6 +7,7 @@ import type { TFunction } from 'i18next';
 import * as z from 'zod';
 
 import { appContext } from '~/.server/context/app-context';
+import { getSessionStorages } from '~/.server/context/session-storages-context';
 import { createLogger } from '~/.server/logging';
 import {
   ATTR_CDCP_DOCUMENT_UPLOAD_ATTEMPT_NUMBER,
@@ -51,7 +52,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
   const locale = getLocale(url);
   const t = await getFixedT(locale, 'documents');
-  return await uploadAction({ formAction, formData, uploadState, locale, t, session, params });
+  return await uploadAction({ context, formAction, formData, uploadState, locale, t, session, params });
 }
 
 type FinishActionParams = {
@@ -90,6 +91,7 @@ async function finishAction({ formAction, formData, params, session, uploadState
 }
 
 type UploadActionParams = {
+  context: Route.ActionArgs['context'];
   formAction: FormAction;
   formData: FormData;
   locale: string;
@@ -102,11 +104,11 @@ type UploadActionParams = {
 /**
  * Validates and uploads the submitted pending batch, preserving earlier successful uploads.
  * Records the validated batch as pending before content checking; EWDU scans during upload.
- * @param args - The upload action, submitted fields, locale, route parameters, session, translator, and flow.
+ * @param args - The route context, upload action, submitted fields, locale, route parameters, session, translator, and flow.
  * @returns A tagged validation, content-check, or upload error response, or a redirect after completion.
  * @throws If the action or flow is invalid, parsing fails, no files are present, or an uploaded ID is resubmitted.
  */
-async function uploadAction({ formAction, formData, locale, params, session, t, uploadState }: UploadActionParams) {
+async function uploadAction({ context, formAction, formData, locale, params, session, t, uploadState }: UploadActionParams) {
   if (formAction !== FORM_ACTION.upload) {
     throw new Error(`Invalid formAction: ${formAction}`);
   }
@@ -173,6 +175,10 @@ async function uploadAction({ formAction, formData, locale, params, session, t, 
   await updateDocumentUploadState({ id: uploadState.id, params, state: { documents: processedDocuments } });
 
   const uploadedTotal = processedDocuments.filter((document) => document.status === 'uploaded').length;
+
+  if (uploadedTotal > previouslyUploadedTotal) {
+    await getSessionStorages(context).evidentiaryDocuments.delete();
+  }
 
   logUploadAttempt({
     attemptNumber,
