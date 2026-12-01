@@ -50,7 +50,7 @@ runs:
       with:
         cache: true
         path: ${{ runner.temp }}
-        version: v0.76.2
+        version: v0.77.0
     - name: Get Trivy DB cache date
       id: trivy-db-date
       shell: bash
