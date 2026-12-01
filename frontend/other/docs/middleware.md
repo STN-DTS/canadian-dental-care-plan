@@ -24,20 +24,12 @@ flowchart LR
 
 Middleware runs from parent routes to child routes. Within one route, it runs in array order. Middleware that calls `next()` continues the chain; errors, responses, and redirects can stop it.
 
-## Shared middleware
+## Shared vs. route-local middleware
 
-Shared middleware lives in `app/.server/middlewares`.
+- **Shared middleware** lives in [`app/.server/middlewares/`](../../app/.server/middlewares/) (no `.server.ts` suffix needed inside `.server/`) with shared context definitions in [`app/.server/context/`](../../app/.server/context/). Examples include request async storage, CSRF protection, authentication, feature guards, and applicant/application resolution.
+- **Route-local middleware** and its route-scoped context live beside the owning route with a `.server.ts` suffix (for example under `app/routes/protected/letters/` or `app/routes/protected/documents/`) when the data or guard applies only to that route subtree.
 
-| Middleware                         | Responsibility                                                            | Provides                                   | Current registration          |
-| ---------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------ | ----------------------------- |
-| `contextStorageMiddleware`         | Stores request-scoped routing objects in server-only async storage.       | `getContext()`, `getRequest()`, `getUrl()` | Root route                    |
-| `csrfMiddleware`                   | Rejects requests from untrusted origins with HTTP 403.                    | None                                       | Localized layout              |
-| `csrfTokenMiddleware`              | Creates the signed CSRF token cookie and validates submitted form tokens. | `csrfTokenContext`                         | Localized layout              |
-| `authMiddleware`                   | Validates the RAOIDC session and confirms token identities.               | `userContext`                              | Protected layout              |
-| `createFeatureMiddleware(feature)` | Creates a guard that validates one configured feature before continuing.  | None                                       | Documents and Letters layouts |
-| `applicantMiddleware`              | Resolves an applicant. The applicant category may be absent.              | `applicantContext`                         | Documents and Letters layouts |
-| `programApplicantMiddleware`       | Resolves a program applicant and requires an applicant category.          | `programApplicantContext`                  | Not currently registered      |
-| `clientApplicationMiddleware`      | Resolves the current client application.                                  | `clientApplicationContext`                 | Profile layout                |
+Inspect the `middleware` exports in `app/routes/` and the files in `app/.server/middlewares/` for the current registration order and available context getters.
 
 CSRF token generation and validation are implemented in the server-only
 [React Router CSRF module](../../app/.server/react-router/csrf.ts) and used by the
@@ -45,127 +37,24 @@ CSRF token generation and validation are implemented in the server-only
 They use Node's `node:crypto` for random tokens and optional HMAC-SHA256 signing;
 the browser-facing token provider and form input remain from `remix-utils`.
 
-## Route-local middleware
+## Context consumers and async storage
 
-Some middleware belongs to one route and remains colocated with it.
+Context getters (such as `getApplicant(context)` or route-local getters) fail fast with a `PLT-CTX-*` `AppError` when their producing middleware has not run. Register producing middleware on the nearest common parent layout rather than repeating service calls in child loaders or actions.
 
-| Middleware                          | Location                                                 | Responsibility                                                                                                                               |
-| ----------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `appLocaleMiddleware`               | `app/routes/localized-layout.tsx`                        | Validates the `:lang` parameter before localized routes run. Invalid locales receive HTTP 404.                                               |
-| `appealUploadEligibilityMiddleware` | `app/routes/protected/documents/upload/upload.server.ts` | Requires at least one application paused because of a T4 mismatch. Ineligible applicants are redirected to the documents not-required route. |
-
-## Current route setup
-
-### Root route
-
-All frontend routes inherit the root middleware chain first:
-
-```text
-contextStorageMiddleware
-```
-
-### Localized routes
-
-All localized public and protected routes inherit this chain:
-
-```text
-contextStorageMiddleware
-  -> appLocaleMiddleware
-  -> csrfMiddleware
-  -> csrfTokenMiddleware
-```
-
-The localized layout loader reads the generated CSRF token and provides it to `AuthenticityTokenProvider`.
-
-### Protected routes
-
-All routes below the protected layout inherit `authMiddleware` after the localized chain. This means their loaders, actions, and nested middleware can read `userContext`.
-
-```text
-contextStorageMiddleware
-  -> appLocaleMiddleware
-  -> csrfMiddleware
-  -> csrfTokenMiddleware
-  -> authMiddleware
-```
-
-### Documents
-
-The Documents layout first checks the `doc-upload` feature, then resolves the broad applicant shape. An applicant without `applicantType` can access this section.
-
-```text
-protected chain
-  -> createFeatureMiddleware('doc-upload')
-  -> applicantMiddleware
-```
-
-The upload route adds `appealUploadEligibilityMiddleware`. It consumes the `applicantContext` provided by the Documents layout.
-
-### Letters
-
-The Letters layout first checks the `view-letters` feature, then resolves the broad applicant shape. An applicant without `applicantType` can access this section.
-
-```text
-protected chain
-  -> createFeatureMiddleware('view-letters')
-  -> applicantMiddleware
-```
-
-### Profile
-
-The Profile layout resolves the client application once for the whole profile section. Profile loaders and actions consume `clientApplicationContext` through `getClientApplication`.
-
-```text
-protected chain
-  -> clientApplicationMiddleware
-```
-
-### Protected application-state API
-
-The unlocalized protected application-state API is outside the localized layout tree. It registers `authMiddleware` directly.
-
-```text
-contextStorageMiddleware
-  -> authMiddleware
-```
-
-## Context consumers
-
-Use the context getter associated with the middleware that owns the data:
-
-| Context                    | Getter                          | Required middleware           |
-| -------------------------- | ------------------------------- | ----------------------------- |
-| `userContext`              | `getUser(context)`              | `authMiddleware`              |
-| `applicantContext`         | `getApplicant(context)`         | `applicantMiddleware`         |
-| `programApplicantContext`  | `getProgramApplicant(context)`  | `programApplicantMiddleware`  |
-| `clientApplicationContext` | `getClientApplication(context)` | `clientApplicationMiddleware` |
-
-The getters fail fast when their context is unavailable. Register the producing middleware on the nearest common parent layout rather than repeating service calls in child loaders or actions.
-
-## Context storage getters
-
-`contextStorageMiddleware` is registered in `app/root.tsx`, so all descendant route middleware, loaders, and actions can read:
-
-| Getter         | Returns                             |
-| -------------- | ----------------------------------- |
-| `getContext()` | The current `RouterContextProvider` |
-| `getRequest()` | The current `Request`               |
-| `getUrl()`     | The current `URL`                   |
-
-Each getter is server-only and throws an actionable `AppError` when called outside a request handled by `contextStorageMiddleware`.
+`contextStorageMiddleware` is registered in [`app/root.tsx`](../../app/root.tsx), so descendant server code outside route arguments can call `getContext()`, `getRequest()`, and `getUrl()` from [`context-storage.ts`](../../app/.server/middlewares/context-storage.ts). Each getter throws an `AppError` if called outside a handled request.
 
 ## Adding middleware
 
 - Put reusable React Router middleware in `app/.server/middlewares` (without the `.server.ts` suffix, since the `.server` directory already keeps modules server-only).
-- Keep route-specific middleware beside the route that owns the rule.
-- Register shared data loaders on the nearest common parent layout.
-- Run inexpensive feature checks before remote applicant or application lookups.
+- Keep route-specific middleware and context beside the route that owns the rule (with `.server.ts`).
+- Register shared data loaders on the nearest common parent layout, and attach leaf-only middleware directly to the leaf route so sibling routes do not pay for unused fetches.
+- Run inexpensive feature checks before remote applicant, application, or session-backed lookups.
 - Use separate contexts when the resolved types have different guarantees. In particular, do not replace `programApplicantContext` with the broader `applicantContext` on program-only routes.
-- Preserve parent-child dependencies when moving routes. For example, the upload eligibility middleware requires the Documents layout to run first.
+- Preserve parent-child dependencies when moving routes (for example, middleware that calls `getApplicant(context)` requires `applicantMiddleware` on an ancestor layout).
 
 ## Tests
 
-Direct middleware tests live in `__tests__/.server/middlewares`. Route-layout wiring tests live beside the corresponding route tests under `__tests__/routes`.
+Direct tests for shared middleware live in `__tests__/.server/middlewares`; route-local middleware and layout wiring tests live beside the corresponding route tests under `__tests__/routes`.
 
 Middleware tests should verify:
 

@@ -53,21 +53,7 @@ Choose the namespace options as follows:
 - **`fixedKey: SINGLE_ENTRY_KEY`**: use it when the namespace holds one entry per session. `set()` then rejects other keys, and `touchSession()` refreshes that field without listing the hash first. Leave it unset for namespaces keyed at runtime, such as flow ids.
 - **Values**: values must be JSON-compatible. `find()` returns a deeply readonly, frozen copy. Create a new object rather than mutating it. Properties set to `undefined` are dropped when the value is saved.
 
-## Existing namespaces
-
-Namespace options are declared in `createSessionStorageConfigs()`.
-
-| Store                     | Namespace               | TTL           | Sliding | Notes                                                                    |
-| ------------------------- | ----------------------- | ------------- | ------- | ------------------------------------------------------------------------ |
-| `publicApplication`       | `PUBLIC_APPLICATION`    | Session + 60s | Yes     | Public application flow                                                  |
-| `protectedApplication`    | `PROTECTED_APPLICATION` | Session + 60s | Yes     | Protected application flow                                               |
-| `status`                  | `STATUS`                | Session + 60s | Yes     | Public status checker                                                    |
-| `documentUpload`          | `DOCUMENT_UPLOAD`       | Session + 60s | Yes     | Protected document upload                                                |
-| `profileEmailAddressFlow` | `PROFILE_EMAIL_ADDRESS` | Session + 60s | Yes     | Profile email verification                                               |
-| `applicant`               | `APPLICANT`             | Session + 60s | No      | Fetched again from Power Platform on a miss                              |
-| `programApplicant`        | `PROGRAM_APPLICANT`     | Session + 60s | No      | Fetched again from Power Platform on a miss                              |
-| `letters`                 | `LETTERS`               | Session + 60s | No      | Fetched and cached again when a download misses                          |
-| `clientApplication`       | `CLIENT_APPLICATION`    | 300s override | No      | Keyed by `applicationYearId ?? 'default'`; cleared after profile updates |
+See [`createSessionStorageConfigs()`](../../app/.server/routes/data/session-storage-registry.ts) for the active namespaces, TTL overrides, and sliding/fixed settings.
 
 ## How it works
 
@@ -81,7 +67,7 @@ SESSION:<sid>:STATE:<NAMESPACE>            Redis hash: one field per state entry
 
 Each namespace keeps all of a session's entries in one hash, much like the former grouping of flow state inside the Express session, but each entry is written as its own field. Writing one flow never rewrites the other fields.
 
-`APPLICANT`, `PROGRAM_APPLICANT`, `LETTERS` and `PROFILE_EMAIL_ADDRESS` hold one field, `current`. The other namespaces are keyed at runtime by flow id or `applicationYearId`.
+Single-entry namespaces (configured with `fixedKey: SINGLE_ENTRY_KEY`) hold one field, `current`; other namespaces are keyed at runtime by flow id or `applicationYearId`.
 
 The `SESSION` prefix comes from `SESSION_KEY_PREFIX`. It stays the same across releases and never includes `BUILD_VERSION`.
 
