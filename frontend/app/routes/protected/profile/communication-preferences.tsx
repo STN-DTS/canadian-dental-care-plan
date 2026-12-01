@@ -7,6 +7,7 @@ import { getClientApplication } from '~/.server/context/client-application-conte
 import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { AppPageTitle } from '~/components/app-page-title';
 import { ButtonLink } from '~/components/buttons';
+import { ContextualAlert } from '~/components/contextual-alert';
 import { DefinitionList, DefinitionListItem } from '~/components/definition-list';
 import { InlineLink } from '~/components/inline-link';
 import { pageIds } from '~/page-ids';
@@ -62,6 +63,9 @@ export default function ViewCommunicationPreferences({ loaderData, params }: Rou
     <>
       <AppPageTitle>{t(($) => $.communicationPreferences.pageTitle)}</AppPageTitle>
       <div className="max-w-prose space-y-10">
+        <ContextualAlert type="warning" id="application-on-hold-alert">
+          <p>{t(($) => $.applicationOnHoldAlert)}</p>
+        </ContextualAlert>
         <DefinitionList border>
           <DefinitionListItem term={t(($) => $.communicationPreferences.languagePreference)}>{preferredLanguage?.name}</DefinitionListItem>
           <DefinitionListItem term={t(($) => $.communicationPreferences.sunlifeCommunicationPreference)}>{preferredMethodSunLife?.name}</DefinitionListItem>
