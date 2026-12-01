@@ -2,17 +2,14 @@ import type { ChangeEvent, JSX } from 'react';
 
 import { useSearchParams } from 'react-router';
 
-import { invariant } from '@dts-stn/invariant';
+import { sort } from 'moderndash';
 import { useTranslation } from 'react-i18next';
 import * as z from 'zod';
 
 import { AUDIT_EVENT_PAGE_VIEW_LETTERS } from '~/.server/audit/audit-event-ids';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
-import { getApplicant } from '~/.server/context/applicant-context';
-import { getSessionStorages } from '~/.server/context/session-storages-context';
 import { getFixedT } from '~/.server/utils/locale-utils';
-import type { UserinfoToken } from '~/.server/utils/raoidc-utils';
 import { AppPageTitle } from '~/components/app-page-title';
 import { ProtectedBreadcrumbs } from '~/components/breadcrumbs';
 import { ButtonLink } from '~/components/buttons';
@@ -26,6 +23,7 @@ import type { RouteHandleData } from '~/utils/route-utils';
 import { getTitleMetaTags } from '~/utils/seo-utils';
 
 import type { Route } from './+types/index';
+import { getLetters } from './letters-context.server';
 
 export const handle = {
   i18nPreloadNamespace: ['letters', 'gcweb'],
@@ -52,20 +50,13 @@ export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMe
 const orderEnumSchema = z.enum(['asc', 'desc']);
 
 export async function loader({ context, url }: Route.LoaderArgs) {
-  const { appContainer, session } = context.get(appContext);
-  const applicant = getApplicant(context);
+  const { appContainer } = context.get(appContext);
 
   const sortParam = url.searchParams.get('sort');
   const sortOrder = orderEnumSchema.catch('desc').parse(sortParam);
 
-  const userInfoToken: UserinfoToken = session.get('userInfoToken');
-  invariant(userInfoToken.sin, 'Expected userInfoToken.sin to be defined');
-
-  const allLetters = await appContainer.get(TYPES.LetterService).findLettersByClientId({ clientId: applicant.clientNumber, sortOrder });
+  const letters = sort(getLetters(context), { order: sortOrder, by: (letter) => letter.date });
   const letterTypes = await appContainer.get(TYPES.LetterTypeService).listLetterTypes();
-  const letters = allLetters.filter(({ letterTypeId }) => letterTypes.some(({ id }) => letterTypeId === id));
-
-  await getSessionStorages().letters.set(letters);
 
   const t = await getFixedT(url, ['letters', 'gcweb']);
   const meta = {
