@@ -430,9 +430,6 @@ catalogs:
     minimatch:
       specifier: 11.0.9
       version: 11.0.9
-    moderndash:
-      specifier: 4.0.2
-      version: 4.0.2
     morgan:
       specifier: 1.12.1
       version: 1.12.1
@@ -750,9 +747,6 @@ importers:
       minimatch:
         specifier: 'catalog:'
         version: 11.0.9
-      moderndash:
-        specifier: 'catalog:'
-        version: 4.0.2
       morgan:
         specifier: 'catalog:'
         version: 1.12.1
@@ -4169,9 +4163,6 @@ packages:
   hookified@2.2.0:
     resolution: {integrity: sha512-p/LgFzRN5FeoD3DLS6bkUapeye6E4SI6yJs6KetENd18S+FBthqYq2amJUWpt5z0EQwwHemidjY5OqJGEKm5uA==}
 
-  hotscript@1.0.13:
-    resolution: {integrity: sha512-C++tTF1GqkGYecL+2S1wJTfoH6APGAsbb7PAWQ3iVIwgG/EFseAfEVOKFgAFq4yK3+6j1EjUD4UQ9dRJHX/sSQ==}
-
   html-encoding-sniffer@7.0.0:
     resolution: {integrity: sha512-UikN5yr7xsCDAq87Or5or0PAlD3HJJOKVzM05az588WnpDJ4Ux7a2A53Qi6gofGg2/EtvF/H4hCi/TXfCW4Y6w==}
     engines: {node: ^22.13.0 || >=24.0.0}
@@ -4687,10 +4678,6 @@ packages:
 
   mkdirp-classic@0.5.3:
     resolution: {integrity: sha512-gKLcREMhtuZRwRAfqP3RFW+TK4JqApVBtOIftVgjuABpAtpxhPGaDcfvbhNvD0B8iD1oUr/txX35NjcaY6Ns/A==}
-
-  moderndash@4.0.2:
-    resolution: {integrity: sha512-8vROuMwvlYholwPd2IkDnWINEZKd8V53tq0Sq3ioQi92j+Y1szdbE9f1tmKd2NKhNZaeFucQfjAc9VMbyHdpeQ==}
-    engines: {node: '>=20', npm: '>=10'}
 
   module-details-from-path@1.0.4:
     resolution: {integrity: sha512-EGWKgxALGMgzvxYF1UyGTy0HXX/2vHLkw6+NvDKW2jypWbHpjQuj4UMcqQWXHERJhVGKikolT06G3bcKe4fi7w==}
@@ -5590,10 +5577,6 @@ packages:
 
   type-fest@5.10.0:
     resolution: {integrity: sha512-NoSdpq/WEiAg5sjmBkmV/hfxv6HJH4NqPNrqjtSO5CwRmpsDfaf4begxW34KdJykH/l1yHtwBWQkCRdoXO8mPA==}
-    engines: {node: '>=20'}
-
-  type-fest@5.4.4:
-    resolution: {integrity: sha512-JnTrzGu+zPV3aXIUhnyWJj4z/wigMsdYajGLIYakqyOW1nPllzXEJee0QQbHj+CTIQtXGlAjuK0UY+2xTyjVAw==}
     engines: {node: '>=20'}
 
   type-fest@6.0.3:
@@ -9130,8 +9113,6 @@ snapshots:
 
   hookified@2.2.0: {}
 
-  hotscript@1.0.13: {}
-
   html-encoding-sniffer@7.0.0(@noble/hashes@2.4.0):
     dependencies:
       '@exodus/bytes': 1.16.0(@noble/hashes@2.4.0)
@@ -9550,11 +9531,6 @@ snapshots:
 
   mkdirp-classic@0.5.3:
     optional: true
-
-  moderndash@4.0.2:
-    dependencies:
-      hotscript: 1.0.13
-      type-fest: 5.4.4
 
   module-details-from-path@1.0.4: {}
 
@@ -10443,10 +10419,6 @@ snapshots:
   type-fest@4.41.0: {}
 
   type-fest@5.10.0:
-    dependencies:
-      tagged-tag: 1.0.0
-
-  type-fest@5.4.4:
     dependencies:
       tagged-tag: 1.0.0
 

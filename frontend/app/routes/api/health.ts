@@ -1,9 +1,9 @@
 import type { HealthCheckOptions } from '@dts-stn/health-checks';
 import { HealthCheckConfig, execute, getHttpStatusCode } from '@dts-stn/health-checks';
-import { isEmpty } from 'moderndash';
 
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
+import { isEmpty } from '~/utils/predicate-utils';
 
 import type { Route } from './+types/health';
 

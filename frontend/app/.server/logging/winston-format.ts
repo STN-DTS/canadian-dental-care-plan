@@ -1,4 +1,4 @@
-import { isEmpty, omit } from 'moderndash';
+import { Struct } from 'effect';
 import { inspect } from 'node:util';
 import { LEVEL, MESSAGE, SPLAT } from 'triple-beam';
 import { format } from 'winston';
@@ -7,6 +7,7 @@ import type { Logform } from 'winston';
 import { dynatraceLogLevelMapping, maxLogLevelNameLength } from '~/.server/logging/log-levels';
 import type { LogLevel } from '~/.server/logging/log-levels';
 import { URL_PATH_ATTRIBUTE_KEYS, UrlPathRedactor } from '~/instrumentation/url-path-redactor';
+import { isEmpty } from '~/utils/predicate-utils';
 
 export function formatUrlPaths(): Logform.Format {
   const redactor = new UrlPathRedactor();
@@ -154,7 +155,7 @@ export function formatPrintf(): Logform.Format {
 
     // Append metadata if present, excluding Winston's internal properties
     if (!isEmpty(rest)) {
-      const stripped = omit(rest, [LEVEL, MESSAGE, SPLAT]);
+      const stripped = Struct.omit(rest, [LEVEL, MESSAGE, SPLAT]);
 
       // Only append metadata if there are still properties after stripped internals
       if (!isEmpty(stripped)) {

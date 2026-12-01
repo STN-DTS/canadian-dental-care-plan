@@ -2,7 +2,7 @@ import type { ChangeEvent, JSX } from 'react';
 
 import { useSearchParams } from 'react-router';
 
-import { sort } from 'moderndash';
+import { Array, Order } from 'effect';
 import { useTranslation } from 'react-i18next';
 import * as z from 'zod';
 
@@ -49,13 +49,25 @@ export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMe
 
 const orderEnumSchema = z.enum(['asc', 'desc']);
 
+/**
+ * Sorts an array of letters by their date property in the specified order.
+ *
+ * @param letters The array of letters to sort.
+ * @param sortOrder The order in which to sort the letters ('asc' for ascending, 'desc' for descending).
+ * @returns The sorted array of letters.
+ */
+function sortLetters(letters: ReturnType<typeof getLetters>, sortOrder: 'asc' | 'desc') {
+  const sortOrderFn = sortOrder === 'asc' ? Order.String : Order.flip(Order.String);
+  return Array.sortWith(letters, (letter) => letter.date, sortOrderFn);
+}
+
 export async function loader({ context, url }: Route.LoaderArgs) {
   const { appContainer } = context.get(appContext);
 
   const sortParam = url.searchParams.get('sort');
   const sortOrder = orderEnumSchema.catch('desc').parse(sortParam);
 
-  const letters = sort(getLetters(context), { order: sortOrder, by: (letter) => letter.date });
+  const letters = sortLetters(getLetters(context), sortOrder);
   const letterTypes = await appContainer.get(TYPES.LetterTypeService).listLetterTypes();
 
   const t = await getFixedT(url, ['letters', 'gcweb']);

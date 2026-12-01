@@ -1,4 +1,4 @@
-import { flatKeys, set } from 'moderndash';
+import { Predicate, Record } from 'effect';
 import assert from 'node:assert';
 
 import type { ServiceIdentifier, ServiceTypesMap } from '~/.server/constants';
@@ -49,14 +49,18 @@ export function serviceIdentifier<T>(identifier: string = 'unknown'): ServiceIde
  * ```
  */
 export function assignServiceIdentifiers<T extends ServiceTypesMap>(types: T): T {
-  const newTypes = { ...types }; // Shallow copy of the original types structure.
-  const flattenedKeys = flatKeys(types); // Get all nested key paths as an object.
+  const assign = (node: Record<string, unknown>, prefix?: string): Record<string, unknown> => {
+    return Record.map(node, (value, key) => {
+      const path = prefix ? `${prefix}.${key}` : key;
 
-  // Map each key of the flattenedKeys object to a service identifier.
-  for (const identifierKey of Object.keys(flattenedKeys)) {
-    assert.ok(typeof flattenedKeys[identifierKey as keyof typeof flattenedKeys] === 'symbol', `Expected "${identifierKey}" to be a symbol`);
-    set(newTypes, identifierKey, serviceIdentifier(identifierKey));
-  }
+      if (Predicate.isObject(value)) {
+        return assign(value, path);
+      }
 
-  return newTypes;
+      assert.ok(Predicate.isSymbol(value), `Expected "${path}" to be a symbol`);
+      return serviceIdentifier(path);
+    });
+  };
+
+  return assign(types) as T;
 }

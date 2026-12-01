@@ -1,5 +1,5 @@
+import { Array, Order } from 'effect';
 import { inject, injectable } from 'inversify';
-import { sort } from 'moderndash';
 
 import { AUDIT_EVENT_LETTERS_GET, AUDIT_EVENT_PDF_GET } from '~/.server/audit/audit-event-ids';
 import type { AuditService } from '~/.server/audit/audit-service';
@@ -58,10 +58,7 @@ export class DefaultLetterService implements LetterService {
 
     const letterEntities = await this.letterRepository.findLettersByClientId(clientId);
     const letterDtos = this.letterDtoMapper.mapLetterEntitiesToLetterDtos(letterEntities);
-    const sortedLetterDtos = sort(letterDtos, {
-      order: sortOrder,
-      by: (letterDto) => letterDto.date,
-    });
+    const sortedLetterDtos = this.sortLettersByDate(letterDtos, sortOrder);
 
     this.log.trace('Letters mapped and sorted');
     return sortedLetterDtos;
@@ -78,5 +75,17 @@ export class DefaultLetterService implements LetterService {
 
     this.log.trace('Letter PDF mapped', { [ATTR_CDCP_LETTER_ID]: letterId });
     return pdf;
+  }
+
+  /**
+   * Sorts an array of letters by their date property in the specified order.
+   *
+   * @param letters The array of letters to sort.
+   * @param sortOrder The order in which to sort the letters ('asc' for ascending, 'desc' for descending).
+   * @returns The sorted array of letters.
+   */
+  private sortLettersByDate(letters: ReadonlyArray<LetterDto>, sortOrder: 'asc' | 'desc' = 'asc'): ReadonlyArray<LetterDto> {
+    const sortOrderFn = sortOrder === 'asc' ? Order.String : Order.flip(Order.String);
+    return Array.sortWith(letters, (letter) => letter.date, sortOrderFn);
   }
 }

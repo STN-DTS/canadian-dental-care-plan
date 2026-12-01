@@ -1,7 +1,7 @@
-import { flatKeys } from 'moderndash';
 import { describe, expect, it } from 'vitest';
 
 import { TYPES } from '~/.server/constants';
+import { flatKeys } from '~/utils/object-utils';
 
 /**
  * Generic tests for the `TYPES` constant

@@ -104,7 +104,6 @@ catalog:
   markdown-to-jsx: 9.11.0
   mime: 4.1.2
   minimatch: 11.0.9
-  moderndash: 4.0.2
   morgan: 1.12.1
   npm-run-all2: 9.1.0
   nprogress: 0.2.0
