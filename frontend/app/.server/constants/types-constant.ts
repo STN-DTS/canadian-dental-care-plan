@@ -7,7 +7,7 @@ import type { AppIdentityClient } from '~/.server/auth/app-identity-client';
 import type { AppIdentityDiscoveryCacheConfig } from '~/.server/auth/app-identity-discovery-cache-config';
 import type { AppIdentityTokenCache } from '~/.server/auth/app-identity-token-cache';
 import type { AppIdentityTokenCacheConfig } from '~/.server/auth/app-identity-token-cache-config';
-import type { RaoidcService } from '~/.server/auth/raoidc-service';
+import type { AuthService } from '~/.server/auth/auth-service';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ClientConfig, ServerConfig } from '~/.server/configs';
 import type { BuildInfoService } from '~/.server/core';
@@ -183,6 +183,7 @@ export const TYPES = assignServiceIdentifiers({
   ApplicationYearRepository: serviceId<ApplicationYearRepository>(),
   ApplicationYearService: serviceId<ApplicationYearService>(),
   AuditService: serviceId<AuditService>(),
+  AuthService: serviceId<AuthService>(),
   BearerTokenResolver: serviceId<BearerTokenResolver>(),
   BenefitApplicationDtoMapper: serviceId<BenefitApplicationDtoMapper>(),
   BenefitApplicationRepository: serviceId<BenefitApplicationRepository>(),
@@ -265,7 +266,6 @@ export const TYPES = assignServiceIdentifiers({
   ProvincialGovernmentInsurancePlanService: serviceId<ProvincialGovernmentInsurancePlanService>(),
   RecordSourceDtoMapper: serviceId<RecordSourceDtoMapper>(),
   RecordSourceService: serviceId<RecordSourceService>(),
-  RaoidcService: serviceId<RaoidcService>(),
   RaoidcSessionValidator: serviceId<RaoidcSessionValidator>(),
   RedisService: serviceId<RedisService>(),
   SecurityHandler: serviceId<SecurityHandler>(),

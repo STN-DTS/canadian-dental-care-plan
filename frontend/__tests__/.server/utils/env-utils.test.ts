@@ -239,3 +239,76 @@ function configureDefault() {
   vi.stubEnv('INTEROP_DOCUMENT_UPLOAD_OAUTH_SCOPE', 'documents.write');
   vi.stubEnv('EWDU_ENCAPSULATION_PASSWORD', 'password');
 }
+
+describe('getEnv auth provider', () => {
+  beforeEach(() => {
+    deleteSingleton('serverEnv');
+    vi.stubEnv('NODE_ENV', 'test');
+    vi.stubEnv('INTEROP_API_BASE_URI', 'https://interop.example.test');
+    vi.stubEnv('INTEROP_API_SUBSCRIPTION_KEY', 'subscription-key');
+    vi.stubEnv('AUTH_JWT_PRIVATE_KEY', privateKey.toString('base64'));
+    vi.stubEnv('AUTH_JWT_PUBLIC_KEY', publicKey.toString('base64'));
+    vi.stubEnv('AUTH_LOGOUT_REDIRECT_URL', 'https://auth.example.test/logout');
+    vi.stubEnv('AUTH_RAOIDC_BASE_URL', 'https://auth.example.test');
+    vi.stubEnv('AUTH_RAOIDC_CLIENT_ID', 'client-id');
+    vi.stubEnv('AUTH_RASCL_LOGOUT_URL', 'https://auth.example.test/signout');
+    vi.stubEnv('GC_NOTIFY_API_KEY', 'notify-key');
+    vi.stubEnv('INTEROP_DOCUMENT_UPLOAD_PROVIDER', 'mock');
+    vi.stubEnv('ENABLED_MOCKS', '');
+    vi.stubEnv('AUTH_PROVIDER', '');
+  });
+
+  afterEach(() => {
+    deleteSingleton('serverEnv');
+    vi.unstubAllEnvs();
+  });
+
+  it('defaults to raoidc when AUTH_PROVIDER is omitted', () => {
+    expect(getEnv()).toMatchObject({ AUTH_PROVIDER: 'raoidc', AUTH_RAOIDC_BASE_URL: 'https://auth.example.test', AUTH_RAOIDC_CLIENT_ID: 'client-id' });
+  });
+
+  it('keeps the existing default-plus-ENABLED_MOCKS=raoidc configuration working', () => {
+    vi.stubEnv('ENABLED_MOCKS', 'raoidc');
+
+    expect(getEnv()).toMatchObject({ AUTH_PROVIDER: 'raoidc', ENABLED_MOCKS: ['raoidc'] });
+  });
+
+  it.each(['raoidc', 'mock'])('requires the RAOIDC settings for AUTH_PROVIDER=%s', (provider) => {
+    vi.stubEnv('AUTH_PROVIDER', provider);
+    vi.stubEnv('ENABLED_MOCKS', 'raoidc');
+    vi.stubEnv('AUTH_RAOIDC_CLIENT_ID', ' ');
+
+    expect(() => getEnv()).toThrow('Invalid application configuration');
+  });
+
+  it('accepts AUTH_PROVIDER=mock when the raoidc mock is enabled', () => {
+    vi.stubEnv('AUTH_PROVIDER', 'mock');
+    vi.stubEnv('ENABLED_MOCKS', 'raoidc');
+
+    expect(getEnv()).toMatchObject({ AUTH_PROVIDER: 'mock', AUTH_RAOIDC_BASE_URL: 'https://auth.example.test' });
+  });
+
+  it('rejects AUTH_PROVIDER=mock without the raoidc mock', () => {
+    vi.stubEnv('AUTH_PROVIDER', 'mock');
+    vi.stubEnv('ENABLED_MOCKS', 'verification-code');
+
+    expect(() => getEnv()).toThrow("AUTH_PROVIDER=mock requires 'raoidc' in ENABLED_MOCKS");
+  });
+
+  it('accepts AUTH_PROVIDER=oidc without the RAOIDC settings and drops them when present', () => {
+    vi.stubEnv('AUTH_PROVIDER', 'oidc');
+    expect(getEnv().AUTH_PROVIDER).toBe('oidc');
+    expect(getEnv()).not.toHaveProperty('AUTH_RAOIDC_BASE_URL');
+
+    deleteSingleton('serverEnv');
+    vi.stubEnv('AUTH_RAOIDC_BASE_URL', '');
+    vi.stubEnv('AUTH_RAOIDC_CLIENT_ID', '');
+    expect(getEnv().AUTH_PROVIDER).toBe('oidc');
+  });
+
+  it.each(['RAOIDC', 'isams', 'none', 'mock,raoidc'])('rejects the unknown AUTH_PROVIDER %s', (provider) => {
+    vi.stubEnv('AUTH_PROVIDER', provider);
+
+    expect(() => getEnv()).toThrow('Invalid application configuration');
+  });
+});

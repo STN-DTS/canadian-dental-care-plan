@@ -5,6 +5,8 @@ import { DefaultAuditService } from '~/.server/audit/audit-service';
 import { AppIdentityDiscoveryCacheConfig } from '~/.server/auth/app-identity-discovery-cache-config';
 import { AppIdentityTokenCache } from '~/.server/auth/app-identity-token-cache';
 import { AppIdentityTokenCacheConfig } from '~/.server/auth/app-identity-token-cache-config';
+import type { AuthProvider } from '~/.server/auth/auth-provider-config-schema';
+import type { AuthService } from '~/.server/auth/auth-service';
 import { OpenIdAppIdentityClient } from '~/.server/auth/openid-app-identity-client';
 import { DefaultRaoidcService } from '~/.server/auth/raoidc-service';
 import type { ServerConfig } from '~/.server/configs';
@@ -47,13 +49,27 @@ import {
 import { DefaultHttpClient } from '~/.server/http';
 import { DefaultInstrumentationService } from '~/.server/observability';
 import type { MockName } from '~/.server/utils/env-utils';
+import { throwAppError } from '~/.server/utils/error-utils';
 import { DefaultDynatraceService, DefaultHCaptchaService } from '~/.server/web/services';
+import { ErrorCodes } from '~/errors/error-codes';
 
 function isMockEnabled(serverConfig: Pick<ServerConfig, 'ENABLED_MOCKS'>, mockName: MockName, shouldEnable: boolean) {
   return (metadata: BindingConstraints) => {
     const isMockIncluded = serverConfig.ENABLED_MOCKS.includes(mockName);
     return shouldEnable ? isMockIncluded : !isMockIncluded;
   };
+}
+
+function authProviderIs(serverConfig: Pick<ServerConfig, 'AUTH_PROVIDER'>, ...providers: ReadonlyArray<AuthProvider>) {
+  return () => providers.includes(serverConfig.AUTH_PROVIDER);
+}
+
+/**
+ * Bound for AUTH_PROVIDER=oidc until the iSAMS OIDC provider is implemented, so selecting it fails explicitly instead
+ * of falling back to RAOIDC.
+ */
+function oidcAuthServiceNotImplemented(): AuthService {
+  throwAppError('AUTH_PROVIDER=oidc is not implemented yet.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_NOT_IMPLEMENTED);
 }
 
 function sessionTypeIs(serverConfig: Pick<ServerConfig, 'SESSION_STORAGE_TYPE'>, sessionType: ServerConfig['SESSION_STORAGE_TYPE']) {
@@ -65,7 +81,7 @@ function sessionTypeIs(serverConfig: Pick<ServerConfig, 'SESSION_STORAGE_TYPE'>,
 /**
  * Defines the container module for service bindings.
  */
-export function createServicesContainerModule(serverConfig: Pick<ServerConfig, 'ENABLED_MOCKS' | 'SESSION_STORAGE_TYPE'>): ContainerModule {
+export function createServicesContainerModule(serverConfig: Pick<ServerConfig, 'AUTH_PROVIDER' | 'ENABLED_MOCKS' | 'SESSION_STORAGE_TYPE'>): ContainerModule {
   // oxfmt-ignore
   return new ContainerModule((options) => {
     options.bind(TYPES.AddressValidationService).to(DefaultAddressValidationService);
@@ -78,6 +94,9 @@ export function createServicesContainerModule(serverConfig: Pick<ServerConfig, '
     options.bind(TYPES.ApplicationStatusService).to(DefaultApplicationStatusService);
     options.bind(TYPES.ApplicationYearService).to(DefaultApplicationYearService);
     options.bind(TYPES.AuditService).to(DefaultAuditService);
+    // AuthService bindings depend on the AUTH_PROVIDER configuration string; raoidc and mock share the RAOIDC flow
+    options.bind(TYPES.AuthService).to(DefaultRaoidcService).when(authProviderIs(serverConfig, 'raoidc', 'mock'));
+    options.bind(TYPES.AuthService).toDynamicValue(oidcAuthServiceNotImplemented).when(authProviderIs(serverConfig, 'oidc'));
     options.bind(TYPES.BenefitApplicationService).to(DefaultBenefitApplicationService);
     options.bind(TYPES.BenefitRenewalService).to(DefaultBenefitRenewalService);
     options.bind(TYPES.BuildInfoService).to(DefaultBuildInfoService);
@@ -106,7 +125,6 @@ export function createServicesContainerModule(serverConfig: Pick<ServerConfig, '
     options.bind(TYPES.ProvinceTerritoryStateService).to(DefaultProvinceTerritoryStateService);
     options.bind(TYPES.ProvincialGovernmentInsurancePlanService).to(DefaultProvincialGovernmentInsurancePlanService);
     options.bind(TYPES.RecordSourceService).to(DefaultRecordSourceService);
-    options.bind(TYPES.RaoidcService).to(DefaultRaoidcService);
     // RedisService bindings depend on the SESSION_STORAGE_TYPE configuration string
     options.bind(TYPES.RedisService).to(DefaultRedisService).when(sessionTypeIs(serverConfig, 'redis'));
     options.bind(TYPES.SunLifeCommunicationMethodService).to(DefaultSunLifeCommunicationMethodService);
