@@ -73,7 +73,7 @@ The schema owner defines each custom field's meaning, type, bounds, privacy clas
 - Durations normally belong in spans or metrics. A completion log may carry a custom nonnegative monotonic duration with documented units when independent log analysis needs it; a metric name is not a standard log-duration attribute.
 - A custom reason code is optional for non-error decisions or distinct domain detail. Do not repeat `error.type` under another key.
 - Total retries, log inclusion probability, and random correlation fallbacks remain custom unless an applicable convention defines them. Do not confuse log sampling with native `TraceFlags`.
-- Actor and target references require explicit privacy admission. Standard user or session attributes do not authorize personal data or session IDs.
+- Actor and target references require explicit privacy admission. Standard user or session attributes do not authorize personal data. The server-generated session ID is admitted only as `session.id`.
 
 If categorization is useful, use an approved custom or destination-specific field and bounded vocabulary. Destination conventions are not automatically OpenTelemetry conventions or evidence of protected delivery.
 
@@ -107,7 +107,7 @@ These examples describe emitted records, not APIs for a particular language or l
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | TRACE dumps a DTO                                                       | Remove the dump. Add only useful approved scalars to the canonical event.                                     |
 | DEBUG prints a token or a cache value                                   | Remove the value. Record a fixed authentication outcome or a boolean cache hit when needed.                   |
-| INFO prints a raw session ID                                            | Delete the identifier. Use active trace context. Do not compute a session hash at the call site.              |
+| INFO prints a session cookie                                            | Delete the cookie. Log the server-generated session ID as `session.id` instead.                               |
 | DEBUG prints an authorization or sign-out URL                           | Record the fixed operation and outcome. Omit query values and session identity.                               |
 | A rejected body is printed before returning 400                         | One WARN 13 access event with status 400 and a fixed validation reason. Never the body.                       |
 | A dependency 404 is an expected lookup miss                             | Add remote status to the canonical event. No separate failure line.                                           |

@@ -84,5 +84,5 @@ Canonical completion ownership is also local operational policy. OpenTelemetry d
 - [Boris Tane, wide events](https://boristane.com/blog/observability-wide-events-101/). Supports context-rich service-hop records and correlation. Whole user objects, headers, and query values in examples are not adopted.
 - [Logging sucks](https://loggingsucks.com/). Supports deliberate context and outcome-aware sampling. Always-informational failures and identifying example fields are not adopted.
 - [Dash0 logging practices](https://www.dash0.com/guides/logging-best-practices). Supports stable messages, structured values, severity adaptation, bounded volume, retention, and actionable alerts.
-- [Honeycomb logging checklist](https://www.honeycomb.io/blog/engineers-checklist-logging-best-practices). Supports consolidation, ingress correlation, standardized fields, and retention. Raw session IDs and universal per-error paging are not adopted.
+- [Honeycomb logging checklist](https://www.honeycomb.io/blog/engineers-checklist-logging-best-practices). Supports consolidation, ingress correlation, standardized fields, and retention. Universal per-error paging is not adopted.
 - [Gordol logging practices](https://gist.github.com/gordol/04bd623f769f42de566b8580e36dcd29). Supports consolidation, purposeful events, and verification. Raw request or response dumps are not adopted.
