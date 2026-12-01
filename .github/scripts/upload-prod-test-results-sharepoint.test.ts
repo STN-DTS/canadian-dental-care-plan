@@ -26,6 +26,8 @@ type UploadOptions = {
   failPnpm?: boolean;
   missingCli?: boolean;
   certificate?: string;
+  password?: string;
+  cliStderr?: string;
   emptyArchive?: boolean;
   missingCredential?: boolean;
 };
@@ -152,7 +154,7 @@ const fakeCli = `#!/usr/bin/env node
     }) + '\\n');
     fs.writeFileSync(path.join(process.env.HOME, '.cli-m365-msal.json'), 'private-token');
     process.stdout.write(process.env.SECRET_CANARY);
-    process.stderr.write(process.env.SECRET_CANARY);
+    process.stderr.write(process.env.CLI_STDERR || process.env.SECRET_CANARY);
     if ((process.env.FAIL_COMMANDS || '').split(',').includes(args[0])) process.exit(17);
     `;
 
@@ -165,6 +167,8 @@ function executeUpload({
   failPnpm = false,
   missingCli = false,
   certificate = Buffer.from('pfx-canary').toString('base64'),
+  password,
+  cliStderr = '',
   emptyArchive = false,
   missingCredential = false,
 }: UploadOptions = {}) {
@@ -216,8 +220,9 @@ function executeUpload({
       env: {
         ...process.env,
         CLI_CALLS: calls,
+        CLI_STDERR: cliStderr,
         CLIENT_CERT_PFX: certificate,
-        CLIENT_CERT_PFX_PASSWORD: secretCanary,
+        CLIENT_CERT_PFX_PASSWORD: password ?? secretCanary,
         CLIENT_ID: missingCredential ? '' : secretCanary,
         FAIL_AUTH_PUBLISH: String(failAuthPublish),
         FAIL_CLEANUP: String(failCleanup),
@@ -270,12 +275,12 @@ test('uploads through workspace CLI with private certificate authentication and 
   );
   const [config, login, upload] = result.calls;
   assert.ok(config && login && upload);
-  assert.deepEqual(config.args, ['cli', 'config', 'set', '--key', 'disableTelemetry', '--value', 'true', '--output', 'none']);
+  assert.deepEqual(config.args, ['cli', 'config', 'set', '--key', 'disableTelemetry', '--value', 'true', '--output', 'text']);
   const home = login.home;
-  assert.deepEqual(login.args, ['login', '--authType', 'certificate', '--appId', result.secretCanary, '--tenant', 'tenant-canary', '--certificateFile', join(home, 'client-cert.pfx'), '--password', result.secretCanary, '--output', 'none']);
+  assert.deepEqual(login.args, ['login', '--authType', 'certificate', '--appId', result.secretCanary, '--tenant', 'tenant-canary', '--certificateFile', join(home, 'client-cert.pfx'), `--password=${result.secretCanary}`, '--output', 'text']);
   assert.equal(login.certificate, 'pfx-canary');
   assert.equal(login.certificateMode, 0o600);
-  assert.deepEqual(upload.args, ['spo', 'file', 'add', '--webUrl', 'https://sharepoint.test/sites/CDCP', '--folder', '/sites/CDCP/Shared Documents/Test reports', '--path', result.archive, '--overwrite', 'true', '--output', 'none']);
+  assert.deepEqual(upload.args, ['spo', 'file', 'add', '--webUrl', 'https://sharepoint.test/sites/CDCP', '--folder', '/sites/CDCP/Shared Documents/Test reports', '--path', result.archive, '--overwrite', 'true', '--output', 'text']);
 
   for (const call of result.calls) {
     assert.equal(call.home, home);
@@ -376,6 +381,25 @@ test('reports summary publication failure after uploading and cleaning private s
   );
   assert.deepEqual(result.authDirectories, []);
   assert.ok(!result.stderr.includes(result.secretCanary));
+});
+
+test('passes leading-dash certificate passwords with --password= syntax', () => {
+  const result = executeUpload({ password: '-dash-password' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.calls[1]?.args.includes('--password=-dash-password'));
+});
+
+test('surfaces redacted CLI error details on authentication failure without leaking secrets', () => {
+  const result = executeUpload({
+    failCommands: 'login',
+    password: '-secret-password',
+    cliStderr: 'Error: AADSTS700027 for token-email@example.test-123456789 password -secret-password jwt eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjMifQ.sig',
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Microsoft 365 authentication failed\. \(Error: AADSTS700027 for \[REDACTED\] password \[REDACTED\] jwt \[REDACTED\]\)/);
+  assert.ok(!result.stderr.includes(result.secretCanary));
+  assert.ok(!result.stderr.includes('-secret-password'));
+  assert.ok(!result.stderr.includes('eyJhbGciOiJSUzI1NiJ9'));
 });
 
 test('decodes multiline base64 certificate material without printing it', () => {
