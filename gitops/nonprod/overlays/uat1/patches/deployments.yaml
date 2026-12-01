@@ -6,6 +6,7 @@ metadata:
     # reload the pod whenever the secrets change
     secret.reloader.stakater.com/auto: 'true'
 spec:
+  replicas: 2
   selector:
     matchLabels:
       app.kubernetes.io/name: frontend
