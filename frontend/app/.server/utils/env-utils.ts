@@ -156,9 +156,6 @@ const baseServerEnvSchema  = clientEnvSchema.extend({
   INTEROP_VERIFICATION_CODE_BASE_URI: z.string().trim().transform(emptyToUndefined).pipe(z.url().optional()).optional(),
   INTEROP_VERIFICATION_CODE_SUBSCRIPTION_KEY: z.string().trim().transform(emptyToUndefined).pipe(stringToRedacted.optional()).optional(),
 
-  // simulation/testing date settings
-  APPLICATION_CURRENT_DATE: z.string().optional(),
-
   // auth/oidc settings
   AUTH_JWT_PRIVATE_KEY: z.string().refine(isValidPrivateKey).pipe(stringToRedacted),
   AUTH_JWT_PUBLIC_KEY: z.string().refine(isValidPublicKey),
@@ -193,7 +190,6 @@ const baseServerEnvSchema  = clientEnvSchema.extend({
   SESSION_COOKIE_PATH: z.string().trim().nonempty().default('/'),
   SESSION_COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
   SESSION_COOKIE_SECRET: z.string().trim().min(16).default(randomUUID()).pipe(stringToRedacted),
-  SESSION_COOKIE_HTTP_ONLY: z.string().transform(toBoolean).default(true),
   SESSION_COOKIE_SECURE: z.string().transform(toBoolean).default(true),
   SESSION_KEY_PREFIX: z.string().trim().nonempty().default('SESSION:'),
 
