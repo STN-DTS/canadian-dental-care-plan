@@ -17,10 +17,10 @@ import { ATTR_CDCP_SESSION_COUNT, ATTR_CDCP_SESSION_EXPIRES_AT } from '~/.server
  */
 export function createMemoryStore(): MemoryStore {
   const log = createLogger('express/session/createMemoryStore');
-  log.info('      initializing new memory session store');
+  log.info('Initializing new memory session store');
   const memoryStore = new MemoryStore();
 
-  log.info('      registering automated session purger (running every 60 seconds)');
+  log.info('Registering automated session purger (running every 60 seconds)');
   setInterval(() => purgeExpiredSessions(memoryStore), 60_000).unref();
 
   return memoryStore;
@@ -37,7 +37,7 @@ export function createMemoryStore(): MemoryStore {
 export async function createRedisStore(serverConfig: Pick<ServerConfig, 'SESSION_EXPIRES_SECONDS' | 'SESSION_KEY_PREFIX'>): Promise<RedisStore> {
   const ttl = calculateSessionTtlSeconds(serverConfig.SESSION_EXPIRES_SECONDS);
   const log = createLogger('express/session/createRedisStore');
-  log.info('      initializing new Redis session store');
+  log.info('Initializing new Redis session store');
   const redisClient = await getRedisClient();
   return new RedisStore({
     client: redisClient,
