@@ -168,20 +168,32 @@ async function download(): Promise<void> {
   }
 }
 
-function m365(home: string, args: string[], failure: string): void {
+function redact(text: string, secrets: readonly string[]): string {
+  let sanitized = text.replace(/-----BEGIN [^-]+-----[\s\S]*?-----END [^-]+-----/g, '[REDACTED]').replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[REDACTED]');
+
+  for (const secret of [...new Set(secrets.filter(Boolean))].sort((a, b) => b.length - a.length)) {
+    sanitized = sanitized.replaceAll(secret, '[REDACTED]');
+  }
+
+  return sanitized.trim().replace(/\s+/g, ' ').slice(0, 500);
+}
+
+function m365(home: string, args: string[], failure: string, secrets: readonly string[] = []): void {
   const env: NodeJS.ProcessEnv = { ...process.env, CLIMICROSOFT365_NOUPDATE: '1' };
   delete env['CLIENT_CERT_PFX'];
   delete env['CLIENT_CERT_PFX_PASSWORD'];
   delete env['CLIENT_ID'];
   delete env['GH_TOKEN'];
   // env changes HOME only after pnpm resolves the workspace executables.
-  const result = spawnSync('pnpm', ['exec', 'env', `HOME=${home}`, `XDG_CONFIG_HOME=${home}`, `TMPDIR=${home}`, `TMP=${home}`, `TEMP=${home}`, 'm365', ...args, '--output', 'none'], {
+  const result = spawnSync('pnpm', ['exec', 'env', `HOME=${home}`, `XDG_CONFIG_HOME=${home}`, `TMPDIR=${home}`, `TMP=${home}`, `TEMP=${home}`, 'm365', ...args, '--output', 'text'], {
+    encoding: 'utf8',
     env,
-    stdio: 'ignore',
+    stdio: ['ignore', 'ignore', 'pipe'],
   });
 
   if (result.error || result.signal || result.status !== 0) {
-    throw new UploadError(failure);
+    const detail = typeof result.stderr === 'string' ? redact(result.stderr, secrets) : '';
+    throw new UploadError(detail ? `${failure} (${detail})` : failure);
   }
 }
 
@@ -216,6 +228,7 @@ async function upload(): Promise<void> {
 
   const githubEnv = required('GITHUB_ENV');
   const summary = required('GITHUB_STEP_SUMMARY');
+  const secrets = [clientId, password, process.env['CLIENT_CERT_PFX'] ?? '', certificate, process.env['GH_TOKEN'] ?? ''];
   const home = await mkdtemp(join(required('RUNNER_TEMP'), 'cdcp-m365-auth-'));
   let failure: { error: unknown } | undefined;
   let cleanupFailed = false;
@@ -226,14 +239,14 @@ async function upload(): Promise<void> {
     process.umask(0o077);
     const certificatePath = join(home, 'client-cert.pfx');
     await writeFile(certificatePath, Buffer.from(certificate, 'base64'), { mode: 0o600 });
-    m365(home, ['cli', 'config', 'set', '--key', 'disableTelemetry', '--value', 'true'], 'Microsoft 365 configuration failed.');
-    m365(home, ['login', '--authType', 'certificate', '--appId', clientId, '--tenant', tenant, '--certificateFile', certificatePath, '--password', password], 'Microsoft 365 authentication failed.');
-    m365(home, ['spo', 'file', 'add', '--webUrl', site, '--folder', folder, '--path', archive, '--overwrite', 'true'], 'SharePoint test-report upload failed.');
+    m365(home, ['cli', 'config', 'set', '--key', 'disableTelemetry', '--value', 'true'], 'Microsoft 365 configuration failed.', secrets);
+    m365(home, ['login', '--authType', 'certificate', '--appId', clientId, '--tenant', tenant, '--certificateFile', certificatePath, `--password=${password}`], 'Microsoft 365 authentication failed.', secrets);
+    m365(home, ['spo', 'file', 'add', '--webUrl', site, '--folder', folder, '--path', archive, '--overwrite', 'true'], 'SharePoint test-report upload failed.', secrets);
   } catch (error) {
     failure = { error };
   } finally {
     try {
-      m365(home, ['logout'], 'Microsoft 365 logout failed.');
+      m365(home, ['logout'], 'Microsoft 365 logout failed.', secrets);
     } catch {
       cleanupFailed = true;
       process.stderr.write('Microsoft 365 logout failed.\n');
