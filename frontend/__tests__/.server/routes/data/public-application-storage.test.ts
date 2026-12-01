@@ -5,8 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
-import { deleteSessionStorage } from '~/.server/data/session-storage';
-import { deletePublicApplicationState, findPublicApplicationState, setPublicApplicationState } from '~/.server/routes/data/public-application-storage';
+import { SessionStorageRegistry, createSessionStorageConfigs } from '~/.server/routes/data/session-storage-registry';
 import type { PublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
 import type { ServerEnv } from '~/.server/utils/env-utils';
@@ -16,8 +15,13 @@ import type { Session } from '~/.server/web/session';
 
 vi.mock(import('~/.server/utils/env-utils'), () => ({ getEnv: vi.fn() }));
 
+function createStorage(session: Session) {
+  return new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).forSession(session).publicApplication;
+}
+
 describe('public-application-storage', () => {
   beforeEach(() => {
+    deleteSingleton('sessionStore');
     deleteSingleton('stores');
     vi.mocked(getEnv).mockReturnValue(
       mock<ServerEnv>({
@@ -32,6 +36,7 @@ describe('public-application-storage', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    deleteSingleton('sessionStore');
     deleteSingleton('stores');
   });
 
@@ -48,14 +53,14 @@ describe('public-application-storage', () => {
     } as PublicApplicationState;
 
     // Default TTL is 60s + 10s = 70s.
-    await setPublicApplicationState(session, 'flow-1', state);
+    await createStorage(session).set('flow-1', state);
 
     vi.advanceTimersByTime(50_000);
-    await expect(findPublicApplicationState(session, 'flow-1')).resolves.toEqual(Option.some(state));
+    await expect(createStorage(session).find('flow-1')).resolves.toEqual(Option.some(state));
 
     // At t=100s (past the original 70s TTL), the read at t=50s kept the state alive.
     vi.advanceTimersByTime(50_000);
-    await expect(findPublicApplicationState(session, 'flow-1')).resolves.toEqual(Option.some(state));
+    await expect(createStorage(session).find('flow-1')).resolves.toEqual(Option.some(state));
   });
 
   it('stores, reads, and deletes state scoped to the session', async () => {
@@ -69,12 +74,12 @@ describe('public-application-storage', () => {
       children: [],
     } as PublicApplicationState;
 
-    await setPublicApplicationState(session, 'flow-1', state);
+    await createStorage(session).set('flow-1', state);
     expect(session.initialize).toHaveBeenCalledOnce();
-    await expect(findPublicApplicationState(session, 'flow-1')).resolves.toEqual(Option.some(state));
+    await expect(createStorage(session).find('flow-1')).resolves.toEqual(Option.some(state));
 
-    await deletePublicApplicationState(session, 'flow-1');
-    await expect(findPublicApplicationState(session, 'flow-1')).resolves.toEqual(Option.none());
+    await createStorage(session).delete('flow-1');
+    await expect(createStorage(session).find('flow-1')).resolves.toEqual(Option.none());
   });
 
   it('cleans up stored entries when session storage is deleted', async () => {
@@ -88,10 +93,10 @@ describe('public-application-storage', () => {
       children: [],
     } as PublicApplicationState;
 
-    await setPublicApplicationState(session, 'flow-1', state);
-    await deleteSessionStorage('session-a');
+    await createStorage(session).set('flow-1', state);
+    await new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).delete('session-a');
 
-    await expect(findPublicApplicationState(session, 'flow-1')).resolves.toEqual(Option.none());
+    await expect(createStorage(session).find('flow-1')).resolves.toEqual(Option.none());
   });
 
   it('issues a session cookie on first write without rewriting Express session on subsequent requests', async () => {
@@ -123,19 +128,19 @@ describe('public-application-storage', () => {
 
     app.post('/start', async (req, res) => {
       const session = new ExpressSession(req);
-      await setPublicApplicationState(session, 'flow-1', state);
+      await createStorage(session).set('flow-1', state);
       res.json({ started: true });
     });
 
     app.post('/update', async (req, res) => {
       const session = new ExpressSession(req);
-      await setPublicApplicationState(session, 'flow-1', { ...state, email: 'test@example.com' });
+      await createStorage(session).set('flow-1', { ...state, email: 'test@example.com' });
       res.json({ updated: true });
     });
 
     app.get('/read', async (req, res) => {
       const session = new ExpressSession(req);
-      const found = await findPublicApplicationState(session, 'flow-1');
+      const found = await createStorage(session).find('flow-1');
       res.json({ state: Option.getOrNull(found) });
     });
 

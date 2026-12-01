@@ -7,14 +7,12 @@ import { ATTR_CDCP_APPLICATION_ID, ATTR_CDCP_REDIRECT_TARGET } from '~/.server/l
 import { getAllowedTypeOfApplication, maritalStatusHasPartner } from '~/.server/routes/helpers/base-application-route-helpers';
 import type { ApplicationStateParams, ProtectedApplicationChildrenState, ProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getChildrenState, getContextualAgeCategoryFromDate, getProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
-import type { Session } from '~/.server/web/session';
 import { getPathById } from '~/utils/route-utils';
 import { isEmail } from '~/utils/string-utils';
 
 interface LoadProtectedApplicationIntakeChildStateArgs {
   params: ApplicationStateParams;
   requestUrl: URL;
-  session: Session;
 }
 
 /**
@@ -22,10 +20,10 @@ interface LoadProtectedApplicationIntakeChildStateArgs {
  * @param args - The arguments.
  * @returns The loaded child state.
  */
-export async function loadProtectedApplicationIntakeChildState({ params, requestUrl, session }: LoadProtectedApplicationIntakeChildStateArgs) {
+export async function loadProtectedApplicationIntakeChildState({ params, requestUrl }: LoadProtectedApplicationIntakeChildStateArgs) {
   const log = createLogger('protected-application-intake-child-route-helpers/loadProtectedApplicationIntakeChildState');
   const { pathname } = requestUrl;
-  const applicationState = await getProtectedApplicationState({ params, session });
+  const applicationState = await getProtectedApplicationState({ params });
 
   if (applicationState.context !== 'intake' || applicationState.typeOfApplication !== 'children') {
     throw redirect(getPathById('protected/application/$id/type-application', params));
@@ -55,7 +53,6 @@ export async function loadProtectedApplicationIntakeChildState({ params, request
 interface LoadProtectedApplicationIntakeChildStateForReviewArgs {
   params: ApplicationStateParams;
   requestUrl: URL;
-  session: Session;
 }
 
 /**
@@ -63,8 +60,8 @@ interface LoadProtectedApplicationIntakeChildStateForReviewArgs {
  * @param args - The arguments.
  * @returns The validated child state.
  */
-export async function loadProtectedApplicationIntakeChildStateForReview({ params, requestUrl, session }: LoadProtectedApplicationIntakeChildStateForReviewArgs) {
-  const state = await loadProtectedApplicationIntakeChildState({ params, requestUrl, session });
+export async function loadProtectedApplicationIntakeChildStateForReview({ params, requestUrl }: LoadProtectedApplicationIntakeChildStateForReviewArgs) {
+  const state = await loadProtectedApplicationIntakeChildState({ params, requestUrl });
   return validateProtectedApplicationIntakeChildStateForReview({ params, state });
 }
 

@@ -41,8 +41,8 @@ export const handle = {
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
 export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { appContainer, session } = context.get(appContext);
-  const state = await loadPublicApplicationSimplifiedFamilyState({ params, requestUrl: url, session });
+  const { appContainer } = context.get(appContext);
+  const state = await loadPublicApplicationSimplifiedFamilyState({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['simplified-family']);
 
   const t = await getFixedT(url, ['applicationSimplifiedFamily', 'gcweb']);
@@ -115,9 +115,8 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   };
 }
 
-export async function action({ context, params, request, url }: Route.ActionArgs) {
-  const { session } = context.get(appContext);
-  const state = await loadPublicApplicationSimplifiedFamilyState({ params, requestUrl: url, session });
+export async function action({ params, request, url }: Route.ActionArgs) {
+  const state = await loadPublicApplicationSimplifiedFamilyState({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['simplified-family']);
 
   const formData = await request.formData();
@@ -125,7 +124,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
   const formAction = z.enum(FORM_ACTION).parse(formData.get('_action'));
 
   if (formAction === (FORM_ACTION.DENTAL_BENEFITS_NOT_CHANGED as string)) {
-    await savePublicApplicationState({ params, session, state: { dentalBenefits: { hasChanged: false, value: undefined } } });
+    await savePublicApplicationState({ params, state: { dentalBenefits: { hasChanged: false, value: undefined } } });
   }
 
   return data({ success: true }, { status: 200 });

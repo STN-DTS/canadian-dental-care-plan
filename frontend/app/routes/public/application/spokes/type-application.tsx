@@ -3,7 +3,6 @@ import { data, redirect, useFetcher } from 'react-router';
 import { Trans, useTranslation } from 'react-i18next';
 import * as z from 'zod';
 
-import { appContext } from '~/.server/context/app-context';
 import { getPublicApplicationState, savePublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import { getFixedT } from '~/.server/utils/locale-utils';
 import { transformFlattenedError } from '~/.server/utils/zod-utils';
@@ -31,9 +30,8 @@ export const handle = {
 
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
-export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { session } = context.get(appContext);
-  const state = await getPublicApplicationState({ params, session });
+export async function loader({ params, url }: Route.LoaderArgs) {
+  const state = await getPublicApplicationState({ params });
   const t = await getFixedT(url, ['applicationSpokes', 'gcweb']);
 
   const meta = {
@@ -43,11 +41,10 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   return { meta, defaultState: state.typeOfApplication };
 }
 
-export async function action({ context, params, request, url }: Route.ActionArgs) {
-  const { session } = context.get(appContext);
+export async function action({ params, request, url }: Route.ActionArgs) {
   const formData = await request.formData();
 
-  await getPublicApplicationState({ params, session });
+  await getPublicApplicationState({ params });
   const t = await getFixedT(url, 'applicationSpokes');
 
   /**
@@ -65,7 +62,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
     return data({ errors: transformFlattenedError(z.flattenError(parsedDataResult.error)) }, { status: 400 });
   }
 
-  await savePublicApplicationState({ params, session, state: { typeOfApplication: parsedDataResult.data.typeOfApplication } });
+  await savePublicApplicationState({ params, state: { typeOfApplication: parsedDataResult.data.typeOfApplication } });
 
   if (parsedDataResult.data.typeOfApplication === APPLICANT_TYPE.delegate) {
     return redirect(getPathById('public/application/$id/application-delegate', params));

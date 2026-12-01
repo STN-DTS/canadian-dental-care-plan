@@ -7,11 +7,11 @@ import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating'
 import { Option } from 'effect';
 import type { ArrayElement, PickDeep, ReadonlyDeep } from 'type-fest';
 
+import { getSessionStorages } from '~/.server/context/session-storages-context';
 import type { ClientApplicationRenewalEligibleDto } from '~/.server/domain/dtos';
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_APPLICATION_ALLOWED_FLOWS, ATTR_CDCP_APPLICATION_CHILD_ID, ATTR_CDCP_APPLICATION_FLOW, ATTR_CDCP_APPLICATION_ID, ATTR_CDCP_SESSION_KEY } from '~/.server/logging/log-attributes';
 import { countApplicationStateOutcome } from '~/.server/observability/application-state-metrics';
-import { deletePublicApplicationState, findPublicApplicationState, setPublicApplicationState } from '~/.server/routes/data/public-application-storage';
 import type {
   BaseApplicationAddressDeclaredChangeState,
   BaseApplicationApplicantInformationState,
@@ -35,7 +35,6 @@ import { getEnv } from '~/.server/utils/env-utils';
 import { throwAppError } from '~/.server/utils/error-utils';
 import { getLocaleFromParams } from '~/.server/utils/locale-utils';
 import { getCdcpWebsiteApplyUrl } from '~/.server/utils/url-utils';
-import type { Session } from '~/.server/web/session';
 import { ErrorCodes } from '~/errors/error-codes';
 import { getAgeFromDateString, parseDateString, parseDateTimeString } from '~/utils/date-utils';
 import { generateId } from '~/utils/id-utils';
@@ -95,12 +94,13 @@ export type PublicApplicationTypeOfApplicationState = NonNullable<PublicApplicat
 export type PublicApplicationNewOrReturningMemberState = NonNullable<PublicApplicationState['newOrReturningMember']>;
 
 /**
- * Gets the public application flow session key.
- * @param id - The public application flow ID.
- * @returns The public application flow session key.
+ * Gets the public application store for the current session.
+ *
+ * @returns The public application store for the current session.
  */
-function getSessionKey(id: string): PublicApplicationStateSessionKey {
-  return `public-application-flow-${id}`;
+function getSessionStore() {
+  const sessionStorages = getSessionStorages();
+  return sessionStorages.publicApplication;
 }
 
 export type ApplicationStateParams = {
@@ -110,7 +110,6 @@ export type ApplicationStateParams = {
 
 interface LoadStateArgs {
   params: ApplicationStateParams;
-  session: Session;
 }
 
 /**
@@ -118,25 +117,24 @@ interface LoadStateArgs {
  * @param args - The arguments.
  * @returns The public application state.
  */
-export async function getPublicApplicationState({ params, session }: LoadStateArgs): Promise<PublicApplicationState> {
+export async function getPublicApplicationState({ params }: LoadStateArgs): Promise<PublicApplicationState> {
   const log = createLogger('public-application-route-helpers/loadApplicationState');
   const locale = getLocaleFromParams(params);
   const cdcpWebsiteApplicationUrl = getCdcpWebsiteApplyUrl(locale);
+  const sessionStore = getSessionStore();
 
   if (!params.id) {
-    log.debug('Missing application flow ID; redirecting to CDCP application website', { [ATTR_SESSION_ID]: session.id });
+    log.debug('Missing application flow ID; redirecting to CDCP application website', { [ATTR_SESSION_ID]: sessionStore.sessionId });
     throw redirectDocument(cdcpWebsiteApplicationUrl);
   }
 
-  const sessionKey = getSessionKey(params.id);
-
-  const stateOption = await findPublicApplicationState(session, params.id);
+  const stateOption = await sessionStore.find(params.id);
 
   if (Option.isNone(stateOption)) {
     countApplicationStateOutcome('public', 'missing');
     log.debug('Application session state not found; redirecting to CDCP application website', {
-      [ATTR_CDCP_SESSION_KEY]: sessionKey,
-      [ATTR_SESSION_ID]: session.id,
+      [ATTR_CDCP_SESSION_KEY]: params.id,
+      [ATTR_SESSION_ID]: sessionStore.sessionId,
     });
     throw redirectDocument(cdcpWebsiteApplicationUrl);
   }
@@ -159,7 +157,6 @@ export async function getPublicApplicationState({ params, session }: LoadStateAr
 
 interface SavePublicApplicationStateArgs {
   params: ApplicationStateParams;
-  session: Session;
   state: Partial<OmitStrict<PublicApplicationState, 'id' | 'lastUpdatedOn' | 'applicationYear' | 'context' | 'channelCode'>>;
 }
 
@@ -168,9 +165,9 @@ interface SavePublicApplicationStateArgs {
  * @param args - The arguments.
  * @returns The new public application state.
  */
-export async function savePublicApplicationState({ params, session, state }: SavePublicApplicationStateArgs): Promise<PublicApplicationState> {
+export async function savePublicApplicationState({ params, state }: SavePublicApplicationStateArgs): Promise<PublicApplicationState> {
   const log = createLogger('public-application-route-helpers/saveApplicationState');
-  const currentState = await getPublicApplicationState({ params, session });
+  const currentState = await getPublicApplicationState({ params });
 
   const newState = {
     ...currentState,
@@ -179,36 +176,33 @@ export async function savePublicApplicationState({ params, session, state }: Sav
     channelCode: 'public', // Ensure channelCode remains 'public' regardless of input to maintain state integrity
   } satisfies PublicApplicationState;
 
-  const sessionkey = getSessionKey(currentState.id);
-  await setPublicApplicationState(session, currentState.id, newState);
+  const sessionStore = getSessionStore();
+  await sessionStore.set(currentState.id, newState);
   log.debug('Application session state saved', {
-    [ATTR_CDCP_SESSION_KEY]: sessionkey,
-    [ATTR_SESSION_ID]: session.id,
+    [ATTR_CDCP_SESSION_KEY]: currentState.id,
+    [ATTR_SESSION_ID]: sessionStore.sessionId,
   });
   return newState;
 }
 
 interface ClearStateArgs {
   params: ApplicationStateParams;
-  session: Session;
 }
 
 /**
  * Clears public application state.
  * @param args - The arguments.
  */
-export async function clearPublicApplicationState({ params, session }: ClearStateArgs): Promise<void> {
+export async function clearPublicApplicationState({ params }: ClearStateArgs): Promise<void> {
   const log = createLogger('public-application-route-helpers/clearApplicationState');
-  const { id } = await getPublicApplicationState({ params, session });
-
-  const sessionKey = getSessionKey(id);
-  await deletePublicApplicationState(session, id);
-  log.debug('Application session state cleared', { [ATTR_CDCP_SESSION_KEY]: sessionKey, [ATTR_SESSION_ID]: session.id });
+  const { id } = await getPublicApplicationState({ params });
+  const sessionStore = getSessionStore();
+  await sessionStore.delete(id);
+  log.debug('Application session state cleared', { [ATTR_CDCP_SESSION_KEY]: id, [ATTR_SESSION_ID]: sessionStore.sessionId });
 }
 
 interface StartArgs {
   applicationYear: BaseApplicationYearState;
-  session: Session;
 }
 
 /**
@@ -216,7 +210,7 @@ interface StartArgs {
  * @param args - The arguments.
  * @returns The initial application state.
  */
-export async function startApplicationState({ applicationYear, session }: StartArgs): Promise<PublicApplicationState> {
+export async function startApplicationState({ applicationYear }: StartArgs): Promise<PublicApplicationState> {
   const log = createLogger('public-application-route-helpers/startApplicationState');
 
   const id = generateId();
@@ -229,9 +223,9 @@ export async function startApplicationState({ applicationYear, session }: StartA
     children: [],
   };
 
-  const sessionKey = getSessionKey(initialState.id);
-  await setPublicApplicationState(session, initialState.id, initialState);
-  log.debug('Application session state started', { [ATTR_CDCP_SESSION_KEY]: sessionKey, [ATTR_SESSION_ID]: session.id });
+  const sessionStore = getSessionStore();
+  await sessionStore.set(id, initialState);
+  log.debug('Application session state started', { [ATTR_CDCP_SESSION_KEY]: id, [ATTR_SESSION_ID]: sessionStore.sessionId });
   return initialState;
 }
 
@@ -395,7 +389,6 @@ export function getInitialApplicationFlowUrl(applicationFlow: ApplicationFlow, p
 
 interface getSingleChildStateArgs {
   params: ApplicationStateParams & { childId: string };
-  session: Session;
 }
 
 /**
@@ -403,17 +396,18 @@ interface getSingleChildStateArgs {
  * @param args - The arguments.
  * @returns The loaded child state.
  */
-export async function getSingleChildState({ params, session }: getSingleChildStateArgs) {
+export async function getSingleChildState({ params }: getSingleChildStateArgs) {
   const log = createLogger('public-application-route-helpers/publicApplicationSingleChildState');
-  const applicationState = await getPublicApplicationState({ params, session });
+  const applicationState = await getPublicApplicationState({ params });
   const childId = params.childId;
   const childState = applicationState.children.find(({ id }) => id === childId);
+  const sessionStore = getSessionStore();
 
   if (!childState) {
     log.debug('Public application child state not found', {
       [ATTR_CDCP_APPLICATION_ID]: applicationState.id,
       [ATTR_CDCP_APPLICATION_CHILD_ID]: childId,
-      [ATTR_SESSION_ID]: session.id,
+      [ATTR_SESSION_ID]: sessionStore.sessionId,
     });
     throw data(null, { status: 404 });
   }
@@ -431,7 +425,6 @@ export async function getSingleChildState({ params, session }: getSingleChildSta
 
 interface RemoveChildStateArgs {
   params: ApplicationStateParams;
-  session: Session;
   childId: string;
 }
 
@@ -440,14 +433,14 @@ interface RemoveChildStateArgs {
  * @param args - The arguments.
  * @returns Metadata about the removed child: its zero-based index, one-based number, and derived full name (if available).
  */
-export async function removeChildState({ params, session, childId }: RemoveChildStateArgs) {
-  const applicationState = await getPublicApplicationState({ params, session });
+export async function removeChildState({ params, childId }: RemoveChildStateArgs) {
+  const applicationState = await getPublicApplicationState({ params });
   const removedIndex = applicationState.children.findIndex((child) => child.id === childId);
   const removedChild = applicationState.children[removedIndex];
   const childName = removedChild?.information ? `${removedChild.information.firstName} ${removedChild.information.lastName}` : undefined;
   const children = applicationState.children.filter((child) => child.id !== childId);
 
-  await savePublicApplicationState({ params, session, state: { children } });
+  await savePublicApplicationState({ params, state: { children } });
 
   return { removedIndex, childNumber: removedIndex + 1, childName };
 }

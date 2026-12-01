@@ -28,7 +28,7 @@ vi.mock('~/.server/utils/env-utils', () => ({
   getEnv: vi.fn(),
 }));
 
-import { closeRedisClient, getRedisClient } from '~/.server/data/redis-client';
+import { closeRedisClient, getRedisClient } from '~/.server/data/redis/redis-client';
 import { getEnv } from '~/.server/utils/env-utils';
 import { deleteSingleton, hasSingleton } from '~/.server/utils/instance-registry';
 

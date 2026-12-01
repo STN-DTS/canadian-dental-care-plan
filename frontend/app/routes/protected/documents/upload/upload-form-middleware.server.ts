@@ -1,6 +1,5 @@
 import { replace } from 'react-router';
 
-import { appContext } from '~/.server/context/app-context';
 import { getDocumentUploadSubmittedUrl, loadDocumentUploadState } from '~/.server/routes/helpers/document-upload-route-helpers';
 
 import type { Route } from './+types/upload-form';
@@ -12,9 +11,8 @@ import type { Route } from './+types/upload-form';
  * @returns The downstream result for an open flow.
  * @throws A replacement redirect to confirmation for a finished flow, or to the listing for an unavailable flow.
  */
-const finishedUploadMiddleware: Route.MiddlewareFunction = async ({ context, params }, next) => {
-  const { session } = context.get(appContext);
-  const uploadState = await loadDocumentUploadState({ id: params.id, params, session });
+const finishedUploadMiddleware: Route.MiddlewareFunction = async ({ params }, next) => {
+  const uploadState = await loadDocumentUploadState({ id: params.id, params });
 
   if (uploadState.status === 'finished') {
     throw replace(getDocumentUploadSubmittedUrl(uploadState.id, params));

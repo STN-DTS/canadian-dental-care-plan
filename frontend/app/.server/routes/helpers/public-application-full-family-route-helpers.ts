@@ -8,14 +8,12 @@ import { getAllowedTypeOfApplication, isChildClientNumberValid, maritalStatusHas
 import { getChildrenState, getContextualAgeCategoryFromDate, getPublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import type { ApplicationStateParams, PublicApplicationChildrenState, PublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
-import type { Session } from '~/.server/web/session';
 import { getPathById } from '~/utils/route-utils';
 import { isEmail } from '~/utils/string-utils';
 
 interface LoadPublicApplicationFullFamilyStateArgs {
   params: ApplicationStateParams;
   requestUrl: URL;
-  session: Session;
 }
 
 /**
@@ -23,10 +21,10 @@ interface LoadPublicApplicationFullFamilyStateArgs {
  * @param args - The arguments.
  * @returns The loaded public application family state.
  */
-export async function loadPublicApplicationFullFamilyState({ params, requestUrl, session }: LoadPublicApplicationFullFamilyStateArgs) {
+export async function loadPublicApplicationFullFamilyState({ params, requestUrl }: LoadPublicApplicationFullFamilyStateArgs) {
   const log = createLogger('public-application-full-family-route-helpers/loadPublicApplicationFullFamilyState');
   const { pathname } = requestUrl;
-  const applicationState = await getPublicApplicationState({ params, session });
+  const applicationState = await getPublicApplicationState({ params });
 
   if (applicationState.inputModel !== 'full' || applicationState.typeOfApplication !== 'family') {
     throw redirect(getPathById('public/application/$id/type-application', params));
@@ -56,7 +54,6 @@ export async function loadPublicApplicationFullFamilyState({ params, requestUrl,
 interface LoadPublicApplicationFullFamilyStateForReviewArgs {
   params: ApplicationStateParams;
   requestUrl: URL;
-  session: Session;
 }
 
 /**
@@ -64,8 +61,8 @@ interface LoadPublicApplicationFullFamilyStateForReviewArgs {
  * @param args - The arguments.
  * @returns The validated family state.
  */
-export async function loadPublicApplicationFullFamilyStateForReview({ params, requestUrl, session }: LoadPublicApplicationFullFamilyStateForReviewArgs) {
-  const state = await loadPublicApplicationFullFamilyState({ params, requestUrl, session });
+export async function loadPublicApplicationFullFamilyStateForReview({ params, requestUrl }: LoadPublicApplicationFullFamilyStateForReviewArgs) {
+  const state = await loadPublicApplicationFullFamilyState({ params, requestUrl });
   return validatePublicApplicationFamilyStateForReview({ params, state });
 }
 

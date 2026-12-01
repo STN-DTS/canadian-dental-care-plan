@@ -5,7 +5,6 @@ import { data, redirect, useFetcher } from 'react-router';
 import { Trans, useTranslation } from 'react-i18next';
 import * as z from 'zod';
 
-import { appContext } from '~/.server/context/app-context';
 import { getProtectedApplicationState, saveProtectedApplicationState, validateApplicationFlow } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getFixedT } from '~/.server/utils/locale-utils';
 import { transformFlattenedError } from '~/.server/utils/zod-utils';
@@ -43,10 +42,8 @@ export const handle = {
 
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
-export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { session } = context.get(appContext);
-
-  const state = await getProtectedApplicationState({ params, session });
+export async function loader({ params, url }: Route.LoaderArgs) {
+  const state = await getProtectedApplicationState({ params });
   validateApplicationFlow(state, params, ['renewal-adult', 'intake-adult', 'intake-children', 'intake-family', 'renewal-family']);
 
   const t = await getFixedT(url, ['protectedApplicationSpokes', 'gcweb']);
@@ -68,9 +65,8 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   };
 }
 
-export async function action({ context, params, request, url }: Route.ActionArgs) {
-  const { session } = context.get(appContext);
-  const state = await getProtectedApplicationState({ params, session });
+export async function action({ params, request, url }: Route.ActionArgs) {
+  const state = await getProtectedApplicationState({ params });
   validateApplicationFlow(state, params, ['intake-adult', 'intake-children', 'intake-family', 'renewal-adult', 'renewal-family']);
 
   const formData = await request.formData();
@@ -111,7 +107,6 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
   await saveProtectedApplicationState({
     params,
-    session,
     state: {
       dentalInsurance: {
         hasDentalInsurance: parsedDataResult.data.hasDentalInsurance,

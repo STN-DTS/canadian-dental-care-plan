@@ -8,14 +8,12 @@ import { getAllowedTypeOfApplication, isChildClientNumberValid, maritalStatusHas
 import type { ApplicationStateParams, PublicApplicationChildrenState, PublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import { getChildrenState, getContextualAgeCategoryFromDate, getPublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
-import type { Session } from '~/.server/web/session';
 import { getPathById } from '~/utils/route-utils';
 import { isEmail } from '~/utils/string-utils';
 
 interface LoadPublicApplicationFullChildStateArgs {
   params: ApplicationStateParams;
   requestUrl: URL;
-  session: Session;
 }
 
 /**
@@ -23,10 +21,10 @@ interface LoadPublicApplicationFullChildStateArgs {
  * @param args - The arguments.
  * @returns The loaded child state.
  */
-export async function loadPublicApplicationFullChildState({ params, requestUrl, session }: LoadPublicApplicationFullChildStateArgs) {
+export async function loadPublicApplicationFullChildState({ params, requestUrl }: LoadPublicApplicationFullChildStateArgs) {
   const log = createLogger('public-application-full-child-route-helpers/loadPublicApplicationFullChildState');
   const { pathname } = requestUrl;
-  const applicationState = await getPublicApplicationState({ params, session });
+  const applicationState = await getPublicApplicationState({ params });
 
   if (applicationState.inputModel !== 'full' || applicationState.typeOfApplication !== 'children') {
     throw redirect(getPathById('public/application/$id/type-application', params));
@@ -56,7 +54,6 @@ export async function loadPublicApplicationFullChildState({ params, requestUrl, 
 interface LoadPublicApplicationFullChildStateForReviewArgs {
   params: ApplicationStateParams;
   requestUrl: URL;
-  session: Session;
 }
 
 /**
@@ -64,8 +61,8 @@ interface LoadPublicApplicationFullChildStateForReviewArgs {
  * @param args - The arguments.
  * @returns The validated child state.
  */
-export async function loadPublicApplicationFullChildStateForReview({ params, requestUrl, session }: LoadPublicApplicationFullChildStateForReviewArgs) {
-  const state = await loadPublicApplicationFullChildState({ params, requestUrl, session });
+export async function loadPublicApplicationFullChildStateForReview({ params, requestUrl }: LoadPublicApplicationFullChildStateForReviewArgs) {
+  const state = await loadPublicApplicationFullChildState({ params, requestUrl });
   return validatePublicApplicationFullChildStateForReview({ params, state });
 }
 

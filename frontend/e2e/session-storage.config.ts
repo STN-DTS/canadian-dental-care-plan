@@ -31,7 +31,6 @@ export default defineConfig({
       AUTH_RASCL_LOGOUT_URL: `http://localhost:${port}/`,
       ENABLED_FEATURES: 'view-letters,status,show-prototype-banner,doc-upload',
       MOCK_AUTH_ALLOWED_REDIRECTS: `http://localhost:${port}/auth/callback/raoidc`,
-      SESSION_STORAGE_TYPE: 'memory',
       SESSION_EXPIRES_SECONDS: '15',
       SESSION_STORAGE_TTL_OFFSET_SECONDS: '0',
       AUDIT_LOG_ENABLED: 'false',

@@ -1,16 +1,11 @@
 import { redirectDocument } from 'react-router';
 
 import { ATTR_ERROR_TYPE, ATTR_URL_PATH } from '@opentelemetry/semantic-conventions';
-// Session attributes are currently incubating OpenTelemetry conventions.
 import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating';
 import { Option } from 'effect';
 
 import { AUDIT_EVENT_AUTH_SESSION_CREATED, AUDIT_EVENT_AUTH_SESSION_DESTROYED } from '~/.server/audit/audit-event-ids';
 import { TYPES } from '~/.server/constants';
-/**
- * Handler for /auth/logout{?locale=(en|fr)} requests
- *
- */
 import { appContext } from '~/.server/context/app-context';
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_AUTH_MISSING_SESSION_FIELDS } from '~/.server/logging/log-attributes';

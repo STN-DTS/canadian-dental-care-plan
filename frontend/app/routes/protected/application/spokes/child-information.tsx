@@ -6,7 +6,6 @@ import { data, redirect, useFetcher } from 'react-router';
 import { Trans, useTranslation } from 'react-i18next';
 import * as z from 'zod';
 
-import { appContext } from '~/.server/context/app-context';
 import { isChildOrYouth, isSinReserved } from '~/.server/routes/helpers/base-application-route-helpers';
 import type { ProtectedApplicationChildInformationState, ProtectedApplicationChildSinState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import {
@@ -58,12 +57,10 @@ export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => {
   return getTitleMetaTags(loaderData.meta.title, loaderData.meta.dcTermsTitle);
 });
 
-export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { session } = context.get(appContext);
-
-  const state = await getProtectedApplicationState({ params, session });
+export async function loader({ params, url }: Route.LoaderArgs) {
+  const state = await getProtectedApplicationState({ params });
   validateApplicationFlow(state, params, ['intake-children', 'intake-family', 'renewal-children', 'renewal-family']);
-  const childState = await getSingleChildState({ params, session });
+  const childState = await getSingleChildState({ params });
 
   const t = await getFixedT(url, ['protectedApplicationSpokes', 'gcweb']);
 
@@ -98,15 +95,13 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   };
 }
 
-export async function action({ context, params, request, url }: Route.ActionArgs) {
-  const { session } = context.get(appContext);
-
-  const state = await getProtectedApplicationState({ params, session });
+export async function action({ params, request, url }: Route.ActionArgs) {
+  const state = await getProtectedApplicationState({ params });
   validateApplicationFlow(state, params, ['intake-children', 'intake-family', 'renewal-children', 'renewal-family']);
 
   const formData = await request.formData();
 
-  const childState = await getSingleChildState({ params, session });
+  const childState = await getSingleChildState({ params });
   const t = await getFixedT(url, 'protectedApplicationSpokes');
 
   // Form action Continue & Save
@@ -251,7 +246,6 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
   await saveProtectedApplicationState({
     params,
-    session,
     state: {
       children: state.children.map((child) => {
         if (child.id !== childState.id) {

@@ -6,15 +6,17 @@ import { Option } from 'effect';
 import { I18nextProvider } from 'react-i18next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
+import type { MockProxy } from 'vitest-mock-extended';
 
 import type { AuditService } from '~/.server/audit/audit-service';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import type { AppContext } from '~/.server/context/app-context';
+import { getSessionStorages } from '~/.server/context/session-storages-context';
 import type { DocumentUploadService, EvidentiaryDocumentTypeService } from '~/.server/domain/services';
 import enDocuments from '~/.server/locales/en/documents';
 import frDocuments from '~/.server/locales/fr/documents';
-import { deleteDocumentUploadState, findDocumentUploadState, setDocumentUploadState } from '~/.server/routes/data/document-upload-storage';
+import type { SessionStorages } from '~/.server/routes/data/session-storage-registry';
 import { loadDocumentUploadState } from '~/.server/routes/helpers/document-upload-route-helpers';
 import type { DocumentUploadState, SubmittedDocument } from '~/.server/routes/helpers/document-upload-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
@@ -28,7 +30,9 @@ vi.unmock(import('react-i18next'));
 vi.mock(import('~/.server/utils/env-utils'));
 vi.mock(import('~/.server/utils/locale-utils'), { spy: true });
 vi.mock(import('~/.server/routes/helpers/document-upload-route-helpers'), { spy: true });
-vi.mock(import('~/.server/routes/data/document-upload-storage'));
+vi.mock(import('~/.server/context/session-storages-context'));
+
+let documentUploadStorage: MockProxy<SessionStorages['documentUpload']>;
 
 const uploadId = '00000000-0000-0000-0000-000000000000';
 const session = mock<Session>({ id: 'session-a' });
@@ -57,8 +61,10 @@ function createArgs(locale: AppLocale): Parameters<typeof loader>[0] {
 beforeEach(() => {
   vi.clearAllMocks();
   storedStates.clear();
+  documentUploadStorage = mock<SessionStorages['documentUpload']>();
+  vi.mocked(getSessionStorages).mockReturnValue(mock<SessionStorages>({ documentUpload: documentUploadStorage }));
   vi.mocked(getEnv, { partial: true }).mockReturnValue({ I18NEXT_DEBUG: false });
-  vi.mocked(findDocumentUploadState).mockImplementation(async (_session, id) => await Promise.resolve(Option.fromUndefinedOr(storedStates.get(id))));
+  documentUploadStorage.find.mockImplementation(async (id) => await Promise.resolve(Option.fromUndefinedOr(storedStates.get(id))));
   storeDocuments([uploadedDocument]);
   appContainer.get.calledWith(TYPES.EvidentiaryDocumentTypeService).mockReturnValue(documentTypeService);
   appContainer.get.calledWith(TYPES.DocumentUploadService).mockReturnValue(documentUploadService);
@@ -81,8 +87,8 @@ describe.each(['en', 'fr'] as const)('submitted documents loader (%s)', (locale)
 
     const result = await loader(args);
 
-    expect(loadDocumentUploadState).toHaveBeenCalledExactlyOnceWith({ id: uploadId, params: args.params, session });
-    expect(findDocumentUploadState).toHaveBeenCalledExactlyOnceWith(session, uploadId);
+    expect(loadDocumentUploadState).toHaveBeenCalledExactlyOnceWith({ id: uploadId, params: args.params });
+    expect(documentUploadStorage.find).toHaveBeenCalledExactlyOnceWith(uploadId);
     expect(getLocale).toHaveBeenCalledWith(args.url);
     expect(getFixedT).toHaveBeenCalledExactlyOnceWith(args.url, ['documents', 'gcweb']);
     expect(documentTypeService.listLocalizedEvidentiaryDocumentTypes).toHaveBeenCalledExactlyOnceWith(locale);
@@ -159,8 +165,8 @@ describe.each(['en', 'fr'] as const)('submitted documents loader (%s)', (locale)
     expect(appContainer.get).not.toHaveBeenCalledWith(TYPES.DocumentUploadService);
     expect(documentUploadService.scanDocument).not.toHaveBeenCalled();
     expect(documentUploadService.uploadDocument).not.toHaveBeenCalled();
-    expect(setDocumentUploadState).not.toHaveBeenCalled();
-    expect(deleteDocumentUploadState).not.toHaveBeenCalled();
+    expect(documentUploadStorage.set).not.toHaveBeenCalled();
+    expect(documentUploadStorage.delete).not.toHaveBeenCalled();
   });
 });
 
@@ -177,8 +183,8 @@ describe('submitted documents reloads', () => {
 
     const result = await loader(args);
 
-    expect(loadDocumentUploadState).toHaveBeenCalledExactlyOnceWith({ id: otherId, params: args.params, session });
-    expect(findDocumentUploadState).toHaveBeenCalledExactlyOnceWith(session, otherId);
+    expect(loadDocumentUploadState).toHaveBeenCalledExactlyOnceWith({ id: otherId, params: args.params });
+    expect(documentUploadStorage.find).toHaveBeenCalledExactlyOnceWith(otherId);
     expect(result.uploadedDocuments).toEqual([{ id: otherDocument.id, fileName: otherDocument.fileName, documentTypeName: 'Receipt' }]);
   });
 

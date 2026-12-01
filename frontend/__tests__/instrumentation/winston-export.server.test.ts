@@ -75,6 +75,8 @@ test('the application preload preserves event schemas, severity and privacy thro
           import { DocumentUploadRepositoryDefaultConfig } from './app/.server/domain/repositories/configs/document-upload-repository-default-config.ts';
           import { DefaultDocumentUploadRepository } from './app/.server/domain/repositories/document-upload-repository-default.ts';
           import { RouterContextProvider } from 'react-router';
+          import { appContext } from './app/.server/context/app-context.ts';
+          import { getSessionStorages } from './app/.server/context/session-storages-context.ts';
           import { userContext } from './app/.server/context/user-context.ts';
           import { DefaultAuditService } from './app/.server/audit/audit-service.ts';
           import { createCacheProvider } from './app/.server/caching/global-cache.ts';
@@ -83,8 +85,10 @@ test('the application preload preserves event schemas, severity and privacy thro
           import { createRequestLoggerMiddleware } from './app/.server/express-server/middleware.ts';
           import { DefaultHttpClient } from './app/.server/http/http-client.ts';
           import { DefaultLogger } from './app/.server/logging/logger-default.ts';
+          import { startDocumentUploadState, updateDocumentUploadState } from './app/.server/routes/helpers/document-upload-route-helpers.ts';
+          import { saveStatusState, startStatusState } from './app/.server/routes/helpers/status-route-helpers.ts';
           import { singleton } from './app/.server/utils/instance-registry.ts';
-          import { redisErrorType } from './app/.server/data/redis-error-type.ts';
+          import { redisErrorType } from './app/.server/data/redis/redis-error-type.ts';
           import { AppError } from './app/errors/app-error.ts';
           import { ErrorCodes } from './app/errors/error-codes.ts';
           import { operationalErrorCode } from './app/instrumentation/operational-error-type.ts';
@@ -358,6 +362,43 @@ test('the application preload preserves event schemas, severity and privacy thro
             auditService.createAudit('client-eligibility.number.get', { email: 'sink-person@example.invalid', token: 'sink-token-canary' });
             return new Response();
           });
+
+          winston.level = 'trace';
+          const { saveProtectedApplicationState } = await import('./app/.server/routes/helpers/protected-application-route-helpers.ts');
+          singleton('serverEnv', () => ({
+            CDCP_WEBSITE_APPLY_URL_EN: 'https://example.test/apply',
+            CDCP_WEBSITE_APPLY_URL_FR: 'https://example.test/demande',
+            SESSION_STORAGE_TYPE: 'memory',
+            SESSION_KEY_PREFIX: 'SESSION:',
+            SESSION_EXPIRES_SECONDS: 60,
+            SESSION_STORAGE_TTL_OFFSET_SECONDS: 10,
+            SESSION_STORAGE_MEMORY_MAX_SIZE: 100,
+            SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS: 30,
+          }));
+          const routeSession = { id: '', initialize() {} };
+          const routeContext = new RouterContextProvider();
+          routeContext.set(appContext, { session: routeSession });
+          const flowId = '00000000-0000-4000-8000-000000000003';
+          const routeUrl = new URL('https://localhost/en/protected/documents/upload');
+          await contextStorageMiddleware({ context: routeContext, params: {}, request: new Request(routeUrl), url: routeUrl, pattern: '' }, async () => {
+            for (const sessionId of ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']) {
+              routeSession.id = sessionId;
+              await startDocumentUploadState({ id: flowId });
+              await updateDocumentUploadState({
+                id: flowId,
+                params: { lang: 'en' },
+                state: { documents: [{ id: 'doc', fileName: 'document-person@example.invalid 999999997 document-token-canary.txt', fileSize: 1, documentType: 'receipt', status: 'uploaded' }] },
+              });
+              await startStatusState({ id: flowId });
+              await saveStatusState({ id: flowId, params: { lang: 'en' }, state: { statusCheckResult: { statusId: 'document-token-canary' } } });
+              await getSessionStorages().protectedApplication.set(flowId, {
+                id: flowId, channelCode: 'protected', context: 'intake', lastUpdatedOn: '2026-07-01T12:00:00Z',
+                applicationYear: { taxYear: '2025' }, children: [], email: 'document-person@example.invalid',
+              });
+              await saveProtectedApplicationState({ params: { id: flowId, lang: 'en' }, state: { email: 'document-person@example.invalid' } });
+            }
+            return new Response();
+          });
           const finished = once(winston, 'finish');
           winston.end();
           await finished;
@@ -555,6 +596,20 @@ test('the application preload preserves event schemas, severity and privacy thro
     for (const message of ['Synthetic request-path diagnostic', 'Synthetic SDK request-path diagnostic']) {
       const record = records.find((entry) => entry.body === message);
       expect(record?.attributes['url.path']).toBe(message === 'Synthetic request-path diagnostic' ? '/en/documents/upload' : '/en/application/summary');
+    }
+
+    for (const sessionId of ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']) {
+      for (const message of ['Document upload session state started', 'Document upload session state updated', 'Status session state started', 'Status session state saved', 'Application session state saved']) {
+        const record = records.find((entry) => entry.body === message && entry.attributes['session.id'] === sessionId);
+        expect(record).toMatchObject({
+          severityNumber: SeverityNumber.DEBUG,
+          severityText: 'debug',
+          attributes: { 'session.id': sessionId, 'cdcp.session.key': '00000000-0000-4000-8000-000000000003' },
+        });
+        expect(record?.eventName).toBeUndefined();
+        expect(Object.keys(record?.attributes ?? {}).sort()).toEqual(['cdcp.session.key', 'label', 'session.id', 'timestamp'].sort());
+        expect(consoleRecords).toContainEqual(expect.objectContaining({ message, 'session.id': sessionId, 'cdcp.session.key': '00000000-0000-4000-8000-000000000003' }));
+      }
     }
 
     const completions = records.filter((record) => record.eventName === 'cdcp.http.request.completed');

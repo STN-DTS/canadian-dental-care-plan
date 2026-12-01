@@ -49,7 +49,7 @@ function createHarness() {
     pattern: '',
     context,
   };
-  return { applicationYearService, renewalService, session, args };
+  return { applicationYearService, renewalService, args };
 }
 
 describe('Application index loaders', () => {
@@ -63,29 +63,29 @@ describe('Application index loaders', () => {
   });
 
   it('awaits the application year before starting public intake', async () => {
-    const { applicationYearService, session, args } = createHarness();
+    const { applicationYearService, args } = createHarness();
     await expect(publicLoader(args)).resolves.toMatchObject({ id: 'synthetic-application', locale: 'en' });
     expect(applicationYearService.getIntakeApplicationYear).toHaveBeenCalledExactlyOnceWith('2026-07-01');
-    expect(startApplicationState).toHaveBeenCalledExactlyOnceWith({ session, applicationYear });
+    expect(startApplicationState).toHaveBeenCalledExactlyOnceWith({ applicationYear });
   });
 
   it('awaits the application year before starting protected intake', async () => {
-    const { applicationYearService, session, args } = createHarness();
+    const { applicationYearService, args } = createHarness();
     await expect(protectedLoader(args)).resolves.toMatchObject({ id: 'synthetic-application' });
     expect(applicationYearService.getIntakeApplicationYear).toHaveBeenCalledExactlyOnceWith('2026-07-01');
-    expect(startProtectedApplicationState).toHaveBeenCalledExactlyOnceWith({ session, applicationYear, clientApplication: undefined });
+    expect(startProtectedApplicationState).toHaveBeenCalledExactlyOnceWith({ applicationYear, clientApplication: undefined });
   });
 
   it('passes the resolved application year to protected renewal eligibility', async () => {
     vi.mocked(isWithinRenewalPeriod).mockReturnValue(true);
-    const { renewalService, session, args } = createHarness();
+    const { renewalService, args } = createHarness();
     const clientApplication = mock<ClientApplicationRenewalEligibleDto>();
     renewalService.getClientApplicationRenewalEligibilityBySin.mockResolvedValue({ result: 'ELIGIBLE', clientApplication });
 
     await protectedLoader(args);
 
     expect(renewalService.getClientApplicationRenewalEligibilityBySin).toHaveBeenCalledExactlyOnceWith({ sin: '999999999', applicationYear });
-    expect(startProtectedApplicationState).toHaveBeenCalledExactlyOnceWith({ session, applicationYear, clientApplication });
+    expect(startProtectedApplicationState).toHaveBeenCalledExactlyOnceWith({ applicationYear, clientApplication });
   });
 
   it.each([

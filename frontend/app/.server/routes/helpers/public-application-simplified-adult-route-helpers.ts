@@ -9,7 +9,6 @@ import { getAllowedTypeOfApplication } from '~/.server/routes/helpers/base-appli
 import type { ApplicationStateParams, PublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import { getContextualAgeCategoryFromDate, getPublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
-import type { Session } from '~/.server/web/session';
 import { getPathById } from '~/utils/route-utils';
 import { isEmail } from '~/utils/string-utils';
 
@@ -20,7 +19,6 @@ type PublicApplicationRenewalAdultState = OmitStrict<PublicApplicationState, 'cl
 interface LoadPublicApplicationSimplifiedAdultStateArgs {
   params: ApplicationStateParams;
   requestUrl: URL;
-  session: Session;
 }
 
 /**
@@ -28,10 +26,10 @@ interface LoadPublicApplicationSimplifiedAdultStateArgs {
  * @param args - The arguments.
  * @returns The loaded adult state.
  */
-export async function loadPublicApplicationSimplifiedAdultState({ params, requestUrl, session }: LoadPublicApplicationSimplifiedAdultStateArgs): Promise<PublicApplicationRenewalAdultState> {
+export async function loadPublicApplicationSimplifiedAdultState({ params, requestUrl }: LoadPublicApplicationSimplifiedAdultStateArgs): Promise<PublicApplicationRenewalAdultState> {
   const log = createLogger('public-application-simplified-adult-route-helpers/loadPublicApplicationSimplifiedAdultState');
   const { pathname } = requestUrl;
-  const applicationState = await getPublicApplicationState({ params, session });
+  const applicationState = await getPublicApplicationState({ params });
 
   if (applicationState.inputModel !== 'simplified' || applicationState.typeOfApplication !== 'adult') {
     throw redirect(getPathById('public/application/$id/type-application', params));
@@ -63,7 +61,6 @@ export async function loadPublicApplicationSimplifiedAdultState({ params, reques
 interface LoadPublicApplicationSimplifiedAdultStateForReviewArgs {
   params: ApplicationStateParams;
   requestUrl: URL;
-  session: Session;
 }
 
 /**
@@ -71,8 +68,8 @@ interface LoadPublicApplicationSimplifiedAdultStateForReviewArgs {
  * @param args - The arguments.
  * @returns The validated adult state.
  */
-export async function loadPublicApplicationSimplifiedAdultStateForReview({ params, requestUrl, session }: LoadPublicApplicationSimplifiedAdultStateForReviewArgs) {
-  const state = await loadPublicApplicationSimplifiedAdultState({ params, requestUrl, session });
+export async function loadPublicApplicationSimplifiedAdultStateForReview({ params, requestUrl }: LoadPublicApplicationSimplifiedAdultStateForReviewArgs) {
+  const state = await loadPublicApplicationSimplifiedAdultState({ params, requestUrl });
   return validatePublicRenewAdultStateForReview({ params, state });
 }
 

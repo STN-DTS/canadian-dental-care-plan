@@ -196,7 +196,7 @@ export const ATTR_CDCP_SESSION_COUNT = 'cdcp.session.count';
 /** string|null: session cookie expiry as an ISO timestamp, or null when no expiry is set. */
 export const ATTR_CDCP_SESSION_EXPIRES_AT = 'cdcp.session.expires_at';
 
-/** string: field name from the application's session schema; never its value or a session identifier. */
+/** string: field name from the application's session schema, or a session storage key such as a flow id; never its value. */
 export const ATTR_CDCP_SESSION_KEY = 'cdcp.session.key';
 
 /** boolean: whether the named application session field exists. */

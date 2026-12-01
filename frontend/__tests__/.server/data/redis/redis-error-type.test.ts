@@ -1,7 +1,7 @@
 import { ConnectionTimeoutError, ErrorReply, SocketClosedUnexpectedlyError, SocketTimeoutError, TimeoutError } from 'redis';
 import { expect, test } from 'vitest';
 
-import { redisErrorType } from '~/.server/data/redis-error-type';
+import { redisErrorType } from '~/.server/data/redis/redis-error-type';
 import { ResourceNotFoundException } from '~/.server/domain/exceptions/resource-not-found-exception';
 
 test.each([

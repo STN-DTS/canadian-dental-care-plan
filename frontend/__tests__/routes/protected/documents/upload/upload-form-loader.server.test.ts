@@ -65,7 +65,7 @@ describe('upload form loader reset handling', () => {
 
     const result = await loader(args);
 
-    expect(resetDocumentUploadState).toHaveBeenCalledWith({ id: uploadId, session, params: args.params });
+    expect(resetDocumentUploadState).toHaveBeenCalledWith({ id: uploadId, params: args.params });
     expect(updateDocumentUploadState).not.toHaveBeenCalled();
     expect(result.documentUploadState).toEqual(emptyState);
   });
@@ -74,7 +74,7 @@ describe('upload form loader reset handling', () => {
     const args = createArgs('empty');
     const result = await loader(args);
 
-    expect(resetDocumentUploadState).toHaveBeenCalledWith({ id: uploadId, session, params: args.params });
+    expect(resetDocumentUploadState).toHaveBeenCalledWith({ id: uploadId, params: args.params });
     expect(updateDocumentUploadState).not.toHaveBeenCalled();
     expect(result.documentUploadState).toEqual(emptyState);
     expect(loadDocumentUploadState).not.toHaveBeenCalled();

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getRedisClient } from '~/.server/data/redis-client';
-import { DefaultRedisService } from '~/.server/data/redis-service';
+import { getRedisClient } from '~/.server/data/redis/redis-client';
+import { DefaultRedisService } from '~/.server/data/redis/redis-service';
 
-vi.mock(import('~/.server/data/redis-client'));
+vi.mock(import('~/.server/data/redis/redis-client'));
 
 describe('DefaultRedisService', () => {
   beforeEach(() => {
@@ -35,16 +35,20 @@ describe('DefaultRedisService', () => {
   });
 
   describe('set', () => {
-    it('should call redisClient.set() with stringified value', async () => {
-      const setExMock = vi.fn();
+    it.each([
+      { ttl: 600, expectedTtl: 600 },
+      { ttl: 15.75, expectedTtl: 16 },
+      { ttl: 0.001, expectedTtl: 1 },
+    ])('writes JSON with $ttl seconds rounded up to $expectedTtl seconds', async ({ ttl, expectedTtl }) => {
+      const setExMock = vi.fn().mockResolvedValue('OK');
       vi.mocked(getRedisClient, { partial: true }).mockResolvedValueOnce({
         setEx: setExMock,
       });
 
       const redisService = new DefaultRedisService();
-      await redisService.set('key', { name: 'John Doe' }, 600);
+      await expect(redisService.set('key', { name: 'John Doe' }, ttl)).resolves.toBe('OK');
 
-      expect(setExMock).toHaveBeenCalledWith('key', 600, JSON.stringify({ name: 'John Doe' }));
+      expect(setExMock).toHaveBeenCalledExactlyOnceWith('key', expectedTtl, JSON.stringify({ name: 'John Doe' }));
     });
   });
 

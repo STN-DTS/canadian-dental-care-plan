@@ -11,7 +11,7 @@ import type { RaoidcService } from '~/.server/auth/raoidc-service';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ClientConfig, ServerConfig } from '~/.server/configs';
 import type { BuildInfoService } from '~/.server/core';
-import type { RedisService } from '~/.server/data/redis-service';
+import type { RedisService } from '~/.server/data/redis/redis-service';
 import type {
   AddressValidationDtoMapper,
   AppealUploadEligibilityDtoMapper,

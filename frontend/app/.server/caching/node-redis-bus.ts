@@ -1,7 +1,7 @@
 import type { BusDriver, CreateBusDriverResult } from 'bentocache/types';
 import * as z from 'zod';
 
-import type { RedisClient } from '~/.server/data/redis-client';
+import type { RedisClient } from '~/.server/data/redis/redis-client';
 import type { Logger } from '~/.server/logging';
 
 type Message = Parameters<BusDriver['publish']>[1];

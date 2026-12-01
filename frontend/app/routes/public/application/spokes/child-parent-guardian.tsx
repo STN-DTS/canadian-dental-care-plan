@@ -2,7 +2,6 @@ import { redirect, useFetcher } from 'react-router';
 
 import { useTranslation } from 'react-i18next';
 
-import { appContext } from '~/.server/context/app-context';
 import { clearPublicApplicationState, getPublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import { getFixedT } from '~/.server/utils/locale-utils';
 import { AppPageTitle } from '~/components/app-page-title';
@@ -23,9 +22,8 @@ export const handle = {
 
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
-export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { session } = context.get(appContext);
-  await getPublicApplicationState({ params, session });
+export async function loader({ params, url }: Route.LoaderArgs) {
+  await getPublicApplicationState({ params });
   const t = await getFixedT(url, ['applicationSpokes', 'gcweb']);
 
   const meta = {
@@ -35,14 +33,12 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   return { meta };
 }
 
-export async function action({ context, params, url }: Route.ActionArgs) {
-  const { session } = context.get(appContext);
-
-  await getPublicApplicationState({ params, session });
+export async function action({ params, url }: Route.ActionArgs) {
+  await getPublicApplicationState({ params });
 
   const t = await getFixedT(url, 'applicationSpokes');
 
-  await clearPublicApplicationState({ params, session });
+  await clearPublicApplicationState({ params });
   return redirect(t(($) => $.children.parentOrGuardian.exitBtnLink));
 }
 

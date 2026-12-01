@@ -42,8 +42,8 @@ export const handle = {
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
 export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { appContainer, session } = context.get(appContext);
-  const state = await loadPublicApplicationSimplifiedFamilyState({ params, requestUrl: url, session });
+  const { appContainer } = context.get(appContext);
+  const state = await loadPublicApplicationSimplifiedFamilyState({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['simplified-family']);
 
   const t = await getFixedT(url, ['applicationSimplifiedFamily', 'gcweb']);
@@ -102,9 +102,8 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   };
 }
 
-export async function action({ context, params, request, url }: Route.ActionArgs) {
-  const { session } = context.get(appContext);
-  const state = await loadPublicApplicationSimplifiedFamilyState({ params, requestUrl: url, session });
+export async function action({ params, request, url }: Route.ActionArgs) {
+  const state = await loadPublicApplicationSimplifiedFamilyState({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['simplified-family']);
 
   const formData = await request.formData();
@@ -117,7 +116,6 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
     await savePublicApplicationState({
       params,
-      session,
       state: {
         children: children,
       },
@@ -128,7 +126,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
   if (formAction === FORM_ACTION.remove) {
     const removeChildId = String(formData.get('childId'));
-    const { removedIndex, childNumber, childName } = await removeChildState({ params, session, childId: removeChildId });
+    const { removedIndex, childNumber, childName } = await removeChildState({ params, childId: removeChildId });
 
     return { operation: FORM_ACTION.remove, childNumber, childName, removedIndex };
   }
@@ -136,7 +134,6 @@ export async function action({ context, params, request, url }: Route.ActionArgs
   const childId = formData.get('childId');
   await savePublicApplicationState({
     params,
-    session,
     state: {
       children: state.children.map((child) => {
         if (child.id !== childId) {

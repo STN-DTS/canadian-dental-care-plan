@@ -8,7 +8,7 @@ import { mock } from 'vitest-mock-extended';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import type { AppContext } from '~/.server/context/app-context';
-import { touchSessionStorage } from '~/.server/data/session-storage';
+import { touchSessionStorage } from '~/.server/routes/data/session-storage';
 import type { SecurityHandler } from '~/.server/routes/security/security-handler';
 import type { Session } from '~/.server/web/session';
 import type { SessionTimeoutProps } from '~/components/session-timeout';
@@ -49,7 +49,7 @@ vi.mock(import('~/hooks'), () => ({
 }));
 
 vi.mock(import('~/utils/api-session-utils'), () => ({ useApiSession: vi.fn() }));
-vi.mock(import('~/.server/data/session-storage'));
+vi.mock(import('~/.server/routes/data/session-storage'));
 
 describe('layout session timeout dispatch', () => {
   const submitSession = vi.fn();

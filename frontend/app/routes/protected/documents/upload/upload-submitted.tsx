@@ -33,9 +33,9 @@ export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMe
 export { middleware } from '~/routes/protected/documents/upload/upload-submitted-middleware.server';
 
 export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { appContainer, session } = context.get(appContext);
+  const { appContainer } = context.get(appContext);
 
-  const { documents } = await loadDocumentUploadState({ id: params.id, params, session });
+  const { documents } = await loadDocumentUploadState({ id: params.id, params });
   const locale = getLocale(url);
   const t = await getFixedT(url, ['documents', 'gcweb']);
   // Receipts describe stored submissions, including types no longer available for new selections.

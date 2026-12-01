@@ -15,9 +15,7 @@ import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { ATTR_CDCP_FEATURE_NAME, ATTR_CDCP_HTTP_ALLOWED_METHODS } from '~/.server/logging/log-attributes';
 import { Traced } from '~/.server/observability/decorator';
-import { findApplicantState, setApplicantState } from '~/.server/routes/data/applicant-storage';
-import { findClientApplicationState, setClientApplicationState } from '~/.server/routes/data/client-application-storage';
-import { findProgramApplicantState, setProgramApplicantState } from '~/.server/routes/data/program-applicant-storage';
+import { getSessionStorage } from '~/.server/routes/data/session-storage';
 import { getClientIpAddress } from '~/.server/utils/ip-address-utils';
 import type { Session } from '~/.server/web/session';
 import type { HCaptchaValidator, RaoidcSessionValidator } from '~/.server/web/validators';
@@ -319,7 +317,7 @@ export class DefaultSecurityHandler implements SecurityHandler {
       throw redirectDocument(`/auth/login?returnto=${returnTo}`);
     }
 
-    const cachedClientApplication = await findClientApplicationState(session, applicationYearId);
+    const cachedClientApplication = await getSessionStorage(session).clientApplication.find(applicationYearId);
 
     if (Option.isSome(cachedClientApplication)) {
       this.log.debug('Client application found in session storage', { [ATTR_SESSION_ID]: session.id });
@@ -338,7 +336,7 @@ export class DefaultSecurityHandler implements SecurityHandler {
     }
 
     const clientApplication = Option.getOrThrow(clientApplicationOption);
-    await setClientApplicationState(session, clientApplication, applicationYearId);
+    await getSessionStorage(session).clientApplication.set(clientApplication, applicationYearId);
 
     this.log.debug('Client application found', { [ATTR_SESSION_ID]: session.id });
     return clientApplication;
@@ -357,7 +355,7 @@ export class DefaultSecurityHandler implements SecurityHandler {
       throw redirectDocument(`/auth/login?returnto=${returnTo}`);
     }
 
-    const cachedApplicant = await findApplicantState(session);
+    const cachedApplicant = await getSessionStorage(session).applicant.find();
 
     if (Option.isSome(cachedApplicant)) {
       this.log.debug('Applicant found in session', { [ATTR_SESSION_ID]: session.id });
@@ -375,7 +373,7 @@ export class DefaultSecurityHandler implements SecurityHandler {
 
     const applicant = Option.getOrThrow(applicantOption);
 
-    await setApplicantState(session, applicant);
+    await getSessionStorage(session).applicant.set(applicant);
 
     this.log.debug('Applicant found', { [ATTR_SESSION_ID]: session.id });
     return applicant;
@@ -394,7 +392,7 @@ export class DefaultSecurityHandler implements SecurityHandler {
       throw redirectDocument(`/auth/login?returnto=${returnTo}`);
     }
 
-    const cachedProgramApplicant = await findProgramApplicantState(session);
+    const cachedProgramApplicant = await getSessionStorage(session).programApplicant.find();
 
     if (Option.isSome(cachedProgramApplicant)) {
       this.log.debug('Program applicant found in session', { [ATTR_SESSION_ID]: session.id });
@@ -412,7 +410,7 @@ export class DefaultSecurityHandler implements SecurityHandler {
 
     const programApplicant = Option.getOrThrow(programApplicantOption);
 
-    await setProgramApplicantState(session, programApplicant);
+    await getSessionStorage(session).programApplicant.set(programApplicant);
 
     this.log.debug('Program applicant found', { [ATTR_SESSION_ID]: session.id });
     return programApplicant;

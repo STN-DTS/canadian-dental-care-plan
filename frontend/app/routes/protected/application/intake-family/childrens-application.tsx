@@ -41,9 +41,9 @@ export const handle = {
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
 export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { appContainer, session } = context.get(appContext);
+  const { appContainer } = context.get(appContext);
 
-  const state = await loadProtectedApplicationIntakeFamilyState({ params, requestUrl: url, session });
+  const state = await loadProtectedApplicationIntakeFamilyState({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['intake-family']);
 
   const t = await getFixedT(url, ['protectedApplicationIntakeFamily', 'gcweb']);
@@ -100,10 +100,8 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   };
 }
 
-export async function action({ context, params, request, url }: Route.ActionArgs) {
-  const { session } = context.get(appContext);
-
-  const state = await loadProtectedApplicationIntakeFamilyState({ params, requestUrl: url, session });
+export async function action({ params, request, url }: Route.ActionArgs) {
+  const state = await loadProtectedApplicationIntakeFamilyState({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['intake-family']);
 
   const formData = await request.formData();
@@ -115,7 +113,6 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
     await saveProtectedApplicationState({
       params,
-      session,
       state: {
         children: children,
       },
@@ -125,7 +122,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
   }
 
   const removeChildId = String(formData.get('childId'));
-  const { removedIndex, childNumber, childName } = await removeChildState({ params, session, childId: removeChildId });
+  const { removedIndex, childNumber, childName } = await removeChildState({ params, childId: removeChildId });
 
   return { operation: FORM_ACTION.remove, childNumber, childName, removedIndex };
 }

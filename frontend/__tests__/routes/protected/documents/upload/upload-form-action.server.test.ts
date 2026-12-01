@@ -120,13 +120,11 @@ describe('action', () => {
     const formData = new FormData();
     formData.set('_action', 'finish');
     const args = createActionArgs(formData);
-    const { session } = args.context.get(appContext);
-
     const response = await action(args);
 
-    expect(updateDocumentUploadState).toHaveBeenCalledExactlyOnceWith({ id: uploadId, session, params: args.params, state: { documents: [uploadedDocument] } });
+    expect(updateDocumentUploadState).toHaveBeenCalledExactlyOnceWith({ id: uploadId, params: args.params, state: { documents: [uploadedDocument] } });
     expect(vi.mocked(updateDocumentUploadState).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(finishDocumentUploadState).mock.invocationCallOrder[0]!);
-    expect(finishDocumentUploadState).toHaveBeenCalledWith({ id: uploadId, session, params: args.params });
+    expect(finishDocumentUploadState).toHaveBeenCalledWith({ id: uploadId, params: args.params });
     expect(response).toBeInstanceOf(Response);
     expect((response as Response).headers.get('Location')).toBe(submittedUrl);
     expect((response as Response).headers.get('X-Remix-Replace')).toBe('true');
@@ -233,7 +231,6 @@ describe('action', () => {
 
   it('replaces stale pending metadata with the submitted batch even when content validation fails', async () => {
     const args = createActionArgs(validUploadFormData());
-    const { session } = args.context.get(appContext);
     const uploadedDocument = { id: 'uploaded', fileName: 'uploaded.txt', documentType: 'receipt', fileSize: 8, status: 'uploaded' as const };
     vi.mocked(loadDocumentUploadState).mockResolvedValue({ id: uploadId, status: 'partial-upload', documents: [{ id: 'removed-file', fileName: 'removed.pdf', documentType: 'receipt', fileSize: 7, status: 'pending' }, uploadedDocument] });
     const errors = { errors: [], properties: { files: { errors: [], properties: { 'file-1': { errors: ['invalid file type'] } } } } } satisfies DocumentUploadSchemaErrorTree;
@@ -268,7 +265,6 @@ describe('action', () => {
     expect(uploadDocuments).not.toHaveBeenCalled();
     expect(updateDocumentUploadState).toHaveBeenCalledExactlyOnceWith({
       id: uploadId,
-      session,
       params: args.params,
       state: { documents: [uploadedDocument, { id: 'file-1', fileName: 'document.pdf', documentType: 'receipt', fileSize: 7, status: 'pending' }] },
     });
@@ -277,13 +273,12 @@ describe('action', () => {
 
   it('returns upload errors without starting submitted state', async () => {
     const args = createActionArgs(validUploadFormData());
-    const { session } = args.context.get(appContext);
     const errors = { errors: [], properties: { files: { errors: [], properties: { 'file-1': { errors: [], properties: { file: { errors: ['upload failed'] } } } } } } } satisfies DocumentUploadSchemaErrorTree;
     vi.mocked(uploadDocuments).mockResolvedValue({ success: false, errors, uploadDates: {} });
 
     const result = await action(args);
 
-    expect(loadDocumentUploadState).toHaveBeenCalledWith({ id: args.params.id, session, params: args.params });
+    expect(loadDocumentUploadState).toHaveBeenCalledWith({ id: args.params.id, params: args.params });
     expect(validateDocumentContents).toHaveBeenCalledOnce();
     expect(result).toEqual({
       data: {
@@ -308,7 +303,6 @@ describe('action', () => {
     });
     expect(updateDocumentUploadState).toHaveBeenCalledWith({
       id: uploadId,
-      session,
       params: args.params,
       state: {
         documents: [
@@ -345,15 +339,14 @@ describe('action', () => {
         { id: 'file-3', file: newFile, documentType: 'receipt' },
       ]),
     );
-    const { session } = args.context.get(appContext);
     args.params = { ...args.params, lang: locale };
     vi.mocked(getLocale).mockReturnValue(locale);
 
     const result = await action(args);
 
-    expect(updateDocumentUploadState).toHaveBeenNthCalledWith(1, { id: uploadId, session, params: args.params, state: { documents: [retryDocument, uploadedDocument, newDocument] } });
+    expect(updateDocumentUploadState).toHaveBeenNthCalledWith(1, { id: uploadId, params: args.params, state: { documents: [retryDocument, uploadedDocument, newDocument] } });
     const documents = [{ ...retryDocument, status: 'uploaded', uploadDate: '2026-11-01T06:30:00Z' }, uploadedDocument, newDocument];
-    expect(updateDocumentUploadState).toHaveBeenNthCalledWith(2, { id: uploadId, session, params: args.params, state: { documents } });
+    expect(updateDocumentUploadState).toHaveBeenNthCalledWith(2, { id: uploadId, params: args.params, state: { documents } });
     expect(result).toEqual({ data: { formAction: 'upload', source: 'server', responseType: 'upload-errors', errors, documents }, init: { status: 400 }, type: 'DataWithResponseInit' });
     expect(JSON.parse(JSON.stringify(documents))).toEqual(documents);
     expect(documents[2]).not.toHaveProperty('uploadDate');
@@ -381,7 +374,6 @@ describe('action', () => {
     args.url = new URL(`http://localhost/fr/protected/documents/upload/${uploadId}`);
     args.params = { id: uploadId, lang: 'fr' };
     args.pattern = '/:lang/protected/documents/upload/:id';
-    const { session } = args.context.get(appContext);
     const result = await action(args);
 
     expect(getFiles).toHaveBeenCalledExactlyOnceWith(formData);
@@ -390,7 +382,6 @@ describe('action', () => {
     expect(uploadDocuments).toHaveBeenCalledExactlyOnceWith(files);
     expect(updateDocumentUploadState).toHaveBeenCalledWith({
       id: uploadId,
-      session,
       params: args.params,
       state: {
         documents: [
@@ -441,11 +432,9 @@ describe('upload telemetry', () => {
 
   it('logs the attempt and the finished flow when every file uploads', async () => {
     const args = createActionArgs(validUploadFormData());
-    const { session } = args.context.get(appContext);
-
     await action(args);
 
-    expect(recordDocumentUploadAttempt).toHaveBeenCalledExactlyOnceWith({ id: uploadId, session, params: args.params });
+    expect(recordDocumentUploadAttempt).toHaveBeenCalledExactlyOnceWith({ id: uploadId, params: args.params });
     expect(logger.info).toHaveBeenCalledWith('Document upload attempt completed', attemptAttributes({ attempt: 1, outcome: 'uploaded', submitted: 1, uploaded: 1, failed: 0, total: 1 }));
     expect(logger.info).toHaveBeenCalledWith('Document upload flow finished', flowFinishedAttributes(1, 1));
     expect(logger.warn).not.toHaveBeenCalled();

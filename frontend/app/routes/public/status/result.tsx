@@ -35,12 +35,12 @@ export const handle = {
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
 export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { appContainer, session } = context.get(appContext);
+  const { appContainer } = context.get(appContext);
   const securityHandler = appContainer.get(TYPES.SecurityHandler);
   securityHandler.validateFeatureEnabled('status');
 
   const statusStateId = getStatusStateIdFromUrl(url);
-  const { statusCheckResult } = await loadStatusState({ id: statusStateId, params, session });
+  const { statusCheckResult } = await loadStatusState({ id: statusStateId, params });
 
   const locale = getLocale(url);
 
@@ -60,14 +60,14 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
 }
 
 export async function action({ context, params, request, url }: Route.ActionArgs) {
-  const { appContainer, session } = context.get(appContext);
+  const { appContainer } = context.get(appContext);
   const formData = await request.formData();
 
   const securityHandler = appContainer.get(TYPES.SecurityHandler);
   securityHandler.validateFeatureEnabled('status');
 
   const statusStateId = getStatusStateIdFromUrl(url);
-  const { id } = await loadStatusState({ id: statusStateId, params, session });
+  const { id } = await loadStatusState({ id: statusStateId, params });
 
   const t = await getFixedT(url, 'status');
 
@@ -77,7 +77,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
     return redirect(getPathById('public/status/index', params));
   }
 
-  await clearStatusState({ id, params, session });
+  await clearStatusState({ id, params });
   return redirect(t(($) => $.result.exitLink));
 }
 

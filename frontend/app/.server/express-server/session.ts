@@ -1,12 +1,11 @@
 import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions';
-// Session attributes are currently incubating OpenTelemetry conventions.
 import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating';
 import { RedisStore } from 'connect-redis';
 import { MemoryStore } from 'express-session';
 import { setInterval } from 'node:timers';
 
 import type { ServerConfig } from '~/.server/configs';
-import { getRedisClient } from '~/.server/data/redis-client';
+import { getRedisClient } from '~/.server/data/redis/redis-client';
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_SESSION_COUNT, ATTR_CDCP_SESSION_EXPIRES_AT } from '~/.server/logging/log-attributes';
 
@@ -30,17 +29,24 @@ export function createMemoryStore(): MemoryStore {
  * Creates a Redis store for Express sessions.
  * This function initializes a new `RedisStore` instance, using the
  * Redis client and session configuration from the provided server environment.
+ * The lifetime includes 5% clock-drift allowance and rounds up to whole seconds.
+ *
+ * @throws {RangeError} If the lifetime does not resolve to positive safe-integer seconds.
  */
 export async function createRedisStore(serverConfig: Pick<ServerConfig, 'SESSION_EXPIRES_SECONDS' | 'SESSION_KEY_PREFIX'>): Promise<RedisStore> {
+  const ttl = Math.ceil(serverConfig.SESSION_EXPIRES_SECONDS * 1.05);
+
+  if (!Number.isSafeInteger(ttl) || ttl <= 0) {
+    throw new RangeError('Redis session TTL must resolve to a positive safe integer of seconds.');
+  }
+
   const log = createLogger('express/session/createRedisStore');
   log.info('      initializing new Redis session store');
   const redisClient = await getRedisClient();
   return new RedisStore({
     client: redisClient,
     prefix: serverConfig.SESSION_KEY_PREFIX,
-    // The Redis TTL is set to the session expiration
-    // time, plus 5% to allow for clock drift
-    ttl: serverConfig.SESSION_EXPIRES_SECONDS * 1.05,
+    ttl,
   });
 }
 

@@ -3,12 +3,11 @@ import { Option } from 'effect';
 import type { Request } from 'express';
 import assert from 'node:assert';
 
-import { deleteSessionStorage } from '~/.server/data/session-storage';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
-// Session attributes are currently incubating OpenTelemetry conventions.
 import { ATTR_CDCP_SESSION_KEY, ATTR_CDCP_SESSION_KEY_EXISTS } from '~/.server/logging/log-attributes';
 import { Traced } from '~/.server/observability/decorator';
+import { deleteSessionStorage } from '~/.server/routes/data/session-storage';
 import { throwAppError } from '~/.server/utils/error-utils';
 import type { IdToken, UserinfoToken } from '~/.server/utils/raoidc-utils';
 import { ErrorCodes } from '~/errors/error-codes';

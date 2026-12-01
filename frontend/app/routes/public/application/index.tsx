@@ -27,14 +27,14 @@ export const handle = {
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
 export async function loader({ context, url }: Route.LoaderArgs) {
-  const { appContainer, session } = context.get(appContext);
+  const { appContainer } = context.get(appContext);
   const t = await getFixedT(url, ['application', 'gcweb']);
   const locale = getLocale(url);
 
   const currentDate = getCurrentDateString(locale);
   const applicationYearService = appContainer.get(TYPES.ApplicationYearService);
   const applicationYear = await applicationYearService.getIntakeApplicationYear(currentDate);
-  const state = await startApplicationState({ session, applicationYear });
+  const state = await startApplicationState({ applicationYear });
 
   const meta = { title: t(($) => $.meta.title.template, { ns: 'gcweb', title: t(($) => $.index.pageTitle) }) };
 

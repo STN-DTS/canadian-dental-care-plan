@@ -1,6 +1,6 @@
 import type { CacheDriver, CreateDriverResult } from 'bentocache/types';
 
-import type { RedisClient } from '~/.server/data/redis-client';
+import type { RedisClient } from '~/.server/data/redis/redis-client';
 
 /**
  * Structural subset satisfied by both RedisClientType and RedisSentinelType

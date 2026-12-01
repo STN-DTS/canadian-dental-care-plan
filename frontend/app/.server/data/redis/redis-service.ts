@@ -1,7 +1,7 @@
 import { ATTR_DB_OPERATION_NAME } from '@opentelemetry/semantic-conventions';
 import { injectable } from 'inversify';
 
-import { getRedisClient } from '~/.server/data/redis-client';
+import { getRedisClient } from '~/.server/data/redis/redis-client';
 import type { Logger } from '~/.server/logging';
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_CACHE_DELETED_COUNT, ATTR_CDCP_CACHE_HIT, ATTR_CDCP_CACHE_KEY, ATTR_CDCP_CACHE_TTL_SECONDS } from '~/.server/logging/log-attributes';
@@ -18,6 +18,8 @@ export interface RedisService {
    */
   get: <T>(key: string) => Promise<T | null>;
   /**
+   * Positive fractional TTLs are rounded up to whole seconds.
+   *
    * @see https://redis.io/commands/set/
    */
   set: (key: string, value: unknown, ttlSecs: number) => Promise<'OK'>;
@@ -52,8 +54,9 @@ export class DefaultRedisService implements RedisService {
 
   async set(key: string, value: unknown, ttlSecs: number): Promise<'OK'> {
     const redisClient = await getRedisClient();
-    const result = await redisClient.setEx(key, ttlSecs, JSON.stringify(value));
-    this.log.debug('Redis SETEX completed', { [ATTR_DB_OPERATION_NAME]: 'SETEX', [ATTR_CDCP_CACHE_KEY]: key, [ATTR_CDCP_CACHE_TTL_SECONDS]: ttlSecs });
+    const ttlSeconds = Math.ceil(ttlSecs);
+    const result = await redisClient.setEx(key, ttlSeconds, JSON.stringify(value));
+    this.log.debug('Redis SETEX completed', { [ATTR_DB_OPERATION_NAME]: 'SETEX', [ATTR_CDCP_CACHE_KEY]: key, [ATTR_CDCP_CACHE_TTL_SECONDS]: ttlSeconds });
     return result;
   }
 

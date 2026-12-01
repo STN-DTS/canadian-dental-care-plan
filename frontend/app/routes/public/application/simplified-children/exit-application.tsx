@@ -3,7 +3,6 @@ import { redirect, useFetcher } from 'react-router';
 import { faChevronLeft } from '@fortawesome/free-solid-svg-icons';
 import { useTranslation } from 'react-i18next';
 
-import { appContext } from '~/.server/context/app-context';
 import { clearPublicApplicationState, validateApplicationFlow } from '~/.server/routes/helpers/public-application-route-helpers';
 import { loadPublicApplicationSimplifiedChildState } from '~/.server/routes/helpers/public-application-simplified-child-route-helpers';
 import { getFixedT } from '~/.server/utils/locale-utils';
@@ -25,9 +24,8 @@ export const handle = {
 
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
-export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { session } = context.get(appContext);
-  const state = await loadPublicApplicationSimplifiedChildState({ params, requestUrl: url, session });
+export async function loader({ params, url }: Route.LoaderArgs) {
+  const state = await loadPublicApplicationSimplifiedChildState({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['simplified-children']);
 
   const t = await getFixedT(url, ['applicationSimplifiedChild', 'gcweb']);
@@ -37,14 +35,13 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   return { meta };
 }
 
-export async function action({ context, params, url }: Route.ActionArgs) {
-  const { session } = context.get(appContext);
-  const state = await loadPublicApplicationSimplifiedChildState({ params, requestUrl: url, session });
+export async function action({ params, url }: Route.ActionArgs) {
+  const state = await loadPublicApplicationSimplifiedChildState({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['simplified-children']);
 
   const t = await getFixedT(url, 'applicationSimplifiedChild');
 
-  await clearPublicApplicationState({ params, session });
+  await clearPublicApplicationState({ params });
 
   return redirect(t(($) => $.exitApplication.exitLink));
 }

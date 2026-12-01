@@ -1,82 +1,159 @@
-# Session-Scoped Storage
+# Session-scoped storage
 
-Temporary multi-step flow states and per-session Power Platform caches live outside the Express session in Keyv-backed session-scoped storage. The Express session holds only authentication tokens and OIDC handshake values (`idToken`, `userInfoToken`, `authCodeVerifier`, `authReturnUrl`, `authState`).
+Multi-step flow state and per-session Power Platform caches are stored outside the Express session, in session-scoped storage backed by Redis (production) or memory (local development and tests).
 
-## Why state was moved out of the Express session
+The Express session itself holds only authentication and OIDC handshake values: `idToken`, `userInfoToken`, `authCodeVerifier`, `authReturnUrl`, and `authState`.
 
-- Express persists `req.session` as a single object. Concurrent requests can save a stale snapshot and overwrite newer state created by another request (which contributed to unexpected "application state not found" redirects in production alongside a per-request `lastAccessTime` write that dirtied otherwise read-only GETs).
-- Keeping temporary state in independent keys eliminates whole-session overwrites while leaving the Express session write-once at login/OIDC handshake (or initial cookie issuance).
-- Deployments shut down the application and drop existing Redis sessions, so no in-place migration from legacy Express-session keys is needed.
-- External storage does not change the security boundary: state still belongs to a browser session rather than an independently re-verified person.
+## Why
 
-## Architecture
+Express saves `req.session` as one object. Two concurrent requests can each load the session, and the slower one overwrites the newer state with a stale copy. In production this caused unexpected "application state not found" redirects.
 
-### 1. Generic key-value store (`app/.server/data/store*.ts`)
+Storing each piece of state under its own key removes those whole-session overwrites. The Express session is then written only at login, during the OIDC handshake, or when the session cookie is first issued.
 
-- [`store.ts`](../../app/.server/data/store.ts) defines an Effect `Option`-based `Store<T extends JsonValue>` contract (`find`, `set`, `touch`, `delete`, `has`, `update`, `clear`) with optional per-entry `ttlSeconds` on `StoreEntry<T>` / `StoreTouchEntry` and optional `extendTtl` on `StoreFindOptions`. Missing keys return `Option.none()`; stored `null` values remain `Option.some(null)`.
-- [`store-factory.ts`](../../app/.server/data/store-factory.ts) exposes `createStore(name, options)`, cached in `globalThis.__instanceRegistry` (`stores`) so the React Router server build and Express server bundle share the same store instances. Requesting an existing name with different options throws.
-- [`store-keyv.ts`](../../app/.server/data/store-keyv.ts) implements `KeyvStore<T>` directly over [Keyv](https://keyv.org) (without `cacheable`), using `checkExpired: false`, `expires: null` in the serialized JSON envelope (so mixed-version rolling deployments with older pods running `checkExpired: true` never delete keys whose Redis TTL was extended), and a single `:` `namespaceSeparator` to match existing Redis keys:
-  - **Redis backend:** uses `@keyv/redis` with the shared client from `getRedisClient()` and `throwOnErrors: true`. `find(..., { extendTtl })` runs atomic Redis `GETEX ... PX`, and `touch(...)` runs `PEXPIRE` (with optional `GT` via `onlyIfGreater`, batched in `MULTI` for multiple keys) so TTL refreshes never rewrite entry values.
-  - **Memory backend:** uses a `QuickLRU`-backed Keyv storage adapter (bounded LRU, default `maxSize: 1000`, configurable via `StoreOptions.maxSize`) that tracks mutable per-entry `expiresAt` in place for expiry and TTL extension without extra LRU insertions.
+This does not change the security boundary: state still belongs to a browser session, not to an independently verified person.
 
-**Error semantics:** Failed backend operations reject rather than looking like missing keys. No `error` listener is attached to the `Keyv` instance (which would otherwise convert failures to `undefined` or `false`). The `error` listener Keyv attaches to `@keyv/redis` is removed so out-of-band Redis client errors do not throw from event handlers; the shared Redis client already logs them.
+## Using it
 
-### 2. Session-scoped storage (`app/.server/data/session-storage.ts`)
+Routes and route helpers read and write session data through [`getSessionStorages`](../../app/.server/context/session-storages-context.ts), which returns feature storages bound to the current request's Express session:
 
-[`createSessionStorage<T>(namespace, options?)`](../../app/.server/data/session-storage.ts) returns a lazy, namespaced storage view backed by one shared Keyv store under the base `SESSION_KEY_PREFIX` namespace (default `SESSION`). Environment variables are resolved on first operation to avoid module-import side effects:
+```ts
+const state = await getSessionStorages().profileEmailAddressFlow.find();
+await getSessionStorages().status.set(id, newState);
+await getSessionStorages().clientApplication.delete(applicationYearId);
+```
 
-| Environment variable                             | Default    | Purpose                                                 |
-| ------------------------------------------------ | ---------- | ------------------------------------------------------- |
-| `SESSION_STORAGE_TYPE`                           | `memory`   | Backend (`memory` or `redis`)                           |
-| `SESSION_KEY_PREFIX`                             | `SESSION:` | Base Redis prefix shared with `connect-redis`           |
-| `SESSION_EXPIRES_SECONDS`                        | `1200`     | Base session lifetime (default storage TTL adds offset) |
-| `SESSION_STORAGE_TTL_OFFSET_SECONDS`             | `300`      | Extra Redis TTL buffer above `SESSION_EXPIRES_SECONDS`  |
-| `SESSION_STORAGE_MEMORY_MAX_SIZE`                | `1000`     | `QuickLRU` capacity for the memory backend              |
-| `SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS` | `300`      | Shorter TTL override for cached client applications     |
+The accessor caches the bound views in the request's React Router context. Without an explicit context, it requires the request scope established by `contextStorageMiddleware`. Application, document-upload, and status flow-state helpers resolve their session from this scope rather than accepting a separate session argument. Code that works directly with a session outside a request can use `getSessionStorage(session)` instead.
 
-**Key layout and cleanup:**
+[`SessionStorageRegistry`](../../app/.server/routes/data/session-storage-registry.ts) is created once, on first use, by `getSessionStorageRegistry()` from `createSessionStorageConfigs()`. It owns one namespace-specific view per feature, built with [`SessionStorageImpl`](../../app/.server/data/session-storage-impl.ts); the views share a backing store. [`routes/data/session-storage.ts`](../../app/.server/routes/data/session-storage.ts) exports the entry points `getSessionStorage`, `touchSessionStorage` and `deleteSessionStorage`. `forSession(session)` binds the namespace views to the session. The bound stores:
 
-- Express session (`connect-redis`): `SESSION:<sid>`
-- Per-session key index: `SESSION:<sid>:STATE`
-- State entries: `SESSION:<sid>:STATE:<namespace>:<key>`
+- expose `find()`, `set(value)` and `delete()`, or `find(id)`, `set(id, state)` and `delete(id)` for flows keyed by id;
+- call `session.initialize()` in `set()` so Express persists the session and sends a cookie.
 
-Default TTL is `SESSION_EXPIRES_SECONDS + SESSION_STORAGE_TTL_OFFSET_SECONDS` (25 minutes by default). Sliding expiration on read is opt-in via `{ slidingTtl: true }`: when enabled, `find()` concurrently refreshes the entry's TTL (`GETEX` on Redis / in-place expiry update in memory) and extends the per-session index TTL using `onlyIfGreater` (`PEXPIRE ... GT` on Redis, so a shorter-TTL namespace never shortens an index tracking a longer-lived entry). This keeps active multi-step flows aligned with the rolling Express session in a single Redis round-trip even across read-only requests or repeated form validation failures. By default (`slidingTtl: false`), reads do not extend TTLs so caches of third-party service data expire on a fixed TTL.
+In route tests, mock the context accessor and return mocked feature storages:
 
-Every `set` rewrites the per-session index (`{ [entryKey]: ttlSeconds | null }`) so its TTL never expires before its entries. `touchSessionStorage(sessionId)` refreshes all still-live indexed entries via `store.touch(...)` (`PEXPIRE` on Redis) without rewriting values, pruning expired/deleted entries from the index when needed, and `deleteSessionStorage(sessionId)` deletes all indexed entries and the index without scanning Redis.
+```ts
+vi.mock(import('~/.server/context/session-storages-context'));
 
-> **Gotcha:** Because this store shares the base `SESSION` Redis namespace with `connect-redis`, never call `store.clear()` on it — on Redis, `clear()` scans `SESSION:*` and would delete Express sessions too.
+const statusStorage = mock<SessionStorages['status']>();
+vi.mocked(getSessionStorages).mockReturnValue(mock<SessionStorages>({ status: statusStorage }));
+```
 
-### 3. Feature storage modules (`app/.server/routes/data/*-storage.ts`)
+To add a namespace:
 
-Each temporary state or per-session Power Platform cache has its own lazy storage module built on `createSessionStorage`:
+1. Add the namespace and its storage type to `SessionStorageByNamespace`, and its config to `createSessionStorageConfigs()`.
+2. Construct its `SessionStorageImpl` in the registry's namespace map; session-wide operations include it automatically.
+3. Add a getter to `forSession()` using the appropriate session-bound adapter and update `SessionStorages`.
 
-| Module                                                                                                         | Namespace               | TTL            | Sliding on `find` | Notes                                                                    |
-| -------------------------------------------------------------------------------------------------------------- | ----------------------- | -------------- | ----------------- | ------------------------------------------------------------------------ |
-| [`public-application-storage.ts`](../../app/.server/routes/data/public-application-storage.ts)                 | `public-application`    | Session + 300s | Yes               | Public application flow (`lastUpdatedOn` kept as debug metadata)         |
-| [`protected-application-storage.ts`](../../app/.server/routes/data/protected-application-storage.ts)           | `protected-application` | Session + 300s | Yes               | Protected application flow (`lastUpdatedOn` kept as debug metadata)      |
-| [`status-storage.ts`](../../app/.server/routes/data/status-storage.ts)                                         | `status`                | Session + 300s | Yes               | Public status-checker flow                                               |
-| [`document-upload-storage.ts`](../../app/.server/routes/data/document-upload-storage.ts)                       | `document-upload`       | Session + 300s | Yes               | Protected document-upload flow                                           |
-| [`profile-email-address-flow-storage.ts`](../../app/.server/routes/data/profile-email-address-flow-storage.ts) | `profile-email-address` | Session + 300s | Yes               | Protected profile email verification flow                                |
-| [`applicant-storage.ts`](../../app/.server/routes/data/applicant-storage.ts)                                   | `applicant`             | Session + 300s | No                | Refetched from Power Platform on miss                                    |
-| [`program-applicant-storage.ts`](../../app/.server/routes/data/program-applicant-storage.ts)                   | `program-applicant`     | Session + 300s | No                | Refetched from Power Platform on miss                                    |
-| [`letters-storage.ts`](../../app/.server/routes/data/letters-storage.ts)                                       | `letters`               | Session + 300s | No                | Refetched and re-cached on download miss                                 |
-| [`client-application-storage.ts`](../../app/.server/routes/data/client-application-storage.ts)                 | `client-application`    | 300s override  | No                | Keyed by `applicationYearId ?? 'default'`; cleared after profile updates |
+Choose the namespace options as follows:
 
-## Express session lifecycle (`app/.server/web/session.ts`)
+- **Namespace**: use a static uppercase name such as `STATUS`. It must not contain `:`. Define each namespace once in `SessionStorageRegistry` so its options remain consistent.
+- **`slidingTtl: true`**: use it for active multi-step flows. Each successful `find()` extends the entry's TTL, so users are not timed out while reading pages or retrying failed form submissions.
+- **`slidingTtl: false`** (default): use it for caches of third-party data. Entries expire on a fixed TTL and are fetched again on a miss.
+- **`ttlSeconds`**: optional override of the default TTL for the namespace.
+- **`fixedKey: SINGLE_ENTRY_KEY`**: use it when the namespace holds one entry per session. `set()` then rejects other keys, and `touchSession()` refreshes that field without listing the hash first. Leave it unset for namespaces keyed at runtime, such as flow ids.
+- **Values**: values must be JSON-compatible. `find()` returns a deeply readonly, frozen copy. Create a new object rather than mutating it. Properties set to `undefined` are dropped when the value is saved.
 
-- `express-session` runs with `saveUninitialized: false`, `resave: false`, and `rolling: true`.
-- Each storage module calls `session.initialize()` on write. When `req.session` has no non-reserved keys yet, `ExpressSession.initialize()` sets `__initializedAt` once (`Temporal.Now.instant().toString()`), causing `express-session` to persist the session and send `Set-Cookie`. Subsequent calls are no-ops, so `resave: false` prevents rewriting `req.session` while `rolling: true` + `touch()` refreshes the Redis TTL.
-- `ExpressSession.destroy()` and `ExpressSession.regenerate()` call `deleteSessionStorage(id)` so all namespaces for the session are removed together.
+## Existing namespaces
 
-## Application-state expiry & metrics
+Namespace options are declared in `createSessionStorageConfigs()`.
 
-- Flow expiry is enforced uniformly by Keyv/Redis TTL (`SESSION_EXPIRES_SECONDS + SESSION_STORAGE_TTL_OFFSET_SECONDS`). The 5-minute buffer gives in-flight submissions headroom beyond `SESSION_EXPIRES_SECONDS` to persist `submissionInfo` and reach confirmation, while `lastUpdatedOn` is retained as debugging metadata.
-- `POST /api/session` (`action: 'extend'`) calls `touchSessionStorage(session.id)` alongside Express session `touch()`, refreshing all live session-storage entries across public and protected flows using their configured TTLs.
-- Missing application states increment the bounded `cdcp.application.state.unavailable` counter ([`application-state-metrics.ts`](../../app/.server/observability/application-state-metrics.ts)) with `cdcp.route.id` (from [`matchRouteId`](../../app/.server/utils/server-build-utils.ts)), `cdcp.application.channel`, and `cdcp.application.state.outcome`.
+| Store                     | Namespace               | TTL            | Sliding | Notes                                                                    |
+| ------------------------- | ----------------------- | -------------- | ------- | ------------------------------------------------------------------------ |
+| `publicApplication`       | `PUBLIC_APPLICATION`    | Session + 300s | Yes     | Public application flow                                                  |
+| `protectedApplication`    | `PROTECTED_APPLICATION` | Session + 300s | Yes     | Protected application flow                                               |
+| `status`                  | `STATUS`                | Session + 300s | Yes     | Public status checker                                                    |
+| `documentUpload`          | `DOCUMENT_UPLOAD`       | Session + 300s | Yes     | Protected document upload                                                |
+| `profileEmailAddressFlow` | `PROFILE_EMAIL_ADDRESS` | Session + 300s | Yes     | Profile email verification                                               |
+| `applicant`               | `APPLICANT`             | Session + 300s | No      | Fetched again from Power Platform on a miss                              |
+| `programApplicant`        | `PROGRAM_APPLICANT`     | Session + 300s | No      | Fetched again from Power Platform on a miss                              |
+| `letters`                 | `LETTERS`               | Session + 300s | No      | Fetched and cached again when a download misses                          |
+| `clientApplication`       | `CLIENT_APPLICATION`    | 300s override  | No      | Keyed by `applicationYearId ?? 'default'`; cleared after profile updates |
 
-## Browser verification
+## How it works
 
-After building the frontend, run the normal Playwright suite and the separate short-TTL suite from the repository root:
+### Keys
+
+```text
+SESSION:<sid>                              Express session (connect-redis string)
+SESSION:<sid>:STATE:<NAMESPACE>            Redis hash: one field per state entry
+  <key> -> JSON value                      each field has its own TTL
+```
+
+Each namespace keeps all of a session's entries in one hash, much like the former grouping of flow state inside the Express session, but each entry is written as its own field. Writing one flow never rewrites the other fields.
+
+`APPLICANT`, `PROGRAM_APPLICANT`, `LETTERS` and `PROFILE_EMAIL_ADDRESS` hold one field, `current`. The other namespaces are keyed at runtime by flow id or `applicationYearId`.
+
+The `SESSION` prefix comes from `SESSION_KEY_PREFIX`. It stays the same across releases and never includes `BUILD_VERSION`.
+
+### Session-wide touch and delete
+
+Each namespace store can touch or delete all of its own entries for a session. The registry calls every store, so there is no per-session index and Redis is never scanned:
+
+- `touchSessionStorage(sessionId)` calls `touchSession()` on every store. Only sliding namespaces extend their entries; fixed-TTL caches keep their expiry and are fetched again on a miss. `POST /api/session` (`action: 'extend'`) calls it together with the Express session `touch()`.
+- `deleteSessionStorage(sessionId)` calls `deleteSession()` on every store. `ExpressSession.destroy()` and `regenerate()` call it.
+
+The hash is the namespace's own list of keys:
+
+- `set()` writes one field with `HSETEX ... PX`, setting only that field's TTL.
+- A sliding `find()` reads and extends one field atomically with `HGETEX ... PX`.
+- `delete()` removes one field with `HDEL`.
+- `touchSession()` lists the live fields with `HKEYS` and refreshes them with one `HPEXPIRE`. A fixed-key store skips `HKEYS`.
+- `deleteSession()` removes the whole hash with one `UNLINK`.
+
+Expired fields are invisible and removed by Redis; a hash disappears when its last field expires or is deleted. Each operation is a single command, except `touchSession()` on a runtime-keyed namespace, which takes two. Per-field TTLs require **Redis 8.0 or later** (`HPEXPIRE` since 7.4; `HSETEX` and `HGETEX` since 8.0).
+
+### Expiry
+
+The default TTL is `SESSION_EXPIRES_SECONDS + SESSION_STORAGE_TTL_OFFSET_SECONDS`, which is 25 minutes with the default settings. The 5-minute offset lets a submission that starts near the end of the session finish and reach the confirmation page. Expiry relies only on the backend's TTL; `lastUpdatedOn` in application state is kept only for debugging.
+
+The Express Redis store's fallback TTL is `Math.ceil(SESSION_EXPIRES_SECONDS * 1.05)`: a 5% clock-drift allowance rounded up to whole seconds, so a 15-second session uses 16 seconds rather than the invalid Redis TTL `15.75`. If the cookie has an expiry, `connect-redis` instead uses its remaining lifetime, also rounded up to whole seconds. Session-state stores keep millisecond precision, rounding up only after converting seconds to milliseconds.
+
+### Express session lifecycle ([`session.ts`](../../app/.server/web/session.ts))
+
+`express-session` runs with `saveUninitialized: false`, `resave: false`, and `rolling: true`. The first `session.initialize()` call sets `__initializedAt`, which makes Express save the session and send `Set-Cookie`. Later calls do nothing, so the session object is not rewritten; `rolling: true` keeps refreshing its TTL.
+
+### Backends ([`data/store/`](../../app/.server/data/store/))
+
+[`createStore`](../../app/.server/data/store/store-factory.ts) returns a shared [`Store`](../../app/.server/data/store/store.ts) instance for each name. Missing keys return `Option.none()`, and a stored `null` returns `Option.some(null)`. Both backends store JSON text with a native per-entry TTL. `scope(name)` returns a lightweight child store under `<namespace>:<name>` — a separate Redis hash on `RedisStore`, or an isolated scope sharing the parent's bounded LRU on `MemoryStore`.
+
+| Operation      | [`RedisStore`](../../app/.server/data/store/store-redis.ts) | [`MemoryStore`](../../app/.server/data/store/store-memory.ts) |
+| -------------- | ----------------------------------------------------------- | ------------------------------------------------------------- |
+| Read           | `HGET`                                                      | Map lookup                                                    |
+| Sliding read   | `HGETEX ... PX` (atomic)                                    | Updates the expiry in place                                   |
+| Write          | `HSETEX ... PX` (or `HSET` without a TTL)                   | Map write                                                     |
+| Touch          | `HPEXPIRE` (or `HEXISTS` without a TTL)                     | Updates the expiry in place                                   |
+| Touch all      | `HKEYS`, then `HPEXPIRE`                                    | Updates all live entries in the scope                         |
+| Delete         | `HDEL`                                                      | Map delete                                                    |
+| Clear          | `UNLINK` (the store's hash key)                             | Removes all entries in the scope                              |
+| Capacity limit | Set by the Redis server                                     | LRU with `SESSION_STORAGE_MEMORY_MAX_SIZE` entries            |
+
+Redis failures reject; they never look like a missing key. Failed initialization is retried on the next operation. `RedisStore` uses the shared Redis client and never closes it. TTLs are rounded up to whole milliseconds because Redis rejects fractional values.
+
+`MemoryStore` is process-local and is not suitable for production deployments with several pods. Scoped child stores share the parent's `SESSION_STORAGE_MEMORY_MAX_SIZE` entry limit.
+
+> **Never use `FLUSHDB`/`FLUSHALL` on the shared Redis instance.** The `SESSION` prefix is shared with `connect-redis`, so flushing the database would also delete Express sessions. Calling `clear()` on a scoped session store only unlinks its own `SESSION:<sid>:STATE:<NAMESPACE>` hash.
+
+## Configuration
+
+| Variable                                         | Default    | Purpose                                           |
+| ------------------------------------------------ | ---------- | ------------------------------------------------- |
+| `SESSION_STORAGE_TYPE`                           | `memory`   | Backend: `memory` or `redis`                      |
+| `SESSION_KEY_PREFIX`                             | `SESSION:` | Base key prefix, shared with `connect-redis`      |
+| `SESSION_EXPIRES_SECONDS`                        | `1200`     | Express session lifetime                          |
+| `SESSION_STORAGE_TTL_OFFSET_SECONDS`             | `300`      | Added to the session lifetime for the default TTL |
+| `SESSION_STORAGE_MEMORY_MAX_SIZE`                | `1000`     | Memory backend entry limit                        |
+| `SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS` | `300`      | TTL for `CLIENT_APPLICATION`                      |
+
+Settings are read on the first storage operation, not when a module is imported.
+
+## Known limitations
+
+- **Last write wins per key.** Each field write is atomic, and concurrent writes to different keys do not affect each other. Two concurrent read-modify-write updates of the same flow key are not merged, versioned, or checked with compare-and-swap.
+- **Missing application state is measured.** The `cdcp.application.state.unavailable` counter ([`application-state-metrics.ts`](../../app/.server/observability/application-state-metrics.ts)) records the route, channel, and outcome.
+
+Rejected alternatives: a separate key list per namespace (it could miss keys on concurrent first writes and needed extra commands), a key-level TTL on each hash (writing one entry would extend every entry in the namespace), a `cacheable` in-process layer that could return stale data across pods, BentoCache (its tiering and grace features do not apply to per-session state), and scanning key prefixes during logout.
+
+## Testing
 
 ```sh
 pnpm --filter @cdcp-rcsd/frontend run build
@@ -84,15 +161,20 @@ pnpm --filter @cdcp-rcsd/frontend run test:e2e
 pnpm --filter @cdcp-rcsd/frontend exec playwright test --config=e2e/session-storage.config.ts
 ```
 
-The E2E page objects in `frontend/e2e/pages/` cover the public application, status checker, session-timeout dialog, and protected letters page. Add new journey interactions to these page objects rather than duplicating locators in specs.
+The `session-storage.config.ts` suite uses the memory backend and mock services, with a 15-second storage TTL. It checks the status flow in English and French, and confirms that an extended application outlasts the original TTL while an unextended application expires. It does not test Redis expiry or failover. Add page interactions to the page objects in `frontend/e2e/pages/` rather than duplicating locators in specs.
 
-The short-TTL suite uses the memory backend, mock services, and a 15-second storage TTL. It checks status flows in both languages and compares an extended application with an unextended control after the original TTL. It does not validate Redis expiry or failover.
+The optional Redis integration test uses two independent clients and a unique key prefix. Run it only against a Redis instance used for this task and bound to loopback:
 
-## Trade-offs & rejected alternatives
+```sh
+SESSION_TEST_REDIS_URL=redis://127.0.0.1:6379 pnpm test frontend/__tests__/.server/data/store/store-redis.integration.test.ts
+```
 
-- **Last-write-wins per key:** External storage prevents whole-session overwrites, but concurrent writes to the same flow key remain last-write-wins (no compare-and-swap or versioned writes).
-- **Non-atomic session index:** The `SESSION:<sid>:STATE` index uses read-modify-write. Concurrent first writes of two different keys in one session can drop one entry from the index; that entry is then removed by TTL instead of by `destroy()`/`regenerate()`.
-- **No Redis hash / `HSETNX`:** Rejected in favor of Keyv's generic key-value contract; deployments drop existing Redis sessions so legacy migration is unnecessary.
-- **No `cacheable` layer:** Rejected to avoid an extra dependency and stale cross-pod in-process reads.
-- **No prefix-scan cleanup:** Rejected to avoid scanning Redis keys on logout/regeneration.
-- **Process-local memory backend:** `QuickLRU` bounds memory in local/test environments but is not suitable for multi-instance production deployments.
+## Cutover and rollback
+
+This change renames namespaces from lowercase to uppercase (for example, `status` becomes `STATUS`), so existing records do not carry over. Before deploying or rolling back:
+
+1. Get release-owner approval for a targeted reset of the old per-session indexes (`SESSION:<sid>:STATE`), state entries, and the related Express sessions. State is now stored in hashes at `SESSION:<sid>:STATE:<NAMESPACE>`; an old string at that name would make writes fail with `WRONGTYPE`. Confirm that Redis is 8.0 or later.
+2. Stop traffic and the old application processes, then apply the reset.
+3. Deploy, then verify login, new flow state, session extension, and cleanup before reopening traffic.
+
+Downtime alone does not remove the old records. Keep `SESSION_KEY_PREFIX` unchanged.

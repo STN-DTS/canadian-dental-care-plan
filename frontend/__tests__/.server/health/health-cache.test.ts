@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import type { CacheFactory } from '~/.server/caching/cache-factory';
-import type { RedisService } from '~/.server/data/redis-service';
+import type { RedisService } from '~/.server/data/redis/redis-service';
 import type {
   AddressValidationRepository,
   ApplicantRepository,

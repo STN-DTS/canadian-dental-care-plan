@@ -113,6 +113,7 @@ describe('application method spans', () => {
     await processor.forceFlush();
     exporter.reset();
     deleteSingleton('serverEnv');
+    deleteSingleton('sessionStore');
     deleteSingleton('stores');
   });
 

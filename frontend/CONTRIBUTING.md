@@ -215,11 +215,10 @@ different cache name when a scenario needs a different capacity.
   image share it; another environment or application version gets a separate
   namespace. Never use a per-pod instance ID. This version-scoped prefix is for
   cache data only: session keys use the stable `SESSION_KEY_PREFIX` and must not
-  include `BUILD_VERSION`. Any future Keyv-to-BentoCache session migration must
-  preserve the existing namespace. If a session data-shape change needs
-  incompatible handling, whether to migrate sessions or deploy offline is an
-  explicit release decision for maintainers, not an automatic key-version
-  change. Redis must allow Pub/Sub and the cache commands.
+  include `BUILD_VERSION`. Session child namespaces use the cache identifier
+  casing convention; any incompatible key/data-shape change requires an
+  explicit release decision and approved offline reset, not an automatic
+  version prefix. Redis must allow Pub/Sub and the cache commands.
 - Keep TTL and optional grace at the call site. Do not enable stale results
   by default for health or eligibility. Redis failures after initialization
   are logged by BentoCache and fall back to L1/API reads. Cache

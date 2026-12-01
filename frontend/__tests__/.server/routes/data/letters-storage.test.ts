@@ -2,9 +2,8 @@ import { Option } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
-import { deleteSessionStorage } from '~/.server/data/session-storage';
 import type { LetterDto } from '~/.server/domain/dtos';
-import { deleteLettersState, findLettersState, setLettersState } from '~/.server/routes/data/letters-storage';
+import { SessionStorageRegistry, createSessionStorageConfigs } from '~/.server/routes/data/session-storage-registry';
 import { getEnv } from '~/.server/utils/env-utils';
 import type { ServerEnv } from '~/.server/utils/env-utils';
 import { deleteSingleton } from '~/.server/utils/instance-registry';
@@ -12,8 +11,13 @@ import type { Session } from '~/.server/web/session';
 
 vi.mock(import('~/.server/utils/env-utils'), () => ({ getEnv: vi.fn() }));
 
+function createStorage(session: Session) {
+  return new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).forSession(session).letters;
+}
+
 describe('letters-storage', () => {
   beforeEach(() => {
+    deleteSingleton('sessionStore');
     deleteSingleton('stores');
     vi.mocked(getEnv).mockReturnValue(
       mock<ServerEnv>({
@@ -27,6 +31,7 @@ describe('letters-storage', () => {
   });
 
   afterEach(() => {
+    deleteSingleton('sessionStore');
     deleteSingleton('stores');
   });
 
@@ -34,21 +39,21 @@ describe('letters-storage', () => {
     const session = mock<Session>({ id: 'session-a' });
     const letters: ReadonlyArray<LetterDto> = [{ id: 'letter-1', letterTypeId: 'type-1', date: '2026-07-01' }];
 
-    await setLettersState(session, letters);
+    await createStorage(session).set(letters);
     expect(session.initialize).toHaveBeenCalledOnce();
-    await expect(findLettersState(session)).resolves.toEqual(Option.some(letters));
+    await expect(createStorage(session).find()).resolves.toEqual(Option.some(letters));
 
-    await deleteLettersState(session);
-    await expect(findLettersState(session)).resolves.toEqual(Option.none());
+    await createStorage(session).delete();
+    await expect(createStorage(session).find()).resolves.toEqual(Option.none());
   });
 
   it('cleans up stored entries when session storage is deleted', async () => {
     const session = mock<Session>({ id: 'session-a' });
     const letters: ReadonlyArray<LetterDto> = [{ id: 'letter-1', letterTypeId: 'type-1', date: '2026-07-01' }];
 
-    await setLettersState(session, letters);
-    await deleteSessionStorage('session-a');
+    await createStorage(session).set(letters);
+    await new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).delete('session-a');
 
-    await expect(findLettersState(session)).resolves.toEqual(Option.none());
+    await expect(createStorage(session).find()).resolves.toEqual(Option.none());
   });
 });

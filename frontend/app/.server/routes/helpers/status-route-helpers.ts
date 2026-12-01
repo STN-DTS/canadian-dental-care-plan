@@ -5,34 +5,32 @@ import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating'
 import { Option } from 'effect';
 import * as z from 'zod';
 
+import { getSessionStorages } from '~/.server/context/session-storages-context';
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_REDIRECT_TARGET, ATTR_CDCP_SESSION_KEY } from '~/.server/logging/log-attributes';
-import { deleteStatusState, findStatusState, setStatusState } from '~/.server/routes/data/status-storage';
-import type { Session } from '~/.server/web/session';
 import { getPathById } from '~/utils/route-utils';
-
-export type StatusStateSessionKey = `status-flow-${string}`;
 
 export interface StatusState {
   readonly id: string;
   readonly statusCheckResult: {
-    statusId?: string;
+    readonly statusId?: string;
   };
+}
+
+/**
+ * Gets the status store for the current session.
+ *
+ * @returns The status store for the current session.
+ */
+function getSessionStore() {
+  const sessionStorages = getSessionStorages();
+  return sessionStorages.status;
 }
 
 /**
  * Schema for validating UUID.
  */
 const idSchema = z.uuid();
-
-/**
- * Gets the status flow session key.
- * @param id - The status flow ID.
- * @returns The status flow session key.
- */
-function getSessionKey(id: string): StatusStateSessionKey {
-  return `status-flow-${idSchema.parse(id)}`;
-}
 
 type StatusStateParams = {
   lang: string;
@@ -46,7 +44,6 @@ export function getStatusStateIdFromUrl(url: string | URL) {
 interface LoadStateArgs {
   id: string | null;
   params: StatusStateParams;
-  session: Session;
 }
 
 /**
@@ -54,25 +51,25 @@ interface LoadStateArgs {
  * @param args - The arguments.
  * @returns The loaded state.
  */
-export async function loadStatusState({ id, params, session }: LoadStateArgs): Promise<StatusState> {
+export async function loadStatusState({ id, params }: LoadStateArgs): Promise<StatusState> {
   const log = createLogger('status-route-helpers/loadStatusState');
   const statusIndexUrl = getPathById('public/status/index', params);
+  const sessionStore = getSessionStore();
 
   const parsedId = idSchema.safeParse(id);
 
   if (!parsedId.success) {
-    log.debug('Invalid status flow ID; redirecting to status index', { [ATTR_CDCP_REDIRECT_TARGET]: statusIndexUrl, [ATTR_SESSION_ID]: session.id });
+    log.debug('Invalid status flow ID; redirecting to status index', { [ATTR_CDCP_REDIRECT_TARGET]: statusIndexUrl, [ATTR_SESSION_ID]: sessionStore.sessionId });
     throw redirectDocument(statusIndexUrl);
   }
 
-  const sessionKey = getSessionKey(parsedId.data);
-  const stateOption = await findStatusState(session, parsedId.data);
+  const stateOption = await sessionStore.find(parsedId.data);
 
   if (Option.isNone(stateOption)) {
     log.debug('Status session state not found; redirecting to status index', {
       [ATTR_CDCP_REDIRECT_TARGET]: statusIndexUrl,
-      [ATTR_CDCP_SESSION_KEY]: sessionKey,
-      [ATTR_SESSION_ID]: session.id,
+      [ATTR_CDCP_SESSION_KEY]: parsedId.data,
+      [ATTR_SESSION_ID]: sessionStore.sessionId,
     });
     throw redirectDocument(statusIndexUrl);
   }
@@ -83,7 +80,6 @@ export async function loadStatusState({ id, params, session }: LoadStateArgs): P
 interface SaveStateArgs {
   id: string;
   params: StatusStateParams;
-  session: Session;
   state: Partial<OmitStrict<StatusState, 'id'>>;
   remove?: keyof OmitStrict<StatusState, 'id'>;
 }
@@ -93,42 +89,40 @@ interface SaveStateArgs {
  * @param args - The arguments.
  * @returns The new status state.
  */
-export async function saveStatusState({ id, params, session, state }: SaveStateArgs) {
+export async function saveStatusState({ id, params, state }: SaveStateArgs) {
   const log = createLogger('status-route-helpers/saveStatusState');
-  const currentState = await loadStatusState({ id, params, session });
+  const currentState = await loadStatusState({ id, params });
 
   const newState = {
     ...currentState,
     ...state,
   } satisfies StatusState;
 
-  const sessionKey = getSessionKey(currentState.id);
-  await setStatusState(session, currentState.id, newState);
-  log.debug('Status session state saved', { [ATTR_CDCP_SESSION_KEY]: sessionKey, [ATTR_SESSION_ID]: session.id });
+  const sessionStore = getSessionStore();
+  await sessionStore.set(currentState.id, newState);
+  log.debug('Status session state saved', { [ATTR_CDCP_SESSION_KEY]: currentState.id, [ATTR_SESSION_ID]: sessionStore.sessionId });
   return newState;
 }
 
 interface ClearStateArgs {
   id: string;
   params: StatusStateParams;
-  session: Session;
 }
 
 /**
  * Clears status state.
  * @param args - The arguments.
  */
-export async function clearStatusState({ id, params, session }: ClearStateArgs) {
+export async function clearStatusState({ id, params }: ClearStateArgs) {
   const log = createLogger('status-route-helpers/clearStatusState');
-  const state = await loadStatusState({ id, params, session });
-  const sessionKey = getSessionKey(state.id);
-  await deleteStatusState(session, state.id);
-  log.debug('Status session state cleared', { [ATTR_CDCP_SESSION_KEY]: sessionKey, [ATTR_SESSION_ID]: session.id });
+  const state = await loadStatusState({ id, params });
+  const sessionStore = getSessionStore();
+  await sessionStore.delete(state.id);
+  log.debug('Status session state cleared', { [ATTR_CDCP_SESSION_KEY]: state.id, [ATTR_SESSION_ID]: sessionStore.sessionId });
 }
 
 interface StartArgs {
   id: string;
-  session: Session;
 }
 
 /**
@@ -136,7 +130,7 @@ interface StartArgs {
  * @param args - The arguments.
  * @returns The initial status state.
  */
-export async function startStatusState({ id, session }: StartArgs) {
+export async function startStatusState({ id }: StartArgs) {
   const log = createLogger('status-route-helpers/startStatusState');
   const parsedId = idSchema.parse(id);
 
@@ -145,9 +139,9 @@ export async function startStatusState({ id, session }: StartArgs) {
     statusCheckResult: {},
   };
 
-  const sessionKey = getSessionKey(parsedId);
-  await setStatusState(session, parsedId, initialState);
-  log.debug('Status session state started', { [ATTR_CDCP_SESSION_KEY]: sessionKey, [ATTR_SESSION_ID]: session.id });
+  const sessionStore = getSessionStore();
+  await sessionStore.set(parsedId, initialState);
+  log.debug('Status session state started', { [ATTR_CDCP_SESSION_KEY]: parsedId, [ATTR_SESSION_ID]: sessionStore.sessionId });
   return initialState;
 }
 

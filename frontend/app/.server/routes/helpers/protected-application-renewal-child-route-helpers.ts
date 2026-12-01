@@ -8,7 +8,6 @@ import { ATTR_CDCP_APPLICATION_ID, ATTR_CDCP_REDIRECT_TARGET } from '~/.server/l
 import { getAllowedTypeOfApplication, isChildClientNumberValid, maritalStatusHasPartner } from '~/.server/routes/helpers/base-application-route-helpers';
 import type { ApplicationStateParams, ProtectedApplicationChildrenState, ProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getChildrenState, getContextualAgeCategoryFromDate, getProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
-import type { Session } from '~/.server/web/session';
 import { getPathById } from '~/utils/route-utils';
 import { isEmail } from '~/utils/string-utils';
 
@@ -19,7 +18,6 @@ type ProtectedApplicationRenewalChildState = OmitStrict<ProtectedApplicationStat
 interface LoadProtectedApplicationRenewalChildStateArgs {
   params: ApplicationStateParams;
   requestUrl: URL;
-  session: Session;
 }
 
 /**
@@ -27,10 +25,10 @@ interface LoadProtectedApplicationRenewalChildStateArgs {
  * @param args - The arguments.
  * @returns The loaded child state.
  */
-export async function loadProtectedApplicationRenewalChildState({ params, requestUrl, session }: LoadProtectedApplicationRenewalChildStateArgs): Promise<ProtectedApplicationRenewalChildState> {
+export async function loadProtectedApplicationRenewalChildState({ params, requestUrl }: LoadProtectedApplicationRenewalChildStateArgs): Promise<ProtectedApplicationRenewalChildState> {
   const log = createLogger('protected-application-renewal-child-route-helpers/loadProtectedApplicationRenewalChildState');
   const { pathname } = requestUrl;
-  const applicationState = await getProtectedApplicationState({ params, session });
+  const applicationState = await getProtectedApplicationState({ params });
 
   if (applicationState.context !== 'renewal' || applicationState.typeOfApplication !== 'children') {
     throw redirect(getPathById('protected/application/$id/type-application', params));
@@ -62,7 +60,6 @@ export async function loadProtectedApplicationRenewalChildState({ params, reques
 interface LoadProtectedApplicationRenewalChildStateForReviewArgs {
   params: ApplicationStateParams;
   requestUrl: URL;
-  session: Session;
 }
 
 /**
@@ -70,8 +67,8 @@ interface LoadProtectedApplicationRenewalChildStateForReviewArgs {
  * @param args - The arguments.
  * @returns The validated child state.
  */
-export async function loadProtectedApplicationRenewalChildStateForReview({ params, requestUrl, session }: LoadProtectedApplicationRenewalChildStateForReviewArgs) {
-  const state = await loadProtectedApplicationRenewalChildState({ params, requestUrl, session });
+export async function loadProtectedApplicationRenewalChildStateForReview({ params, requestUrl }: LoadProtectedApplicationRenewalChildStateForReviewArgs) {
+  const state = await loadProtectedApplicationRenewalChildState({ params, requestUrl });
   return validateProtectedApplicationRenewalChildStateForReview({ params, state });
 }
 

@@ -15,9 +15,9 @@ import type { Route } from './+types/upload-form';
  * @throws If the upload flow is missing, invalid, or already finished.
  */
 export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { appContainer, session } = context.get(appContext);
+  const { appContainer } = context.get(appContext);
 
-  const documentUploadState = await resetDocumentUploadState({ id: params.id, params, session });
+  const documentUploadState = await resetDocumentUploadState({ id: params.id, params });
 
   const locale = getLocale(url);
   const t = await getFixedT(url, ['documents', 'gcweb']);

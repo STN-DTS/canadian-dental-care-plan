@@ -11,8 +11,9 @@ import type { RouteObject, ServerBuild } from 'react-router';
 import type { Logger } from 'winston';
 
 import type { GlobalCacheRegistry } from '~/.server/caching/global-cache';
-import type { RedisClient } from '~/.server/data/redis-client';
-import type { JsonValue, Store, StoreOptions } from '~/.server/data/store';
+import type { RedisClient } from '~/.server/data/redis/redis-client';
+import type { JsonValue, Store } from '~/.server/data/store/store';
+import type { StoreRegistry } from '~/.server/data/store/store-factory';
 import type { LoggingConfig } from '~/.server/logging/logging-config';
 import type { ServerEnv } from '~/.server/utils/env-utils';
 import { throwAppError } from '~/.server/utils/error-utils';
@@ -32,7 +33,8 @@ interface InstanceTypeMap {
   redisClient: RedisClient;
   serverBuild: ServerBuild;
   serverEnv: ServerEnv;
-  stores: Map<string, { options: StoreOptions; store: Store<JsonValue> }>;
+  sessionStore: Store<JsonValue>;
+  stores: StoreRegistry;
   winstonLogger: Logger;
 }
 

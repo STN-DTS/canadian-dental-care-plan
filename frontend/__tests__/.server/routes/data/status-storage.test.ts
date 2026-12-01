@@ -1,9 +1,9 @@
 import { Option } from 'effect';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReadonlyDeep } from 'type-fest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
-import { deleteSessionStorage } from '~/.server/data/session-storage';
-import { deleteStatusState, findStatusState, setStatusState } from '~/.server/routes/data/status-storage';
+import { SessionStorageRegistry, createSessionStorageConfigs } from '~/.server/routes/data/session-storage-registry';
 import type { StatusState } from '~/.server/routes/helpers/status-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
 import type { ServerEnv } from '~/.server/utils/env-utils';
@@ -12,8 +12,13 @@ import type { Session } from '~/.server/web/session';
 
 vi.mock(import('~/.server/utils/env-utils'), () => ({ getEnv: vi.fn() }));
 
+function createStorage(session: Session) {
+  return new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).forSession(session).status;
+}
+
 describe('status-storage', () => {
   beforeEach(() => {
+    deleteSingleton('sessionStore');
     deleteSingleton('stores');
     vi.mocked(getEnv).mockReturnValue(
       mock<ServerEnv>({
@@ -27,6 +32,7 @@ describe('status-storage', () => {
   });
 
   afterEach(() => {
+    deleteSingleton('sessionStore');
     deleteSingleton('stores');
   });
 
@@ -34,21 +40,24 @@ describe('status-storage', () => {
     const session = mock<Session>({ id: 'session-a' });
     const state: StatusState = { id: 'flow-1', statusCheckResult: { statusId: 'status-1' } };
 
-    await setStatusState(session, 'flow-1', state);
+    await createStorage(session).set('flow-1', state);
     expect(session.initialize).toHaveBeenCalledOnce();
-    await expect(findStatusState(session, 'flow-1')).resolves.toEqual(Option.some(state));
+    const found = await createStorage(session).find('flow-1');
+    expectTypeOf(found).toEqualTypeOf<Option.Option<ReadonlyDeep<StatusState>>>();
+    expect(found).toEqual(Option.some(state));
+    expect(Reflect.set(Option.getOrThrow(found).statusCheckResult, 'statusId', 'changed')).toBe(false);
 
-    await deleteStatusState(session, 'flow-1');
-    await expect(findStatusState(session, 'flow-1')).resolves.toEqual(Option.none());
+    await createStorage(session).delete('flow-1');
+    await expect(createStorage(session).find('flow-1')).resolves.toEqual(Option.none());
   });
 
   it('cleans up stored entries when session storage is deleted', async () => {
     const session = mock<Session>({ id: 'session-a' });
     const state: StatusState = { id: 'flow-1', statusCheckResult: { statusId: 'status-1' } };
 
-    await setStatusState(session, 'flow-1', state);
-    await deleteSessionStorage('session-a');
+    await createStorage(session).set('flow-1', state);
+    await new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).delete('session-a');
 
-    await expect(findStatusState(session, 'flow-1')).resolves.toEqual(Option.none());
+    await expect(createStorage(session).find('flow-1')).resolves.toEqual(Option.none());
   });
 });

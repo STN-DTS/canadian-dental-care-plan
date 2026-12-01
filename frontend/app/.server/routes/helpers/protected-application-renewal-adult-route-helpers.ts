@@ -8,7 +8,6 @@ import { ATTR_CDCP_APPLICATION_ID, ATTR_CDCP_REDIRECT_TARGET } from '~/.server/l
 import { getAllowedTypeOfApplication } from '~/.server/routes/helpers/base-application-route-helpers';
 import type { ApplicationStateParams, ProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getContextualAgeCategoryFromDate, getProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
-import type { Session } from '~/.server/web/session';
 import { getPathById } from '~/utils/route-utils';
 import { isEmail } from '~/utils/string-utils';
 
@@ -19,7 +18,6 @@ type ProtectedApplicationRenewalAdultState = OmitStrict<ProtectedApplicationStat
 interface LoadProtectedApplicationRenewalAdultStateArgs {
   params: ApplicationStateParams;
   requestUrl: URL;
-  session: Session;
 }
 
 /**
@@ -27,10 +25,10 @@ interface LoadProtectedApplicationRenewalAdultStateArgs {
  * @param args - The arguments.
  * @returns The loaded adult state.
  */
-export async function loadProtectedApplicationRenewalAdultState({ params, requestUrl, session }: LoadProtectedApplicationRenewalAdultStateArgs): Promise<ProtectedApplicationRenewalAdultState> {
+export async function loadProtectedApplicationRenewalAdultState({ params, requestUrl }: LoadProtectedApplicationRenewalAdultStateArgs): Promise<ProtectedApplicationRenewalAdultState> {
   const log = createLogger('protected-application-renewal-adult-route-helpers/loadProtectedApplicationRenewalAdultState');
   const { pathname } = requestUrl;
-  const applicationState = await getProtectedApplicationState({ params, session });
+  const applicationState = await getProtectedApplicationState({ params });
 
   if (applicationState.context !== 'renewal' || applicationState.typeOfApplication !== 'adult') {
     throw redirect(getPathById('protected/application/$id/type-application', params));
@@ -62,7 +60,6 @@ export async function loadProtectedApplicationRenewalAdultState({ params, reques
 interface LoadProtectedApplicationRenewalAdultStateForReviewArgs {
   params: ApplicationStateParams;
   requestUrl: URL;
-  session: Session;
 }
 
 /**
@@ -70,8 +67,8 @@ interface LoadProtectedApplicationRenewalAdultStateForReviewArgs {
  * @param args - The arguments.
  * @returns The validated adult state.
  */
-export async function loadProtectedApplicationRenewalAdultStateForReview({ params, requestUrl, session }: LoadProtectedApplicationRenewalAdultStateForReviewArgs) {
-  const state = await loadProtectedApplicationRenewalAdultState({ params, requestUrl, session });
+export async function loadProtectedApplicationRenewalAdultStateForReview({ params, requestUrl }: LoadProtectedApplicationRenewalAdultStateForReviewArgs) {
+  const state = await loadProtectedApplicationRenewalAdultState({ params, requestUrl });
   return validateProtectedRenewAdultStateForReview({ params, state });
 }
 

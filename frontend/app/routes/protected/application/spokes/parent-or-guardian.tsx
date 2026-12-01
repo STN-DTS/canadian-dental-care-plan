@@ -3,7 +3,6 @@ import { redirect, useFetcher } from 'react-router';
 import { invariant } from '@dts-stn/invariant';
 import { useTranslation } from 'react-i18next';
 
-import { appContext } from '~/.server/context/app-context';
 import { clearProtectedApplicationState, getContextualAgeCategoryFromDate, getProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getFixedT } from '~/.server/utils/locale-utils';
 import { AppPageTitle } from '~/components/app-page-title';
@@ -25,10 +24,8 @@ export const handle = {
 
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
-export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { session } = context.get(appContext);
-
-  const state = await getProtectedApplicationState({ params, session });
+export async function loader({ params, url }: Route.LoaderArgs) {
+  const state = await getProtectedApplicationState({ params });
   const t = await getFixedT(url, ['protectedApplicationSpokes', 'gcweb']);
 
   const meta = {
@@ -49,12 +46,10 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   return { ageCategory, context: state.context, meta };
 }
 
-export async function action({ context, params, request, url }: Route.ActionArgs) {
-  const { session } = context.get(appContext);
-
+export async function action({ params, request, url }: Route.ActionArgs) {
   const t = await getFixedT(url, 'protectedApplicationSpokes');
 
-  await clearProtectedApplicationState({ params, session });
+  await clearProtectedApplicationState({ params });
 
   return redirect(t(($) => $.parentOrGuardian.exitBtnLink));
 }

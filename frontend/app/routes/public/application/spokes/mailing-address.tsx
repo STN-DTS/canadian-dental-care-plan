@@ -63,8 +63,8 @@ export const handle = {
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
 export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { appContainer, session } = context.get(appContext);
-  const state = await getPublicApplicationState({ params, session });
+  const { appContainer } = context.get(appContext);
+  const state = await getPublicApplicationState({ params });
   validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family', 'simplified-adult', 'simplified-family', 'simplified-children']);
 
   const t = await getFixedT(url, ['applicationSpokes', 'gcweb']);
@@ -93,8 +93,8 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
 }
 
 export async function action({ context, params, request, url }: Route.ActionArgs) {
-  const { appContainer, session } = context.get(appContext);
-  const state = await getPublicApplicationState({ params, session });
+  const { appContainer } = context.get(appContext);
+  const state = await getPublicApplicationState({ params });
   validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family', 'simplified-adult', 'simplified-family', 'simplified-children']);
 
   const formData = await request.formData();
@@ -144,7 +144,6 @@ export async function action({ context, params, request, url }: Route.ActionArgs
   if (canProceedToDental) {
     await savePublicApplicationState({
       params,
-      session,
       state: {
         mailingAddress: {
           value: mailingAddress,
@@ -209,7 +208,6 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
   await savePublicApplicationState({
     params,
-    session,
     state: {
       mailingAddress: {
         value: mailingAddress,

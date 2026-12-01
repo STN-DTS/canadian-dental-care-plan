@@ -33,9 +33,9 @@ export const handle = {
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
 export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { appContainer, session } = context.get(appContext);
+  const { appContainer } = context.get(appContext);
 
-  const state = await loadProtectedApplicationRenewalFamilyState({ params, requestUrl: url, session });
+  const state = await loadProtectedApplicationRenewalFamilyState({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['renewal-family']);
 
   if (shouldSkipMaritalStatus(state)) {

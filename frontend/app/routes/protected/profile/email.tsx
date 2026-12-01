@@ -9,7 +9,7 @@ import { AUDIT_EVENT_PAGE_VIEW_PROFILE_EMAIL_ADDRESS, AUDIT_EVENT_UPDATE_DATA_PR
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { getClientApplication } from '~/.server/context/client-application-context';
-import { setProfileEmailAddressFlowState } from '~/.server/routes/data/profile-email-address-flow-storage';
+import { getSessionStorages } from '~/.server/context/session-storages-context';
 import { getFixedT } from '~/.server/utils/locale-utils';
 import { transformFlattenedError } from '~/.server/utils/zod-utils';
 import { AppPageTitle } from '~/components/app-page-title';
@@ -105,7 +105,7 @@ export async function loader({ context, params, request, url }: Route.LoaderArgs
 }
 
 export async function action({ context, params, request, url }: Route.ActionArgs) {
-  const { appContainer, session } = context.get(appContext);
+  const { appContainer } = context.get(appContext);
   const formData = await request.formData();
 
   const clientApplication = getClientApplication(context);
@@ -146,8 +146,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
     const verificationCodeService = appContainer.get(TYPES.VerificationCodeService);
     const verificationCode = verificationCodeService.createVerificationCode();
 
-    await setProfileEmailAddressFlowState(
-      session,
+    await getSessionStorages().profileEmailAddressFlow.set(
       profileEmailContext.context === 'communication-preferences'
         ? {
             context: profileEmailContext.context,

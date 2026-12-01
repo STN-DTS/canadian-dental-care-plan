@@ -1,20 +1,22 @@
 import { Option } from 'effect';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReadonlyDeep } from 'type-fest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
-import { getRedisClient } from '~/.server/data/redis-client';
-import { createSessionStorage, deleteSessionStorage, touchSessionStorage } from '~/.server/data/session-storage';
+import { getRedisClient } from '~/.server/data/redis/redis-client';
+import { SessionStorageImpl } from '~/.server/data/session-storage-impl';
 import { getEnv } from '~/.server/utils/env-utils';
 import type { ServerEnv } from '~/.server/utils/env-utils';
 import { deleteSingleton } from '~/.server/utils/instance-registry';
 
-import { FakeRedisClient } from './fake-redis-client';
+import { FakeRedisClient } from './redis/fake-redis-client';
 
-vi.mock(import('~/.server/data/redis-client'), () => ({ getRedisClient: vi.fn() }));
+vi.mock(import('~/.server/data/redis/redis-client'), () => ({ getRedisClient: vi.fn() }));
 vi.mock(import('~/.server/utils/env-utils'), () => ({ getEnv: vi.fn() }));
 
 describe('session-storage', () => {
   beforeEach(() => {
+    deleteSingleton('sessionStore');
     deleteSingleton('stores');
     vi.mocked(getEnv).mockReturnValue(
       mock<ServerEnv>({
@@ -29,18 +31,24 @@ describe('session-storage', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    deleteSingleton('sessionStore');
     deleteSingleton('stores');
   });
 
-  it('does not read env or initialize storage until an operation runs', () => {
-    createSessionStorage('lazy-namespace');
-
+  it('reads env lazily once on first operation and reuses the base session store singleton', async () => {
+    const storage = new SessionStorageImpl<{ value: string }>('lazy-namespace');
     expect(getEnv).not.toHaveBeenCalled();
+
+    await storage.set('session-a', 'flow-1', { value: 'one' });
+    await storage.find('session-a', 'flow-1');
+    await storage.delete('session-a', 'flow-1');
+
+    expect(getEnv).toHaveBeenCalledTimes(1);
   });
 
   it('isolates entries by session and namespace', async () => {
-    const publicStorage = createSessionStorage<{ value: string }>('public-application');
-    const protectedStorage = createSessionStorage<{ value: string }>('protected-application');
+    const publicStorage = new SessionStorageImpl<{ value: string }>('public-application');
+    const protectedStorage = new SessionStorageImpl<{ value: string }>('protected-application');
 
     await publicStorage.set('session-a', 'flow-1', { value: 'public-a' });
     await publicStorage.set('session-b', 'flow-1', { value: 'public-b' });
@@ -51,14 +59,29 @@ describe('session-storage', () => {
     await expect(protectedStorage.find('session-a', 'flow-1')).resolves.toEqual(Option.some({ value: 'protected-a' }));
   });
 
+  it('exposes deeply immutable session data', async () => {
+    type State = { nested: { ids: string[] } };
+    const storage = new SessionStorageImpl<State>('immutable-state');
+    await storage.set('session-a', 'flow-1', { nested: { ids: ['one'] } });
+
+    const found = await storage.find('session-a', 'flow-1');
+    expectTypeOf(found).toEqualTypeOf<Option.Option<ReadonlyDeep<State>>>();
+    const snapshot = Option.getOrThrow(found);
+    expect(Object.isFrozen(snapshot.nested.ids)).toBe(true);
+    expect(Reflect.set(snapshot.nested.ids, '0', 'changed')).toBe(false);
+    await storage.set('session-a', 'flow-2', snapshot);
+    await expect(storage.find('session-a', 'flow-2')).resolves.toEqual(found);
+  });
+
   it('does not confuse session IDs, namespaces, or keys containing the separator', async () => {
-    const storageA = createSessionStorage<{ value: string }>('ns:a');
-    const storageB = createSessionStorage<{ value: string }>('ns');
+    const storageA = new SessionStorageImpl<{ value: string }>('ns-a');
+    const storageB = new SessionStorageImpl<{ value: string }>('ns');
 
     await storageA.set('session:1', 'key', { value: 'first' });
 
-    await expect(storageB.find('session', '1:ns:a:key')).resolves.toEqual(Option.none());
+    await expect(storageB.find('session', '1:STATE:NS_A:key')).resolves.toEqual(Option.none());
     await expect(storageB.find('session:1', 'a:key')).resolves.toEqual(Option.none());
+    expect(() => new SessionStorageImpl('ns:a')).toThrow('without namespace separators');
   });
 
   it('expires entries after SESSION_EXPIRES_SECONDS plus SESSION_STORAGE_TTL_OFFSET_SECONDS without extending on find by default', async () => {
@@ -74,19 +97,19 @@ describe('session-storage', () => {
         SESSION_STORAGE_MEMORY_MAX_SIZE: 1000,
       }),
     );
-    const storage = createSessionStorage<{ value: string }>('applicant');
+    const storage = new SessionStorageImpl<{ value: string }>('applicant');
 
     await storage.set('session-a', 'flow-1', { value: 'temporary' });
     vi.advanceTimersByTime(2_999);
     await expect(storage.find('session-a', 'flow-1')).resolves.toEqual(Option.some({ value: 'temporary' }));
-    expect(client.getEx).not.toHaveBeenCalled();
-    expect(client.pExpire).not.toHaveBeenCalled();
+    expect(client.hGetEx).not.toHaveBeenCalled();
+    expect(client.hpExpire).not.toHaveBeenCalled();
 
     vi.advanceTimersByTime(2);
     await expect(storage.find('session-a', 'flow-1')).resolves.toEqual(Option.none());
   });
 
-  it('extends entry and session index TTLs on find when slidingTtl is enabled', async () => {
+  it('extends only the read entry on find when slidingTtl is enabled', async () => {
     vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z').epochMilliseconds });
     const client = new FakeRedisClient();
     vi.mocked(getRedisClient).mockResolvedValue(client as never);
@@ -99,63 +122,80 @@ describe('session-storage', () => {
         SESSION_STORAGE_MEMORY_MAX_SIZE: 1000,
       }),
     );
-    const storage = createSessionStorage<{ value: string }>('public-application', { slidingTtl: true });
+    const storage = new SessionStorageImpl<{ value: string }>('public-application', { slidingTtl: true });
 
     await storage.set('sid-1', 'flow-1', { value: 'active' });
+    await storage.set('sid-1', 'flow-2', { value: 'idle' });
 
-    // Reading at t=2s extends both the entry (GETEX) and per-session index (PEXPIRE GT) concurrently to t=5s.
+    // Reading at t=2s atomically extends only flow-1's field (HGETEX) to t=5s.
     vi.advanceTimersByTime(2_000);
     await expect(storage.find('sid-1', 'flow-1')).resolves.toEqual(Option.some({ value: 'active' }));
-    expect(client.getEx).toHaveBeenCalledExactlyOnceWith('SESSION:sid-1:STATE:public-application:flow-1', { type: 'PX', value: 3_000 });
-    expect(client.pExpire).toHaveBeenCalledExactlyOnceWith('SESSION:sid-1:STATE', 3_000, 'GT');
+    expect(client.hGetEx).toHaveBeenCalledExactlyOnceWith('SESSION:sid-1:STATE:PUBLIC_APPLICATION', 'flow-1', { expiration: { type: 'PX', value: 3_000 } });
 
-    // Reading a missing session returns Option.none without creating an index key.
-    await expect(storage.find('sid-missing', 'flow-1')).resolves.toEqual(Option.none());
-    expect(client.values.has('SESSION:sid-missing:STATE')).toBe(false);
-
-    // At t=4s (past the original 3s TTL), the entry is still alive and indexed for session deletion.
+    // At t=4s, flow-1 outlives its original 3s TTL while flow-2 has expired.
     vi.advanceTimersByTime(2_000);
-    await expect(storage.find('sid-1', 'flow-1')).resolves.toEqual(Option.some({ value: 'active' }));
-
-    await deleteSessionStorage('sid-1');
-    expect([...client.values.keys()]).toEqual([]);
+    await expect(storage.find('sid-1', 'flow-2')).resolves.toEqual(Option.none());
+    await client.set('SESSION:sid-1', 'express-session');
+    await storage.deleteSession('sid-1');
+    expect([...client.values.keys()]).toEqual(['SESSION:sid-1']);
+    expect([...client.hashes.keys()]).toEqual([]);
   });
 
-  it('does not shorten the per-session index TTL on sliding find when another entry has a longer TTL', async () => {
-    vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z').epochMilliseconds });
+  it('touches the fixed key directly for fixed-key namespaces', async () => {
     const client = new FakeRedisClient();
     vi.mocked(getRedisClient).mockResolvedValue(client as never);
     vi.mocked(getEnv).mockReturnValue(
       mock<ServerEnv>({
         SESSION_STORAGE_TYPE: 'redis',
         SESSION_KEY_PREFIX: 'SESSION:',
-        SESSION_EXPIRES_SECONDS: 2,
-        SESSION_STORAGE_TTL_OFFSET_SECONDS: 1,
+        SESSION_EXPIRES_SECONDS: 60,
+        SESSION_STORAGE_TTL_OFFSET_SECONDS: 10,
         SESSION_STORAGE_MEMORY_MAX_SIZE: 1000,
       }),
     );
+    const storage = new SessionStorageImpl<{ value: string }>('profile-email-address', { slidingTtl: true, fixedKey: 'current' });
 
-    const flowStorage = createSessionStorage<{ value: string }>('public-application', { slidingTtl: true });
-    const longStorage = createSessionStorage<{ value: string }>('client-application', { ttlSeconds: 10 });
+    await storage.set('sid-1', 'current', { value: 'pending' });
+    await expect(storage.find('sid-1', 'current')).resolves.toEqual(Option.some({ value: 'pending' }));
 
-    await flowStorage.set('sid-1', 'flow-1', { value: 'short-flow' });
-    await longStorage.set('sid-1', 'default', { value: 'long-entry' });
+    expect([...(client.hashes.get('SESSION:sid-1:STATE:PROFILE_EMAIL_ADDRESS')?.keys() ?? [])]).toEqual(['current']);
+    await expect(storage.set('sid-1', 'other', { value: 'rejected' })).rejects.toThrow('only accepts the key "current"');
 
-    // Reading the shorter-TTL flow at t=1s must not shrink the index from t=10s down to t=4s.
-    vi.advanceTimersByTime(1_000);
-    await expect(flowStorage.find('sid-1', 'flow-1')).resolves.toEqual(Option.some({ value: 'short-flow' }));
+    await storage.touchSession('sid-1');
+    expect(client.hKeys).not.toHaveBeenCalled();
+    expect(client.hpExpire).toHaveBeenCalledExactlyOnceWith('SESSION:sid-1:STATE:PROFILE_EMAIL_ADDRESS', 'current', 70_000);
 
-    // At t=5s (past t=4s), the flow expired but the longer entry and index must still be live and removable together.
-    vi.advanceTimersByTime(4_000);
-    await expect(longStorage.find('sid-1', 'default')).resolves.toEqual(Option.some({ value: 'long-entry' }));
-    await deleteSessionStorage('sid-1');
-    expect([...client.values.keys()]).toEqual([]);
+    await storage.deleteSession('sid-1');
+    expect([...client.hashes.keys()]).toEqual([]);
+  });
+
+  it('does not extend fixed-TTL namespaces on touchSession', async () => {
+    const client = new FakeRedisClient();
+    vi.mocked(getRedisClient).mockResolvedValue(client as never);
+    vi.mocked(getEnv).mockReturnValue(
+      mock<ServerEnv>({
+        SESSION_STORAGE_TYPE: 'redis',
+        SESSION_KEY_PREFIX: 'SESSION:',
+        SESSION_EXPIRES_SECONDS: 60,
+        SESSION_STORAGE_TTL_OFFSET_SECONDS: 10,
+        SESSION_STORAGE_MEMORY_MAX_SIZE: 1000,
+      }),
+    );
+    const keyed = new SessionStorageImpl<{ value: string }>('client-application', { ttlSeconds: 5 });
+    const fixed = new SessionStorageImpl<{ value: string }>('applicant', { fixedKey: 'current' });
+    await keyed.set('sid-1', 'default', { value: 'cached' });
+    await fixed.set('sid-1', 'current', { value: 'cached' });
+
+    await keyed.touchSession('sid-1');
+    await fixed.touchSession('sid-1');
+
+    expect(client.hpExpire).not.toHaveBeenCalled();
   });
 
   it('honors a per-namespace ttlSeconds override independently of the session TTL', async () => {
     vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z').epochMilliseconds });
-    const defaultStorage = createSessionStorage<{ value: string }>('public-application');
-    const shortStorage = createSessionStorage<{ value: string }>('client-application', { ttlSeconds: 2 });
+    const defaultStorage = new SessionStorageImpl<{ value: string }>('public-application');
+    const shortStorage = new SessionStorageImpl<{ value: string }>('client-application', { ttlSeconds: 2 });
 
     await defaultStorage.set('session-a', 'flow-1', { value: 'long' });
     await shortStorage.set('session-a', 'default', { value: 'short' });
@@ -166,7 +206,7 @@ describe('session-storage', () => {
     await expect(defaultStorage.find('session-a', 'flow-1')).resolves.toEqual(Option.some({ value: 'long' }));
   });
 
-  it('touches live entries using their configured TTL and prunes expired entries from the index', async () => {
+  it('touches live entries using the namespace TTL', async () => {
     vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z').epochMilliseconds });
     vi.mocked(getEnv).mockReturnValue(
       mock<ServerEnv>({
@@ -177,29 +217,21 @@ describe('session-storage', () => {
         SESSION_STORAGE_MEMORY_MAX_SIZE: 1000,
       }),
     );
-    const defaultStorage = createSessionStorage<{ value: string }>('public-application');
-    const shortStorage = createSessionStorage<{ value: string }>('client-application', { ttlSeconds: 3 });
+    const storage = new SessionStorageImpl<{ value: string }>('public-application', { slidingTtl: true });
 
-    await defaultStorage.set('session-a', 'flow-1', { value: 'keep' });
-    await shortStorage.set('session-a', 'default', { value: 'short' });
+    await storage.set('session-a', 'flow-1', { value: 'keep' });
+    await storage.set('session-a', 'flow-2', { value: 'drop' });
+    await storage.delete('session-a', 'flow-2');
 
-    // At t=2s, both are live; touching resets defaultStorage to t+6s (8s) and shortStorage to t+3s (5s).
-    vi.advanceTimersByTime(2_000);
-    await touchSessionStorage('session-a');
+    // At t=5s, touching resets the live entry to t+6s (11s).
+    vi.advanceTimersByTime(5_000);
+    await storage.touchSession('session-a');
 
-    // At t=5.001s, shortStorage has expired (3s after touch), while defaultStorage is still alive past its original 6s TTL (at t=7s).
-    vi.advanceTimersByTime(3_001);
-    await expect(shortStorage.find('session-a', 'default')).resolves.toEqual(Option.none());
-    vi.advanceTimersByTime(2_000);
-    await expect(defaultStorage.find('session-a', 'flow-1')).resolves.toEqual(Option.some({ value: 'keep' }));
-
-    // Touching again extends defaultStorage past t=8s and prunes the expired short entry.
-    await touchSessionStorage('session-a');
-    vi.advanceTimersByTime(2_000);
-    await expect(defaultStorage.find('session-a', 'flow-1')).resolves.toEqual(Option.some({ value: 'keep' }));
+    vi.advanceTimersByTime(5_000);
+    await expect(storage.find('session-a', 'flow-1')).resolves.toEqual(Option.some({ value: 'keep' }));
   });
 
-  it('stores Redis keys under SESSION_KEY_PREFIX with the SESSION:<sid>:STATE:<namespace>:<key> layout', async () => {
+  it('stores one Redis hash per namespace at SESSION:<sid>:STATE:<namespace> with one field per key', async () => {
     const client = new FakeRedisClient();
     vi.mocked(getRedisClient).mockResolvedValue(client as never);
     vi.mocked(getEnv).mockReturnValue(
@@ -212,17 +244,21 @@ describe('session-storage', () => {
       }),
     );
 
-    const storage = createSessionStorage<{ value: string }>('public-application');
+    const storage = new SessionStorageImpl<{ value: string }>('public-application');
     await storage.set('sid-1', 'flow-1', { value: 'hello' });
+    await storage.set('sid-1', 'flow-2', { value: 'world' });
 
-    expect(client.multi).toHaveBeenCalledOnce();
-    expect([...client.values.keys()]).toEqual(['SESSION:sid-1:STATE:public-application:flow-1', 'SESSION:sid-1:STATE']);
-
-    await deleteSessionStorage('sid-1');
+    expect(client.hSetEx).toHaveBeenLastCalledWith('SESSION:sid-1:STATE:PUBLIC_APPLICATION', ['flow-2', '{"value":"world"}'], { expiration: { type: 'PX', value: 70_000 } });
     expect([...client.values.keys()]).toEqual([]);
+    expect([...client.hashes.keys()]).toEqual(['SESSION:sid-1:STATE:PUBLIC_APPLICATION']);
+    expect([...(client.hashes.get('SESSION:sid-1:STATE:PUBLIC_APPLICATION')?.keys() ?? [])]).toEqual(['flow-1', 'flow-2']);
+
+    await storage.deleteSession('sid-1');
+    expect(client.unlink).toHaveBeenCalledExactlyOnceWith('SESSION:sid-1:STATE:PUBLIC_APPLICATION');
+    expect([...client.hashes.keys()]).toEqual([]);
   });
 
-  it('prunes deleted entries from the index and removes the index when no live entries remain on touch', async () => {
+  it('normalizes equivalent child namespace names to the same keys', async () => {
     const client = new FakeRedisClient();
     vi.mocked(getRedisClient).mockResolvedValue(client as never);
     vi.mocked(getEnv).mockReturnValue(
@@ -235,29 +271,63 @@ describe('session-storage', () => {
       }),
     );
 
-    const storage = createSessionStorage<{ value: string }>('public-application');
-    await storage.set('sid-1', 'flow-1', { value: 'one' });
-    await storage.set('sid-1', 'flow-2', { value: 'two' });
+    const dashedStorage = new SessionStorageImpl<{ value: string }>('document-upload-v2', { slidingTtl: true });
+    const canonicalStorage = new SessionStorageImpl<{ value: string }>('DOCUMENT_UPLOAD_V2', { slidingTtl: true });
+    await dashedStorage.set('sid-1', 'flow-1', { value: 'active' });
 
-    // Touching when all entries are live refreshes TTLs via PEXPIRE without rewriting values or the index.
-    client.set.mockClear();
-    await touchSessionStorage('sid-1');
-    expect(client.set).not.toHaveBeenCalled();
+    expect([...client.hashes.keys()]).toEqual(['SESSION:sid-1:STATE:DOCUMENT_UPLOAD_V2']);
+    await expect(canonicalStorage.find('sid-1', 'flow-1')).resolves.toEqual(Option.some({ value: 'active' }));
+    expect(client.hGetEx).toHaveBeenCalledExactlyOnceWith('SESSION:sid-1:STATE:DOCUMENT_UPLOAD_V2', 'flow-1', { expiration: { type: 'PX', value: 70_000 } });
+  });
 
-    await storage.delete('sid-1', 'flow-1');
+  it('keeps namespace options scoped to each instance', async () => {
+    vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z').epochMilliseconds });
+    const short = new SessionStorageImpl<{ value: string }>('shared', { ttlSeconds: 2 });
+    const long = new SessionStorageImpl<{ value: string }>('shared', { ttlSeconds: 5 });
 
-    await touchSessionStorage('sid-1');
-    expect(JSON.parse(client.values.get('SESSION:sid-1:STATE') ?? '{}').value).toEqual({
-      'sid-1:STATE:public-application:flow-2': null,
-    });
+    await short.set('session-a', 'flow', { value: 'short' });
+    await long.set('session-b', 'flow', { value: 'long' });
+    vi.advanceTimersByTime(2_001);
 
+    await expect(short.find('session-a', 'flow')).resolves.toEqual(Option.none());
+    await expect(long.find('session-b', 'flow')).resolves.toEqual(Option.some({ value: 'long' }));
+  });
+
+  it('expires fields independently and touches only the live fields of the hash', async () => {
+    vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z').epochMilliseconds });
+    const client = new FakeRedisClient();
+    vi.mocked(getRedisClient).mockResolvedValue(client as never);
+    vi.mocked(getEnv).mockReturnValue(
+      mock<ServerEnv>({
+        SESSION_STORAGE_TYPE: 'redis',
+        SESSION_KEY_PREFIX: 'SESSION:',
+        SESSION_EXPIRES_SECONDS: 60,
+        SESSION_STORAGE_TTL_OFFSET_SECONDS: 10,
+        SESSION_STORAGE_MEMORY_MAX_SIZE: 1000,
+      }),
+    );
+    const storage = new SessionStorageImpl<{ value: string }>('public-application', { slidingTtl: true });
+    const hashKey = 'SESSION:sid-1:STATE:PUBLIC_APPLICATION';
+    await storage.set('sid-1', 'flow-1', { value: 'old' });
+    vi.advanceTimersByTime(50_000);
+    await storage.set('sid-1', 'flow-2', { value: 'new' });
+
+    // At t=71s flow-1 has expired; touching refreshes only flow-2 without rewriting values.
+    vi.advanceTimersByTime(21_000);
+    await storage.touchSession('sid-1');
+    expect(client.hpExpire).toHaveBeenCalledExactlyOnceWith(hashKey, ['flow-2'], 70_000);
+    expect(client.hSetEx).toHaveBeenCalledTimes(2);
+    await expect(storage.find('sid-1', 'flow-1')).resolves.toEqual(Option.none());
+
+    // Deleting the last field removes the hash.
     await storage.delete('sid-1', 'flow-2');
-    await touchSessionStorage('sid-1');
-    expect([...client.values.keys()]).toEqual([]);
+    expect([...client.hashes.keys()]).toEqual([]);
+    await storage.touchSession('sid-1');
+    expect(client.hpExpire).toHaveBeenCalledOnce();
   });
 
   it('deletes a single entry without affecting other entries in the session', async () => {
-    const storage = createSessionStorage<{ value: number }>('public-application');
+    const storage = new SessionStorageImpl<{ value: number }>('public-application');
     await storage.set('session-a', 'first', { value: 1 });
     await storage.set('session-a', 'second', { value: 2 });
 
@@ -267,18 +337,20 @@ describe('session-storage', () => {
     await expect(storage.find('session-a', 'second')).resolves.toEqual(Option.some({ value: 2 }));
   });
 
-  it('deletes every indexed entry across namespaces for one session without affecting other sessions', async () => {
-    const publicStorage = createSessionStorage<{ value: number }>('public-application');
-    const protectedStorage = createSessionStorage<{ value: number }>('protected-application');
+  it('deletes every entry of the namespace for one session without affecting other namespaces or sessions', async () => {
+    const publicStorage = new SessionStorageImpl<{ value: number }>('public-application');
+    const protectedStorage = new SessionStorageImpl<{ value: number }>('protected-application');
 
     await publicStorage.set('session-a', 'flow-1', { value: 1 });
-    await protectedStorage.set('session-a', 'flow-2', { value: 2 });
-    await publicStorage.set('session-b', 'flow-1', { value: 3 });
+    await publicStorage.set('session-a', 'flow-2', { value: 2 });
+    await protectedStorage.set('session-a', 'flow-1', { value: 3 });
+    await publicStorage.set('session-b', 'flow-1', { value: 4 });
 
-    await deleteSessionStorage('session-a');
+    await publicStorage.deleteSession('session-a');
 
     await expect(publicStorage.find('session-a', 'flow-1')).resolves.toEqual(Option.none());
-    await expect(protectedStorage.find('session-a', 'flow-2')).resolves.toEqual(Option.none());
-    await expect(publicStorage.find('session-b', 'flow-1')).resolves.toEqual(Option.some({ value: 3 }));
+    await expect(publicStorage.find('session-a', 'flow-2')).resolves.toEqual(Option.none());
+    await expect(protectedStorage.find('session-a', 'flow-1')).resolves.toEqual(Option.some({ value: 3 }));
+    await expect(publicStorage.find('session-b', 'flow-1')).resolves.toEqual(Option.some({ value: 4 }));
   });
 });

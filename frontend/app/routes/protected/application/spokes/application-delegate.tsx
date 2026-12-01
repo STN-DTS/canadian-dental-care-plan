@@ -2,7 +2,6 @@ import { redirect, useFetcher } from 'react-router';
 
 import { Trans, useTranslation } from 'react-i18next';
 
-import { appContext } from '~/.server/context/app-context';
 import { clearProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getFixedT } from '~/.server/utils/locale-utils';
 import { AppPageTitle } from '~/components/app-page-title';
@@ -33,12 +32,10 @@ export async function loader({ url }: Route.LoaderArgs) {
   return { meta };
 }
 
-export async function action({ context, params, request, url }: Route.ActionArgs) {
-  const { session } = context.get(appContext);
-
+export async function action({ params, request, url }: Route.ActionArgs) {
   const t = await getFixedT(url, 'protectedApplicationSpokes');
 
-  await clearProtectedApplicationState({ params, session });
+  await clearProtectedApplicationState({ params });
 
   return redirect(t(($) => $.applicationDelegate.exitBtnLink));
 }

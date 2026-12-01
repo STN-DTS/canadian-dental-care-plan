@@ -5,7 +5,6 @@ import { data, redirect, useFetcher } from 'react-router';
 import { Trans, useTranslation } from 'react-i18next';
 import * as z from 'zod';
 
-import { appContext } from '~/.server/context/app-context';
 import { getProtectedApplicationState, saveProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getFixedT } from '~/.server/utils/locale-utils';
 import { transformFlattenedError } from '~/.server/utils/zod-utils';
@@ -48,10 +47,8 @@ export const handle = {
 
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
-export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { session } = context.get(appContext);
-
-  const state = await getProtectedApplicationState({ params, session });
+export async function loader({ params, url }: Route.LoaderArgs) {
+  const state = await getProtectedApplicationState({ params });
   const t = await getFixedT(url, ['protectedApplicationSpokes', 'gcweb']);
   const meta = {
     title: t(($) => $.meta.title.template, { ns: 'gcweb', title: t(($) => $.termsConditions.pageTitle) }),
@@ -59,9 +56,8 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   return { defaultState: state.termsAndConditions, meta };
 }
 
-export async function action({ context, params, request, url }: Route.ActionArgs) {
-  const { session } = context.get(appContext);
-  await getProtectedApplicationState({ params, session });
+export async function action({ params, request, url }: Route.ActionArgs) {
+  await getProtectedApplicationState({ params });
 
   const formData = await request.formData();
   const t = await getFixedT(url, 'protectedApplicationSpokes');
@@ -125,7 +121,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
     return data({ errors: transformFlattenedError(z.flattenError(parsedDataResult.error)) }, { status: 400 });
   }
 
-  await saveProtectedApplicationState({ params, session, state: { termsAndConditions: parsedDataResult.data } });
+  await saveProtectedApplicationState({ params, state: { termsAndConditions: parsedDataResult.data } });
   return redirect(getPathById('protected/application/$id/eligibility-requirements', params));
 }
 

@@ -3,7 +3,6 @@ import { data, redirect, useFetcher } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import * as z from 'zod';
 
-import { appContext } from '~/.server/context/app-context';
 import { getProtectedApplicationState, saveProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getFixedT } from '~/.server/utils/locale-utils';
 import { transformFlattenedError } from '~/.server/utils/zod-utils';
@@ -34,10 +33,8 @@ export const handle = {
 
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
-export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { session } = context.get(appContext);
-
-  const state = await getProtectedApplicationState({ params, session });
+export async function loader({ params, url }: Route.LoaderArgs) {
+  const state = await getProtectedApplicationState({ params });
   const t = await getFixedT(url, ['protectedApplicationSpokes', 'gcweb']);
 
   const meta = {
@@ -46,11 +43,10 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   return { meta, defaultState: state.livingIndependently, context: state.context };
 }
 
-export async function action({ context, params, request, url }: Route.ActionArgs) {
-  const { session } = context.get(appContext);
+export async function action({ params, request, url }: Route.ActionArgs) {
   const formData = await request.formData();
 
-  const state = await getProtectedApplicationState({ params, session });
+  const state = await getProtectedApplicationState({ params });
 
   const t = await getFixedT(url, 'protectedApplicationSpokes');
 
@@ -73,7 +69,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
   const isLivingindependently = parsedDataResult.data.livingIndependently === LIVING_INDEPENDENTLY_OPTION.yes;
 
-  await saveProtectedApplicationState({ params, session, state: { livingIndependently: isLivingindependently } });
+  await saveProtectedApplicationState({ params, state: { livingIndependently: isLivingindependently } });
 
   if (isLivingindependently) {
     const redirectUrl =

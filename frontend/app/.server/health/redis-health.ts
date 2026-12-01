@@ -6,7 +6,7 @@ import type { GlobalCache } from '~/.server/caching/cache';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
-import type { RedisService } from '~/.server/data/redis-service';
+import type { RedisService } from '~/.server/data/redis/redis-service';
 import { Traced } from '~/.server/observability/decorator';
 
 @injectable()

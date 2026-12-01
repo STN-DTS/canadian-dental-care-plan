@@ -7,14 +7,12 @@ import { ATTR_CDCP_APPLICATION_ID, ATTR_CDCP_REDIRECT_TARGET } from '~/.server/l
 import { getAllowedTypeOfApplication, maritalStatusHasPartner } from '~/.server/routes/helpers/base-application-route-helpers';
 import { getChildrenState, getContextualAgeCategoryFromDate, getProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import type { ApplicationStateParams, ProtectedApplicationChildrenState, ProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
-import type { Session } from '~/.server/web/session';
 import { getPathById } from '~/utils/route-utils';
 import { isEmail } from '~/utils/string-utils';
 
 interface LoadProtectedApplicationIntakeFamilyStateArgs {
   params: ApplicationStateParams;
   requestUrl: URL;
-  session: Session;
 }
 
 /**
@@ -22,10 +20,10 @@ interface LoadProtectedApplicationIntakeFamilyStateArgs {
  * @param args - The arguments.
  * @returns The loaded protected application family state.
  */
-export async function loadProtectedApplicationIntakeFamilyState({ params, requestUrl, session }: LoadProtectedApplicationIntakeFamilyStateArgs) {
+export async function loadProtectedApplicationIntakeFamilyState({ params, requestUrl }: LoadProtectedApplicationIntakeFamilyStateArgs) {
   const log = createLogger('protected-application-intake-family-route-helpers/loadProtectedApplicationIntakeFamilyState');
   const { pathname } = requestUrl;
-  const applicationState = await getProtectedApplicationState({ params, session });
+  const applicationState = await getProtectedApplicationState({ params });
 
   if (applicationState.context !== 'intake' || applicationState.typeOfApplication !== 'family') {
     throw redirect(getPathById('protected/application/$id/type-application', params));
@@ -55,7 +53,6 @@ export async function loadProtectedApplicationIntakeFamilyState({ params, reques
 interface LoadProtectedApplicationIntakeFamilyStateForReviewArgs {
   params: ApplicationStateParams;
   requestUrl: URL;
-  session: Session;
 }
 
 /**
@@ -63,8 +60,8 @@ interface LoadProtectedApplicationIntakeFamilyStateForReviewArgs {
  * @param args - The arguments.
  * @returns The validated family state.
  */
-export async function loadProtectedApplicationIntakeFamilyStateForReview({ params, requestUrl, session }: LoadProtectedApplicationIntakeFamilyStateForReviewArgs) {
-  const state = await loadProtectedApplicationIntakeFamilyState({ params, requestUrl, session });
+export async function loadProtectedApplicationIntakeFamilyStateForReview({ params, requestUrl }: LoadProtectedApplicationIntakeFamilyStateForReviewArgs) {
+  const state = await loadProtectedApplicationIntakeFamilyState({ params, requestUrl });
   return validateProtectedApplicationFamilyStateForReview({ params, state });
 }
 

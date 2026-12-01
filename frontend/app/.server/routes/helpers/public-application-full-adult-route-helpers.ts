@@ -8,14 +8,12 @@ import { getAllowedTypeOfApplication, maritalStatusHasPartner } from '~/.server/
 import type { ApplicationStateParams, PublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import { getContextualAgeCategoryFromDate, getPublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
-import type { Session } from '~/.server/web/session';
 import { getPathById } from '~/utils/route-utils';
 import { isEmail } from '~/utils/string-utils';
 
 interface LoadPublicApplicationFullAdultStateArgs {
   params: ApplicationStateParams;
   requestUrl: URL;
-  session: Session;
 }
 
 /**
@@ -23,10 +21,10 @@ interface LoadPublicApplicationFullAdultStateArgs {
  * @param args - The arguments.
  * @returns The loaded adult state.
  */
-export async function loadPublicApplicationFullAdultState({ params, requestUrl, session }: LoadPublicApplicationFullAdultStateArgs) {
+export async function loadPublicApplicationFullAdultState({ params, requestUrl }: LoadPublicApplicationFullAdultStateArgs) {
   const log = createLogger('public-application-full-adult-route-helpers/loadPublicApplicationFullAdultState');
   const { pathname } = requestUrl;
-  const applicationState = await getPublicApplicationState({ params, session });
+  const applicationState = await getPublicApplicationState({ params });
 
   if (applicationState.inputModel !== 'full' || applicationState.typeOfApplication !== 'adult') {
     throw redirect(getPathById('public/application/$id/type-application', params));
@@ -64,7 +62,6 @@ export async function loadPublicApplicationFullAdultState({ params, requestUrl, 
 interface LoadPublicApplicationFullAdultStateForReviewArgs {
   params: ApplicationStateParams;
   requestUrl: URL;
-  session: Session;
 }
 
 /**
@@ -72,8 +69,8 @@ interface LoadPublicApplicationFullAdultStateForReviewArgs {
  * @param args - The arguments.
  * @returns The validated adult state.
  */
-export async function loadPublicApplicationFullAdultStateForReview({ params, requestUrl, session }: LoadPublicApplicationFullAdultStateForReviewArgs) {
-  const state = await loadPublicApplicationFullAdultState({ params, requestUrl, session });
+export async function loadPublicApplicationFullAdultStateForReview({ params, requestUrl }: LoadPublicApplicationFullAdultStateForReviewArgs) {
+  const state = await loadPublicApplicationFullAdultState({ params, requestUrl });
   return validatePublicApplicationFullAdultStateForReview({ params, state });
 }
 

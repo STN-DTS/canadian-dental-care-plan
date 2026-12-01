@@ -43,8 +43,8 @@ export const handle = {
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
 export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { appContainer, session } = context.get(appContext);
-  const state = await loadPublicApplicationFullFamilyStateForReview({ params, requestUrl: url, session });
+  const { appContainer } = context.get(appContext);
+  const state = await loadPublicApplicationFullFamilyStateForReview({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['full-family']);
 
   const t = await getFixedT(url, ['applicationFullFamily', 'gcweb']);
@@ -85,8 +85,8 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
 }
 
 export const action = withActionAppError(async ({ context, params, request, url }: Route.ActionArgs) => {
-  const { appContainer, session } = context.get(appContext);
-  const state = await loadPublicApplicationFullFamilyStateForReview({ params, requestUrl: url, session });
+  const { appContainer } = context.get(appContext);
+  const state = await loadPublicApplicationFullFamilyStateForReview({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['full-family']);
 
   const formData = await request.formData();
@@ -94,7 +94,7 @@ export const action = withActionAppError(async ({ context, params, request, url 
 
   const securityHandler = appContainer.get(TYPES.SecurityHandler);
   await securityHandler.validateHCaptchaResponse({ formData, request }, async () => {
-    await clearPublicApplicationState({ params, session });
+    await clearPublicApplicationState({ params });
     throw redirect(getPathById('public/unable-to-process-request', params));
   });
 
@@ -120,12 +120,12 @@ export const action = withActionAppError(async ({ context, params, request, url 
     const benefitApplicationDto = appContainer.get(TYPES.BenefitApplicationStateMapper).mapApplicationFamilyStateToBenefitApplicationDto(state);
     const confirmationCode = await appContainer.get(TYPES.BenefitApplicationService).createPublicBenefitApplication(benefitApplicationDto);
     const submissionInfo = { confirmationCode, submittedOn: Temporal.Now.instant().toString() };
-    await savePublicApplicationState({ params, session, state: { submitTerms: parsedDataResult.data, submissionInfo } });
+    await savePublicApplicationState({ params, state: { submitTerms: parsedDataResult.data, submissionInfo } });
   } else {
     const benefitRenewalDto = appContainer.get(TYPES.BenefitRenewalStateMapper).mapBenefitRenewalFamilyStateToBenefitRenewalDto(state);
     const confirmationCode = await appContainer.get(TYPES.BenefitRenewalService).createPublicBenefitRenewal(benefitRenewalDto);
     const submissionInfo = { confirmationCode, submittedOn: Temporal.Now.instant().toString() };
-    await savePublicApplicationState({ params, session, state: { submitTerms: parsedDataResult.data, submissionInfo } });
+    await savePublicApplicationState({ params, state: { submitTerms: parsedDataResult.data, submissionInfo } });
   }
 
   return redirect(getPathById('public/application/$id/full-family/confirmation', params));

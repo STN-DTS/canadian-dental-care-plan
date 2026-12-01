@@ -1,10 +1,9 @@
 import { Option } from 'effect';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
-import { deleteSessionStorage } from '~/.server/data/session-storage';
-import { deleteProfileEmailAddressFlowState, findProfileEmailAddressFlowState, setProfileEmailAddressFlowState } from '~/.server/routes/data/profile-email-address-flow-storage';
-import type { ProfileEmailAddressFlowState } from '~/.server/routes/data/profile-email-address-flow-storage';
+import { SessionStorageRegistry, createSessionStorageConfigs } from '~/.server/routes/data/session-storage-registry';
+import type { ProfileEmailAddressFlowState } from '~/.server/routes/data/session-storage-registry';
 import { getEnv } from '~/.server/utils/env-utils';
 import type { ServerEnv } from '~/.server/utils/env-utils';
 import { deleteSingleton } from '~/.server/utils/instance-registry';
@@ -12,8 +11,13 @@ import type { Session } from '~/.server/web/session';
 
 vi.mock(import('~/.server/utils/env-utils'), () => ({ getEnv: vi.fn() }));
 
+function createStorage(session: Session) {
+  return new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).forSession(session).profileEmailAddressFlow;
+}
+
 describe('profile-email-address-flow-storage', () => {
   beforeEach(() => {
+    deleteSingleton('sessionStore');
     deleteSingleton('stores');
     vi.mocked(getEnv).mockReturnValue(
       mock<ServerEnv>({
@@ -27,6 +31,7 @@ describe('profile-email-address-flow-storage', () => {
   });
 
   afterEach(() => {
+    deleteSingleton('sessionStore');
     deleteSingleton('stores');
   });
 
@@ -39,12 +44,16 @@ describe('profile-email-address-flow-storage', () => {
       verificationAttempts: 0,
     };
 
-    await setProfileEmailAddressFlowState(session, state);
+    await createStorage(session).set(state);
     expect(session.initialize).toHaveBeenCalledOnce();
-    await expect(findProfileEmailAddressFlowState(session)).resolves.toEqual(Option.some(state));
+    const found = await createStorage(session).find();
+    const snapshot = Option.getOrThrow(found);
+    expectTypeOf<Pick<typeof snapshot, 'verificationAttempts'>>().toEqualTypeOf<Readonly<{ verificationAttempts: number }>>();
+    expect(found).toEqual(Option.some(state));
+    expect(Reflect.set(snapshot, 'verificationAttempts', 1)).toBe(false);
 
-    await deleteProfileEmailAddressFlowState(session);
-    await expect(findProfileEmailAddressFlowState(session)).resolves.toEqual(Option.none());
+    await createStorage(session).delete();
+    await expect(createStorage(session).find()).resolves.toEqual(Option.none());
   });
 
   it('cleans up stored entries when session storage is deleted', async () => {
@@ -59,9 +68,9 @@ describe('profile-email-address-flow-storage', () => {
       preferredMethodGovernmentOfCanada: 'email',
     };
 
-    await setProfileEmailAddressFlowState(session, state);
-    await deleteSessionStorage('session-a');
+    await createStorage(session).set(state);
+    await new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).delete('session-a');
 
-    await expect(findProfileEmailAddressFlowState(session)).resolves.toEqual(Option.none());
+    await expect(createStorage(session).find()).resolves.toEqual(Option.none());
   });
 });

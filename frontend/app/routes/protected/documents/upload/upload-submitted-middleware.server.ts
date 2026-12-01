@@ -1,6 +1,5 @@
 import { replace } from 'react-router';
 
-import { appContext } from '~/.server/context/app-context';
 import { loadDocumentUploadState } from '~/.server/routes/helpers/document-upload-route-helpers';
 import { getPathById } from '~/utils/route-utils';
 
@@ -13,9 +12,8 @@ import type { Route } from './+types/upload-submitted';
  * @returns The downstream result for a finished flow.
  * @throws A replacement redirect to the localized documents listing for an open or unavailable flow.
  */
-const unfinishedUploadMiddleware: Route.MiddlewareFunction = async ({ context, params }, next) => {
-  const { session } = context.get(appContext);
-  const uploadState = await loadDocumentUploadState({ id: params.id, params, session });
+const unfinishedUploadMiddleware: Route.MiddlewareFunction = async ({ params }, next) => {
+  const uploadState = await loadDocumentUploadState({ id: params.id, params });
 
   if (uploadState.status !== 'finished') {
     throw replace(getPathById('protected/documents/index', params));

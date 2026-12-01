@@ -4,7 +4,7 @@ import express from 'express';
 import sourceMapSupport from 'source-map-support';
 
 import { closeGlobalCaches } from '~/.server/caching/global-cache';
-import { closeRedisClient } from '~/.server/data/redis-client';
+import { closeRedisClient } from '~/.server/data/redis/redis-client';
 import { createRequestLoggerMiddleware, createResponseMaxListenersMiddleware, createSecurityHeadersMiddleware, createSessionMiddleware } from '~/.server/express-server/middleware';
 import { createGlobalErrorHandler } from '~/.server/express-server/request-handlers';
 import { configureDevServer, configureDevStaticAssets } from '~/.server/express-server/server-dev';

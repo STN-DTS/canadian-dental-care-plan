@@ -4,7 +4,6 @@ import { invariant } from '@dts-stn/invariant';
 import { useTranslation } from 'react-i18next';
 import * as z from 'zod';
 
-import { appContext } from '~/.server/context/app-context';
 import {
   getContextualAgeCategoryFromDate,
   getProtectedApplicationState,
@@ -37,10 +36,8 @@ export const handle = {
 
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
-export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { session } = context.get(appContext);
-
-  const state = await getProtectedApplicationState({ params, session });
+export async function loader({ params, url }: Route.LoaderArgs) {
+  const state = await getProtectedApplicationState({ params });
   validateProtectedApplicationContext(state, params, 'renewal');
 
   const t = await getFixedT(url, ['protectedApplicationSpokes', 'gcweb']);
@@ -85,10 +82,8 @@ function getEligibleApplicantsForRenewalSelection({ clientApplication }: Pick<Pr
   return eligibleApplicants;
 }
 
-export async function action({ context, params, request, url }: Route.ActionArgs) {
-  const { session } = context.get(appContext);
-
-  const state = await getProtectedApplicationState({ params, session });
+export async function action({ params, request, url }: Route.ActionArgs) {
+  const state = await getProtectedApplicationState({ params });
   validateProtectedApplicationContext(state, params, 'renewal');
   invariant(state.clientApplication, 'Expected clientApplication to be defined');
 
@@ -112,7 +107,6 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
   await saveProtectedApplicationState({
     params,
-    session,
     state: {
       typeOfApplication,
       applicantClientIdsToRenew,

@@ -5,10 +5,9 @@ import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating'
 import { Option } from 'effect';
 import * as z from 'zod';
 
+import { getSessionStorages } from '~/.server/context/session-storages-context';
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_REDIRECT_TARGET, ATTR_CDCP_SESSION_KEY } from '~/.server/logging/log-attributes';
-import { deleteDocumentUploadState, findDocumentUploadState, setDocumentUploadState } from '~/.server/routes/data/document-upload-storage';
-import type { Session } from '~/.server/web/session';
 import { getPathById } from '~/utils/route-utils';
 
 export type DocumentUploadStateSessionKey = `document-upload-flow-${string}`;
@@ -31,18 +30,19 @@ export interface DocumentUploadState {
 }
 
 /**
+ * Gets the document upload store for the current session.
+ *
+ * @returns The document upload store for the current session.
+ */
+function getSessionStore() {
+  const sessionStorages = getSessionStorages();
+  return sessionStorages.documentUpload;
+}
+
+/**
  * Schema for validating UUID.
  */
 const idSchema = z.uuid();
-
-/**
- * Gets the document upload flow session key.
- * @param id - The document upload flow ID.
- * @returns The document upload flow session key.
- */
-function getSessionKey(id: string): DocumentUploadStateSessionKey {
-  return `document-upload-flow-${idSchema.parse(id)}`;
-}
 
 type DocumentUploadStateParams = {
   lang: string;
@@ -56,7 +56,6 @@ export function getDocumentUploadStateIdFromUrl(url: string | URL) {
 interface LoadStateArgs {
   id: string | null;
   params: DocumentUploadStateParams;
-  session: Session;
 }
 
 /**
@@ -65,25 +64,25 @@ interface LoadStateArgs {
  * @returns The loaded state.
  * @throws A replacement redirect to the localized documents listing if the ID or flow is unavailable.
  */
-export async function loadDocumentUploadState({ id, params, session }: LoadStateArgs): Promise<DocumentUploadState> {
+export async function loadDocumentUploadState({ id, params }: LoadStateArgs): Promise<DocumentUploadState> {
   const log = createLogger('document-upload-route-helpers/loadDocumentUploadState');
   const documentsIndexUrl = getPathById('protected/documents/index', params);
+  const sessionStore = getSessionStore();
 
   const parsedId = idSchema.safeParse(id);
 
   if (!parsedId.success) {
-    log.debug('Invalid document upload flow ID; redirecting to documents index', { [ATTR_CDCP_REDIRECT_TARGET]: documentsIndexUrl, [ATTR_SESSION_ID]: session.id });
+    log.debug('Invalid document upload flow ID; redirecting to documents index', { [ATTR_CDCP_REDIRECT_TARGET]: documentsIndexUrl, [ATTR_SESSION_ID]: sessionStore.sessionId });
     throw replace(documentsIndexUrl);
   }
 
-  const sessionKey = getSessionKey(parsedId.data);
-  const stateOption = await findDocumentUploadState(session, parsedId.data);
+  const stateOption = await sessionStore.find(parsedId.data);
 
   if (Option.isNone(stateOption)) {
     log.debug('Document upload session state not found; redirecting to documents index', {
       [ATTR_CDCP_REDIRECT_TARGET]: documentsIndexUrl,
-      [ATTR_CDCP_SESSION_KEY]: sessionKey,
-      [ATTR_SESSION_ID]: session.id,
+      [ATTR_CDCP_SESSION_KEY]: parsedId.data,
+      [ATTR_SESSION_ID]: sessionStore.sessionId,
     });
     throw replace(documentsIndexUrl);
   }
@@ -93,7 +92,6 @@ export async function loadDocumentUploadState({ id, params, session }: LoadState
 
 interface StartStateArgs {
   id: string;
-  session: Session;
 }
 
 /**
@@ -101,7 +99,7 @@ interface StartStateArgs {
  * @param args - The arguments.
  * @returns The initial document upload state.
  */
-export async function startDocumentUploadState({ id, session }: StartStateArgs): Promise<DocumentUploadState> {
+export async function startDocumentUploadState({ id }: StartStateArgs): Promise<DocumentUploadState> {
   const log = createLogger('document-upload-route-helpers/startDocumentUploadState');
   const parsedId = idSchema.parse(id);
 
@@ -111,16 +109,15 @@ export async function startDocumentUploadState({ id, session }: StartStateArgs):
     documents: [],
   };
 
-  const sessionKey = getSessionKey(parsedId);
-  await setDocumentUploadState(session, parsedId, initialState);
-  log.debug('Document upload session state started', { [ATTR_CDCP_SESSION_KEY]: sessionKey, [ATTR_SESSION_ID]: session.id });
+  const sessionStore = getSessionStore();
+  await sessionStore.set(parsedId, initialState);
+  log.debug('Document upload session state started', { [ATTR_CDCP_SESSION_KEY]: parsedId, [ATTR_SESSION_ID]: sessionStore.sessionId });
   return initialState;
 }
 
 interface ResetStateArgs {
   id: string;
   params: DocumentUploadStateParams;
-  session: Session;
 }
 
 /**
@@ -128,9 +125,9 @@ interface ResetStateArgs {
  * @param args - The arguments.
  * @returns The reset document upload state.
  */
-export async function resetDocumentUploadState({ id, params, session }: ResetStateArgs): Promise<DocumentUploadState> {
+export async function resetDocumentUploadState({ id, params }: ResetStateArgs): Promise<DocumentUploadState> {
   const log = createLogger('document-upload-route-helpers/resetDocumentUploadState');
-  const currentState = await loadDocumentUploadState({ id, params, session });
+  const currentState = await loadDocumentUploadState({ id, params });
 
   if (currentState.status === 'finished') {
     throw data(null, { status: 409 });
@@ -142,16 +139,15 @@ export async function resetDocumentUploadState({ id, params, session }: ResetSta
     documents: [],
   };
 
-  const sessionKey = getSessionKey(currentState.id);
-  await setDocumentUploadState(session, currentState.id, resettedState);
-  log.debug('Document upload session state reset', { [ATTR_CDCP_SESSION_KEY]: sessionKey, [ATTR_SESSION_ID]: session.id });
+  const sessionStore = getSessionStore();
+  await sessionStore.set(currentState.id, resettedState);
+  log.debug('Document upload session state reset', { [ATTR_CDCP_SESSION_KEY]: currentState.id, [ATTR_SESSION_ID]: sessionStore.sessionId });
   return resettedState;
 }
 
 interface UpdateStateArgs {
   id: string;
   params: DocumentUploadStateParams;
-  session: Session;
   state: Pick<DocumentUploadState, 'documents'>;
 }
 
@@ -160,9 +156,9 @@ interface UpdateStateArgs {
  * @param args - The arguments.
  * @returns The updated document upload state.
  */
-export async function updateDocumentUploadState({ id, session, state, params }: UpdateStateArgs): Promise<DocumentUploadState> {
+export async function updateDocumentUploadState({ id, state, params }: UpdateStateArgs): Promise<DocumentUploadState> {
   const log = createLogger('document-upload-route-helpers/updateDocumentUploadState');
-  const currentState = await loadDocumentUploadState({ id, params, session });
+  const currentState = await loadDocumentUploadState({ id, params });
 
   if (currentState.status === 'finished') {
     throw data(null, { status: 409 });
@@ -174,17 +170,16 @@ export async function updateDocumentUploadState({ id, session, state, params }: 
     documents: state.documents,
   };
 
-  const sessionKey = getSessionKey(currentState.id);
-  await setDocumentUploadState(session, currentState.id, newState);
+  const sessionStore = getSessionStore();
+  await sessionStore.set(currentState.id, newState);
 
-  log.debug('Document upload session state updated', { [ATTR_CDCP_SESSION_KEY]: sessionKey, [ATTR_SESSION_ID]: session.id });
+  log.debug('Document upload session state updated', { [ATTR_CDCP_SESSION_KEY]: currentState.id, [ATTR_SESSION_ID]: sessionStore.sessionId });
   return newState;
 }
 
 interface RecordAttemptArgs {
   id: string;
   params: DocumentUploadStateParams;
-  session: Session;
 }
 
 /**
@@ -193,46 +188,45 @@ interface RecordAttemptArgs {
  * @returns The attempt number of this submission, starting at 1.
  * @throws If the flow has already finished.
  */
-export async function recordDocumentUploadAttempt({ id, params, session }: RecordAttemptArgs): Promise<number> {
-  const currentState = await loadDocumentUploadState({ id, params, session });
+export async function recordDocumentUploadAttempt({ id, params }: RecordAttemptArgs): Promise<number> {
+  const currentState = await loadDocumentUploadState({ id, params });
 
   if (currentState.status === 'finished') {
     throw data(null, { status: 409 });
   }
 
   const uploadAttemptCount = (currentState.uploadAttemptCount ?? 0) + 1;
-  await setDocumentUploadState(session, currentState.id, { ...currentState, uploadAttemptCount } satisfies DocumentUploadState);
+  await getSessionStore().set(currentState.id, { ...currentState, uploadAttemptCount } satisfies DocumentUploadState);
   return uploadAttemptCount;
 }
 
-export async function finishDocumentUploadState({ id, params, session }: LoadStateArgs): Promise<DocumentUploadState> {
-  const currentState = await loadDocumentUploadState({ id, params, session });
+export async function finishDocumentUploadState({ id, params }: LoadStateArgs): Promise<DocumentUploadState> {
+  const currentState = await loadDocumentUploadState({ id, params });
 
   if (currentState.status === 'finished' || !currentState.documents.some((document) => document.status === 'uploaded') || currentState.documents.some((document) => document.status === 'pending')) {
     throw data(null, { status: 409 });
   }
 
   const finishedState: DocumentUploadState = { ...currentState, status: 'finished' };
-  await setDocumentUploadState(session, currentState.id, finishedState);
+  await getSessionStore().set(currentState.id, finishedState);
   return finishedState;
 }
 
 interface ClearStateArgs {
   id: string;
   params: DocumentUploadStateParams;
-  session: Session;
 }
 
 /**
  * Clears document upload state.
  * @param args - The arguments.
  */
-export async function clearDocumentUploadState({ id, params, session }: ClearStateArgs): Promise<void> {
+export async function clearDocumentUploadState({ id, params }: ClearStateArgs): Promise<void> {
   const log = createLogger('document-upload-route-helpers/clearDocumentUploadState');
-  const state = await loadDocumentUploadState({ id, params, session });
-  const sessionKey = getSessionKey(state.id);
-  await deleteDocumentUploadState(session, state.id);
-  log.debug('Document upload session state cleared', { [ATTR_CDCP_SESSION_KEY]: sessionKey, [ATTR_SESSION_ID]: session.id });
+  const state = await loadDocumentUploadState({ id, params });
+  const sessionStore = getSessionStore();
+  await sessionStore.delete(state.id);
+  log.debug('Document upload session state cleared', { [ATTR_CDCP_SESSION_KEY]: state.id, [ATTR_SESSION_ID]: sessionStore.sessionId });
 }
 
 export function getDocumentUploadFormUrl(id: string, params: DocumentUploadStateParams) {

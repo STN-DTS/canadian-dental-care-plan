@@ -60,7 +60,8 @@ export default defineConfig({
       INTEROP_DOCUMENT_UPLOAD_PROVIDER: 'mock',
       MOCK_AUTH_ALLOWED_REDIRECTS: `http://localhost:${port}/auth/callback/raoidc`,
       PORT: port,
-      SESSION_COOKIE_SECURE: 'false'
+      SESSION_COOKIE_SECURE: 'false',
+      SESSION_STORAGE_TYPE: process.env.SESSION_STORAGE_TYPE ?? 'memory',
     },
   },
 });

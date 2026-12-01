@@ -49,7 +49,7 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
 }
 
 export async function action({ context, params, request, url }: Route.ActionArgs) {
-  const { appContainer, session } = context.get(appContext);
+  const { appContainer } = context.get(appContext);
   const formData = await request.formData();
 
   const securityHandler = appContainer.get(TYPES.SecurityHandler);
@@ -102,11 +102,10 @@ export async function action({ context, params, request, url }: Route.ActionArgs
   });
 
   const id = randomUUID().toString();
-  await startStatusState({ id, session });
+  await startStatusState({ id });
   await saveStatusState({
     id,
     params,
-    session,
     state: {
       statusCheckResult: {
         statusId: Option.getOrUndefined(statusId),

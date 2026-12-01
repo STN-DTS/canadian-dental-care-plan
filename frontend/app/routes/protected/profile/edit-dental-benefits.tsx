@@ -10,7 +10,7 @@ import { AUDIT_EVENT_PAGE_VIEW_PROFILE_EDIT_DENTAL_BENEFITS, AUDIT_EVENT_UPDATE_
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { getClientApplication } from '~/.server/context/client-application-context';
-import { deleteClientApplicationState } from '~/.server/routes/data/client-application-storage';
+import { getSessionStorages } from '~/.server/context/session-storages-context';
 import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { transformFlattenedError } from '~/.server/utils/zod-utils';
 import { AppPageTitle } from '~/components/app-page-title';
@@ -116,7 +116,7 @@ export async function loader({ context, url }: Route.LoaderArgs) {
 }
 
 export async function action({ context, params, request, url }: Route.ActionArgs) {
-  const { appContainer, session } = context.get(appContext);
+  const { appContainer } = context.get(appContext);
   const formData = await request.formData();
 
   const clientApplication = getClientApplication(context);
@@ -212,7 +212,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
     provincialTerritorialSocialProgram: parsedProvincialTerritorialBenefitsResult.data.provincialTerritorialSocialProgram,
   });
 
-  await deleteClientApplicationState(session);
+  await getSessionStorages().clientApplication.delete();
   appContainer.get(TYPES.AuditService).createAudit(AUDIT_EVENT_UPDATE_DATA_PROFILE_EDIT_DENTAL_BENEFITS);
 
   return redirect(getPathById('protected/profile/dental-benefits', params));

@@ -2,8 +2,7 @@ import { Option } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
-import { deleteSessionStorage } from '~/.server/data/session-storage';
-import { deleteProtectedApplicationState, findProtectedApplicationState, setProtectedApplicationState } from '~/.server/routes/data/protected-application-storage';
+import { SessionStorageRegistry, createSessionStorageConfigs } from '~/.server/routes/data/session-storage-registry';
 import type { ProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
 import type { ServerEnv } from '~/.server/utils/env-utils';
@@ -12,8 +11,13 @@ import type { Session } from '~/.server/web/session';
 
 vi.mock(import('~/.server/utils/env-utils'), () => ({ getEnv: vi.fn() }));
 
+function createStorage(session: Session) {
+  return new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).forSession(session).protectedApplication;
+}
+
 describe('protected-application-storage', () => {
   beforeEach(() => {
+    deleteSingleton('sessionStore');
     deleteSingleton('stores');
     vi.mocked(getEnv).mockReturnValue(
       mock<ServerEnv>({
@@ -27,6 +31,7 @@ describe('protected-application-storage', () => {
   });
 
   afterEach(() => {
+    deleteSingleton('sessionStore');
     deleteSingleton('stores');
   });
 
@@ -41,12 +46,12 @@ describe('protected-application-storage', () => {
       children: [],
     } as ProtectedApplicationState;
 
-    await setProtectedApplicationState(session, 'flow-1', state);
+    await createStorage(session).set('flow-1', state);
     expect(session.initialize).toHaveBeenCalledOnce();
-    await expect(findProtectedApplicationState(session, 'flow-1')).resolves.toEqual(Option.some(state));
+    await expect(createStorage(session).find('flow-1')).resolves.toEqual(Option.some(state));
 
-    await deleteProtectedApplicationState(session, 'flow-1');
-    await expect(findProtectedApplicationState(session, 'flow-1')).resolves.toEqual(Option.none());
+    await createStorage(session).delete('flow-1');
+    await expect(createStorage(session).find('flow-1')).resolves.toEqual(Option.none());
   });
 
   it('cleans up stored entries when session storage is deleted', async () => {
@@ -60,9 +65,9 @@ describe('protected-application-storage', () => {
       children: [],
     } as ProtectedApplicationState;
 
-    await setProtectedApplicationState(session, 'flow-1', state);
-    await deleteSessionStorage('session-a');
+    await createStorage(session).set('flow-1', state);
+    await new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).delete('session-a');
 
-    await expect(findProtectedApplicationState(session, 'flow-1')).resolves.toEqual(Option.none());
+    await expect(createStorage(session).find('flow-1')).resolves.toEqual(Option.none());
   });
 });

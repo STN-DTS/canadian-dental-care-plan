@@ -8,7 +8,6 @@ import { ATTR_CDCP_APPLICATION_ID, ATTR_CDCP_REDIRECT_TARGET } from '~/.server/l
 import { getAllowedTypeOfApplication, isChildClientNumberValid, maritalStatusHasPartner } from '~/.server/routes/helpers/base-application-route-helpers';
 import { getChildrenState, getContextualAgeCategoryFromDate, getProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import type { ApplicationStateParams, ProtectedApplicationChildrenState, ProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
-import type { Session } from '~/.server/web/session';
 import { getPathById } from '~/utils/route-utils';
 import { isEmail } from '~/utils/string-utils';
 
@@ -19,7 +18,6 @@ type ProtectedApplicationRenewalFamilyState = OmitStrict<ProtectedApplicationSta
 interface LoadProtectedApplicationRenewalFamilyStateArgs {
   params: ApplicationStateParams;
   requestUrl: URL;
-  session: Session;
 }
 
 /**
@@ -27,10 +25,10 @@ interface LoadProtectedApplicationRenewalFamilyStateArgs {
  * @param args - The arguments.
  * @returns The loaded protected renewal family state.
  */
-export async function loadProtectedApplicationRenewalFamilyState({ params, requestUrl, session }: LoadProtectedApplicationRenewalFamilyStateArgs): Promise<ProtectedApplicationRenewalFamilyState> {
+export async function loadProtectedApplicationRenewalFamilyState({ params, requestUrl }: LoadProtectedApplicationRenewalFamilyStateArgs): Promise<ProtectedApplicationRenewalFamilyState> {
   const log = createLogger('protected-application-renewal-family-route-helpers/loadProtectedApplicationRenewalFamilyState');
   const { pathname } = requestUrl;
-  const applicationState = await getProtectedApplicationState({ params, session });
+  const applicationState = await getProtectedApplicationState({ params });
 
   if (applicationState.context !== 'renewal' || applicationState.typeOfApplication !== 'family') {
     throw redirect(getPathById('protected/application/$id/type-application', params));
@@ -62,7 +60,6 @@ export async function loadProtectedApplicationRenewalFamilyState({ params, reque
 interface LoadProtectedApplicationRenewalFamilyStateForReviewArgs {
   params: ApplicationStateParams;
   requestUrl: URL;
-  session: Session;
 }
 
 /**
@@ -70,8 +67,8 @@ interface LoadProtectedApplicationRenewalFamilyStateForReviewArgs {
  * @param args - The arguments.
  * @returns The validated family state.
  */
-export async function loadProtectedApplicationRenewalFamilyStateForReview({ params, requestUrl, session }: LoadProtectedApplicationRenewalFamilyStateForReviewArgs) {
-  const state = await loadProtectedApplicationRenewalFamilyState({ params, requestUrl, session });
+export async function loadProtectedApplicationRenewalFamilyStateForReview({ params, requestUrl }: LoadProtectedApplicationRenewalFamilyStateForReviewArgs) {
+  const state = await loadProtectedApplicationRenewalFamilyState({ params, requestUrl });
   return validateProtectedApplicationFamilyStateForReview({ params, state });
 }
 

@@ -7,7 +7,6 @@ import { invariant } from '@dts-stn/invariant';
 import { Trans, useTranslation } from 'react-i18next';
 import * as z from 'zod';
 
-import { appContext } from '~/.server/context/app-context';
 import { isChildOrYouth, isSinReserved } from '~/.server/routes/helpers/base-application-route-helpers';
 import { getPublicApplicantSin, getPublicApplicationState, getPublicChildrenSins, getPublicPartnerSin, getSingleChildState, savePublicApplicationState, validateApplicationFlow } from '~/.server/routes/helpers/public-application-route-helpers';
 import type { PublicApplicationChildInformationState, PublicApplicationChildSinState } from '~/.server/routes/helpers/public-application-route-helpers';
@@ -53,10 +52,9 @@ export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => {
 });
 
 export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { session } = context.get(appContext);
-  const state = await getPublicApplicationState({ params, session });
+  const state = await getPublicApplicationState({ params });
   validateApplicationFlow(state, params, ['full-children', 'full-family', 'simplified-children', 'simplified-family']);
-  const childState = await getSingleChildState({ params, session });
+  const childState = await getSingleChildState({ params });
 
   const t = await getFixedT(url, ['applicationSpokes', 'gcweb']);
 
@@ -93,13 +91,12 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
 }
 
 export async function action({ context, params, request, url }: Route.ActionArgs) {
-  const { session } = context.get(appContext);
-  const state = await getPublicApplicationState({ params, session });
+  const state = await getPublicApplicationState({ params });
   validateApplicationFlow(state, params, ['full-children', 'full-family', 'simplified-children', 'simplified-family']);
 
   const formData = await request.formData();
 
-  const childState = await getSingleChildState({ params, session });
+  const childState = await getSingleChildState({ params });
   const t = await getFixedT(url, 'applicationSpokes');
 
   // Form action Continue & Save
@@ -294,7 +291,6 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
   await savePublicApplicationState({
     params,
-    session,
     state: {
       children: state.children.map((child) => {
         if (child.id !== childState.id) {

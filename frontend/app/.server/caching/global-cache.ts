@@ -10,7 +10,7 @@ import { getGlobalCachePrefix } from '~/.server/caching/global-cache-config';
 import { lazyCache } from '~/.server/caching/lazy-cache';
 import { NodeRedisBus, nodeRedisBus } from '~/.server/caching/node-redis-bus';
 import { nodeRedisDriver } from '~/.server/caching/node-redis-driver';
-import type { RedisClient } from '~/.server/data/redis-client';
+import type { RedisClient } from '~/.server/data/redis/redis-client';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { deleteSingleton, hasSingleton, singleton } from '~/.server/utils/instance-registry';

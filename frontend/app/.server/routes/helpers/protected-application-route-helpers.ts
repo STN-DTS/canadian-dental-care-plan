@@ -8,6 +8,7 @@ import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating'
 import { Option } from 'effect';
 import type { ArrayElement, PickDeep, ReadonlyDeep } from 'type-fest';
 
+import { getSessionStorages } from '~/.server/context/session-storages-context';
 import type { ClientApplicationRenewalEligibleDto } from '~/.server/domain/dtos';
 import { createLogger } from '~/.server/logging';
 import {
@@ -20,7 +21,6 @@ import {
   ATTR_CDCP_SESSION_KEY,
 } from '~/.server/logging/log-attributes';
 import { countApplicationStateOutcome } from '~/.server/observability/application-state-metrics';
-import { deleteProtectedApplicationState, findProtectedApplicationState, setProtectedApplicationState } from '~/.server/routes/data/protected-application-storage';
 import type {
   BaseApplicationAddressDeclaredChangeState,
   BaseApplicationApplicantInformationState,
@@ -44,7 +44,6 @@ import { getEnv } from '~/.server/utils/env-utils';
 import { throwAppError } from '~/.server/utils/error-utils';
 import { getLocaleFromParams } from '~/.server/utils/locale-utils';
 import { getCdcpWebsiteApplyUrl } from '~/.server/utils/url-utils';
-import type { Session } from '~/.server/web/session';
 import { ErrorCodes } from '~/errors/error-codes';
 import { getAgeFromDateString, parseDateString, parseDateTimeString } from '~/utils/date-utils';
 import { generateId } from '~/utils/id-utils';
@@ -103,12 +102,13 @@ export type ProtectedApplicationTypeOfApplicationState = NonNullable<ProtectedAp
 export type ProtectedApplicationNewOrReturningMemberState = NonNullable<ProtectedApplicationState['newOrReturningMember']>;
 
 /**
- * Gets the protected application flow session key.
- * @param id - The protected application flow ID.
- * @returns The protected application flow session key.
+ * Gets the protected application store for the current session.
+ *
+ * @returns The protected application store for the current session.
  */
-function getSessionKey(id: string): ProtectedApplicationStateSessionKey {
-  return `protected-application-flow-${id}`;
+function getSessionStore() {
+  const sessionStorages = getSessionStorages();
+  return sessionStorages.protectedApplication;
 }
 
 export type ApplicationStateParams = {
@@ -118,7 +118,6 @@ export type ApplicationStateParams = {
 
 interface LoadStateArgs {
   params: ApplicationStateParams;
-  session: Session;
 }
 
 /**
@@ -126,25 +125,24 @@ interface LoadStateArgs {
  * @param args - The arguments.
  * @returns The protected application state.
  */
-export async function getProtectedApplicationState({ params, session }: LoadStateArgs): Promise<ProtectedApplicationState> {
+export async function getProtectedApplicationState({ params }: LoadStateArgs): Promise<ProtectedApplicationState> {
   const log = createLogger('protected-application-route-helpers/loadApplicationState');
   const locale = getLocaleFromParams(params);
   const cdcpWebsiteApplicationUrl = getCdcpWebsiteApplyUrl(locale);
+  const sessionStore = getSessionStore();
 
   if (!params.id) {
-    log.debug('Missing application flow ID; redirecting to CDCP application website', { [ATTR_SESSION_ID]: session.id });
+    log.debug('Missing application flow ID; redirecting to CDCP application website', { [ATTR_SESSION_ID]: sessionStore.sessionId });
     throw redirectDocument(cdcpWebsiteApplicationUrl);
   }
 
-  const sessionKey = getSessionKey(params.id);
-
-  const stateOption = await findProtectedApplicationState(session, params.id);
+  const stateOption = await sessionStore.find(params.id);
 
   if (Option.isNone(stateOption)) {
     countApplicationStateOutcome('protected', 'missing');
     log.debug('Application session state not found; redirecting to CDCP application website', {
-      [ATTR_CDCP_SESSION_KEY]: sessionKey,
-      [ATTR_SESSION_ID]: session.id,
+      [ATTR_CDCP_SESSION_KEY]: params.id,
+      [ATTR_SESSION_ID]: sessionStore.sessionId,
     });
     throw redirectDocument(cdcpWebsiteApplicationUrl);
   }
@@ -167,7 +165,6 @@ export async function getProtectedApplicationState({ params, session }: LoadStat
 
 interface SaveProtectedApplicationStateArgs {
   params: ApplicationStateParams;
-  session: Session;
   state: Partial<OmitStrict<ProtectedApplicationState, 'id' | 'lastUpdatedOn' | 'applicationYear' | 'context' | 'channelCode'>>;
 }
 
@@ -176,9 +173,9 @@ interface SaveProtectedApplicationStateArgs {
  * @param args - The arguments.
  * @returns The new protected application state.
  */
-export async function saveProtectedApplicationState({ params, session, state }: SaveProtectedApplicationStateArgs): Promise<ProtectedApplicationState> {
+export async function saveProtectedApplicationState({ params, state }: SaveProtectedApplicationStateArgs): Promise<ProtectedApplicationState> {
   const log = createLogger('protected-application-route-helpers/saveApplicationState');
-  const currentState = await getProtectedApplicationState({ params, session });
+  const currentState = await getProtectedApplicationState({ params });
 
   const newState = {
     ...currentState,
@@ -187,28 +184,26 @@ export async function saveProtectedApplicationState({ params, session, state }: 
     channelCode: 'protected', // Ensure channelCode remains 'protected' regardless of input to maintain state integrity
   } satisfies ProtectedApplicationState;
 
-  const sessionkey = getSessionKey(currentState.id);
-  await setProtectedApplicationState(session, currentState.id, newState);
-  log.debug('Application session state saved', { [ATTR_CDCP_SESSION_KEY]: sessionkey, [ATTR_SESSION_ID]: session.id });
+  const sessionStore = getSessionStore();
+  await sessionStore.set(currentState.id, newState);
+  log.debug('Application session state saved', { [ATTR_CDCP_SESSION_KEY]: currentState.id, [ATTR_SESSION_ID]: sessionStore.sessionId });
   return newState;
 }
 
 interface ClearStateArgs {
   params: ApplicationStateParams;
-  session: Session;
 }
 
 /**
  * Clears protected application state.
  * @param args - The arguments.
  */
-export async function clearProtectedApplicationState({ params, session }: ClearStateArgs): Promise<void> {
+export async function clearProtectedApplicationState({ params }: ClearStateArgs): Promise<void> {
   const log = createLogger('protected-application-route-helpers/clearApplicationState');
-  const { id } = await getProtectedApplicationState({ params, session });
-
-  const sessionKey = getSessionKey(id);
-  await deleteProtectedApplicationState(session, id);
-  log.debug('Application session state cleared', { [ATTR_CDCP_SESSION_KEY]: sessionKey, [ATTR_SESSION_ID]: session.id });
+  const { id } = await getProtectedApplicationState({ params });
+  const sessionStore = getSessionStore();
+  await sessionStore.delete(id);
+  log.debug('Application session state cleared', { [ATTR_CDCP_SESSION_KEY]: id, [ATTR_SESSION_ID]: sessionStore.sessionId });
 }
 
 interface StartProtectedApplicationStateArgs {
@@ -222,12 +217,6 @@ interface StartProtectedApplicationStateArgs {
    * provided when starting a renewal application, and can be omitted for intake applications.
    */
   clientApplication?: ClientApplicationRenewalEligibleDto;
-
-  /**
-   * The session object used to store the application state. This is required to initialize the state
-   * and should be provided when starting the application.
-   */
-  session: Session;
 }
 
 /**
@@ -239,7 +228,7 @@ interface StartProtectedApplicationStateArgs {
  * @param args - The arguments.
  * @returns The initialized protected application state.
  */
-export async function startProtectedApplicationState({ applicationYear, clientApplication, session }: StartProtectedApplicationStateArgs): Promise<ProtectedApplicationState> {
+export async function startProtectedApplicationState({ applicationYear, clientApplication }: StartProtectedApplicationStateArgs): Promise<ProtectedApplicationState> {
   const id = generateId();
   const context = isWithinRenewalPeriod() ? 'renewal' : 'intake';
 
@@ -260,7 +249,7 @@ export async function startProtectedApplicationState({ applicationYear, clientAp
   } satisfies ProtectedApplicationState;
 
   // Store the initial state in session storage
-  await setProtectedApplicationState(session, initialState.id, initialState);
+  await getSessionStore().set(initialState.id, initialState);
 
   return initialState;
 }
@@ -425,7 +414,6 @@ export function getInitialApplicationFlowUrl(applicationFlow: ApplicationFlow, p
 
 interface getSingleChildStateArgs {
   params: ApplicationStateParams & { childId: string };
-  session: Session;
 }
 
 /**
@@ -433,9 +421,9 @@ interface getSingleChildStateArgs {
  * @param args - The arguments.
  * @returns The loaded child state.
  */
-export async function getSingleChildState({ params, session }: getSingleChildStateArgs) {
+export async function getSingleChildState({ params }: getSingleChildStateArgs) {
   const log = createLogger('protected-application-route-helpers/ProtectedApplicationSingleChildState');
-  const applicationState = await getProtectedApplicationState({ params, session });
+  const applicationState = await getProtectedApplicationState({ params });
   const childId = params.childId;
   const childState = applicationState.children.find(({ id }) => id === childId);
 
@@ -443,7 +431,7 @@ export async function getSingleChildState({ params, session }: getSingleChildSta
     log.debug('Protected application child state not found', {
       [ATTR_CDCP_APPLICATION_ID]: applicationState.id,
       [ATTR_CDCP_APPLICATION_CHILD_ID]: childId,
-      [ATTR_SESSION_ID]: session.id,
+      [ATTR_SESSION_ID]: getSessionStore().sessionId,
     });
     throw data(null, { status: 404 });
   }
@@ -460,7 +448,6 @@ export async function getSingleChildState({ params, session }: getSingleChildSta
 
 interface RemoveChildStateArgs {
   params: ApplicationStateParams;
-  session: Session;
   childId: string;
 }
 
@@ -469,14 +456,14 @@ interface RemoveChildStateArgs {
  * @param args - The arguments.
  * @returns Metadata about the removed child: its zero-based index, one-based number, and derived full name (if available).
  */
-export async function removeChildState({ params, session, childId }: RemoveChildStateArgs) {
-  const applicationState = await getProtectedApplicationState({ params, session });
+export async function removeChildState({ params, childId }: RemoveChildStateArgs) {
+  const applicationState = await getProtectedApplicationState({ params });
   const removedIndex = applicationState.children.findIndex((child) => child.id === childId);
   const removedChild = applicationState.children[removedIndex];
   const childName = removedChild?.information ? `${removedChild.information.firstName} ${removedChild.information.lastName}` : undefined;
   const children = applicationState.children.filter((child) => child.id !== childId);
 
-  await saveProtectedApplicationState({ params, session, state: { children } });
+  await saveProtectedApplicationState({ params, state: { children } });
 
   return { removedIndex, childNumber: removedIndex + 1, childName };
 }

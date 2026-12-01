@@ -1,7 +1,8 @@
 import type { RouterContextProvider } from 'react-router';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
+import type { MockProxy } from 'vitest-mock-extended';
 
 import type { AppContainerProvider } from '~/.server/app-container-provider';
 import type { AuditService } from '~/.server/audit/audit-service';
@@ -9,15 +10,23 @@ import type { ClientConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { applicantContext } from '~/.server/context/applicant-context';
+import { getSessionStorages } from '~/.server/context/session-storages-context';
 import type { ApplicantDto } from '~/.server/domain/dtos';
 import type { LetterService, LetterTypeService } from '~/.server/domain/services';
-import { setLettersState } from '~/.server/routes/data/letters-storage';
+import type { SessionStorages } from '~/.server/routes/data/session-storage-registry';
 import type { IdToken, UserinfoToken } from '~/.server/utils/raoidc-utils';
 import type { Session } from '~/.server/web/session';
 import { loader } from '~/routes/protected/letters/index';
 
-vi.mock(import('~/.server/routes/data/letters-storage'));
+vi.mock(import('~/.server/context/session-storages-context'));
 vi.mock(import('~/.server/utils/locale-utils'));
+
+let lettersStorage: MockProxy<SessionStorages['letters']>;
+
+beforeEach(() => {
+  lettersStorage = mock<SessionStorages['letters']>();
+  vi.mocked(getSessionStorages).mockReturnValue(mock<SessionStorages>({ letters: lettersStorage }));
+});
 
 const applicant = {
   clientId: 'some-client-id',
@@ -85,7 +94,7 @@ describe('Letters Page', () => {
         url: new URL('http://localhost/letters?sort=desc'),
       });
 
-      expect(setLettersState).toHaveBeenCalledExactlyOnceWith(mockSession, response.letters);
+      expect(lettersStorage.set).toHaveBeenCalledExactlyOnceWith(response.letters);
       expect(response.letters).toHaveLength(3);
       expect(response.letters[2]?.id).toEqual('3');
       expect(response.letters[2]?.letterTypeId).toEqual('DEN');

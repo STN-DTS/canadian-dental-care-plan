@@ -5,7 +5,7 @@ import { createClient, createSentinel } from 'redis';
 import type { RedisClientType, RedisSentinelType } from 'redis';
 
 import type { ServerConfig } from '~/.server/configs';
-import { redisErrorType } from '~/.server/data/redis-error-type';
+import { redisErrorType } from '~/.server/data/redis/redis-error-type';
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_ERROR_CODE, ATTR_CDCP_RETRY_COUNT, ATTR_CDCP_RETRY_DELAY_MS } from '~/.server/logging/log-attributes';
 import { getEnv } from '~/.server/utils/env-utils';

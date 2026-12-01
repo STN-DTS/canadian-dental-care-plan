@@ -31,9 +31,9 @@ export const handle = {
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
 export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { appContainer, session } = context.get(appContext);
+  const { appContainer } = context.get(appContext);
 
-  const state = await loadProtectedApplicationIntakeChildState({ params, requestUrl: url, session });
+  const state = await loadProtectedApplicationIntakeChildState({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['intake-children']);
 
   const t = await getFixedT(url, ['protectedApplicationIntakeChild', 'gcweb']);

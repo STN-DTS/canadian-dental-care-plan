@@ -43,8 +43,8 @@ export const handle = {
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
 export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { appContainer, session } = context.get(appContext);
-  const state = await loadPublicApplicationSimplifiedAdultStateForReview({ params, requestUrl: url, session });
+  const { appContainer } = context.get(appContext);
+  const state = await loadPublicApplicationSimplifiedAdultStateForReview({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['simplified-adult']);
 
   const t = await getFixedT(url, ['applicationSimplifiedAdult', 'gcweb']);
@@ -70,8 +70,8 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
 }
 
 export const action = withActionAppError(async ({ context, params, request, url }: Route.ActionArgs) => {
-  const { appContainer, session } = context.get(appContext);
-  const state = await loadPublicApplicationSimplifiedAdultStateForReview({ params, requestUrl: url, session });
+  const { appContainer } = context.get(appContext);
+  const state = await loadPublicApplicationSimplifiedAdultStateForReview({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['simplified-adult']);
 
   const formData = await request.formData();
@@ -79,7 +79,7 @@ export const action = withActionAppError(async ({ context, params, request, url 
 
   const securityHandler = appContainer.get(TYPES.SecurityHandler);
   await securityHandler.validateHCaptchaResponse({ formData, request }, async () => {
-    await clearPublicApplicationState({ params, session });
+    await clearPublicApplicationState({ params });
     throw redirect(getPathById('public/unable-to-process-request', params));
   });
 
@@ -104,7 +104,7 @@ export const action = withActionAppError(async ({ context, params, request, url 
   const benefitApplicationDto = appContainer.get(TYPES.BenefitRenewalStateMapper).mapBenefitRenewalAdultStateToBenefitRenewalDto(state);
   const confirmationCode = await appContainer.get(TYPES.BenefitRenewalService).createPublicBenefitRenewal(benefitApplicationDto);
   const submissionInfo = { confirmationCode, submittedOn: Temporal.Now.instant().toString() };
-  await savePublicApplicationState({ params, session, state: { submitTerms: parsedDataResult.data, submissionInfo } });
+  await savePublicApplicationState({ params, state: { submitTerms: parsedDataResult.data, submissionInfo } });
 
   return redirect(getPathById('public/application/$id/simplified-adult/confirmation', params));
 });

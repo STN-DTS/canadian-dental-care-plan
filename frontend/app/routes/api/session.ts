@@ -1,18 +1,14 @@
 import { redirectDocument } from 'react-router';
 
 import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions';
-// Session attributes are currently incubating OpenTelemetry conventions.
 import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating';
 import * as z from 'zod';
 
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
-import { touchSessionStorage } from '~/.server/data/session-storage';
 import { createLogger } from '~/.server/logging';
-/**
- * An API route that can be used to perform actions with user's server-side session.
- */
 import { ATTR_CDCP_LOCALE } from '~/.server/logging/log-attributes';
+import { touchSessionStorage } from '~/.server/routes/data/session-storage';
 import { getApiSessionRedirectToUrl } from '~/.server/utils/api-session-utils';
 import { APP_LOCALES } from '~/utils/locale-utils';
 

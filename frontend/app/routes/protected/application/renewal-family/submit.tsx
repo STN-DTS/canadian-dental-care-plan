@@ -43,9 +43,9 @@ export const handle = {
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
 export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { appContainer, session } = context.get(appContext);
+  const { appContainer } = context.get(appContext);
 
-  const state = await loadProtectedApplicationRenewalFamilyStateForReview({ params, requestUrl: url, session });
+  const state = await loadProtectedApplicationRenewalFamilyStateForReview({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['renewal-family']);
 
   const t = await getFixedT(url, ['protectedApplicationRenewalFamily', 'gcweb']);
@@ -78,17 +78,17 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
 }
 
 export const action = withActionAppError(async ({ context, params, request, url }: Route.ActionArgs) => {
-  const { appContainer, session } = context.get(appContext);
+  const { appContainer } = context.get(appContext);
   const securityHandler = appContainer.get(TYPES.SecurityHandler);
 
-  const state = await loadProtectedApplicationRenewalFamilyStateForReview({ params, requestUrl: url, session });
+  const state = await loadProtectedApplicationRenewalFamilyStateForReview({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['renewal-family']);
 
   const formData = await request.formData();
   const t = await getFixedT(url, 'protectedApplicationRenewalFamily');
 
   await securityHandler.validateHCaptchaResponse({ formData, request }, async () => {
-    await clearProtectedApplicationState({ params, session });
+    await clearProtectedApplicationState({ params });
     throw redirect(getPathById('protected/unable-to-process-request', params));
   });
 
@@ -113,7 +113,7 @@ export const action = withActionAppError(async ({ context, params, request, url 
   const benefitApplicationDto = appContainer.get(TYPES.BenefitRenewalStateMapper).mapBenefitRenewalFamilyStateToBenefitRenewalDto(state);
   const confirmationCode = await appContainer.get(TYPES.BenefitRenewalService).createProtectedBenefitRenewal(benefitApplicationDto);
   const submissionInfo = { confirmationCode, submittedOn: Temporal.Now.instant().toString() };
-  await saveProtectedApplicationState({ params, session, state: { submitTerms: parsedDataResult.data, submissionInfo } });
+  await saveProtectedApplicationState({ params, state: { submitTerms: parsedDataResult.data, submissionInfo } });
 
   return redirect(getPathById('protected/application/$id/renewal-family/confirmation', params));
 });

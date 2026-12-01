@@ -3,7 +3,6 @@ import { redirect, useFetcher } from 'react-router';
 import { faChevronLeft } from '@fortawesome/free-solid-svg-icons';
 import { useTranslation } from 'react-i18next';
 
-import { appContext } from '~/.server/context/app-context';
 import { loadProtectedApplicationIntakeFamilyState } from '~/.server/routes/helpers/protected-application-intake-family-route-helpers';
 import { clearProtectedApplicationState, validateApplicationFlow } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getFixedT } from '~/.server/utils/locale-utils';
@@ -25,10 +24,8 @@ export const handle = {
 
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
-export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { session } = context.get(appContext);
-
-  const state = await loadProtectedApplicationIntakeFamilyState({ params, requestUrl: url, session });
+export async function loader({ params, url }: Route.LoaderArgs) {
+  const state = await loadProtectedApplicationIntakeFamilyState({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['intake-family']);
 
   const t = await getFixedT(url, ['protectedApplicationIntakeFamily', 'gcweb']);
@@ -38,15 +35,13 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   return { meta };
 }
 
-export async function action({ context, params, request, url }: Route.ActionArgs) {
-  const { session } = context.get(appContext);
-
-  const state = await loadProtectedApplicationIntakeFamilyState({ params, requestUrl: url, session });
+export async function action({ params, request, url }: Route.ActionArgs) {
+  const state = await loadProtectedApplicationIntakeFamilyState({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['intake-family']);
 
   const t = await getFixedT(url, 'protectedApplicationIntakeFamily');
 
-  await clearProtectedApplicationState({ params, session });
+  await clearProtectedApplicationState({ params });
 
   return redirect(t(($) => $.exitApplication.exitLink));
 }

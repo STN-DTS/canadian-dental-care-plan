@@ -43,7 +43,7 @@ describe('submitted upload lifecycle middleware', () => {
     const next = vi.fn().mockResolvedValue(response);
 
     await expect(guard(args, next)).resolves.toBe(response);
-    expect(loadDocumentUploadState).toHaveBeenCalledExactlyOnceWith({ id: uploadId, params: args.params, session: args.context.get(appContext).session });
+    expect(loadDocumentUploadState).toHaveBeenCalledExactlyOnceWith({ id: uploadId, params: args.params });
     expect(next).toHaveBeenCalledOnce();
   });
 

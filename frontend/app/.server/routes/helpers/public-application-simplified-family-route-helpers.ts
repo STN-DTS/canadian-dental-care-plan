@@ -9,7 +9,6 @@ import { getAllowedTypeOfApplication, isChildClientNumberValid } from '~/.server
 import { getChildrenState, getContextualAgeCategoryFromDate, getPublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import type { ApplicationStateParams, PublicApplicationChildrenState, PublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
-import type { Session } from '~/.server/web/session';
 import { getPathById } from '~/utils/route-utils';
 import { isEmail } from '~/utils/string-utils';
 
@@ -20,7 +19,6 @@ type PublicApplicationRenewalFamilyState = OmitStrict<PublicApplicationState, 'c
 interface LoadPublicApplicationSimplifiedFamilyStateArgs {
   params: ApplicationStateParams;
   requestUrl: URL;
-  session: Session;
 }
 
 /**
@@ -28,10 +26,10 @@ interface LoadPublicApplicationSimplifiedFamilyStateArgs {
  * @param args - The arguments.
  * @returns The loaded public simplified family state.
  */
-export async function loadPublicApplicationSimplifiedFamilyState({ params, requestUrl, session }: LoadPublicApplicationSimplifiedFamilyStateArgs) {
+export async function loadPublicApplicationSimplifiedFamilyState({ params, requestUrl }: LoadPublicApplicationSimplifiedFamilyStateArgs) {
   const log = createLogger('public-application-simplified-family-route-helpers/loadPublicApplicationSimplifiedFamilyState');
   const { pathname } = requestUrl;
-  const applicationState = await getPublicApplicationState({ params, session });
+  const applicationState = await getPublicApplicationState({ params });
 
   if (applicationState.inputModel !== 'simplified' || applicationState.typeOfApplication !== 'family') {
     throw redirect(getPathById('public/application/$id/type-application', params));
@@ -63,7 +61,6 @@ export async function loadPublicApplicationSimplifiedFamilyState({ params, reque
 interface LoadPublicApplicationSimplifiedFamilyStateForReviewArgs {
   params: ApplicationStateParams;
   requestUrl: URL;
-  session: Session;
 }
 
 /**
@@ -71,8 +68,8 @@ interface LoadPublicApplicationSimplifiedFamilyStateForReviewArgs {
  * @param args - The arguments.
  * @returns The validated family state.
  */
-export async function loadPublicApplicationSimplifiedFamilyStateForReview({ params, requestUrl, session }: LoadPublicApplicationSimplifiedFamilyStateForReviewArgs) {
-  const state = await loadPublicApplicationSimplifiedFamilyState({ params, requestUrl, session });
+export async function loadPublicApplicationSimplifiedFamilyStateForReview({ params, requestUrl }: LoadPublicApplicationSimplifiedFamilyStateForReviewArgs) {
+  const state = await loadPublicApplicationSimplifiedFamilyState({ params, requestUrl });
   return validatePublicApplicationFamilyStateForReview({ params, state });
 }
 

@@ -36,8 +36,8 @@ export const handle = {
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
 export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { appContainer, session } = context.get(appContext);
-  const state = await loadPublicApplicationFullAdultState({ params, requestUrl: url, session });
+  const { appContainer } = context.get(appContext);
+  const state = await loadPublicApplicationFullAdultState({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['full-adult']);
 
   const t = await getFixedT(url, ['applicationFullAdult', 'gcweb']);
@@ -106,14 +106,13 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   };
 }
 
-export async function action({ context, params, request, url }: Route.ActionArgs) {
-  const { session } = context.get(appContext);
-  const state = await loadPublicApplicationFullAdultState({ params, requestUrl: url, session });
+export async function action({ params, request, url }: Route.ActionArgs) {
+  const state = await loadPublicApplicationFullAdultState({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['full-adult']);
 
   const t = await getFixedT(url, 'applicationFullAdult');
 
-  await clearPublicApplicationState({ params, session });
+  await clearPublicApplicationState({ params });
 
   return redirect(t(($) => $.confirm.exitLink));
 }

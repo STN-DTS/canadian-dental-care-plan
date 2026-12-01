@@ -5,6 +5,7 @@ import { RouterContextProvider } from 'react-router';
 import { Option } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
+import type { MockProxy } from 'vitest-mock-extended';
 
 import type { AuditService } from '~/.server/audit/audit-service';
 import { TYPES } from '~/.server/constants';
@@ -13,13 +14,32 @@ import type { AppContext } from '~/.server/context/app-context';
 import { applicantContext } from '~/.server/context/applicant-context';
 import type { ApplicantDto, LetterDto } from '~/.server/domain/dtos';
 import type { LetterService, LetterTypeService } from '~/.server/domain/services';
-import { findLettersState, setLettersState } from '~/.server/routes/data/letters-storage';
+import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
+import { getSessionStorage } from '~/.server/routes/data/session-storage';
+import type { SessionStorages } from '~/.server/routes/data/session-storage-registry';
 import { getLocale } from '~/.server/utils/locale-utils';
 import type { Session } from '~/.server/web/session';
 import { loader } from '~/routes/protected/letters/$id.download';
 
-vi.mock(import('~/.server/routes/data/letters-storage'));
+vi.mock(import('~/.server/routes/data/session-storage'));
 vi.mock(import('~/.server/utils/locale-utils'));
+
+let lettersStorage: MockProxy<SessionStorages['letters']>;
+
+beforeEach(() => {
+  lettersStorage = mock<SessionStorages['letters']>();
+  vi.mocked(getSessionStorage).mockReturnValue(mock<SessionStorages>({ letters: lettersStorage }));
+});
+
+async function loadWithRequestContext(args: Parameters<typeof loader>[0]) {
+  const response = await contextStorageMiddleware(args, async () => await loader(args));
+
+  if (!(response instanceof Response)) {
+    throw new Error('Expected a response');
+  }
+
+  return response;
+}
 
 describe('protected/letters/$id.download loader', () => {
   const session = mock<Session>({ id: 'session-a' });
@@ -41,7 +61,7 @@ describe('protected/letters/$id.download loader', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(getLocale).mockReturnValue('en');
-    vi.mocked(setLettersState).mockResolvedValue();
+    lettersStorage.set.mockResolvedValue();
     appContainer.get.calledWith(TYPES.LetterService).mockReturnValue(letterService);
     appContainer.get.calledWith(TYPES.LetterTypeService).mockReturnValue(letterTypeService);
     appContainer.get.calledWith(TYPES.AuditService).mockReturnValue(auditService);
@@ -51,32 +71,33 @@ describe('protected/letters/$id.download loader', () => {
   });
 
   it('serves the PDF from cached letters without refetching the list', async () => {
-    vi.mocked(findLettersState).mockResolvedValue(Option.some([letter]));
+    lettersStorage.find.mockResolvedValue(Option.some([letter]));
 
-    const response = await loader(createArgs('letter-1'));
+    const response = await loadWithRequestContext(createArgs('letter-1'));
 
     expect(response.status).toBe(200);
     expect(response.headers.get('Content-Type')).toBe('application/pdf');
     expect(letterService.findLettersByClientId).not.toHaveBeenCalled();
-    expect(setLettersState).not.toHaveBeenCalled();
+    expect(lettersStorage.set).not.toHaveBeenCalled();
   });
 
   it('refetches and re-caches letters when the cache has expired', async () => {
-    vi.mocked(findLettersState).mockResolvedValue(Option.none());
+    lettersStorage.find.mockResolvedValue(Option.none());
     letterService.findLettersByClientId.mockResolvedValue([letter, { id: 'ignored', letterTypeId: 'unknown', date: '2026-07-01' }]);
 
-    const response = await loader(createArgs('letter-1'));
+    const response = await loadWithRequestContext(createArgs('letter-1'));
 
     expect(response.status).toBe(200);
     expect(letterService.findLettersByClientId).toHaveBeenCalledExactlyOnceWith({ clientId: 'client-123', sortOrder: 'desc' });
-    expect(setLettersState).toHaveBeenCalledExactlyOnceWith(session, [letter]);
+    expect(lettersStorage.set).toHaveBeenCalledExactlyOnceWith([letter]);
+    expect(getSessionStorage).toHaveBeenCalledExactlyOnceWith(session);
   });
 
   it('throws 404 when the requested letter does not belong to the user after refetch', async () => {
-    vi.mocked(findLettersState).mockResolvedValue(Option.none());
+    lettersStorage.find.mockResolvedValue(Option.none());
     letterService.findLettersByClientId.mockResolvedValue([letter]);
 
-    await expect(loader(createArgs('other-letter'))).rejects.toMatchObject({ init: { status: 404 } });
+    await expect(loadWithRequestContext(createArgs('other-letter'))).rejects.toMatchObject({ init: { status: 404 } });
     expect(letterService.getPdfByLetterId).not.toHaveBeenCalled();
   });
 });

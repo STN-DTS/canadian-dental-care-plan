@@ -8,9 +8,8 @@ import type { ApplicantDto, ClientApplicationDto, ProgramApplicantDto } from '~/
 import type { ApplicantService, ClientApplicationService, ClientEligibilityService, ProgramApplicantService } from '~/.server/domain/services';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
-import { findApplicantState, setApplicantState } from '~/.server/routes/data/applicant-storage';
-import { findClientApplicationState, setClientApplicationState } from '~/.server/routes/data/client-application-storage';
-import { findProgramApplicantState, setProgramApplicantState } from '~/.server/routes/data/program-applicant-storage';
+import { getSessionStorage } from '~/.server/routes/data/session-storage';
+import type { SessionStorages } from '~/.server/routes/data/session-storage-registry';
 import { DefaultSecurityHandler } from '~/.server/routes/security';
 import type { ValidateRequestMethodParams } from '~/.server/routes/security';
 import { getClientIpAddress } from '~/.server/utils/ip-address-utils';
@@ -19,10 +18,19 @@ import type { Session } from '~/.server/web/session';
 import type { HCaptchaValidator, RaoidcSessionValidator } from '~/.server/web/validators';
 import type { FeatureName } from '~/utils/env-utils';
 
-vi.mock(import('~/.server/routes/data/applicant-storage'));
-vi.mock(import('~/.server/routes/data/client-application-storage'));
-vi.mock(import('~/.server/routes/data/program-applicant-storage'));
+vi.mock(import('~/.server/routes/data/session-storage'));
 vi.mock(import('~/.server/utils/ip-address-utils'));
+
+let applicantStorage: MockProxy<SessionStorages['applicant']>;
+let programApplicantStorage: MockProxy<SessionStorages['programApplicant']>;
+let clientApplicationStorage: MockProxy<SessionStorages['clientApplication']>;
+
+beforeEach(() => {
+  applicantStorage = mock<SessionStorages['applicant']>();
+  programApplicantStorage = mock<SessionStorages['programApplicant']>();
+  clientApplicationStorage = mock<SessionStorages['clientApplication']>();
+  vi.mocked(getSessionStorage).mockReturnValue(mock<SessionStorages>({ applicant: applicantStorage, programApplicant: programApplicantStorage, clientApplication: clientApplicationStorage }));
+});
 
 describe('DefaultSecurityHandler', () => {
   let mockLogger: MockProxy<Logger>;
@@ -260,7 +268,7 @@ describe('DefaultSecurityHandler', () => {
     it('should throw a redirect response to data-unavailable if no client application is found', async () => {
       const mockSession = mock<Session>();
       mockSession.id = 'session-id';
-      vi.mocked(findClientApplicationState).mockResolvedValue(Option.none());
+      clientApplicationStorage.find.mockResolvedValue(Option.none());
       const userInfoToken = mock<UserinfoToken>({ sin: '123456789', sub: 'user-id' });
       mockSession.find.calledWith('userInfoToken').mockReturnValue(Option.some(userInfoToken));
 
@@ -274,14 +282,14 @@ describe('DefaultSecurityHandler', () => {
       expect(error).toBeInstanceOf(Response);
       expect((error as Response).status).toBe(302);
       expect((error as Response).headers.get('Location')).toBe('/en/protected/data-unavailable');
-      expect(setClientApplicationState).not.toHaveBeenCalled();
+      expect(clientApplicationStorage.set).not.toHaveBeenCalled();
     });
 
     // added test for the new redirectUrl option
     it('should throw a redirect response to the custom redirectUrl if no client application is found', async () => {
       const mockSession = mock<Session>();
       mockSession.id = 'session-id';
-      vi.mocked(findClientApplicationState).mockResolvedValue(Option.none());
+      clientApplicationStorage.find.mockResolvedValue(Option.none());
       const userInfoToken = mock<UserinfoToken>({ sin: '123456789', sub: 'user-id' });
       mockSession.find.calledWith('userInfoToken').mockReturnValue(Option.some(userInfoToken));
 
@@ -301,7 +309,7 @@ describe('DefaultSecurityHandler', () => {
     it('should return and cache the client application if found', async () => {
       const mockSession = mock<Session>();
       mockSession.id = 'session-id';
-      vi.mocked(findClientApplicationState).mockResolvedValue(Option.none());
+      clientApplicationStorage.find.mockResolvedValue(Option.none());
       const userInfoToken = mock<UserinfoToken>({ sin: '123456789', sub: 'user-id' });
       mockSession.find.calledWith('userInfoToken').mockReturnValue(Option.some(userInfoToken));
 
@@ -323,7 +331,8 @@ describe('DefaultSecurityHandler', () => {
 
       const clientApplication = await securityHandler.requireClientApplication({ requestUrl: mockRequestUrl, params, session: mockSession });
       expect(clientApplication).toBe(mockClientApplication);
-      expect(setClientApplicationState).toHaveBeenCalledExactlyOnceWith(mockSession, mockClientApplication, undefined);
+      expect(clientApplicationStorage.set).toHaveBeenCalledExactlyOnceWith(mockClientApplication, undefined);
+      expect(getSessionStorage).toHaveBeenCalledWith(mockSession);
     });
 
     it('should return a cached client application from session storage without querying the service', async () => {
@@ -332,7 +341,7 @@ describe('DefaultSecurityHandler', () => {
       const userInfoToken = mock<UserinfoToken>({ sin: '123456789', sub: 'user-id' });
       mockSession.find.calledWith('userInfoToken').mockReturnValue(Option.some(userInfoToken));
       const cached = mock<ClientApplicationDto>({ applicantInformation: { clientId: 'client-id', clientNumber: 'client-number' } });
-      vi.mocked(findClientApplicationState).mockResolvedValue(Option.some(cached));
+      clientApplicationStorage.find.mockResolvedValue(Option.some(cached));
 
       const result = await securityHandler.requireClientApplication({
         requestUrl: new URL('https://localhost:3000/en/protected-page'),
@@ -342,7 +351,7 @@ describe('DefaultSecurityHandler', () => {
 
       expect(result).toBe(cached);
       expect(mockClientApplicationService.findClientApplicationBySin).not.toHaveBeenCalled();
-      expect(setClientApplicationState).not.toHaveBeenCalled();
+      expect(clientApplicationStorage.set).not.toHaveBeenCalled();
     });
   });
 
@@ -350,7 +359,7 @@ describe('DefaultSecurityHandler', () => {
     it('should return and cache an applicant without an assigned type', async () => {
       const mockSession = mock<Session>();
       mockSession.id = 'session-id';
-      vi.mocked(findApplicantState).mockResolvedValue(Option.none());
+      applicantStorage.find.mockResolvedValue(Option.none());
       const userInfoToken = mock<UserinfoToken>({ sin: '123456789', sub: 'user-id' });
       mockSession.find.calledWith('userInfoToken').mockReturnValue(Option.some(userInfoToken));
 
@@ -366,14 +375,14 @@ describe('DefaultSecurityHandler', () => {
       expect(result).toBe(applicant);
       expect(mockApplicantService.findApplicantBySin).toHaveBeenCalledWith({ sin: '123456789' });
       expect(mockProgramApplicantService.findProgramApplicantBySin).not.toHaveBeenCalled();
-      expect(setApplicantState).toHaveBeenCalledWith(mockSession, applicant);
+      expect(applicantStorage.set).toHaveBeenCalledWith(applicant);
     });
 
     it('should return a cached applicant from session storage', async () => {
       const mockSession = mock<Session>();
       mockSession.id = 'session-id';
       const applicant = mock<ApplicantDto>({ clientNumber: 'client-number' });
-      vi.mocked(findApplicantState).mockResolvedValue(Option.some(applicant));
+      applicantStorage.find.mockResolvedValue(Option.some(applicant));
       const userInfoToken = mock<UserinfoToken>({ sin: '123456789', sub: 'user-id' });
       mockSession.find.calledWith('userInfoToken').mockReturnValue(Option.some(userInfoToken));
 
@@ -392,7 +401,7 @@ describe('DefaultSecurityHandler', () => {
     it('should return an applicant with an assigned type', async () => {
       const session = mock<Session>();
       session.id = 'session-id';
-      vi.mocked(findProgramApplicantState).mockResolvedValue(Option.none());
+      programApplicantStorage.find.mockResolvedValue(Option.none());
       const userInfoToken = mock<UserinfoToken>({ sin: '123456789', sub: 'user-id' });
       session.find.calledWith('userInfoToken').mockReturnValue(Option.some(userInfoToken));
       const programApplicant = mock<ProgramApplicantDto>({ applicantType: '775170000' });
@@ -406,7 +415,7 @@ describe('DefaultSecurityHandler', () => {
 
       expect(result).toBe(programApplicant);
       expect(mockProgramApplicantService.findProgramApplicantBySin).toHaveBeenCalledWith({ sin: '123456789' });
-      expect(setProgramApplicantState).toHaveBeenCalledWith(session, programApplicant);
+      expect(programApplicantStorage.set).toHaveBeenCalledWith(programApplicant);
     });
 
     it('should return a program applicant from session storage', async () => {
@@ -415,7 +424,7 @@ describe('DefaultSecurityHandler', () => {
       const userInfoToken = mock<UserinfoToken>({ sin: '123456789', sub: 'user-id' });
       session.find.calledWith('userInfoToken').mockReturnValue(Option.some(userInfoToken));
       const programApplicant = mock<ProgramApplicantDto>({ applicantType: '775170000' });
-      vi.mocked(findProgramApplicantState).mockResolvedValue(Option.some(programApplicant));
+      programApplicantStorage.find.mockResolvedValue(Option.some(programApplicant));
 
       const result = await securityHandler.requireProgramApplicant({
         requestUrl: new URL('https://localhost:3000/en/protected/application'),
@@ -430,7 +439,7 @@ describe('DefaultSecurityHandler', () => {
     it('should redirect when no program applicant is found', async () => {
       const session = mock<Session>();
       session.id = 'session-id';
-      vi.mocked(findProgramApplicantState).mockResolvedValue(Option.none());
+      programApplicantStorage.find.mockResolvedValue(Option.none());
       const userInfoToken = mock<UserinfoToken>({ sin: '123456789', sub: 'user-id' });
       session.find.calledWith('userInfoToken').mockReturnValue(Option.some(userInfoToken));
       mockProgramApplicantService.findProgramApplicantBySin.mockResolvedValue(Option.none());

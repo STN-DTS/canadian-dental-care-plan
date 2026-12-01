@@ -2,8 +2,7 @@ import { Option } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
-import { deleteSessionStorage } from '~/.server/data/session-storage';
-import { deleteDocumentUploadState, findDocumentUploadState, setDocumentUploadState } from '~/.server/routes/data/document-upload-storage';
+import { SessionStorageRegistry, createSessionStorageConfigs } from '~/.server/routes/data/session-storage-registry';
 import type { DocumentUploadState } from '~/.server/routes/helpers/document-upload-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
 import type { ServerEnv } from '~/.server/utils/env-utils';
@@ -12,8 +11,13 @@ import type { Session } from '~/.server/web/session';
 
 vi.mock(import('~/.server/utils/env-utils'), () => ({ getEnv: vi.fn() }));
 
+function createStorage(session: Session) {
+  return new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).forSession(session).documentUpload;
+}
+
 describe('document-upload-storage', () => {
   beforeEach(() => {
+    deleteSingleton('sessionStore');
     deleteSingleton('stores');
     vi.mocked(getEnv).mockReturnValue(
       mock<ServerEnv>({
@@ -27,6 +31,7 @@ describe('document-upload-storage', () => {
   });
 
   afterEach(() => {
+    deleteSingleton('sessionStore');
     deleteSingleton('stores');
   });
 
@@ -34,21 +39,21 @@ describe('document-upload-storage', () => {
     const session = mock<Session>({ id: 'session-a' });
     const state: DocumentUploadState = { id: 'flow-1', status: 'initialized', documents: [] };
 
-    await setDocumentUploadState(session, 'flow-1', state);
+    await createStorage(session).set('flow-1', state);
     expect(session.initialize).toHaveBeenCalledOnce();
-    await expect(findDocumentUploadState(session, 'flow-1')).resolves.toEqual(Option.some(state));
+    await expect(createStorage(session).find('flow-1')).resolves.toEqual(Option.some(state));
 
-    await deleteDocumentUploadState(session, 'flow-1');
-    await expect(findDocumentUploadState(session, 'flow-1')).resolves.toEqual(Option.none());
+    await createStorage(session).delete('flow-1');
+    await expect(createStorage(session).find('flow-1')).resolves.toEqual(Option.none());
   });
 
   it('cleans up stored entries when session storage is deleted', async () => {
     const session = mock<Session>({ id: 'session-a' });
     const state: DocumentUploadState = { id: 'flow-1', status: 'initialized', documents: [] };
 
-    await setDocumentUploadState(session, 'flow-1', state);
-    await deleteSessionStorage('session-a');
+    await createStorage(session).set('flow-1', state);
+    await new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).delete('session-a');
 
-    await expect(findDocumentUploadState(session, 'flow-1')).resolves.toEqual(Option.none());
+    await expect(createStorage(session).find('flow-1')).resolves.toEqual(Option.none());
   });
 });

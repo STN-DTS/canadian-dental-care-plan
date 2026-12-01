@@ -1,14 +1,31 @@
+import { RouterContextProvider } from 'react-router';
+
 import { Option } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
+import { appContext } from '~/.server/context/app-context';
+import type { AppContext } from '~/.server/context/app-context';
+import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
 import { countApplicationStateOutcome } from '~/.server/observability/application-state-metrics';
-import { findProtectedApplicationState, setProtectedApplicationState } from '~/.server/routes/data/protected-application-storage';
-import { findPublicApplicationState, setPublicApplicationState } from '~/.server/routes/data/public-application-storage';
-import { getProtectedApplicationState, isWithinRenewalPeriod as isProtectedRenewalPeriod, saveProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
+import { getSessionStorage } from '~/.server/routes/data/session-storage';
+import {
+  clearProtectedApplicationState,
+  getProtectedApplicationState,
+  getSingleChildState as getProtectedSingleChildState,
+  isWithinRenewalPeriod as isProtectedRenewalPeriod,
+  removeChildState as removeProtectedChildState,
+  saveProtectedApplicationState,
+} from '~/.server/routes/helpers/protected-application-route-helpers';
 import type { ProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
-import { getPublicApplicationState, isWithinRenewalPeriod as isPublicRenewalPeriod, savePublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
+import { loadPublicApplicationFullAdultState, loadPublicApplicationFullAdultStateForReview } from '~/.server/routes/helpers/public-application-full-adult-route-helpers';
+import { loadPublicApplicationFullChildState, loadPublicApplicationFullChildStateForReview } from '~/.server/routes/helpers/public-application-full-child-route-helpers';
+import { loadPublicApplicationFullFamilyState, loadPublicApplicationFullFamilyStateForReview } from '~/.server/routes/helpers/public-application-full-family-route-helpers';
+import { clearPublicApplicationState, getPublicApplicationState, getSingleChildState, isWithinRenewalPeriod as isPublicRenewalPeriod, removeChildState, savePublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import type { PublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
+import { loadPublicApplicationSimplifiedAdultState, loadPublicApplicationSimplifiedAdultStateForReview } from '~/.server/routes/helpers/public-application-simplified-adult-route-helpers';
+import { loadPublicApplicationSimplifiedChildState, loadPublicApplicationSimplifiedChildStateForReview } from '~/.server/routes/helpers/public-application-simplified-child-route-helpers';
+import { loadPublicApplicationSimplifiedFamilyState, loadPublicApplicationSimplifiedFamilyStateForReview } from '~/.server/routes/helpers/public-application-simplified-family-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
 import type { ServerEnv } from '~/.server/utils/env-utils';
 import { deleteSingleton } from '~/.server/utils/instance-registry';
@@ -18,10 +35,23 @@ vi.mock(import('~/.server/observability/application-state-metrics'), () => ({ co
 vi.mock(import('~/.server/utils/env-utils'), () => ({ getEnv: vi.fn() }));
 vi.mock(import('~/.server/utils/url-utils'), () => ({ getCdcpWebsiteApplyUrl: vi.fn(() => 'https://example.com/apply') }));
 
+async function inRequestScope<T>(session: Session, fn: () => Promise<T>): Promise<T> {
+  const context = new RouterContextProvider();
+  context.set(appContext, { appContainer: mock<AppContext['appContainer']>(), session });
+  const url = new URL('https://localhost/en/application');
+  let result!: T;
+  await contextStorageMiddleware({ context, params: {}, request: new Request(url), url, pattern: '' }, async () => {
+    result = await fn();
+    return new Response();
+  });
+  return result;
+}
+
 beforeEach(() => {
+  deleteSingleton('sessionStore');
   deleteSingleton('stores');
   vi.mocked(countApplicationStateOutcome).mockClear();
-  vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T12:00:00Z') });
+  vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T12:00:00Z').epochMilliseconds });
   vi.mocked(getEnv).mockReturnValue(
     mock<ServerEnv>({
       RENEWAL_PERIOD_START_DATE: '2026-06-01T00:00:00.000Z',
@@ -37,6 +67,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  deleteSingleton('sessionStore');
   deleteSingleton('stores');
 });
 
@@ -82,29 +113,101 @@ describe('public application time boundaries', () => {
 
   it('extends state TTL on read and treats it as missing once idle past session storage TTL', async () => {
     const session = mock<Session>({ id: 'session' });
-    await setPublicApplicationState(session, 'flow', baseState);
-    const args = { params: { id: 'flow', lang: 'en' }, session };
+    await getSessionStorage(session).publicApplication.set('flow', baseState);
+    const args = { params: { id: 'flow', lang: 'en' } };
 
     // TTL is SESSION_EXPIRES_SECONDS (1200s) + SESSION_STORAGE_TTL_OFFSET_SECONDS (60s) = 1260s.
     // Reading just before expiry slides the TTL forward by another 1260s.
     vi.advanceTimersByTime(1_259_999);
-    await expect(getPublicApplicationState(args)).resolves.toMatchObject({ lastUpdatedOn: baseState.lastUpdatedOn });
+    await expect(inRequestScope(session, async () => await getPublicApplicationState(args))).resolves.toMatchObject({ lastUpdatedOn: baseState.lastUpdatedOn });
 
     vi.advanceTimersByTime(2);
-    await expect(getPublicApplicationState(args)).resolves.toMatchObject({ lastUpdatedOn: baseState.lastUpdatedOn });
+    await expect(inRequestScope(session, async () => await getPublicApplicationState(args))).resolves.toMatchObject({ lastUpdatedOn: baseState.lastUpdatedOn });
 
     // Going idle past the full 1260s TTL without reading evicts the state.
     vi.advanceTimersByTime(1_260_001);
-    await expect(getPublicApplicationState(args)).rejects.toThrow();
-    await expect(findPublicApplicationState(session, 'flow')).resolves.toEqual(Option.none());
+    await expect(inRequestScope(session, async () => await getPublicApplicationState(args))).rejects.toThrow();
+    await expect(getSessionStorage(session).publicApplication.find('flow')).resolves.toEqual(Option.none());
     expect(countApplicationStateOutcome).toHaveBeenCalledExactlyOnceWith('public', 'missing');
   });
 
   it('counts state missing from storage', async () => {
     const session = mock<Session>({ id: 'session' });
 
-    await expect(getPublicApplicationState({ params: { id: 'flow', lang: 'en' }, session })).rejects.toThrow();
+    await expect(inRequestScope(session, async () => await getPublicApplicationState({ params: { id: 'flow', lang: 'en' } }))).rejects.toThrow();
     expect(countApplicationStateOutcome).toHaveBeenCalledExactlyOnceWith('public', 'missing');
+  });
+
+  it('reads, updates, and clears only the current request session', async () => {
+    const firstSession = mock<Session>({ id: 'first-session' });
+    const secondSession = mock<Session>({ id: 'second-session' });
+    const firstStore = getSessionStorage(firstSession).publicApplication;
+    const secondStore = getSessionStorage(secondSession).publicApplication;
+    const children = [{ id: 'first-child' }, { id: 'second-child' }];
+    const secondState = { ...baseState, children, email: 'second@example.test' };
+    const params = { id: 'flow', lang: 'en' };
+
+    await firstStore.set('flow', { ...baseState, children, email: 'first@example.test' });
+    await secondStore.set('flow', secondState);
+
+    await inRequestScope(firstSession, async () => {
+      await expect(getPublicApplicationState({ params })).resolves.toMatchObject({ email: 'first@example.test' });
+      await expect(getSingleChildState({ params: { ...params, childId: 'first-child' } })).resolves.toMatchObject({ id: 'first-child', childNumber: 1, isNew: true });
+      await expect(removeChildState({ params, childId: 'first-child' })).resolves.toMatchObject({ removedIndex: 0, childNumber: 1 });
+      await expect(getPublicApplicationState({ params })).resolves.toMatchObject({ children: [{ id: 'second-child' }] });
+      await expect(savePublicApplicationState({ params, state: { email: 'updated@example.test' } })).resolves.toMatchObject({ email: 'updated@example.test' });
+      await clearPublicApplicationState({ params });
+    });
+
+    await expect(firstStore.find('flow')).resolves.toEqual(Option.none());
+    await expect(secondStore.find('flow')).resolves.toEqual(Option.some(secondState));
+  });
+
+  it.each([
+    { inputModel: 'full', typeOfApplication: 'adult', load: loadPublicApplicationFullAdultState, review: loadPublicApplicationFullAdultStateForReview },
+    { inputModel: 'full', typeOfApplication: 'children', load: loadPublicApplicationFullChildState, review: loadPublicApplicationFullChildStateForReview },
+    { inputModel: 'full', typeOfApplication: 'family', load: loadPublicApplicationFullFamilyState, review: loadPublicApplicationFullFamilyStateForReview },
+    { inputModel: 'simplified', typeOfApplication: 'adult', load: loadPublicApplicationSimplifiedAdultState, review: loadPublicApplicationSimplifiedAdultStateForReview },
+    { inputModel: 'simplified', typeOfApplication: 'children', load: loadPublicApplicationSimplifiedChildState, review: loadPublicApplicationSimplifiedChildStateForReview },
+    { inputModel: 'simplified', typeOfApplication: 'family', load: loadPublicApplicationSimplifiedFamilyState, review: loadPublicApplicationSimplifiedFamilyStateForReview },
+  ] as const)('loads $inputModel $typeOfApplication flow state from the active request', async ({ inputModel, typeOfApplication, load, review }) => {
+    const firstSession = mock<Session>({ id: 'first-session' });
+    const secondSession = mock<Session>({ id: 'second-session' });
+    const clientApplication = {
+      applicationYearId: '1',
+      applicantInformation: { firstName: 'Test', lastName: 'Applicant', socialInsuranceNumber: '', clientId: 'client', clientNumber: 'client' },
+      children: [],
+      communicationPreferences: {},
+      contactInformation: { mailingAddress: { address: 'Test', city: 'Test', country: 'CA' } },
+      dateOfBirth: '2000-01-01',
+      typeOfApplication,
+      eligibleClientNumbers: [],
+      inputModel: 'simplified',
+      applicationCategoryCodeName: 'Renewal',
+    } satisfies NonNullable<PublicApplicationState['clientApplication']>;
+    const state = {
+      ...baseState,
+      context: inputModel === 'simplified' ? 'renewal' : 'intake',
+      inputModel,
+      typeOfApplication,
+      clientApplication: inputModel === 'simplified' ? clientApplication : undefined,
+    } satisfies PublicApplicationState;
+    const requests = [
+      { session: firstSession, email: 'first@example.test' },
+      { session: secondSession, email: 'second@example.test' },
+    ];
+    const args = { params: { id: 'flow', lang: 'en' }, requestUrl: new URL('https://localhost/en/application/flow/your-application') };
+
+    await Promise.all(requests.map(async ({ session, email }) => await getSessionStorage(session).publicApplication.set('flow', { ...state, email })));
+    await Promise.all(
+      requests.map(
+        async ({ session, email }) =>
+          await inRequestScope(session, async () => {
+            await expect(load(args)).resolves.toMatchObject({ email, inputModel, typeOfApplication });
+            await expect(review(args)).rejects.toMatchObject({ status: 302 });
+          }),
+      ),
+    );
   });
 });
 
@@ -120,26 +223,50 @@ describe('protected application time boundaries', () => {
 
   it('extends state TTL on read and treats it as missing once idle past session storage TTL', async () => {
     const session = mock<Session>({ id: 'session' });
-    await setProtectedApplicationState(session, 'flow', baseState);
-    const args = { params: { id: 'flow', lang: 'en' }, session };
+    await getSessionStorage(session).protectedApplication.set('flow', baseState);
+    const args = { params: { id: 'flow', lang: 'en' } };
 
     vi.advanceTimersByTime(1_259_999);
-    await expect(getProtectedApplicationState(args)).resolves.toMatchObject({ lastUpdatedOn: baseState.lastUpdatedOn });
+    await expect(inRequestScope(session, async () => await getProtectedApplicationState(args))).resolves.toMatchObject({ lastUpdatedOn: baseState.lastUpdatedOn });
 
     vi.advanceTimersByTime(2);
-    await expect(getProtectedApplicationState(args)).resolves.toMatchObject({ lastUpdatedOn: baseState.lastUpdatedOn });
+    await expect(inRequestScope(session, async () => await getProtectedApplicationState(args))).resolves.toMatchObject({ lastUpdatedOn: baseState.lastUpdatedOn });
 
     vi.advanceTimersByTime(1_260_001);
-    await expect(getProtectedApplicationState(args)).rejects.toThrow();
-    await expect(findProtectedApplicationState(session, 'flow')).resolves.toEqual(Option.none());
+    await expect(inRequestScope(session, async () => await getProtectedApplicationState(args))).rejects.toThrow();
+    await expect(getSessionStorage(session).protectedApplication.find('flow')).resolves.toEqual(Option.none());
     expect(countApplicationStateOutcome).toHaveBeenCalledExactlyOnceWith('protected', 'missing');
   });
 
   it('counts state missing from storage', async () => {
     const session = mock<Session>({ id: 'session' });
 
-    await expect(getProtectedApplicationState({ params: { id: 'flow', lang: 'en' }, session })).rejects.toThrow();
+    await expect(inRequestScope(session, async () => await getProtectedApplicationState({ params: { id: 'flow', lang: 'en' } }))).rejects.toThrow();
     expect(countApplicationStateOutcome).toHaveBeenCalledExactlyOnceWith('protected', 'missing');
+  });
+
+  it('reads, updates, and clears only the current request session', async () => {
+    const firstSession = mock<Session>({ id: 'first-session' });
+    const secondSession = mock<Session>({ id: 'second-session' });
+    const firstStore = getSessionStorage(firstSession).protectedApplication;
+    const secondStore = getSessionStorage(secondSession).protectedApplication;
+    const children = [{ id: 'first-child' }, { id: 'second-child' }];
+    const secondState = { ...baseState, children, email: 'second@example.test' };
+    const params = { id: 'flow', lang: 'en' };
+
+    await firstStore.set('flow', { ...baseState, children, email: 'first@example.test' });
+    await secondStore.set('flow', secondState);
+
+    await inRequestScope(firstSession, async () => {
+      await expect(getProtectedApplicationState({ params })).resolves.toMatchObject({ email: 'first@example.test' });
+      await expect(getProtectedSingleChildState({ params: { ...params, childId: 'first-child' } })).resolves.toMatchObject({ id: 'first-child', childNumber: 1, isNew: true });
+      await expect(removeProtectedChildState({ params, childId: 'first-child' })).resolves.toMatchObject({ removedIndex: 0, childNumber: 1 });
+      await expect(saveProtectedApplicationState({ params, state: { email: 'updated@example.test' } })).resolves.toMatchObject({ email: 'updated@example.test', children: [{ id: 'second-child' }] });
+      await clearProtectedApplicationState({ params });
+    });
+
+    await expect(firstStore.find('flow')).resolves.toEqual(Option.none());
+    await expect(secondStore.find('flow')).resolves.toEqual(Option.some(secondState));
   });
 });
 
@@ -159,13 +286,13 @@ describe('successful submission persistence within TTL buffer', () => {
       children: [],
     } as PublicApplicationState;
     const session = mock<Session>({ id: 'session' });
-    await setPublicApplicationState(session, 'flow', state);
+    await getSessionStorage(session).publicApplication.set('flow', state);
     vi.advanceTimersByTime(1_210_000);
 
-    const result = await savePublicApplicationState({ params: { id: 'flow', lang: 'en' }, session, state: { submissionInfo } });
+    const result = await inRequestScope(session, async () => await savePublicApplicationState({ params: { id: 'flow', lang: 'en' }, state: { submissionInfo } }));
 
     expect(result.submissionInfo).toEqual(submissionInfo);
-    expect(Option.getOrUndefined(await findPublicApplicationState(session, 'flow'))).toMatchObject({ submissionInfo });
+    expect(Option.getOrUndefined(await getSessionStorage(session).publicApplication.find('flow'))).toMatchObject({ submissionInfo });
   });
 
   it('saves protected submission information during the TTL offset window past SESSION_EXPIRES_SECONDS', async () => {
@@ -178,12 +305,12 @@ describe('successful submission persistence within TTL buffer', () => {
       children: [],
     } as ProtectedApplicationState;
     const session = mock<Session>({ id: 'session' });
-    await setProtectedApplicationState(session, 'flow', state);
+    await getSessionStorage(session).protectedApplication.set('flow', state);
     vi.advanceTimersByTime(1_210_000);
 
-    const result = await saveProtectedApplicationState({ params: { id: 'flow', lang: 'en' }, session, state: { submissionInfo } });
+    const result = await inRequestScope(session, async () => await saveProtectedApplicationState({ params: { id: 'flow', lang: 'en' }, state: { submissionInfo } }));
 
     expect(result.submissionInfo).toEqual(submissionInfo);
-    expect(Option.getOrUndefined(await findProtectedApplicationState(session, 'flow'))).toMatchObject({ submissionInfo });
+    expect(Option.getOrUndefined(await getSessionStorage(session).protectedApplication.find('flow'))).toMatchObject({ submissionInfo });
   });
 });

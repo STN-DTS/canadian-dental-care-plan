@@ -4,14 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 
-import { deleteSessionStorage } from '~/.server/data/session-storage';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
+import { deleteSessionStorage } from '~/.server/routes/data/session-storage';
 import { ExpressSession, NoopSession } from '~/.server/web/session';
 import type { SessionKey } from '~/.server/web/session';
 
-vi.mock(import('~/.server/data/session-storage'), () => ({
-  createSessionStorage: vi.fn(),
+vi.mock(import('~/.server/routes/data/session-storage'), () => ({
   deleteSessionStorage: vi.fn().mockResolvedValue(undefined),
 }));
 

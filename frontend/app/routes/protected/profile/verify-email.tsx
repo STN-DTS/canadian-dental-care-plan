@@ -12,11 +12,9 @@ import { AUDIT_EVENT_PAGE_VIEW_PROFILE_VERIFY_EMAIL, AUDIT_EVENT_UPDATE_DATA_PRO
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { getClientApplication } from '~/.server/context/client-application-context';
-import { deleteClientApplicationState } from '~/.server/routes/data/client-application-storage';
-import { deleteProfileEmailAddressFlowState, findProfileEmailAddressFlowState, setProfileEmailAddressFlowState } from '~/.server/routes/data/profile-email-address-flow-storage';
+import { getSessionStorages } from '~/.server/context/session-storages-context';
 import { getFixedT } from '~/.server/utils/locale-utils';
 import { transformFlattenedError } from '~/.server/utils/zod-utils';
-import type { Session } from '~/.server/web/session';
 import { AppPageTitle } from '~/components/app-page-title';
 import { ProtectedBreadcrumbs } from '~/components/breadcrumbs';
 import { Button, ButtonLink } from '~/components/buttons';
@@ -47,8 +45,8 @@ const FORM_ACTION = {
   submit: 'submit',
 } as const;
 
-async function requireProfileEmailAddressFlowState({ session, params }: { session: Session; params: Route.LoaderArgs['params'] }) {
-  const profileEmailAddressFlowState = Option.getOrElse(await findProfileEmailAddressFlowState(session), () => {
+async function requireProfileEmailAddressFlowState(params: Route.LoaderArgs['params']) {
+  const profileEmailAddressFlowState = Option.getOrElse(await getSessionStorages().profileEmailAddressFlow.find(), () => {
     throw redirect(getPathById('protected/profile/contact-information', params));
   });
   return profileEmailAddressFlowState;
@@ -75,10 +73,10 @@ function LayoutBreadcrumbs(): JSX.Element {
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
 export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { appContainer, session } = context.get(appContext);
+  const { appContainer } = context.get(appContext);
   getClientApplication(context);
 
-  const profileEmailAddressFlowState = await requireProfileEmailAddressFlowState({ session, params });
+  const profileEmailAddressFlowState = await requireProfileEmailAddressFlowState(params);
 
   const t = await getFixedT(url, ['protectedProfile', 'gcweb']);
   const meta = {
@@ -111,7 +109,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
   const clientApplication = getClientApplication(context);
 
-  const profileEmailAddressFlowState = await requireProfileEmailAddressFlowState({ session, params });
+  const profileEmailAddressFlowState = await requireProfileEmailAddressFlowState(params);
 
   const userInfoToken = session.get('userInfoToken');
   invariant(userInfoToken.sub, 'Expected userInfoToken.sub to be defined');
@@ -128,7 +126,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
   if (formAction === FORM_ACTION.request) {
     const newVerificationCode = verificationCodeService.createVerificationCode();
 
-    await setProfileEmailAddressFlowState(session, {
+    await getSessionStorages().profileEmailAddressFlow.set({
       ...profileEmailAddressFlowState,
       verificationCode: newVerificationCode,
       verificationAttempts: 0,
@@ -169,7 +167,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
   if (parsedDataResult.data.verificationCode !== profileEmailAddressFlowState.verificationCode) {
     const updatedAttempts = profileEmailAddressFlowState.verificationAttempts + 1;
 
-    await setProfileEmailAddressFlowState(session, {
+    await getSessionStorages().profileEmailAddressFlow.set({
       ...profileEmailAddressFlowState,
       verificationAttempts: updatedAttempts,
     });
@@ -195,7 +193,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
   }
 
   // Clear the flow state and invalidate cached client application so the next page shows updated data
-  await Promise.all([deleteProfileEmailAddressFlowState(session), deleteClientApplicationState(session)]);
+  await Promise.all([getSessionStorages().profileEmailAddressFlow.delete(), getSessionStorages().clientApplication.delete()]);
 
   // Redirect based on context
   if (profileEmailAddressFlowState.context === 'communication-preferences') {
