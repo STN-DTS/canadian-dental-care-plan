@@ -63,7 +63,7 @@ export default function ViewCommunicationPreferences({ loaderData, params }: Rou
     <>
       <AppPageTitle>{t(($) => $.communicationPreferences.pageTitle)}</AppPageTitle>
       <div className="max-w-prose space-y-10">
-        <ContextualAlert type="warning" id="application-on-hold-alert">
+        <ContextualAlert type="warning">
           <p>{t(($) => $.applicationOnHoldAlert)}</p>
         </ContextualAlert>
         <DefinitionList border>
