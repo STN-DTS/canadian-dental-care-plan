@@ -47,9 +47,9 @@ To add a namespace:
 Choose the namespace options as follows:
 
 - **Namespace**: use a static uppercase name such as `STATUS`. It must not contain `:`. Define each namespace once in `SessionStorageRegistry` so its options remain consistent.
-- **`slidingTtl: true`**: use it for active multi-step flows. Each successful `find()` extends the entry's TTL, so users are not timed out while reading pages or retrying failed form submissions.
-- **`slidingTtl: false`** (default): use it for caches of third-party data. Entries expire on a fixed TTL and are fetched again on a miss.
-- **`ttlSeconds`**: optional override of the default TTL for the namespace.
+- **`storageType: 'sliding'`**: use it for active multi-step flows. Each successful `find()` extends the entry's TTL, so users are not timed out while reading pages or retrying failed form submissions.
+- **`storageType: 'fixed'`** (default): use it for caches of third-party data. Entries expire on a fixed TTL and are fetched again on a miss.
+- **`ttlSeconds`**: optional override of the default TTL for `fixed` namespaces.
 - **`fixedKey: SINGLE_ENTRY_KEY`**: use it when the namespace holds one entry per session. `set()` then rejects other keys, and `touchSession()` refreshes that field without listing the hash first. Leave it unset for namespaces keyed at runtime, such as flow ids.
 - **Values**: values must be JSON-compatible. `find()` returns a deeply readonly, frozen copy. Create a new object rather than mutating it. Properties set to `undefined` are dropped when the value is saved.
 
@@ -57,17 +57,17 @@ Choose the namespace options as follows:
 
 Namespace options are declared in `createSessionStorageConfigs()`.
 
-| Store                     | Namespace               | TTL            | Sliding | Notes                                                                    |
-| ------------------------- | ----------------------- | -------------- | ------- | ------------------------------------------------------------------------ |
-| `publicApplication`       | `PUBLIC_APPLICATION`    | Session + 300s | Yes     | Public application flow                                                  |
-| `protectedApplication`    | `PROTECTED_APPLICATION` | Session + 300s | Yes     | Protected application flow                                               |
-| `status`                  | `STATUS`                | Session + 300s | Yes     | Public status checker                                                    |
-| `documentUpload`          | `DOCUMENT_UPLOAD`       | Session + 300s | Yes     | Protected document upload                                                |
-| `profileEmailAddressFlow` | `PROFILE_EMAIL_ADDRESS` | Session + 300s | Yes     | Profile email verification                                               |
-| `applicant`               | `APPLICANT`             | Session + 300s | No      | Fetched again from Power Platform on a miss                              |
-| `programApplicant`        | `PROGRAM_APPLICANT`     | Session + 300s | No      | Fetched again from Power Platform on a miss                              |
-| `letters`                 | `LETTERS`               | Session + 300s | No      | Fetched and cached again when a download misses                          |
-| `clientApplication`       | `CLIENT_APPLICATION`    | 300s override  | No      | Keyed by `applicationYearId ?? 'default'`; cleared after profile updates |
+| Store                     | Namespace               | TTL           | Sliding | Notes                                                                    |
+| ------------------------- | ----------------------- | ------------- | ------- | ------------------------------------------------------------------------ |
+| `publicApplication`       | `PUBLIC_APPLICATION`    | Session + 60s | Yes     | Public application flow                                                  |
+| `protectedApplication`    | `PROTECTED_APPLICATION` | Session + 60s | Yes     | Protected application flow                                               |
+| `status`                  | `STATUS`                | Session + 60s | Yes     | Public status checker                                                    |
+| `documentUpload`          | `DOCUMENT_UPLOAD`       | Session + 60s | Yes     | Protected document upload                                                |
+| `profileEmailAddressFlow` | `PROFILE_EMAIL_ADDRESS` | Session + 60s | Yes     | Profile email verification                                               |
+| `applicant`               | `APPLICANT`             | Session + 60s | No      | Fetched again from Power Platform on a miss                              |
+| `programApplicant`        | `PROGRAM_APPLICANT`     | Session + 60s | No      | Fetched again from Power Platform on a miss                              |
+| `letters`                 | `LETTERS`               | Session + 60s | No      | Fetched and cached again when a download misses                          |
+| `clientApplication`       | `CLIENT_APPLICATION`    | 300s override | No      | Keyed by `applicationYearId ?? 'default'`; cleared after profile updates |
 
 ## How it works
 
@@ -104,9 +104,10 @@ Expired fields are invisible and removed by Redis; a hash disappears when its la
 
 ### Expiry
 
-The default TTL is `SESSION_EXPIRES_SECONDS + SESSION_STORAGE_TTL_OFFSET_SECONDS`, which is 25 minutes with the default settings. The 5-minute offset lets a submission that starts near the end of the session finish and reach the confirmation page. Expiry relies only on the backend's TTL; `lastUpdatedOn` in application state is kept only for debugging.
+Both Express Redis sessions and session-scoped storage compute their base TTL through [`calculateSessionTtlSeconds`](../../app/.server/data/session-storage.ts):
 
-The Express Redis store's fallback TTL is `Math.ceil(SESSION_EXPIRES_SECONDS * 1.05)`: a 5% clock-drift allowance rounded up to whole seconds, so a 15-second session uses 16 seconds rather than the invalid Redis TTL `15.75`. If the cookie has an expiry, `connect-redis` instead uses its remaining lifetime, also rounded up to whole seconds. Session-state stores keep millisecond precision, rounding up only after converting seconds to milliseconds.
+- **Express Redis session:** `Math.ceil(SESSION_EXPIRES_SECONDS * 1.05)` — a 5% clock-drift allowance rounded up to whole seconds (21 minutes / 1260s by default; 16s for a 15-second session rather than the invalid Redis TTL `15.75`). If the cookie has an expiry, `connect-redis` instead uses its remaining lifetime, also rounded up to whole seconds.
+- **Session-scoped storage:** `Math.ceil(SESSION_EXPIRES_SECONDS * 1.05) + SESSION_STORAGE_TTL_OFFSET_SECONDS` — 22 minutes (1320s) with the default settings, ensuring session storage never expires before the Express session even when the offset is `0`. The 1-minute offset lets a submission that starts near the end of the session finish and reach the confirmation page. Expiry relies only on the backend's TTL; `lastUpdatedOn` in application state is kept only for debugging. Session-state stores keep millisecond precision, rounding up only after converting seconds to milliseconds.
 
 ### Express session lifecycle ([`session.ts`](../../app/.server/web/session.ts))
 
@@ -140,7 +141,7 @@ Redis failures reject; they never look like a missing key. Failed initialization
 | `SESSION_STORAGE_TYPE`                           | `memory`   | Backend: `memory` or `redis`                      |
 | `SESSION_KEY_PREFIX`                             | `SESSION:` | Base key prefix, shared with `connect-redis`      |
 | `SESSION_EXPIRES_SECONDS`                        | `1200`     | Express session lifetime                          |
-| `SESSION_STORAGE_TTL_OFFSET_SECONDS`             | `300`      | Added to the session lifetime for the default TTL |
+| `SESSION_STORAGE_TTL_OFFSET_SECONDS`             | `60`       | Added to the session lifetime for the default TTL |
 | `SESSION_STORAGE_MEMORY_MAX_SIZE`                | `1000`     | Memory backend entry limit                        |
 | `SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS` | `300`      | TTL for `CLIENT_APPLICATION`                      |
 

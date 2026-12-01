@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'v
 import { mock } from 'vitest-mock-extended';
 
 import { getRedisClient } from '~/.server/data/redis/redis-client';
+import { calculateSessionTtlSeconds } from '~/.server/data/session-storage';
 import { SessionStorageImpl } from '~/.server/data/session-storage-impl';
 import { getEnv } from '~/.server/utils/env-utils';
 import type { ServerEnv } from '~/.server/utils/env-utils';
@@ -84,7 +85,7 @@ describe('session-storage', () => {
     expect(() => new SessionStorageImpl('ns:a')).toThrow('without namespace separators');
   });
 
-  it('expires entries after SESSION_EXPIRES_SECONDS plus SESSION_STORAGE_TTL_OFFSET_SECONDS without extending on find by default', async () => {
+  it('expires entries after the drift-adjusted session TTL plus offset without extending on find by default', async () => {
     vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z').epochMilliseconds });
     const client = new FakeRedisClient();
     vi.mocked(getRedisClient).mockResolvedValue(client as never);
@@ -99,8 +100,9 @@ describe('session-storage', () => {
     );
     const storage = new SessionStorageImpl<{ value: string }>('applicant');
 
+    // ceil(1 * 1.05) + 2 = 4s
     await storage.set('session-a', 'flow-1', { value: 'temporary' });
-    vi.advanceTimersByTime(2_999);
+    vi.advanceTimersByTime(3_999);
     await expect(storage.find('session-a', 'flow-1')).resolves.toEqual(Option.some({ value: 'temporary' }));
     expect(client.hGetEx).not.toHaveBeenCalled();
     expect(client.hpExpire).not.toHaveBeenCalled();
@@ -109,7 +111,7 @@ describe('session-storage', () => {
     await expect(storage.find('session-a', 'flow-1')).resolves.toEqual(Option.none());
   });
 
-  it('extends only the read entry on find when slidingTtl is enabled', async () => {
+  it('extends only the read entry on find when storageType is sliding', async () => {
     vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z').epochMilliseconds });
     const client = new FakeRedisClient();
     vi.mocked(getRedisClient).mockResolvedValue(client as never);
@@ -122,18 +124,19 @@ describe('session-storage', () => {
         SESSION_STORAGE_MEMORY_MAX_SIZE: 1000,
       }),
     );
-    const storage = new SessionStorageImpl<{ value: string }>('public-application', { slidingTtl: true });
+    const storage = new SessionStorageImpl<{ value: string }>('public-application', { storageType: 'sliding' });
 
+    // ceil(2 * 1.05) + 1 = 4s
     await storage.set('sid-1', 'flow-1', { value: 'active' });
     await storage.set('sid-1', 'flow-2', { value: 'idle' });
 
-    // Reading at t=2s atomically extends only flow-1's field (HGETEX) to t=5s.
+    // Reading at t=2s atomically extends only flow-1's field (HGETEX) to t=6s.
     vi.advanceTimersByTime(2_000);
     await expect(storage.find('sid-1', 'flow-1')).resolves.toEqual(Option.some({ value: 'active' }));
-    expect(client.hGetEx).toHaveBeenCalledExactlyOnceWith('SESSION:sid-1:STATE:PUBLIC_APPLICATION', 'flow-1', { expiration: { type: 'PX', value: 3_000 } });
+    expect(client.hGetEx).toHaveBeenCalledExactlyOnceWith('SESSION:sid-1:STATE:PUBLIC_APPLICATION', 'flow-1', { expiration: { type: 'PX', value: 4_000 } });
 
-    // At t=4s, flow-1 outlives its original 3s TTL while flow-2 has expired.
-    vi.advanceTimersByTime(2_000);
+    // At t=5s, flow-1 outlives its original 4s TTL while flow-2 has expired.
+    vi.advanceTimersByTime(3_000);
     await expect(storage.find('sid-1', 'flow-2')).resolves.toEqual(Option.none());
     await client.set('SESSION:sid-1', 'express-session');
     await storage.deleteSession('sid-1');
@@ -153,7 +156,7 @@ describe('session-storage', () => {
         SESSION_STORAGE_MEMORY_MAX_SIZE: 1000,
       }),
     );
-    const storage = new SessionStorageImpl<{ value: string }>('profile-email-address', { slidingTtl: true, fixedKey: 'current' });
+    const storage = new SessionStorageImpl<{ value: string }>('profile-email-address', { storageType: 'sliding', fixedKey: 'current' });
 
     await storage.set('sid-1', 'current', { value: 'pending' });
     await expect(storage.find('sid-1', 'current')).resolves.toEqual(Option.some({ value: 'pending' }));
@@ -163,7 +166,7 @@ describe('session-storage', () => {
 
     await storage.touchSession('sid-1');
     expect(client.hKeys).not.toHaveBeenCalled();
-    expect(client.hpExpire).toHaveBeenCalledExactlyOnceWith('SESSION:sid-1:STATE:PROFILE_EMAIL_ADDRESS', 'current', 70_000);
+    expect(client.hpExpire).toHaveBeenCalledExactlyOnceWith('SESSION:sid-1:STATE:PROFILE_EMAIL_ADDRESS', 'current', 73_000);
 
     await storage.deleteSession('sid-1');
     expect([...client.hashes.keys()]).toEqual([]);
@@ -181,8 +184,8 @@ describe('session-storage', () => {
         SESSION_STORAGE_MEMORY_MAX_SIZE: 1000,
       }),
     );
-    const keyed = new SessionStorageImpl<{ value: string }>('client-application', { ttlSeconds: 5 });
-    const fixed = new SessionStorageImpl<{ value: string }>('applicant', { fixedKey: 'current' });
+    const keyed = new SessionStorageImpl<{ value: string }>('client-application', { storageType: 'fixed', ttlSeconds: 5 });
+    const fixed = new SessionStorageImpl<{ value: string }>('applicant', { storageType: 'fixed', fixedKey: 'current' });
     await keyed.set('sid-1', 'default', { value: 'cached' });
     await fixed.set('sid-1', 'current', { value: 'cached' });
 
@@ -195,7 +198,7 @@ describe('session-storage', () => {
   it('honors a per-namespace ttlSeconds override independently of the session TTL', async () => {
     vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z').epochMilliseconds });
     const defaultStorage = new SessionStorageImpl<{ value: string }>('public-application');
-    const shortStorage = new SessionStorageImpl<{ value: string }>('client-application', { ttlSeconds: 2 });
+    const shortStorage = new SessionStorageImpl<{ value: string }>('client-application', { storageType: 'fixed', ttlSeconds: 2 });
 
     await defaultStorage.set('session-a', 'flow-1', { value: 'long' });
     await shortStorage.set('session-a', 'default', { value: 'short' });
@@ -217,7 +220,7 @@ describe('session-storage', () => {
         SESSION_STORAGE_MEMORY_MAX_SIZE: 1000,
       }),
     );
-    const storage = new SessionStorageImpl<{ value: string }>('public-application', { slidingTtl: true });
+    const storage = new SessionStorageImpl<{ value: string }>('public-application', { storageType: 'sliding' });
 
     await storage.set('session-a', 'flow-1', { value: 'keep' });
     await storage.set('session-a', 'flow-2', { value: 'drop' });
@@ -248,7 +251,7 @@ describe('session-storage', () => {
     await storage.set('sid-1', 'flow-1', { value: 'hello' });
     await storage.set('sid-1', 'flow-2', { value: 'world' });
 
-    expect(client.hSetEx).toHaveBeenLastCalledWith('SESSION:sid-1:STATE:PUBLIC_APPLICATION', ['flow-2', '{"value":"world"}'], { expiration: { type: 'PX', value: 70_000 } });
+    expect(client.hSetEx).toHaveBeenLastCalledWith('SESSION:sid-1:STATE:PUBLIC_APPLICATION', ['flow-2', '{"value":"world"}'], { expiration: { type: 'PX', value: 73_000 } });
     expect([...client.values.keys()]).toEqual([]);
     expect([...client.hashes.keys()]).toEqual(['SESSION:sid-1:STATE:PUBLIC_APPLICATION']);
     expect([...(client.hashes.get('SESSION:sid-1:STATE:PUBLIC_APPLICATION')?.keys() ?? [])]).toEqual(['flow-1', 'flow-2']);
@@ -271,19 +274,19 @@ describe('session-storage', () => {
       }),
     );
 
-    const dashedStorage = new SessionStorageImpl<{ value: string }>('document-upload-v2', { slidingTtl: true });
-    const canonicalStorage = new SessionStorageImpl<{ value: string }>('DOCUMENT_UPLOAD_V2', { slidingTtl: true });
+    const dashedStorage = new SessionStorageImpl<{ value: string }>('document-upload-v2', { storageType: 'sliding' });
+    const canonicalStorage = new SessionStorageImpl<{ value: string }>('DOCUMENT_UPLOAD_V2', { storageType: 'sliding' });
     await dashedStorage.set('sid-1', 'flow-1', { value: 'active' });
 
     expect([...client.hashes.keys()]).toEqual(['SESSION:sid-1:STATE:DOCUMENT_UPLOAD_V2']);
     await expect(canonicalStorage.find('sid-1', 'flow-1')).resolves.toEqual(Option.some({ value: 'active' }));
-    expect(client.hGetEx).toHaveBeenCalledExactlyOnceWith('SESSION:sid-1:STATE:DOCUMENT_UPLOAD_V2', 'flow-1', { expiration: { type: 'PX', value: 70_000 } });
+    expect(client.hGetEx).toHaveBeenCalledExactlyOnceWith('SESSION:sid-1:STATE:DOCUMENT_UPLOAD_V2', 'flow-1', { expiration: { type: 'PX', value: 73_000 } });
   });
 
   it('keeps namespace options scoped to each instance', async () => {
     vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z').epochMilliseconds });
-    const short = new SessionStorageImpl<{ value: string }>('shared', { ttlSeconds: 2 });
-    const long = new SessionStorageImpl<{ value: string }>('shared', { ttlSeconds: 5 });
+    const short = new SessionStorageImpl<{ value: string }>('shared', { storageType: 'fixed', ttlSeconds: 2 });
+    const long = new SessionStorageImpl<{ value: string }>('shared', { storageType: 'fixed', ttlSeconds: 5 });
 
     await short.set('session-a', 'flow', { value: 'short' });
     await long.set('session-b', 'flow', { value: 'long' });
@@ -306,16 +309,16 @@ describe('session-storage', () => {
         SESSION_STORAGE_MEMORY_MAX_SIZE: 1000,
       }),
     );
-    const storage = new SessionStorageImpl<{ value: string }>('public-application', { slidingTtl: true });
+    const storage = new SessionStorageImpl<{ value: string }>('public-application', { storageType: 'sliding' });
     const hashKey = 'SESSION:sid-1:STATE:PUBLIC_APPLICATION';
     await storage.set('sid-1', 'flow-1', { value: 'old' });
     vi.advanceTimersByTime(50_000);
     await storage.set('sid-1', 'flow-2', { value: 'new' });
 
-    // At t=71s flow-1 has expired; touching refreshes only flow-2 without rewriting values.
-    vi.advanceTimersByTime(21_000);
+    // At t=74s flow-1 has expired (TTL=73s); touching refreshes only flow-2 without rewriting values.
+    vi.advanceTimersByTime(24_000);
     await storage.touchSession('sid-1');
-    expect(client.hpExpire).toHaveBeenCalledExactlyOnceWith(hashKey, ['flow-2'], 70_000);
+    expect(client.hpExpire).toHaveBeenCalledExactlyOnceWith(hashKey, ['flow-2'], 73_000);
     expect(client.hSetEx).toHaveBeenCalledTimes(2);
     await expect(storage.find('sid-1', 'flow-1')).resolves.toEqual(Option.none());
 
@@ -352,5 +355,22 @@ describe('session-storage', () => {
     await expect(publicStorage.find('session-a', 'flow-2')).resolves.toEqual(Option.none());
     await expect(protectedStorage.find('session-a', 'flow-1')).resolves.toEqual(Option.some({ value: 3 }));
     await expect(publicStorage.find('session-b', 'flow-1')).resolves.toEqual(Option.some({ value: 4 }));
+  });
+});
+
+describe('calculateSessionTtlSeconds', () => {
+  it('applies the 5% drift allowance rounded up plus any non-negative offset', () => {
+    expect(calculateSessionTtlSeconds(15)).toBe(16);
+    expect(calculateSessionTtlSeconds(15, 0)).toBe(16);
+    expect(calculateSessionTtlSeconds(1200)).toBe(1260);
+    expect(calculateSessionTtlSeconds(1200, 300)).toBe(1560);
+    expect(calculateSessionTtlSeconds(60, 0.1)).toBe(64);
+  });
+
+  it('rejects invalid lifetimes or negative offsets', () => {
+    expect(() => calculateSessionTtlSeconds(0)).toThrow(RangeError);
+    expect(() => calculateSessionTtlSeconds(-10)).toThrow(RangeError);
+    expect(() => calculateSessionTtlSeconds(60, -1)).toThrow(RangeError);
+    expect(() => calculateSessionTtlSeconds(60, Number.NaN)).toThrow(RangeError);
   });
 });

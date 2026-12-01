@@ -41,7 +41,7 @@ describe('SessionStorageRegistry', () => {
 
   it('stores every namespace under a SESSION:<sid>:STATE:<namespace> hash field and deletes them all with the session', async () => {
     const registry = new SessionStorageRegistry(createSessionStorageConfigs(env));
-    const store = createStore<JsonValue>('SESSION', { backend: 'memory', ttlSeconds: 70, maxSize: 1000 });
+    const store = createStore<JsonValue>('SESSION', { backend: 'memory', ttlSeconds: 73, maxSize: 1000 });
     const storages = registry.forSession(mock<Session>({ id: 'sid' }));
     const otherStorages = registry.forSession(mock<Session>({ id: 'other-sid' }));
 

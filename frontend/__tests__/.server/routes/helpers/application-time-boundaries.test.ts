@@ -116,16 +116,16 @@ describe('public application time boundaries', () => {
     await getSessionStorage(session).publicApplication.set('flow', baseState);
     const args = { params: { id: 'flow', lang: 'en' } };
 
-    // TTL is SESSION_EXPIRES_SECONDS (1200s) + SESSION_STORAGE_TTL_OFFSET_SECONDS (60s) = 1260s.
-    // Reading just before expiry slides the TTL forward by another 1260s.
-    vi.advanceTimersByTime(1_259_999);
+    // TTL is ceil(SESSION_EXPIRES_SECONDS (1200s) * 1.05) + SESSION_STORAGE_TTL_OFFSET_SECONDS (60s) = 1320s.
+    // Reading just before expiry slides the TTL forward by another 1320s.
+    vi.advanceTimersByTime(1_319_999);
     await expect(inRequestScope(session, async () => await getPublicApplicationState(args))).resolves.toMatchObject({ lastUpdatedOn: baseState.lastUpdatedOn });
 
     vi.advanceTimersByTime(2);
     await expect(inRequestScope(session, async () => await getPublicApplicationState(args))).resolves.toMatchObject({ lastUpdatedOn: baseState.lastUpdatedOn });
 
-    // Going idle past the full 1260s TTL without reading evicts the state.
-    vi.advanceTimersByTime(1_260_001);
+    // Going idle past the full 1320s TTL without reading evicts the state.
+    vi.advanceTimersByTime(1_320_001);
     await expect(inRequestScope(session, async () => await getPublicApplicationState(args))).rejects.toThrow();
     await expect(getSessionStorage(session).publicApplication.find('flow')).resolves.toEqual(Option.none());
     expect(countApplicationStateOutcome).toHaveBeenCalledExactlyOnceWith('public', 'missing');
@@ -226,13 +226,13 @@ describe('protected application time boundaries', () => {
     await getSessionStorage(session).protectedApplication.set('flow', baseState);
     const args = { params: { id: 'flow', lang: 'en' } };
 
-    vi.advanceTimersByTime(1_259_999);
+    vi.advanceTimersByTime(1_319_999);
     await expect(inRequestScope(session, async () => await getProtectedApplicationState(args))).resolves.toMatchObject({ lastUpdatedOn: baseState.lastUpdatedOn });
 
     vi.advanceTimersByTime(2);
     await expect(inRequestScope(session, async () => await getProtectedApplicationState(args))).resolves.toMatchObject({ lastUpdatedOn: baseState.lastUpdatedOn });
 
-    vi.advanceTimersByTime(1_260_001);
+    vi.advanceTimersByTime(1_320_001);
     await expect(inRequestScope(session, async () => await getProtectedApplicationState(args))).rejects.toThrow();
     await expect(getSessionStorage(session).protectedApplication.find('flow')).resolves.toEqual(Option.none());
     expect(countApplicationStateOutcome).toHaveBeenCalledExactlyOnceWith('protected', 'missing');

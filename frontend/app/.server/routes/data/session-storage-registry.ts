@@ -40,15 +40,15 @@ const DEFAULT_APPLICATION_YEAR_KEY = 'default';
  */
 export function createSessionStorageConfigs(env: Pick<ServerEnv, 'SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS'>): SessionStorageConfigs {
   return {
-    APPLICANT: { slidingTtl: false, fixedKey: SINGLE_ENTRY_KEY },
-    CLIENT_APPLICATION: { slidingTtl: false, ttlSeconds: env.SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS },
-    DOCUMENT_UPLOAD: { slidingTtl: true },
-    LETTERS: { slidingTtl: false, fixedKey: SINGLE_ENTRY_KEY },
-    PROFILE_EMAIL_ADDRESS: { slidingTtl: true, fixedKey: SINGLE_ENTRY_KEY },
-    PROGRAM_APPLICANT: { slidingTtl: false, fixedKey: SINGLE_ENTRY_KEY },
-    PROTECTED_APPLICATION: { slidingTtl: true },
-    PUBLIC_APPLICATION: { slidingTtl: true },
-    STATUS: { slidingTtl: true },
+    APPLICANT: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
+    CLIENT_APPLICATION: { storageType: 'fixed', ttlSeconds: env.SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS },
+    DOCUMENT_UPLOAD: { storageType: 'sliding' },
+    LETTERS: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
+    PROFILE_EMAIL_ADDRESS: { storageType: 'sliding', fixedKey: SINGLE_ENTRY_KEY },
+    PROGRAM_APPLICANT: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
+    PROTECTED_APPLICATION: { storageType: 'sliding' },
+    PUBLIC_APPLICATION: { storageType: 'sliding' },
+    STATUS: { storageType: 'sliding' },
   };
 }
 

@@ -42,10 +42,10 @@ describe('applicant-storage', () => {
     const session = mock<Session>({ id: 'session-a' });
     const applicant = { clientNumber: '123456' } as ApplicantDto;
 
-    // Default TTL is 60s + 10s = 70s.
+    // Default TTL is ceil(60s * 1.05) + 10s = 73s.
     await createStorage(session).set(applicant);
 
-    await vi.advanceTimersByTimeAsync(69_999);
+    await vi.advanceTimersByTimeAsync(72_999);
     await expect(createStorage(session).find()).resolves.toEqual(Option.some(applicant));
 
     await vi.advanceTimersByTimeAsync(2);

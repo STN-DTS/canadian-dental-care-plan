@@ -3,6 +3,7 @@ import { Option } from 'effect';
 import type { ReadonlyDeep } from 'type-fest';
 
 import { normalizeCacheIdentifier } from '~/.server/caching/cache';
+import { calculateSessionTtlSeconds } from '~/.server/data/session-storage';
 import type { SessionStorage, SessionStorageOptions } from '~/.server/data/session-storage';
 import type { JsonValue, Store } from '~/.server/data/store/store';
 import { createStore } from '~/.server/data/store/store-factory';
@@ -28,7 +29,7 @@ function getSessionStore(): Store<JsonValue> {
   return singleton('sessionStore', () => {
     const { SESSION_EXPIRES_SECONDS, SESSION_KEY_PREFIX, SESSION_STORAGE_MEMORY_MAX_SIZE, SESSION_STORAGE_TTL_OFFSET_SECONDS, SESSION_STORAGE_TYPE } = getEnv();
     const baseNamespace = SESSION_KEY_PREFIX.replace(/:+$/, '') || 'SESSION';
-    const ttlSeconds = SESSION_EXPIRES_SECONDS + SESSION_STORAGE_TTL_OFFSET_SECONDS;
+    const ttlSeconds = calculateSessionTtlSeconds(SESSION_EXPIRES_SECONDS, SESSION_STORAGE_TTL_OFFSET_SECONDS);
     return createStore<JsonValue>(
       baseNamespace,
       SESSION_STORAGE_TYPE === 'redis' //
@@ -54,16 +55,15 @@ export class SessionStorageImpl<T> implements SessionStorage<T> {
   private readonly normalizedNamespace: string;
   private readonly log: Logger;
   private readonly ttlSeconds: number | undefined;
-  private readonly slidingTtl: boolean;
+  private readonly storageType: SessionStorageOptions['storageType'];
   private readonly fixedKey: string | undefined;
 
-  constructor(namespace: string, options: SessionStorageOptions = {}) {
+  constructor(namespace: string, options: SessionStorageOptions = { storageType: 'fixed' }) {
     this.normalizedNamespace = normalizeSessionNamespace(namespace);
     this.log = createLogger(`session-storage:${this.normalizedNamespace}`);
-    const { ttlSeconds, slidingTtl = false, fixedKey } = options;
-    this.ttlSeconds = ttlSeconds;
-    this.slidingTtl = slidingTtl;
-    this.fixedKey = fixedKey;
+    this.storageType = options.storageType;
+    this.ttlSeconds = options.storageType === 'sliding' ? undefined : options.ttlSeconds;
+    this.fixedKey = options.fixedKey;
   }
 
   private getStore(sessionId: string): Store<JsonValue> {
@@ -73,13 +73,13 @@ export class SessionStorageImpl<T> implements SessionStorage<T> {
   async find(sessionId: string, key: string): Promise<Option.Option<ReadonlyDeep<T>>> {
     const store = this.getStore(sessionId);
 
-    if (!this.slidingTtl) {
+    if (this.storageType !== 'sliding') {
       const entry = await store.find(key);
       this.log.trace('Session storage entry read', { [ATTR_SESSION_ID]: sessionId, [ATTR_CDCP_SESSION_KEY]: key, [ATTR_CDCP_SESSION_KEY_EXISTS]: Option.isSome(entry) });
       return Option.map(entry, (value) => value as ReadonlyDeep<T>);
     }
 
-    const entry = await store.find(key, { extendTtl: this.ttlSeconds ?? true });
+    const entry = await store.find(key, { extendTtl: true });
     this.log.trace('Session storage entry read with sliding TTL', { [ATTR_SESSION_ID]: sessionId, [ATTR_CDCP_SESSION_KEY]: key, [ATTR_CDCP_SESSION_KEY_EXISTS]: Option.isSome(entry) });
     return Option.map(entry, (value) => value as ReadonlyDeep<T>);
   }
@@ -99,13 +99,13 @@ export class SessionStorageImpl<T> implements SessionStorage<T> {
   }
 
   async touchSession(sessionId: string): Promise<void> {
-    if (!this.slidingTtl) {
+    if (this.storageType !== 'sliding') {
       this.log.trace('Session storage touch skipped; namespace has a fixed TTL', { [ATTR_SESSION_ID]: sessionId });
       return;
     }
 
     const store = this.getStore(sessionId);
-    const touched = this.fixedKey === undefined ? (await store.touchAll({ ttlSeconds: this.ttlSeconds })) > 0 : await store.touch({ key: this.fixedKey, ttlSeconds: this.ttlSeconds });
+    const touched = this.fixedKey === undefined ? (await store.touchAll()) > 0 : await store.touch({ key: this.fixedKey });
 
     if (!touched) {
       this.log.debug('Session storage touch skipped; no entries for session', { [ATTR_SESSION_ID]: sessionId });

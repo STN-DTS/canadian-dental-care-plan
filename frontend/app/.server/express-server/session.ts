@@ -6,6 +6,7 @@ import { setInterval } from 'node:timers';
 
 import type { ServerConfig } from '~/.server/configs';
 import { getRedisClient } from '~/.server/data/redis/redis-client';
+import { calculateSessionTtlSeconds } from '~/.server/data/session-storage';
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_SESSION_COUNT, ATTR_CDCP_SESSION_EXPIRES_AT } from '~/.server/logging/log-attributes';
 
@@ -34,12 +35,7 @@ export function createMemoryStore(): MemoryStore {
  * @throws {RangeError} If the lifetime does not resolve to positive safe-integer seconds.
  */
 export async function createRedisStore(serverConfig: Pick<ServerConfig, 'SESSION_EXPIRES_SECONDS' | 'SESSION_KEY_PREFIX'>): Promise<RedisStore> {
-  const ttl = Math.ceil(serverConfig.SESSION_EXPIRES_SECONDS * 1.05);
-
-  if (!Number.isSafeInteger(ttl) || ttl <= 0) {
-    throw new RangeError('Redis session TTL must resolve to a positive safe integer of seconds.');
-  }
-
+  const ttl = calculateSessionTtlSeconds(serverConfig.SESSION_EXPIRES_SECONDS);
   const log = createLogger('express/session/createRedisStore');
   log.info('      initializing new Redis session store');
   const redisClient = await getRedisClient();
