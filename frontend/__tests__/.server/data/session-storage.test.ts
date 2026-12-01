@@ -9,6 +9,8 @@ import { SessionStorageImpl } from '~/.server/data/session-storage-impl';
 import { getEnv } from '~/.server/utils/env-utils';
 import type { ServerEnv } from '~/.server/utils/env-utils';
 import { deleteSingleton } from '~/.server/utils/instance-registry';
+import { AppError } from '~/errors/app-error';
+import { ErrorCodes } from '~/errors/error-codes';
 
 import { FakeRedisClient } from './redis/fake-redis-client';
 
@@ -355,6 +357,46 @@ describe('session-storage', () => {
     await expect(publicStorage.find('session-a', 'flow-2')).resolves.toEqual(Option.none());
     await expect(protectedStorage.find('session-a', 'flow-1')).resolves.toEqual(Option.some({ value: 3 }));
     await expect(publicStorage.find('session-b', 'flow-1')).resolves.toEqual(Option.some({ value: 4 }));
+  });
+
+  it('wraps backend store failures in AppError with PLT_SESS_STORAGE_OPERATION_FAILED and preserves the cause', async () => {
+    const redisError = new Error('Connection refused');
+    vi.mocked(getRedisClient).mockRejectedValue(redisError);
+    vi.mocked(getEnv).mockReturnValue(
+      mock<ServerEnv>({
+        SESSION_STORAGE_TYPE: 'redis',
+        SESSION_KEY_PREFIX: 'SESSION:',
+        SESSION_EXPIRES_SECONDS: 60,
+        SESSION_STORAGE_TTL_OFFSET_SECONDS: 10,
+        SESSION_STORAGE_MEMORY_MAX_SIZE: 1000,
+      }),
+    );
+
+    const storage = new SessionStorageImpl<{ value: string }>('public-application', { storageType: 'sliding' });
+
+    const error = await storage.find('sid-1', 'flow-1').catch((err: unknown) => err);
+    expect(error).toBeInstanceOf(AppError);
+    expect(error).toMatchObject({
+      errorCode: ErrorCodes.PLT_SESS_STORAGE_OPERATION_FAILED,
+      cause: redisError,
+    });
+
+    await expect(storage.set('sid-1', 'flow-1', { value: 'hello' })).rejects.toMatchObject({
+      errorCode: ErrorCodes.PLT_SESS_STORAGE_OPERATION_FAILED,
+      cause: redisError,
+    });
+    await expect(storage.delete('sid-1', 'flow-1')).rejects.toMatchObject({
+      errorCode: ErrorCodes.PLT_SESS_STORAGE_OPERATION_FAILED,
+      cause: redisError,
+    });
+    await expect(storage.touchSession('sid-1')).rejects.toMatchObject({
+      errorCode: ErrorCodes.PLT_SESS_STORAGE_OPERATION_FAILED,
+      cause: redisError,
+    });
+    await expect(storage.deleteSession('sid-1')).rejects.toMatchObject({
+      errorCode: ErrorCodes.PLT_SESS_STORAGE_OPERATION_FAILED,
+      cause: redisError,
+    });
   });
 });
 

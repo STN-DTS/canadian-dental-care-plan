@@ -11,7 +11,10 @@ import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { ATTR_CDCP_SESSION_KEY, ATTR_CDCP_SESSION_KEY_EXISTS } from '~/.server/logging/log-attributes';
 import { getEnv } from '~/.server/utils/env-utils';
+import { throwAppError } from '~/.server/utils/error-utils';
 import { singleton } from '~/.server/utils/instance-registry';
+import { isAppError } from '~/errors/app-error';
+import { ErrorCodes } from '~/errors/error-codes';
 
 const SESSION_STATE_SEGMENT = 'STATE';
 
@@ -70,17 +73,31 @@ export class SessionStorageImpl<T> implements SessionStorage<T> {
     return getSessionStore().scope(`${encodeURIComponent(sessionId)}:${SESSION_STATE_SEGMENT}:${encodeURIComponent(this.normalizedNamespace)}`);
   }
 
-  async find(sessionId: string, key: string): Promise<Option.Option<ReadonlyDeep<T>>> {
-    const store = this.getStore(sessionId);
+  private async runStoreOperation<R>(operation: string, fn: () => Promise<R>): Promise<R> {
+    try {
+      return await fn();
+    } catch (error) {
+      if (isAppError(error)) {
+        throw error;
+      }
 
-    if (this.storageType !== 'sliding') {
-      const entry = await store.find(key);
-      this.log.trace('Session storage entry read', { [ATTR_SESSION_ID]: sessionId, [ATTR_CDCP_SESSION_KEY]: key, [ATTR_CDCP_SESSION_KEY_EXISTS]: Option.isSome(entry) });
-      return Option.map(entry, (value) => value as ReadonlyDeep<T>);
+      throwAppError(`Session storage ${operation} failed for namespace "${this.normalizedNamespace}".`, ErrorCodes.PLT_SESS_STORAGE_OPERATION_FAILED, {
+        cause: error,
+      });
     }
+  }
 
-    const entry = await store.find(key, { extendTtl: true });
-    this.log.trace('Session storage entry read with sliding TTL', { [ATTR_SESSION_ID]: sessionId, [ATTR_CDCP_SESSION_KEY]: key, [ATTR_CDCP_SESSION_KEY_EXISTS]: Option.isSome(entry) });
+  async find(sessionId: string, key: string): Promise<Option.Option<ReadonlyDeep<T>>> {
+    const entry = await this.runStoreOperation('find', async () => {
+      const store = this.getStore(sessionId);
+      return this.storageType === 'sliding' ? await store.find(key, { extendTtl: true }) : await store.find(key);
+    });
+
+    this.log.trace(this.storageType === 'sliding' ? 'Session storage entry read with sliding TTL' : 'Session storage entry read', {
+      [ATTR_SESSION_ID]: sessionId,
+      [ATTR_CDCP_SESSION_KEY]: key,
+      [ATTR_CDCP_SESSION_KEY_EXISTS]: Option.isSome(entry),
+    });
     return Option.map(entry, (value) => value as ReadonlyDeep<T>);
   }
 
@@ -89,12 +106,16 @@ export class SessionStorageImpl<T> implements SessionStorage<T> {
       throw new Error(`Session storage namespace "${this.normalizedNamespace}" only accepts the key "${this.fixedKey}".`);
     }
 
-    await this.getStore(sessionId).set({ key, value: value as JsonValue, ttlSeconds: this.ttlSeconds });
+    await this.runStoreOperation('set', async () => {
+      await this.getStore(sessionId).set({ key, value: value as JsonValue, ttlSeconds: this.ttlSeconds });
+    });
     this.log.trace('Session storage entry written', { [ATTR_SESSION_ID]: sessionId, [ATTR_CDCP_SESSION_KEY]: key });
   }
 
   async delete(sessionId: string, key: string): Promise<void> {
-    await this.getStore(sessionId).delete(key);
+    await this.runStoreOperation('delete', async () => {
+      await this.getStore(sessionId).delete(key);
+    });
     this.log.trace('Session storage entry deleted', { [ATTR_SESSION_ID]: sessionId, [ATTR_CDCP_SESSION_KEY]: key });
   }
 
@@ -104,8 +125,10 @@ export class SessionStorageImpl<T> implements SessionStorage<T> {
       return;
     }
 
-    const store = this.getStore(sessionId);
-    const touched = this.fixedKey === undefined ? (await store.touchAll()) > 0 : await store.touch({ key: this.fixedKey });
+    const touched = await this.runStoreOperation('touch', async () => {
+      const store = this.getStore(sessionId);
+      return this.fixedKey === undefined ? (await store.touchAll()) > 0 : await store.touch({ key: this.fixedKey });
+    });
 
     if (!touched) {
       this.log.debug('Session storage touch skipped; no entries for session', { [ATTR_SESSION_ID]: sessionId });
@@ -116,7 +139,9 @@ export class SessionStorageImpl<T> implements SessionStorage<T> {
   }
 
   async deleteSession(sessionId: string): Promise<void> {
-    await this.getStore(sessionId).clear();
+    await this.runStoreOperation('deleteSession', async () => {
+      await this.getStore(sessionId).clear();
+    });
     this.log.debug('Session storage entries deleted for session', { [ATTR_SESSION_ID]: sessionId });
   }
 }
