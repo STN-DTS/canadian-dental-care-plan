@@ -213,5 +213,5 @@ overrides:
   # `import crossSpawn from 'cross-spawn'`. cross-spawn 8 is ESM-only without a
   # default export, so run-s/run-p fail with "does not provide an export named
   # 'default'". Keep npm-run-all2 on patched 7.1.2 until it supports v8.
-  npm-run-all2>cross-spawn@>=7.0.0 <7.1.0: 7.1.2
+  npm-run-all2>cross-spawn@>=7.0.0 <7.1.0: 8.0.0
   cross-spawn@>=7.0.0 <7.1.0: 8.0.0
