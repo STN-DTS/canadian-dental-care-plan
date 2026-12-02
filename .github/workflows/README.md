@@ -285,11 +285,16 @@ Self-hosted runners must be version `2.327.1` or newer for the Node.js 24
 runtime used by Vault v4 and the Trivy setup and cache actions.
 The shared [aqua-scan action](../actions/aqua-scan/action.yaml) installs Trivy
 with setup-trivy into `runner.temp` and runs the CLI directly. Set the Trivy
-version on the setup-trivy step. The action scans once to JSON, then converts
-that report to SARIF for code scanning and to HTML for the report artifact;
-`trivy convert` reads only Trivy JSON, not SARIF. Jobs that call the action
-need `security-events: write`. The scan uses `--ignore-unfixed`, so code
-scanning alerts and the Trivy HTML report list only vulnerabilities with an
+version on the setup-trivy step. Scan reports are written under
+`runner.temp/scan-reports` instead of the workspace. The action scans once to
+JSON, then converts that report to HTML (`trivy-report-<prefix>` artifact),
+table format for `GITHUB_STEP_SUMMARY`, and SARIF for code scanning when
+`upload-sarif` is `'true'` (default); `trivy convert` reads only Trivy JSON,
+not SARIF. Jobs that upload SARIF need `security-events: write`. Aqua
+scannercli writes its HTML and JSON reports to the same directory, uploads the
+HTML report as `aqua-scannercli-report-<prefix>`, and summarizes vulnerability
+counts and findings from the JSON report in `GITHUB_STEP_SUMMARY`. The Trivy scan uses `--ignore-unfixed`, so
+code scanning alerts and Trivy reports list only vulnerabilities with an
 available fix; the Aqua scannercli report still covers unfixed findings.
 
 GitOps deployment requires Azure CLI, kubectl, kubelogin,
@@ -329,8 +334,8 @@ Every workflow gates execution through `check-repository` to skip repositories
 marked as forks. This is an operational safeguard, not a security boundary;
 fork PRs running in the parent repository are not blocked by this check.
 
-Aqua scannercli is advisory: publishing may continue after scanner failure.
-Successful image publication or signing does not establish Aqua compliance.
+Aqua scannercli is blocking: non-zero scanner exit codes (including policy
+failures) fail the scan step and stop image publication and signing.
 
 ## Shared actions
 

@@ -1,8 +1,8 @@
 # yaml-language-server: $schema=https://json.schemastore.org/github-action.json
 
-# Scans a local OCI image with Trivy and Aqua, publishes HTML reports, and uploads Trivy SARIF to code scanning.
-# Calling jobs need security-events: write.
-# Retrieves scanner credentials from Vault; scannercli failures remain advisory.
+# Scans a local OCI image with Trivy and Aqua, publishes HTML reports, writes a Trivy Markdown summary,
+# and uploads Trivy SARIF when upload-sarif is 'true'. Calling jobs that upload SARIF need security-events: write.
+# Retrieves scanner credentials from Vault; scannercli failures block publishing.
 
 name: Aqua scan
 
@@ -27,12 +27,17 @@ inputs:
   vault-url:
     description: Vault URL
     required: true
+  upload-sarif:
+    description: Upload Trivy SARIF results to code scanning ('true' or 'false')
+    required: false
+    default: 'true'
 
 runs:
   using: composite
   steps:
     - name: Fetch Aqua credentials from HashiCorp Vault
       id: vault
+      if: ${{ !env.ACT }}
       uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4.0.0
       with:
         exportEnv: false
@@ -65,28 +70,57 @@ runs:
       shell: bash
       env:
         CACHE_DIR: ${{ runner.temp }}/trivy-cache
-        HTML_REPORT: ${{ github.workspace }}/aqua-scan-report-${{ inputs.artifact-prefix }}-${{ inputs.scan-timestamp }}.html
         IMAGE_REF: ${{ inputs.image-ref }}
-        REPORT_BASE: ${{ runner.temp }}/trivy-${{ inputs.artifact-prefix }}
+        REPORT_BASE: ${{ runner.temp }}/scan-reports/trivy-report-${{ inputs.artifact-prefix }}-${{ inputs.scan-timestamp }}
+        UPLOAD_SARIF: ${{ inputs.upload-sarif }}
       run: |
         set -euo pipefail
 
+        mkdir -p "$(dirname "$REPORT_BASE")"
         trivy image --cache-dir "$CACHE_DIR" --scanners vuln --ignore-unfixed --format json --output "$REPORT_BASE.json" "$IMAGE_REF"
-        trivy convert --format sarif --output "$REPORT_BASE.sarif" "$REPORT_BASE.json"
+
+        # Check if Trivy scan produced a JSON report
+        if [[ ! -f "$REPORT_BASE.json" ]]; then
+          echo "Trivy scan failed or produced no output."
+          exit 1
+        fi
+
+        # Generate SARIF report if requested, for use by the upload step
+        if [[ "${UPLOAD_SARIF,,}" == 'true' ]]; then
+          trivy convert --format sarif --output "$REPORT_BASE.sarif" "$REPORT_BASE.json"
+        fi
+
+        # Convert Trivy JSON report to HTML format for easier readability
         trivy convert --format template --template "@$RUNNER_TEMP/trivy-bin/contrib/html.tpl" \
-          --output "$HTML_REPORT" "$REPORT_BASE.json"
+          --output "$REPORT_BASE.html" "$REPORT_BASE.json"
+
+        # Convert Trivy JSON report to table format and append to job summary (capped to stay under 1 MiB)
+        trivy convert --format table --output "$REPORT_BASE.table" "$REPORT_BASE.json"
+        max_table_bytes=262144
+        table_bytes="$(wc -c < "$REPORT_BASE.table")"
+        {
+          printf '## Trivy vulnerability scan (`%s`)\n\n' "$IMAGE_REF"
+          printf '~~~~text\n'
+          if (( table_bytes <= max_table_bytes )); then
+            cat "$REPORT_BASE.table"
+          else
+            head -c "$max_table_bytes" "$REPORT_BASE.table"
+            printf '\n... (truncated %s bytes; download the Trivy HTML report artifact for full details)' "$((table_bytes - max_table_bytes))"
+          fi
+          printf '\n~~~~\n\n'
+        } >> "$GITHUB_STEP_SUMMARY"
     - name: Upload Trivy SARIF to code scanning
-      if: ${{ !env.ACT }}
+      if: ${{ inputs.upload-sarif == 'true' && !env.ACT }}
       uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
         category: trivy-${{ inputs.artifact-prefix }}
-        sarif_file: ${{ runner.temp }}/trivy-${{ inputs.artifact-prefix }}.sarif
-    - name: Upload Aqua scan report
+        sarif_file: ${{ runner.temp }}/scan-reports/trivy-report-${{ inputs.artifact-prefix }}-${{ inputs.scan-timestamp }}.sarif
+    - name: Upload Trivy scan report
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         if-no-files-found: warn
-        name: aqua-scan-report-${{ inputs.artifact-prefix }}
-        path: ${{ github.workspace }}/aqua-scan-report-${{ inputs.artifact-prefix }}-*.html
+        name: trivy-report-${{ inputs.artifact-prefix }}
+        path: ${{ runner.temp }}/scan-reports/trivy-report-${{ inputs.artifact-prefix }}-${{ inputs.scan-timestamp }}.html
         retention-days: 7
     - name: Run Aqua scannercli
       id: scanner
@@ -98,10 +132,13 @@ runs:
         AQUA_POLICIES: ${{ steps.vault.outputs.AQUA_POLICIES }}
         AQUA_USERNAME: ${{ steps.vault.outputs.AQUA_USERNAME }}
         IMAGE_REF: ${{ inputs.image-ref }}
-        REPORT_FILE: scannercli-report-${{ inputs.artifact-prefix }}-${{ inputs.scan-timestamp }}.html
+        JSON_FILE: aqua-scannercli-report-${{ inputs.artifact-prefix }}-${{ inputs.scan-timestamp }}.json
+        REPORT_DIR: ${{ runner.temp }}/scan-reports
+        REPORT_FILE: aqua-scannercli-report-${{ inputs.artifact-prefix }}-${{ inputs.scan-timestamp }}.html
       run: |
         set -euo pipefail
 
+        mkdir -p "$REPORT_DIR"
         password_file="$(mktemp "$RUNNER_TEMP/aqua-password.XXXXXX")"
         trap 'rm -f "$password_file"' EXIT
         chmod 600 "$password_file"
@@ -113,14 +150,15 @@ runs:
           --env AQUA_POLICIES \
           --env AQUA_USERNAME \
           --env IMAGE_REF \
+          --env JSON_FILE \
           --env REPORT_FILE \
           --volume /var/run/docker.sock:/var/run/docker.sock \
-          --volume "$GITHUB_WORKSPACE:/reports" \
+          --volume "$REPORT_DIR:/reports" \
           --volume "$password_file:/run/secrets/aqua-password:ro" \
           --entrypoint /bin/sh \
           asttsa-security-tools-docker.nxrm.itsec.esdc-edsc.canada.ca/aquasec/scanner:2022.4.805@sha256:ae32e1b47558412021210bba6f6e6e519a8f3ae97a3842ce468829b462085406 \
           -c 'AQUA_PASSWORD="$(cat /run/secrets/aqua-password)"; exec /opt/aquasec/scannercli scan --host "$AQUA_HOST" --user "$AQUA_USERNAME" --password "$AQUA_PASSWORD" \
-            --policies "$AQUA_POLICIES" --local "$IMAGE_REF" --htmlfile "/reports/$REPORT_FILE"'; then
+            --policies "$AQUA_POLICIES" --local "$IMAGE_REF" --htmlfile "/reports/$REPORT_FILE" --jsonfile "/reports/$JSON_FILE"'; then
           scan_status=0
         else
           scan_status=$?
@@ -128,25 +166,26 @@ runs:
         printf 'exit-code=%s\n' "$scan_status" >> "$GITHUB_OUTPUT"
         printf 'Aqua scannercli finished with exit code %s.\n' "$scan_status"
         if (( scan_status == 4 )); then
-          printf '::warning::Aqua scan completed, but compliance policies failed; publishing continues in advisory mode.\n'
+          printf '::error::Aqua scan completed, but compliance policies failed; blocking publication.\n'
         elif (( scan_status != 0 )); then
-          printf '::warning::Aqua scannercli execution failed with exit code %s; publishing continues without a completed Aqua scan.\n' "$scan_status"
+          printf '::error::Aqua scannercli execution failed with exit code %s; blocking publication.\n' "$scan_status"
         fi
         exit "$scan_status"
-    - name: Upload scannercli report
+    - name: Upload Aqua scannercli report
       id: scanner-report
       if: ${{ always() && !env.ACT }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         if-no-files-found: warn
-        name: scannercli-report-${{ inputs.artifact-prefix }}
-        path: ${{ github.workspace }}/scannercli-report-${{ inputs.artifact-prefix }}-*
+        name: aqua-scannercli-report-${{ inputs.artifact-prefix }}
+        path: ${{ runner.temp }}/scan-reports/aqua-scannercli-report-${{ inputs.artifact-prefix }}-${{ inputs.scan-timestamp }}.html
         retention-days: 7
     - name: Summarize Aqua scanner result
       if: ${{ always() && !env.ACT }}
       shell: bash
       env:
         IMAGE_REF: ${{ inputs.image-ref }}
+        JSON_REPORT: ${{ runner.temp }}/scan-reports/aqua-scannercli-report-${{ inputs.artifact-prefix }}-${{ inputs.scan-timestamp }}.json
         REPORT_URL: ${{ steps.scanner-report.outputs.artifact-url }}
         SCAN_EXIT_CODE: ${{ steps.scanner.outputs.exit-code }}
       run: |
@@ -187,16 +226,47 @@ runs:
           printf '| Image | `%s` |\n' "$IMAGE_REF"
           printf '| Result | %s |\n' "$result"
           printf '| Exit code | `%s` |\n' "${SCAN_EXIT_CODE:-unavailable}"
-          printf '| Enforcement | Advisory; scannercli does not block publishing |\n'
+          printf '| Enforcement | Blocking; scannercli failure stops publishing |\n'
           if [[ -n "$REPORT_URL" ]]; then
             printf '| Report | [Download scanner report](%s) |\n' "$REPORT_URL"
           else
             printf '| Report | No scanner report artifact is available |\n'
           fi
+          if [[ -s "$JSON_REPORT" ]] && command -v jq > /dev/null 2>&1; then
+            printf '\n'
+            jq -r '
+              def non_empty: select(type == "string" and length > 0);
+              def clean: tostring | gsub("[\r\n|<>`]+"; " ");
+              if (.vulnerability_summary | type) == "object" then
+                .vulnerability_summary as $s |
+                "| Critical | High | Medium | Low | Negligible | Total |\n| ---: | ---: | ---: | ---: | ---: | ---: |\n| \($s.critical // 0) | \($s.high // 0) | \($s.medium // 0) | \($s.low // 0) | \($s.negligible // 0) | \($s.total // 0) |"
+              else
+                "Aqua vulnerability summary counts are unavailable."
+              end,
+              (
+                [
+                  .resources[]? |
+                  ((.resource.name | non_empty) // "-" | clean) as $pkg |
+                  ((.resource.version | non_empty) // "-" | clean) as $ver |
+                  .vulnerabilities[]? |
+                  (([.aqua_severity, .vendor_severity, .nvd_severity | non_empty] | first // "unknown") | ascii_upcase | clean) as $sev |
+                  ((.name | non_empty) // "-" | clean) as $id |
+                  ((.fix_version | non_empty) // "-" | clean) as $fix |
+                  "| \($sev) | \($id) | `\($pkg)` | `\($ver)` | \($fix) |"
+                ] as $rows |
+                if ($rows | length) > 0 then
+                  ($rows | length) as $total |
+                  "\n<details>\n<summary>Vulnerabilities (\($total))</summary>\n\n| Severity | Vulnerability | Package | Installed | Fixed |\n| --- | --- | --- | --- | --- |\n" +
+                  ($rows[:100] | join("\n")) +
+                  (if $total > 100 then "\n\nShowing first 100 of \($total) vulnerabilities. Download the scanner HTML report for the full list." else "" end) +
+                  "\n\n</details>"
+                else
+                  empty
+                end
+              )
+            ' "$JSON_REPORT" || printf 'Aqua JSON summary could not be parsed.\n'
+          fi
           printf '\n%s\n\n' "$next_steps"
           printf '[Workflow logs](%s/%s/actions/runs/%s)\n\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
-          printf 'Vault-derived policy names, credentials, and raw scanner output are omitted from this summary.\n'
-          if [[ "$SCAN_EXIT_CODE" != 0 ]]; then
-            printf '\nPublication or signature success does not establish Aqua compliance.\n'
-          fi
+          printf 'Vault-derived policy names and credentials are omitted from this summary.\n'
         } >> "$GITHUB_STEP_SUMMARY"
