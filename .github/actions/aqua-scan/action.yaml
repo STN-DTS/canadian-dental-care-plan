@@ -15,9 +15,10 @@ inputs:
   image-ref:
     description: Full container image reference to scan
     required: true
-  scan-timestamp:
-    description: Timestamp used in scan report filenames
-    required: true
+  upload-sarif:
+    description: Upload Trivy SARIF results to code scanning ('true' or 'false')
+    required: false
+    default: 'true'
   vault-approle-role-id:
     description: Vault AppRole role ID
     required: true
@@ -27,14 +28,27 @@ inputs:
   vault-url:
     description: Vault URL
     required: true
-  upload-sarif:
-    description: Upload Trivy SARIF results to code scanning ('true' or 'false')
-    required: false
-    default: 'true'
 
 runs:
   using: composite
   steps:
+    - name: Initialize scan configuration
+      id: init
+      shell: bash
+      env:
+        ARTIFACT_PREFIX: ${{ inputs.artifact-prefix }}
+      run: |
+        set -euo pipefail
+
+        run_suffix="${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}"
+        report_dir="$RUNNER_TEMP/scan-reports"
+        mkdir -p "$report_dir"
+        {
+          printf 'trivy-db-date=%s\n' "$(date -u +%Y-%m-%d)"
+          printf 'report-dir=%s\n' "$report_dir"
+          printf 'trivy-base=%s/trivy-report-%s-%s\n' "$report_dir" "$ARTIFACT_PREFIX" "$run_suffix"
+          printf 'aqua-base=%s/aqua-scannercli-report-%s-%s\n' "$report_dir" "$ARTIFACT_PREFIX" "$run_suffix"
+        } >> "$GITHUB_OUTPUT"
     - name: Fetch Aqua credentials from HashiCorp Vault
       id: vault
       if: ${{ !env.ACT }}
@@ -56,14 +70,10 @@ runs:
         cache: true
         path: ${{ runner.temp }}
         version: v0.77.0
-    - name: Get Trivy DB cache date
-      id: trivy-db-date
-      shell: bash
-      run: printf 'date=%s\n' "$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
     - name: Cache Trivy vulnerability DB
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        key: trivy-db-${{ steps.trivy-db-date.outputs.date }}
+        key: trivy-db-${{ steps.init.outputs.trivy-db-date }}
         path: ${{ runner.temp }}/trivy-cache
         restore-keys: trivy-db-
     - name: Scan image with Trivy
@@ -71,31 +81,22 @@ runs:
       env:
         CACHE_DIR: ${{ runner.temp }}/trivy-cache
         IMAGE_REF: ${{ inputs.image-ref }}
-        REPORT_BASE: ${{ runner.temp }}/scan-reports/trivy-report-${{ inputs.artifact-prefix }}-${{ inputs.scan-timestamp }}
+        REPORT_BASE: ${{ steps.init.outputs.trivy-base }}
         UPLOAD_SARIF: ${{ inputs.upload-sarif }}
       run: |
         set -euo pipefail
 
-        mkdir -p "$(dirname "$REPORT_BASE")"
         trivy image --cache-dir "$CACHE_DIR" --scanners vuln --ignore-unfixed --format json --output "$REPORT_BASE.json" "$IMAGE_REF"
 
-        # Check if Trivy scan produced a JSON report
-        if [[ ! -f "$REPORT_BASE.json" ]]; then
-          echo "Trivy scan failed or produced no output."
-          exit 1
-        fi
-
-        # Generate SARIF report if requested, for use by the upload step
         if [[ "${UPLOAD_SARIF,,}" == 'true' ]]; then
           trivy convert --format sarif --output "$REPORT_BASE.sarif" "$REPORT_BASE.json"
         fi
 
-        # Convert Trivy JSON report to HTML format for easier readability
         trivy convert --format template --template "@$RUNNER_TEMP/trivy-bin/contrib/html.tpl" \
           --output "$REPORT_BASE.html" "$REPORT_BASE.json"
-
-        # Convert Trivy JSON report to table format and append to job summary (capped to stay under 1 MiB)
         trivy convert --format table --output "$REPORT_BASE.table" "$REPORT_BASE.json"
+
+        # Cap table output to stay safely under GitHub's 1 MiB step-summary limit
         max_table_bytes=262144
         table_bytes="$(wc -c < "$REPORT_BASE.table")"
         {
@@ -114,31 +115,33 @@ runs:
       uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
         category: trivy-${{ inputs.artifact-prefix }}
-        sarif_file: ${{ runner.temp }}/scan-reports/trivy-report-${{ inputs.artifact-prefix }}-${{ inputs.scan-timestamp }}.sarif
+        sarif_file: ${{ steps.init.outputs.trivy-base }}.sarif
     - name: Upload Trivy scan report
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         if-no-files-found: warn
         name: trivy-report-${{ inputs.artifact-prefix }}
-        path: ${{ runner.temp }}/scan-reports/trivy-report-${{ inputs.artifact-prefix }}-${{ inputs.scan-timestamp }}.html
+        path: ${{ steps.init.outputs.trivy-base }}.html
         retention-days: 7
     - name: Run Aqua scannercli
       id: scanner
       if: ${{ !env.ACT }}
       shell: bash
       env:
+        AQUA_BASE: ${{ steps.init.outputs.aqua-base }}
         AQUA_HOST: ${{ steps.vault.outputs.AQUA_HOST }}
         AQUA_PASSWORD: ${{ steps.vault.outputs.AQUA_PASSWORD }}
         AQUA_POLICIES: ${{ steps.vault.outputs.AQUA_POLICIES }}
         AQUA_USERNAME: ${{ steps.vault.outputs.AQUA_USERNAME }}
         IMAGE_REF: ${{ inputs.image-ref }}
-        JSON_FILE: aqua-scannercli-report-${{ inputs.artifact-prefix }}-${{ inputs.scan-timestamp }}.json
-        REPORT_DIR: ${{ runner.temp }}/scan-reports
-        REPORT_FILE: aqua-scannercli-report-${{ inputs.artifact-prefix }}-${{ inputs.scan-timestamp }}.html
+        REPORT_DIR: ${{ steps.init.outputs.report-dir }}
       run: |
         set -euo pipefail
 
-        mkdir -p "$REPORT_DIR"
+        aqua_name="$(basename "$AQUA_BASE")"
+        export REPORT_FILE="${aqua_name}.html"
+        export JSON_FILE="${aqua_name}.json"
+
         password_file="$(mktemp "$RUNNER_TEMP/aqua-password.XXXXXX")"
         trap 'rm -f "$password_file"' EXIT
         chmod 600 "$password_file"
@@ -178,14 +181,14 @@ runs:
       with:
         if-no-files-found: warn
         name: aqua-scannercli-report-${{ inputs.artifact-prefix }}
-        path: ${{ runner.temp }}/scan-reports/aqua-scannercli-report-${{ inputs.artifact-prefix }}-${{ inputs.scan-timestamp }}.html
+        path: ${{ steps.init.outputs.aqua-base }}.html
         retention-days: 7
     - name: Summarize Aqua scanner result
       if: ${{ always() && !env.ACT }}
       shell: bash
       env:
         IMAGE_REF: ${{ inputs.image-ref }}
-        JSON_REPORT: ${{ runner.temp }}/scan-reports/aqua-scannercli-report-${{ inputs.artifact-prefix }}-${{ inputs.scan-timestamp }}.json
+        JSON_REPORT: ${{ steps.init.outputs.aqua-base }}.json
         REPORT_URL: ${{ steps.scanner-report.outputs.artifact-url }}
         SCAN_EXIT_CODE: ${{ steps.scanner.outputs.exit-code }}
       run: |
@@ -235,8 +238,7 @@ runs:
           if [[ -s "$JSON_REPORT" ]] && command -v jq > /dev/null 2>&1; then
             printf '\n'
             jq -r '
-              def non_empty: select(type == "string" and length > 0);
-              def clean: tostring | gsub("[\r\n|<>`]+"; " ");
+              def clean($fallback): (if type == "string" and length > 0 then . else $fallback end) | gsub("[\r\n|<>`]+"; " ");
               if (.vulnerability_summary | type) == "object" then
                 .vulnerability_summary as $s |
                 "| Critical | High | Medium | Low | Negligible | Total |\n| ---: | ---: | ---: | ---: | ---: | ---: |\n| \($s.critical // 0) | \($s.high // 0) | \($s.medium // 0) | \($s.low // 0) | \($s.negligible // 0) | \($s.total // 0) |"
@@ -246,12 +248,12 @@ runs:
               (
                 [
                   .resources[]? |
-                  ((.resource.name | non_empty) // "-" | clean) as $pkg |
-                  ((.resource.version | non_empty) // "-" | clean) as $ver |
+                  (.resource.name | clean("-")) as $pkg |
+                  (.resource.version | clean("-")) as $ver |
                   .vulnerabilities[]? |
-                  (([.aqua_severity, .vendor_severity, .nvd_severity | non_empty] | first // "unknown") | ascii_upcase | clean) as $sev |
-                  ((.name | non_empty) // "-" | clean) as $id |
-                  ((.fix_version | non_empty) // "-" | clean) as $fix |
+                  (([.aqua_severity, .vendor_severity, .nvd_severity | select(type == "string" and length > 0)] | first) | clean("unknown") | ascii_upcase) as $sev |
+                  (.name | clean("-")) as $id |
+                  (.fix_version | clean("-")) as $fix |
                   "| \($sev) | \($id) | `\($pkg)` | `\($ver)` | \($fix) |"
                 ] as $rows |
                 if ($rows | length) > 0 then
