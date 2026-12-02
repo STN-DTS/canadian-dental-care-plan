@@ -94,21 +94,23 @@ runs:
 
         trivy convert --format template --template "@$RUNNER_TEMP/trivy-bin/contrib/html.tpl" \
           --output "$REPORT_BASE.html" "$REPORT_BASE.json"
-        trivy convert --format table --output "$REPORT_BASE.table" "$REPORT_BASE.json"
+        trivy convert --format template --template "@$GITHUB_ACTION_PATH/trivy-markdown.tpl" \
+          --output "$REPORT_BASE.md" "$REPORT_BASE.json"
 
-        # Cap table output to stay safely under GitHub's 1 MiB step-summary limit
-        max_table_bytes=262144
-        table_bytes="$(wc -c < "$REPORT_BASE.table")"
+        # Cap Markdown summary to stay safely under GitHub's 1 MiB step-summary limit
+        max_md_bytes=262144
+        md_bytes="$(wc -c < "$REPORT_BASE.md")"
         {
-          printf '## Trivy vulnerability scan (`%s`)\n\n' "$IMAGE_REF"
-          printf '~~~~text\n'
-          if (( table_bytes <= max_table_bytes )); then
-            cat "$REPORT_BASE.table"
+          printf '## Trivy vulnerability scan\n\n'
+          printf '| Field | Value |\n| --- | --- |\n'
+          printf '| Image | `%s` |\n\n' "$IMAGE_REF"
+          if (( md_bytes <= max_md_bytes )); then
+            cat "$REPORT_BASE.md"
           else
-            head -c "$max_table_bytes" "$REPORT_BASE.table"
-            printf '\n... (truncated %s bytes; download the Trivy HTML report artifact for full details)' "$((table_bytes - max_table_bytes))"
+            printf 'Trivy Markdown summary exceeded %s bytes (%s bytes) and was omitted. Download the Trivy HTML report artifact for full details.\n' \
+              "$max_md_bytes" "$md_bytes"
           fi
-          printf '\n~~~~\n\n'
+          printf '\n'
         } >> "$GITHUB_STEP_SUMMARY"
     - name: Upload Trivy SARIF to code scanning
       if: ${{ inputs.upload-sarif == 'true' && !env.ACT }}

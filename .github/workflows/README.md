@@ -288,9 +288,9 @@ with setup-trivy into `runner.temp` and runs the CLI directly. Set the Trivy
 version on the setup-trivy step. Scan reports are written under
 `runner.temp/scan-reports` instead of the workspace. The action scans once to
 JSON, then converts that report to HTML (`trivy-report-<prefix>` artifact),
-table format for `GITHUB_STEP_SUMMARY`, and SARIF for code scanning when
-`upload-sarif` is `'true'` (default); `trivy convert` reads only Trivy JSON,
-not SARIF. Jobs that upload SARIF need `security-events: write`. Aqua
+Markdown via [trivy-markdown.tpl](../actions/aqua-scan/trivy-markdown.tpl) for
+`GITHUB_STEP_SUMMARY`, and SARIF for code scanning when `upload-sarif` is
+`'true'` (default); `trivy convert` reads only Trivy JSON, not SARIF. Jobs that upload SARIF need `security-events: write`. Aqua
 scannercli writes its HTML and JSON reports to the same directory, uploads the
 HTML report as `aqua-scannercli-report-<prefix>`, and summarizes vulnerability
 counts and findings from the JSON report in `GITHUB_STEP_SUMMARY`. The Trivy scan uses `--ignore-unfixed`, so
