@@ -46,6 +46,7 @@ runs:
         {
           printf 'trivy-db-date=%s\n' "$(date -u +%Y-%m-%d)"
           printf 'report-dir=%s\n' "$report_dir"
+          printf 'run-suffix=%s\n' "$run_suffix"
           printf 'trivy-base=%s/trivy-report-%s-%s\n' "$report_dir" "$ARTIFACT_PREFIX" "$run_suffix"
           printf 'aqua-base=%s/aqua-scannercli-report-%s-%s\n' "$report_dir" "$ARTIFACT_PREFIX" "$run_suffix"
         } >> "$GITHUB_OUTPUT"
@@ -104,8 +105,12 @@ runs:
           printf '## Trivy vulnerability scan\n\n'
           printf '| Field | Value |\n| --- | --- |\n'
           printf '| Image | `%s` |\n\n' "$IMAGE_REF"
-          if (( md_bytes <= max_md_bytes )); then
+          if [[ ! -s "$REPORT_BASE.md" ]]; then
+            printf 'Trivy Markdown report is empty. Download the Trivy HTML report artifact for full details.\n'
+          elif (( md_bytes <= max_md_bytes )); then
+            printf '<details>\n<summary>View Trivy results</summary>\n\n'
             cat "$REPORT_BASE.md"
+            printf '\n\n</details>\n'
           else
             printf 'Trivy Markdown summary exceeded %s bytes (%s bytes) and was omitted. Download the Trivy HTML report artifact for full details.\n' \
               "$max_md_bytes" "$md_bytes"
@@ -122,7 +127,7 @@ runs:
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         if-no-files-found: warn
-        name: trivy-report-${{ inputs.artifact-prefix }}
+        name: trivy-report-${{ inputs.artifact-prefix }}-${{ steps.init.outputs.run-suffix }}
         path: ${{ steps.init.outputs.trivy-base }}.html
         retention-days: 7
     - name: Run Aqua scannercli
@@ -182,7 +187,7 @@ runs:
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         if-no-files-found: warn
-        name: aqua-scannercli-report-${{ inputs.artifact-prefix }}
+        name: aqua-scannercli-report-${{ inputs.artifact-prefix }}-${{ steps.init.outputs.run-suffix }}
         path: ${{ steps.init.outputs.aqua-base }}.html
         retention-days: 7
     - name: Summarize Aqua scanner result

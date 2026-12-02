@@ -287,15 +287,27 @@ The shared [aqua-scan action](../actions/aqua-scan/action.yaml) installs Trivy
 with setup-trivy into `runner.temp` and runs the CLI directly. Set the Trivy
 version on the setup-trivy step. Scan reports are written under
 `runner.temp/scan-reports` instead of the workspace. The action scans once to
-JSON, then converts that report to HTML (`trivy-report-<prefix>` artifact),
+JSON, then converts that report to HTML (`trivy-report-<prefix>-<run-id>-<run-attempt>` artifact),
 Markdown via [trivy-markdown.tpl](../actions/aqua-scan/trivy-markdown.tpl) for
-`GITHUB_STEP_SUMMARY`, and SARIF for code scanning when `upload-sarif` is
-`'true'` (default); `trivy convert` reads only Trivy JSON, not SARIF. Jobs that upload SARIF need `security-events: write`. Aqua
-scannercli writes its HTML and JSON reports to the same directory, uploads the
-HTML report as `aqua-scannercli-report-<prefix>`, and summarizes vulnerability
-counts and findings from the JSON report in `GITHUB_STEP_SUMMARY`. The Trivy scan uses `--ignore-unfixed`, so
-code scanning alerts and Trivy reports list only vulnerabilities with an
+an expandable `GITHUB_STEP_SUMMARY` section with per-target severity totals and
+tables of packages, vulnerabilities, versions, and titles. Summaries over 256 KiB
+are omitted in favor of the HTML report artifact. The action also generates
+SARIF for code scanning when `upload-sarif` is `'true'` (default);
+`trivy convert` reads only Trivy JSON, not SARIF. Jobs that upload SARIF need
+`security-events: write`. Aqua scannercli writes its HTML and JSON reports to
+the same directory, uploads the HTML report as
+`aqua-scannercli-report-<prefix>-<run-id>-<run-attempt>`, and summarizes
+vulnerability counts and findings from the JSON report in `GITHUB_STEP_SUMMARY`.
+The report filenames use the same suffix; local runs fall back to `local-1`
+when both run values are unavailable. The Trivy scan uses `--ignore-unfixed`,
+so code scanning alerts and Trivy reports list only vulnerabilities with an
 available fix; the Aqua scannercli report still covers unfixed findings.
+
+To test the Markdown template with the pinned Trivy CLI without scanning an
+image, add `trivy` to `PATH` or set `TRIVY_BIN` to the executable, then run
+`pnpm test --project root .github/actions/aqua-scan/trivy-summary.test.ts`.
+The template tests are skipped if Trivy is unavailable; the other summary
+tests do not require it.
 
 GitOps deployment requires Azure CLI, kubectl, kubelogin,
 Vault and Azure connectivity, and network access to the target AKS API. The
@@ -310,7 +322,7 @@ attempt's artifact to `<release-tag>.zip`. Its `upload` mode invokes the workspa
 CLI through `pnpm exec`, authenticates with the decoded Vault PFX certificate,
 and overwrites the destination file. Only the upload step receives credentials.
 The root TypeScript configuration explicitly includes workflow scripts and
-their tests so `pnpm run typecheck` validates them.
+GitHub Actions tests so `pnpm run typecheck` validates them.
 The runner needs npm registry access for dependency installation, plus GitHub,
 Vault, Microsoft Entra, and SharePoint connectivity. Docker is not required.
 

@@ -27,6 +27,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["**/*", ".github/scripts/**/*.ts"],
+  "include": ["**/*", ".github/actions/**/*.test.ts", ".github/scripts/**/*.ts"],
   "exclude": ["frontend/**/*"]
 }
