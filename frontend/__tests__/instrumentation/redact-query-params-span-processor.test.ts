@@ -45,6 +45,12 @@ describe('RedactQueryParamsSpanProcessor', () => {
     expect(span.attributes[key]).toBe(expected);
   });
 
+  test('exports a sign-in callback URL without the raw provider error', async () => {
+    const span = await exportSpan({ 'react_router.url': 'https://example.test/auth/callback/oidc?error=provider-detail&state=s' });
+    expect(span.attributes).toEqual({ 'react_router.url': 'https://example.test/auth/callback/oidc?error=%5BREDACTED%5D&state=%5BREDACTED%5D' });
+    expect(JSON.stringify(span.attributes)).not.toContain('provider-detail');
+  });
+
   test('redacts unsafe parameters with the default options', async () => {
     const span = await exportSpan({ 'url.full': 'https://example.test/?token=secret&lang=en' });
     expect(span.attributes).toEqual({ 'url.full': 'https://example.test/?token=%5BREDACTED%5D&lang=en' });

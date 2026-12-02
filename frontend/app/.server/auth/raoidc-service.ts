@@ -111,7 +111,7 @@ export class DefaultRaoidcService implements AuthService {
     const { accessToken, idToken } = await raoidcUtils.fetchAccessToken(serverMetadata, jwkSet, authCode, client, codeVerifier, redirectUri, this.fetchFn);
     const userInfoToken = await raoidcUtils.fetchUserInfo(serverMetadata.userinfo_endpoint, jwkSet, accessToken, client, this.fetchFn);
 
-    return { accessToken, idToken, userInfoToken };
+    return { outcome: 'authenticated', accessToken, idToken, userInfoToken };
   }
 
   private async fetchServerMetadata(authServerUrl: string): ReturnType<typeof raoidcUtils.fetchServerMetadata> {

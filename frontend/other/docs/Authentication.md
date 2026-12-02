@@ -28,10 +28,39 @@ through the shared `AuthService` contract in
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
 | `raoidc` (default) | The RAOIDC service at `AUTH_RAOIDC_BASE_URL`. Environments that also set `raoidc` in `ENABLED_MOCKS` point it at the local mock. |
 | `mock`             | The RAOIDC flow against the local mock at `/oidc`. Requires `raoidc` in `ENABLED_MOCKS`.                                         |
-| `oidc`             | iSAMS OpenID Connect. Not implemented yet: sign-in fails with error `PLT-CONFIG-0003` rather than falling back to RAOIDC.        |
+| `oidc`             | iSAMS OpenID Connect **connectivity proof only**. It never signs a CDCP user in; see below.                                      |
 
 `AUTH_RAOIDC_BASE_URL` and `AUTH_RAOIDC_CLIENT_ID` are required only for
-`raoidc` and `mock`.
+`raoidc` and `mock`. Each provider's `/auth/login/<provider>` and
+`/auth/callback/<provider>` routes return 404 unless that provider is selected,
+so there is no fallback between providers.
+
+### iSAMS OIDC connectivity proof
+
+`AUTH_PROVIDER=oidc` proves that the frontend can complete an iSAMS
+authorization code exchange. It is not a complete iSAMS sign-in: UserInfo,
+AccountMapper, CDCP sessions, refresh and logout are follow-up work.
+
+- `/auth/login/oidc` discovers the issuer's endpoints, stores a fresh state,
+  nonce and PKCE verifier in the server-side session, and redirects with an S256
+  challenge and the registered redirect URI.
+- `/auth/callback/oidc` checks the state, exchanges the code with the original
+  verifier and an RS256 `private_key_jwt` client assertion, and validates the
+  ID token's signature, issuer, audience, expiry and nonce. It clears the
+  temporary values and returns only
+  `{ outcome: 'connectivity-verified', authenticated: false, issuer, verifiedAt }`.
+  Tokens and claims are discarded, so protected routes stay inaccessible.
+- Failures return the error code and correlation ID only. Logs record a bounded
+  reason, never tokens, codes, verifiers, keys or provider text.
+
+| Setting                               | Description                                                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------------- |
+| `AUTH_OIDC_ISSUER_URL`                | HTTPS issuer identifier; endpoints come from its discovery document.                  |
+| `AUTH_OIDC_CLIENT_ID`                 | Client ID from the iSAMS registration.                                                |
+| `AUTH_OIDC_REDIRECT_URI`              | Exact registered redirect URI ending in `/auth/callback/oidc`; HTTPS except loopback. |
+| `AUTH_OIDC_PRIVATE_KEY`               | RSA (2048-bit or larger) signing key registered for `private_key_jwt`; from secrets.  |
+| `AUTH_OIDC_PRIVATE_KEY_ID`            | `kid` of the registered signing key.                                                  |
+| `AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE` | `token-endpoint` (default) or `issuer`; confirm against the registration.             |
 
 ## Authentication routes
 

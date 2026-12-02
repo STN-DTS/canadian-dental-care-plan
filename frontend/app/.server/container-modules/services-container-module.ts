@@ -6,8 +6,9 @@ import { AppIdentityDiscoveryCacheConfig } from '~/.server/auth/app-identity-dis
 import { AppIdentityTokenCache } from '~/.server/auth/app-identity-token-cache';
 import { AppIdentityTokenCacheConfig } from '~/.server/auth/app-identity-token-cache-config';
 import type { AuthProvider } from '~/.server/auth/auth-provider-config-schema';
-import type { AuthService } from '~/.server/auth/auth-service';
 import { OpenIdAppIdentityClient } from '~/.server/auth/openid-app-identity-client';
+import { DefaultOpenIdService } from '~/.server/auth/openid-service';
+import { OpenIdServiceConfig } from '~/.server/auth/openid-service-config';
 import { DefaultRaoidcService } from '~/.server/auth/raoidc-service';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
@@ -49,9 +50,7 @@ import {
 import { DefaultHttpClient } from '~/.server/http';
 import { DefaultInstrumentationService } from '~/.server/observability';
 import type { MockName } from '~/.server/utils/env-utils';
-import { throwAppError } from '~/.server/utils/error-utils';
 import { DefaultDynatraceService, DefaultHCaptchaService } from '~/.server/web/services';
-import { ErrorCodes } from '~/errors/error-codes';
 
 function isMockEnabled(serverConfig: Pick<ServerConfig, 'ENABLED_MOCKS'>, mockName: MockName, shouldEnable: boolean) {
   return (metadata: BindingConstraints) => {
@@ -62,14 +61,6 @@ function isMockEnabled(serverConfig: Pick<ServerConfig, 'ENABLED_MOCKS'>, mockNa
 
 function authProviderIs(serverConfig: Pick<ServerConfig, 'AUTH_PROVIDER'>, ...providers: ReadonlyArray<AuthProvider>) {
   return () => providers.includes(serverConfig.AUTH_PROVIDER);
-}
-
-/**
- * Bound for AUTH_PROVIDER=oidc until the iSAMS OIDC provider is implemented, so selecting it fails explicitly instead
- * of falling back to RAOIDC.
- */
-function oidcAuthServiceNotImplemented(): AuthService {
-  throwAppError('AUTH_PROVIDER=oidc is not implemented yet.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_NOT_IMPLEMENTED);
 }
 
 function sessionTypeIs(serverConfig: Pick<ServerConfig, 'SESSION_STORAGE_TYPE'>, sessionType: ServerConfig['SESSION_STORAGE_TYPE']) {
@@ -96,7 +87,7 @@ export function createServicesContainerModule(serverConfig: Pick<ServerConfig, '
     options.bind(TYPES.AuditService).to(DefaultAuditService);
     // AuthService bindings depend on the AUTH_PROVIDER configuration string; raoidc and mock share the RAOIDC flow
     options.bind(TYPES.AuthService).to(DefaultRaoidcService).when(authProviderIs(serverConfig, 'raoidc', 'mock'));
-    options.bind(TYPES.AuthService).toDynamicValue(oidcAuthServiceNotImplemented).when(authProviderIs(serverConfig, 'oidc'));
+    options.bind(TYPES.AuthService).to(DefaultOpenIdService).inSingletonScope().when(authProviderIs(serverConfig, 'oidc'));
     options.bind(TYPES.BenefitApplicationService).to(DefaultBenefitApplicationService);
     options.bind(TYPES.BenefitRenewalService).to(DefaultBenefitRenewalService);
     options.bind(TYPES.BuildInfoService).to(DefaultBuildInfoService);
@@ -120,6 +111,7 @@ export function createServicesContainerModule(serverConfig: Pick<ServerConfig, '
     options.bind(TYPES.LetterService).to(DefaultLetterService);
     options.bind(TYPES.LetterTypeService).to(DefaultLetterTypeService);
     options.bind(TYPES.MaritalStatusService).to(DefaultMaritalStatusService);
+    options.bind(TYPES.OpenIdServiceConfig).to(OpenIdServiceConfig).inSingletonScope().when(authProviderIs(serverConfig, 'oidc'));
     options.bind(TYPES.ProfileService).to(DefaultProfileService);
     options.bind(TYPES.ProgramApplicantService).to(DefaultProgramApplicantService);
     options.bind(TYPES.ProvinceTerritoryStateService).to(DefaultProvinceTerritoryStateService);

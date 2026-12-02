@@ -14,6 +14,13 @@ describe('QueryParamsRedactor', () => {
     });
   });
 
+  test('redacts provider text in a sign-in callback error parameter by default', () => {
+    expect(new QueryParamsRedactor().redactAttributes({ 'react_router.url': 'https://example.test/auth/callback/oidc?error=provider%20detail&state=s&lang=en' })).toEqual({
+      redacted: true,
+      attributes: { 'react_router.url': 'https://example.test/auth/callback/oidc?error=%5BREDACTED%5D&state=%5BREDACTED%5D&lang=en' },
+    });
+  });
+
   test('leaves URLs with only safe parameters unchanged by default', () => {
     const query = [...SAFE_QUERY_PARAMETER_NAMES].map((name) => `${encodeURIComponent(name)}=1`).join('&');
 

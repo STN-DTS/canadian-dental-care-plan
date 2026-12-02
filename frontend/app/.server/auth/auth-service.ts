@@ -7,10 +7,10 @@ import type { IdToken, UserinfoToken } from '~/.server/utils/raoidc-utils';
  */
 export interface AuthService {
   /**
-   * Generates a sign-in request.
+   * Generates a sign-in request with a fresh state and PKCE code verifier (and nonce, when the provider returns one).
    *
    * @param redirectUri - The URI the provider redirects the user to after authentication.
-   * @returns The provider authorization URL, and the PKCE code verifier and state to keep for the callback.
+   * @returns The provider authorization URL, and the values to keep server-side for the callback.
    */
   generateSigninRequest(redirectUri: string): Promise<SigninRequest>;
 
@@ -26,7 +26,7 @@ export interface AuthService {
    * Handles the provider callback.
    *
    * @param args - Parameters for handling the callback.
-   * @returns The access token, ID token and user information token.
+   * @returns The callback outcome. Check `outcome` before using it: only `authenticated` carries a signed-in user.
    */
   handleCallback(args: HandleCallbackArgs): Promise<HandleCallbackResult>;
 }
@@ -51,21 +51,40 @@ export interface HandleCallbackArgs {
   codeVerifier: string;
   /** The state saved when the sign-in request was generated. */
   expectedState: string;
+  /** The nonce saved when the sign-in request was generated. Required by providers that return one. */
+  expectedNonce?: string;
   /** The redirect URI sent in the sign-in request. */
   redirectUri: string;
 }
 
 /**
- * Result of handling the provider callback.
+ * The provider signed in a CDCP user. Only this outcome may be stored in the session.
  */
-export interface HandleCallbackResult {
+export interface AuthenticatedCallbackResult {
+  readonly outcome: 'authenticated';
   /** The access token issued by the provider. */
-  accessToken: string;
+  readonly accessToken: string;
   /** The ID token issued by the provider. */
-  idToken: IdToken;
+  readonly idToken: IdToken;
   /** The user information token. */
-  userInfoToken: UserinfoToken;
+  readonly userInfoToken: UserinfoToken;
 }
+
+/**
+ * The provider completed a verified code exchange, but no CDCP user was authenticated (iSAMS connectivity proof).
+ * It carries no tokens, subject or claims, and `authenticated: false` keeps it from being treated as a signed-in user.
+ */
+export interface ConnectivityVerifiedCallbackResult {
+  readonly outcome: 'connectivity-verified';
+  readonly authenticated: false;
+  /** The discovered issuer identifier. */
+  readonly issuer: string;
+}
+
+/**
+ * Result of handling the provider callback, discriminated by `outcome`.
+ */
+export type HandleCallbackResult = AuthenticatedCallbackResult | ConnectivityVerifiedCallbackResult;
 
 /**
  * Details of a sign-in request.
@@ -77,4 +96,8 @@ export interface SigninRequest {
   codeVerifier: string;
   /** The state that ties the callback to this request. */
   state: string;
+  /**
+   * The nonce the ID token must echo, when the caller must keep it for the callback. RAOIDC does not return one.
+   */
+  nonce?: string;
 }
