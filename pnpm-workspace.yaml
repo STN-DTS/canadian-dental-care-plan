@@ -205,9 +205,13 @@ audit:
 
 minimumReleaseAgeExclude:
   - '@pnp/cli-microsoft365@12.1.0'
-  - cross-spawn@7.1.0
 
 overrides:
-  # cross-spawn: Command injection on Windows when spawning batch files
+  # cross-spawn <7.1.0: command injection on Windows when spawning batch files.
   # https://github.com/advisories/GHSA-ghv9-86vm-4v8m
+  # Upgrade vulnerable versions to 8.0.0, except for npm-run-all2, which uses
+  # `import crossSpawn from 'cross-spawn'`. cross-spawn 8 is ESM-only without a
+  # default export, so run-s/run-p fail with "does not provide an export named
+  # 'default'". Keep npm-run-all2 on patched 7.1.2 until it supports v8.
+  npm-run-all2>cross-spawn@>=7.0.0 <7.1.0: 7.1.2
   cross-spawn@>=7.0.0 <7.1.0: 8.0.0
