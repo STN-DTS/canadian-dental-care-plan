@@ -225,7 +225,6 @@ jobs:
         with:
           artifact-prefix: cdcp-frontend
           image-ref: ${{ env.IMAGE_NAME }}:${{ steps.build-vars.outputs.build-revision }}
-          scan-timestamp: ${{ steps.build-vars.outputs.scan-timestamp }}
           vault-approle-role-id: ${{ secrets.NONPROD_VAULT_APPROLE_ROLE_ID }}
           vault-approle-secret-id: ${{ secrets.NONPROD_VAULT_APPROLE_SECRET_ID }}
           vault-url: ${{ secrets.NONPROD_VAULT_URL }}
