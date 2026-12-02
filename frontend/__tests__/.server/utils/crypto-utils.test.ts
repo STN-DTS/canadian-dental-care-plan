@@ -1,6 +1,38 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
-import { generateCryptoKey, generateJwkId } from '~/.server/utils/crypto-utils';
+import { generateCryptoKey, generateJwkId, isPrivateKey, parsePrivateKey } from '~/.server/utils/crypto-utils';
+
+const rsaKeyPem = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey;
+const rsaKeyDerBase64 = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'der' }, publicKeyEncoding: { type: 'spki', format: 'der' } }).privateKey.toString('base64');
+const ecKeyPem = generateKeyPairSync('ec', { namedCurve: 'P-256', privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey;
+
+describe('parsePrivateKey', () => {
+  it.each([
+    ['PEM', rsaKeyPem],
+    ['single-line base64 PKCS#8', rsaKeyDerBase64],
+  ])('parses a %s private key', (_label, value) => {
+    expect(parsePrivateKey(value).type).toBe('private');
+  });
+
+  it('throws for a value that is not a private key', () => {
+    expect(() => parsePrivateKey('not-a-key')).toThrow();
+  });
+});
+
+describe('isPrivateKey', () => {
+  it('accepts an RSA key that meets the requirements', () => {
+    expect(isPrivateKey(rsaKeyPem, { asymmetricKeyType: 'rsa', minModulusLength: 2048 })).toBe(true);
+  });
+
+  it.each([
+    ['a value that is not a key', 'not-a-key', {}],
+    ['a key of another type', ecKeyPem, { asymmetricKeyType: 'rsa' as const }],
+    ['an RSA key below the minimum size', rsaKeyPem, { minModulusLength: 4096 }],
+  ])('rejects %s', (_label, value, requirements) => {
+    expect(isPrivateKey(value, requirements)).toBe(false);
+  });
+});
 
 describe('crypto-utils', () => {
   it('should return a JWK ID for an empty JWK', () => {

@@ -35,13 +35,13 @@ function createArgs(slug: string, session: Session) {
   instrumentationService.createCounter.mockReturnValue({ add: vi.fn() } as unknown as ReturnType<InstrumentationService['createCounter']>);
   const raoidcService = mock<AuthService>();
   raoidcService.generateSignoutRequest.mockReturnValue('https://provider.invalid/logout');
-  raoidcService.handleCallback.mockResolvedValue({ accessToken: 'access-token-canary', idToken, userInfoToken });
+  raoidcService.handleCallback.mockResolvedValue({ outcome: 'authenticated', accessToken: 'access-token-canary', idToken, userInfoToken });
 
   const services = new Map<unknown, unknown>([
     [TYPES.AuditService, auditService],
     [TYPES.InstrumentationService, instrumentationService],
     [TYPES.AuthService, raoidcService],
-    [TYPES.ServerConfig, { AUTH_RASCL_LOGOUT_URL: 'https://rascl.invalid/logout' } as ServerConfig],
+    [TYPES.ServerConfig, { AUTH_PROVIDER: 'raoidc', AUTH_RASCL_LOGOUT_URL: 'https://rascl.invalid/logout' } as ServerConfig],
   ]);
   const appContainer = mock<AppContainerProvider>();
   appContainer.get.mockImplementation(((serviceIdentifier: unknown) => services.get(serviceIdentifier)) as unknown as AppContainerProvider['get']);
@@ -84,7 +84,7 @@ describe('auth route audit attribution', () => {
     const session = mock<Session>();
     session.find.mockImplementation(((key: string) => (key === 'authCodeVerifier' || key === 'authState' ? Option.some('value') : Option.none())) as Session['find']);
     const { args, logger, raoidcService } = createArgs('callback/raoidc', session);
-    raoidcService.handleCallback.mockResolvedValue({ accessToken: 'access-token-canary', idToken, userInfoToken: incompleteUserInfo });
+    raoidcService.handleCallback.mockResolvedValue({ outcome: 'authenticated', accessToken: 'access-token-canary', idToken, userInfoToken: incompleteUserInfo });
 
     await runLoader(args);
 

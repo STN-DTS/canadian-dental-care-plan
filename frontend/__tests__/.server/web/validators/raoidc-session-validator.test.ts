@@ -113,7 +113,7 @@ describe('DefaultRaoidcSessionValidator', () => {
     });
 
     it('treats the session as invalid without contacting RAOIDC when the auth provider does not use RAOIDC', async () => {
-      const oidcValidator = new DefaultRaoidcSessionValidator({ AUTH_PROVIDER: 'oidc', HTTP_PROXY_URL: undefined }, mockHttpClient);
+      const oidcValidator = new DefaultRaoidcSessionValidator({ AUTH_PROVIDER: 'oidc', HTTP_PROXY_URL: undefined } as unknown as ConstructorParameters<typeof DefaultRaoidcSessionValidator>[0], mockHttpClient);
       vi.mocked(validateSession).mockClear();
       mockSession.find.calledWith('idToken').mockReturnValue(Option.some({ sid: 'session-id' } as IdToken));
       mockSession.find.calledWith('userInfoToken').mockReturnValue(Option.some({ mocked: true } as UserinfoToken));

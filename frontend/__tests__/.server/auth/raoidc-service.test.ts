@@ -185,7 +185,7 @@ describe('DefaultRaoidcService', () => {
 
       const result = await service.handleCallback({ requestUrl: mockRequestUrl, codeVerifier, expectedState, redirectUri });
 
-      expect(result).toEqual({ accessToken: mockAccessToken, idToken: mockIdToken, userInfoToken: mockUserInfoToken });
+      expect(result).toEqual({ outcome: 'authenticated', accessToken: mockAccessToken, idToken: mockIdToken, userInfoToken: mockUserInfoToken });
     });
 
     it('should handle a callback with error parameter', async () => {

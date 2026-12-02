@@ -4,13 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import type { AuthProvider } from '~/.server/auth/auth-provider-config-schema';
+import { DefaultOpenIdService } from '~/.server/auth/openid-service';
 import { DefaultRaoidcService } from '~/.server/auth/raoidc-service';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { createServicesContainerModule } from '~/.server/container-modules/services-container-module';
 import type { HttpClient } from '~/.server/http';
-import { AppError } from '~/errors/app-error';
-import { ErrorCodes } from '~/errors/error-codes';
 
 import { createTestCacheFactory } from '../caching/fixtures/test-cache-factory';
 
@@ -22,6 +21,12 @@ function createContainer(authProvider: AuthProvider) {
     AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS: 600,
     AUTH_JWT_PRIVATE_KEY: Redacted.make('private-key'),
     AUTH_LOGOUT_REDIRECT_URL: 'https://auth.example.test/logout',
+    AUTH_OIDC_ISSUER_URL: 'https://isams.example.test/oauth2',
+    AUTH_OIDC_CLIENT_ID: 'cdcp-isams-client',
+    AUTH_OIDC_REDIRECT_URI: 'https://cdcp.example.test/auth/callback/oidc',
+    AUTH_OIDC_PRIVATE_KEY: Redacted.make('private-key'),
+    AUTH_OIDC_PRIVATE_KEY_ID: 'cdcp-isams-test',
+    AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
     ENABLED_MOCKS: [],
     SESSION_STORAGE_TYPE: 'memory',
   } as unknown as ServerConfig;
@@ -39,10 +44,14 @@ describe('services container module auth provider bindings', () => {
     expect(createContainer(authProvider).get(TYPES.AuthService)).toBeInstanceOf(DefaultRaoidcService);
   });
 
-  it('fails explicitly instead of falling back to RAOIDC for AUTH_PROVIDER=oidc', () => {
+  it('binds the OpenID service, not RAOIDC, to the shared auth contract for AUTH_PROVIDER=oidc', () => {
     const container = createContainer('oidc');
 
-    expect(() => container.get(TYPES.AuthService)).toThrow(AppError);
-    expect(() => container.get(TYPES.AuthService)).toThrow(expect.objectContaining({ errorCode: ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_NOT_IMPLEMENTED, message: 'AUTH_PROVIDER=oidc is not implemented yet.' }));
+    expect(container.get(TYPES.AuthService)).toBeInstanceOf(DefaultOpenIdService);
+    expect(container.get(TYPES.AuthService)).toBe(container.get(TYPES.AuthService));
+  });
+
+  it.each<AuthProvider>(['raoidc', 'mock'])('does not bind the OpenID service config for AUTH_PROVIDER=%s', (authProvider) => {
+    expect(createContainer(authProvider).isBound(TYPES.OpenIdServiceConfig)).toBe(false);
   });
 });
