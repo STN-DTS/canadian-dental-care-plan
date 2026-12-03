@@ -110,6 +110,14 @@ pnpm --filter @cdcp-rcsd/frontend run build
 pnpm --filter @cdcp-rcsd/frontend run test:e2e
 ```
 
+Playwright uses a single [playwright.config.ts](playwright.config.ts) with
+projects (`chromium`, `error-correlation`, and `session-storage`). Run a single
+project with `--project`:
+
+```sh
+pnpm --filter @cdcp-rcsd/frontend exec playwright test --project=error-correlation
+```
+
 ## Linting
 
 Oxlint provides syntax and type-aware linting, Oxfmt handles formatting, and
