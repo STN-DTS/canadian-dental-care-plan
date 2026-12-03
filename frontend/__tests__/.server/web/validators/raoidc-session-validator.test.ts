@@ -1,5 +1,5 @@
 import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating';
-import { Option } from 'effect';
+import { Option, Redacted } from 'effect';
 import { Response } from 'undici';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockProxy } from 'vitest-mock-extended';
@@ -30,8 +30,11 @@ describe('DefaultRaoidcSessionValidator', () => {
 
     mockServerConfig = {
       AUTH_PROVIDER: 'raoidc' as const,
+      AUTH_JWT_PRIVATE_KEY: Redacted.make('private-key'),
+      AUTH_LOGOUT_REDIRECT_URL: 'https://auth.example.com/logout',
       AUTH_RAOIDC_BASE_URL: 'https://auth.example.com',
       AUTH_RAOIDC_CLIENT_ID: 'client-id',
+      AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS: 600,
       HTTP_PROXY_URL: 'https://proxy.example.com',
     };
 
@@ -122,14 +125,6 @@ describe('DefaultRaoidcSessionValidator', () => {
 
       expect(result).toEqual({ isValid: false, errorMessage: 'RAOIDC session validation failed; RAOIDC is not the configured auth provider' });
       expect(validateSession).not.toHaveBeenCalled();
-    });
-
-    it('validates mocked sessions for AUTH_PROVIDER=mock', async () => {
-      const mockValidator = new DefaultRaoidcSessionValidator({ AUTH_PROVIDER: 'mock', AUTH_RAOIDC_BASE_URL: 'https://auth.example.com', AUTH_RAOIDC_CLIENT_ID: 'client-id', HTTP_PROXY_URL: undefined }, mockHttpClient);
-      mockSession.find.calledWith('idToken').mockReturnValueOnce(Option.some({ sid: 'session-id' } as IdToken));
-      mockSession.find.calledWith('userInfoToken').mockReturnValueOnce(Option.some({ mocked: true } as UserinfoToken));
-
-      await expect(mockValidator.validateRaoidcSession({ session: mockSession })).resolves.toEqual({ isValid: true });
     });
   });
 });

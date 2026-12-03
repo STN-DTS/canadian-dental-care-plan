@@ -6,7 +6,7 @@ import { CompactEncrypt, SignJWT } from 'jose';
 import { subtle } from 'node:crypto';
 import * as z from 'zod';
 
-import { usesRaoidc } from '~/.server/auth/auth-provider-config-schema';
+import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { createLogger } from '~/.server/logging';
@@ -17,8 +17,10 @@ import { generateRandomString } from '~/.server/utils/raoidc-utils';
 
 import type { Route } from './+types/$';
 
+type RaoidcServerConfig = Extract<ServerConfig, { AUTH_PROVIDER: 'raoidc' }>;
+
 export async function loader({ context, params, url }: Route.LoaderArgs) {
-  validateRaoidcMockEnabled({ context });
+  const serverConfig = getRaoidcMockServerConfig({ context });
 
   const log = createLogger('oidc.$/loader');
   const { '*': slug } = params;
@@ -26,22 +28,22 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   switch (slug) {
     case '.well-known/openid-configuration': {
       log.debug('Handling mock OIDC request', { [ATTR_URL_PATH]: url.pathname });
-      return handleOpenidConfigurationRequest({ context });
+      return handleOpenidConfigurationRequest(serverConfig);
     }
 
     case 'authorize': {
       log.debug('Handling mock OIDC request', { [ATTR_URL_PATH]: url.pathname });
-      return handleMockAuthorizeRequest({ context, url });
+      return handleMockAuthorizeRequest({ context, serverConfig, url });
     }
 
     case 'jwks': {
       log.debug('Handling mock OIDC request', { [ATTR_URL_PATH]: url.pathname });
-      return await handleJwksRequest({ context });
+      return await handleJwksRequest(serverConfig);
     }
 
     case 'userinfo': {
       log.debug('Handling mock OIDC request', { [ATTR_URL_PATH]: url.pathname });
-      return await handleUserInfoRequest({ context });
+      return await handleUserInfoRequest(serverConfig);
     }
 
     case 'validatesession': {
@@ -57,7 +59,7 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
 }
 
 export async function action({ context, params, request, url }: Route.ActionArgs) {
-  validateRaoidcMockEnabled({ context });
+  const serverConfig = getRaoidcMockServerConfig({ context });
 
   const { appContainer } = context.get(appContext);
   const securityHandler = appContainer.get(TYPES.SecurityHandler);
@@ -69,7 +71,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
   switch (slug) {
     case 'token': {
       log.debug('Handling mock OIDC request', { [ATTR_URL_PATH]: url.pathname });
-      return await handleTokenRequest({ context });
+      return await handleTokenRequest(serverConfig);
     }
 
     default: {
@@ -79,30 +81,25 @@ export async function action({ context, params, request, url }: Route.ActionArgs
   }
 }
 
-function validateRaoidcMockEnabled({ context }: Pick<Route.LoaderArgs, 'context'>): void {
+function getRaoidcMockServerConfig({ context }: Pick<Route.LoaderArgs, 'context'>): RaoidcServerConfig {
   const { appContainer } = context.get(appContext);
   const serverConfig = appContainer.get(TYPES.ServerConfig);
   const mockName = 'raoidc' satisfies MockName;
 
-  // The mock simulates RAOIDC, so it is only served for the providers that use the RAOIDC flow.
-  if (!usesRaoidc(serverConfig) || !serverConfig.ENABLED_MOCKS.includes(mockName)) {
-    const log = createLogger('routes/oidc/validateRaoidcMockEnabled');
+  // The mock simulates RAOIDC, so it is only served when RAOIDC is configured and its mock is enabled.
+  if (serverConfig.AUTH_PROVIDER !== 'raoidc' || !serverConfig.ENABLED_MOCKS.includes(mockName)) {
+    const log = createLogger('routes/oidc/getRaoidcMockServerConfig');
     log.debug('RAOIDC mock is disabled');
     throw Response.json(null, { status: 404 });
   }
+
+  return serverConfig;
 }
 
 //
 // OIDC `/.well-known/openid-configuration` endpoint mock
 //
-function handleOpenidConfigurationRequest({ context }: Pick<Route.LoaderArgs, 'context'>): Response {
-  const { appContainer } = context.get(appContext);
-  const serverConfig = appContainer.get(TYPES.ServerConfig);
-
-  if (!usesRaoidc(serverConfig)) {
-    throw Response.json(null, { status: 404 });
-  }
-
+function handleOpenidConfigurationRequest(serverConfig: RaoidcServerConfig): Response {
   const { AUTH_RAOIDC_BASE_URL } = serverConfig;
   const ServerMetadata: ServerMetadata = {
     issuer: 'GC-ECAS-MOCK',
@@ -130,9 +127,8 @@ function handleOpenidConfigurationRequest({ context }: Pick<Route.LoaderArgs, 'c
 //
 // OIDC `/jwks` endpoint mock
 //
-async function handleJwksRequest({ context }: Pick<Route.LoaderArgs, 'context'>): Promise<Response> {
-  const { appContainer } = context.get(appContext);
-  const { AUTH_JWT_PUBLIC_KEY } = appContainer.get(TYPES.ServerConfig);
+async function handleJwksRequest(serverConfig: RaoidcServerConfig): Promise<Response> {
+  const { AUTH_JWT_PUBLIC_KEY } = serverConfig;
 
   const serverVerificationKey = await generateCryptoKey(AUTH_JWT_PUBLIC_KEY, 'verify');
   const publicJwk = await subtle.exportKey('jwk', serverVerificationKey);
@@ -145,9 +141,8 @@ async function handleJwksRequest({ context }: Pick<Route.LoaderArgs, 'context'>)
 //
 // OIDC `/token` endpoint mock
 //
-async function handleTokenRequest({ context }: Pick<Route.LoaderArgs, 'context'>): Promise<Response> {
-  const { appContainer } = context.get(appContext);
-  const { AUTH_JWT_PRIVATE_KEY, AUTH_JWT_PUBLIC_KEY } = appContainer.get(TYPES.ServerConfig);
+async function handleTokenRequest(serverConfig: RaoidcServerConfig): Promise<Response> {
+  const { AUTH_JWT_PRIVATE_KEY, AUTH_JWT_PUBLIC_KEY } = serverConfig;
 
   // RAOIDC returns an access token that is encrypted using its private key
   const encryptedAccessToken = await generateAccessToken(AUTH_JWT_PUBLIC_KEY, AUTH_JWT_PRIVATE_KEY);
@@ -168,9 +163,8 @@ async function handleTokenRequest({ context }: Pick<Route.LoaderArgs, 'context'>
 //
 // OIDC `/userinfo` endpoint mock
 //
-async function handleUserInfoRequest({ context }: Pick<Route.LoaderArgs, 'context'>): Promise<Response> {
-  const { appContainer } = context.get(appContext);
-  const { AUTH_JWT_PRIVATE_KEY, AUTH_JWT_PUBLIC_KEY } = appContainer.get(TYPES.ServerConfig);
+async function handleUserInfoRequest(serverConfig: RaoidcServerConfig): Promise<Response> {
+  const { AUTH_JWT_PRIVATE_KEY, AUTH_JWT_PUBLIC_KEY } = serverConfig;
 
   const encryptedUserinfoToken = await generateUserInfoToken(AUTH_JWT_PUBLIC_KEY, AUTH_JWT_PRIVATE_KEY);
 
@@ -192,14 +186,14 @@ function handleValidateSessionRequest(): Response {
 /**
  * @see https://openid.net/specs/openid-connect-core-1_0.html#AuthorizationEndpoint
  */
-function handleMockAuthorizeRequest({ context, url }: Pick<Route.LoaderArgs, 'context' | 'url'>): Response {
+function handleMockAuthorizeRequest({ context, serverConfig, url }: Pick<Route.LoaderArgs, 'context' | 'url'> & { serverConfig: RaoidcServerConfig }): Response {
   const { appContainer } = context.get(appContext);
   const log = createLogger('oidc.$/handleMockAuthorizeRequest');
   log.debug('Handling (mock) RAOIDC authorize request');
   const instrumentationService = appContainer.get(TYPES.InstrumentationService);
   instrumentationService.createCounter('auth.authorize.requests').add(1);
 
-  const { MOCK_AUTH_ALLOWED_REDIRECTS } = appContainer.get(TYPES.ServerConfig);
+  const { MOCK_AUTH_ALLOWED_REDIRECTS } = serverConfig;
   const isValidRedirectUri = (val: string): boolean => MOCK_AUTH_ALLOWED_REDIRECTS.includes(val);
 
   const searchParamsSchema = z.object({

@@ -32,7 +32,7 @@ export class OpenIdServiceConfig {
     this.clientId = serverConfig.AUTH_OIDC_CLIENT_ID;
     this.httpProxyUrl = serverConfig.HTTP_PROXY_URL;
     this.issuer = new URL(serverConfig.AUTH_OIDC_ISSUER_URL);
-    this.privateKey = serverConfig.AUTH_OIDC_PRIVATE_KEY;
+    this.privateKey = serverConfig.AUTH_JWT_PRIVATE_KEY;
     this.privateKeyId = serverConfig.AUTH_OIDC_PRIVATE_KEY_ID;
     this.redirectUri = serverConfig.AUTH_OIDC_REDIRECT_URI;
   }

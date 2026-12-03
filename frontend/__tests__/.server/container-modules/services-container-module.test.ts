@@ -6,6 +6,7 @@ import { mock } from 'vitest-mock-extended';
 import type { AuthProvider } from '~/.server/auth/auth-provider-config-schema';
 import { DefaultOpenIdService } from '~/.server/auth/openid-service';
 import { DefaultRaoidcService } from '~/.server/auth/raoidc-service';
+import { RaoidcServiceConfig } from '~/.server/auth/raoidc-service-config';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { createServicesContainerModule } from '~/.server/container-modules/services-container-module';
@@ -24,7 +25,6 @@ function createContainer(authProvider: AuthProvider) {
     AUTH_OIDC_ISSUER_URL: 'https://isams.example.test/oauth2',
     AUTH_OIDC_CLIENT_ID: 'cdcp-isams-client',
     AUTH_OIDC_REDIRECT_URI: 'https://cdcp.example.test/auth/callback/oidc',
-    AUTH_OIDC_PRIVATE_KEY: Redacted.make('private-key'),
     AUTH_OIDC_PRIVATE_KEY_ID: 'cdcp-isams-test',
     AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
     ENABLED_MOCKS: [],
@@ -40,18 +40,22 @@ function createContainer(authProvider: AuthProvider) {
 }
 
 describe('services container module auth provider bindings', () => {
-  it.each<AuthProvider>(['raoidc', 'mock'])('binds the RAOIDC service to the shared auth contract for AUTH_PROVIDER=%s', (authProvider) => {
-    expect(createContainer(authProvider).get(TYPES.AuthService)).toBeInstanceOf(DefaultRaoidcService);
+  it('binds the RAOIDC service and its config, not OpenID, for AUTH_PROVIDER=raoidc', () => {
+    const container = createContainer('raoidc');
+
+    expect(container.get(TYPES.AuthService)).toBeInstanceOf(DefaultRaoidcService);
+    expect(container.get(TYPES.AuthService)).toBe(container.get(TYPES.AuthService));
+    expect(container.get(TYPES.RaoidcServiceConfig)).toBeInstanceOf(RaoidcServiceConfig);
+    expect(container.get(TYPES.RaoidcServiceConfig)).toBe(container.get(TYPES.RaoidcServiceConfig));
+    expect(container.isBound(TYPES.OpenIdServiceConfig)).toBe(false);
   });
 
-  it('binds the OpenID service, not RAOIDC, to the shared auth contract for AUTH_PROVIDER=oidc', () => {
+  it('binds the OpenID service and its config, not RAOIDC, for AUTH_PROVIDER=oidc', () => {
     const container = createContainer('oidc');
 
     expect(container.get(TYPES.AuthService)).toBeInstanceOf(DefaultOpenIdService);
     expect(container.get(TYPES.AuthService)).toBe(container.get(TYPES.AuthService));
-  });
-
-  it.each<AuthProvider>(['raoidc', 'mock'])('does not bind the OpenID service config for AUTH_PROVIDER=%s', (authProvider) => {
-    expect(createContainer(authProvider).isBound(TYPES.OpenIdServiceConfig)).toBe(false);
+    expect(container.isBound(TYPES.OpenIdServiceConfig)).toBe(true);
+    expect(container.isBound(TYPES.RaoidcServiceConfig)).toBe(false);
   });
 });

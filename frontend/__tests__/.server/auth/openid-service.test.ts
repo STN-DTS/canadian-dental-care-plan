@@ -48,7 +48,7 @@ type OidcServerConfig = Pick<ServerConfig, 'HTTP_PROXY_URL'> & {
   AUTH_OIDC_ISSUER_URL: string;
   AUTH_OIDC_CLIENT_ID: string;
   AUTH_OIDC_REDIRECT_URI: string;
-  AUTH_OIDC_PRIVATE_KEY: Redacted.Redacted<string>;
+  AUTH_JWT_PRIVATE_KEY: Redacted.Redacted<string>;
   AUTH_OIDC_PRIVATE_KEY_ID: string;
   AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint' | 'issuer';
 };
@@ -60,7 +60,7 @@ function createConfig(overrides: Partial<OidcServerConfig> = {}): OpenIdServiceC
     AUTH_OIDC_ISSUER_URL: issuer,
     AUTH_OIDC_CLIENT_ID: clientId,
     AUTH_OIDC_REDIRECT_URI: redirectUri,
-    AUTH_OIDC_PRIVATE_KEY: Redacted.make(clientKeys.privateKey),
+    AUTH_JWT_PRIVATE_KEY: Redacted.make(clientKeys.privateKey),
     AUTH_OIDC_PRIVATE_KEY_ID: keyId,
     AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
     ...overrides,
@@ -455,8 +455,17 @@ describe('DefaultOpenIdService', () => {
 
 describe('OpenIdServiceConfig', () => {
   it('requires the oidc provider', () => {
-    expect(() => new OpenIdServiceConfig({ HTTP_PROXY_URL: undefined, AUTH_PROVIDER: 'raoidc', AUTH_RAOIDC_BASE_URL: 'https://auth.example.test', AUTH_RAOIDC_CLIENT_ID: 'client' })).toThrow(
-      expect.objectContaining({ errorCode: ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID }),
-    );
+    expect(
+      () =>
+        new OpenIdServiceConfig({
+          HTTP_PROXY_URL: undefined,
+          AUTH_PROVIDER: 'raoidc',
+          AUTH_JWT_PRIVATE_KEY: Redacted.make(clientKeys.privateKey),
+          AUTH_LOGOUT_REDIRECT_URL: 'https://auth.example.test/logout',
+          AUTH_RAOIDC_BASE_URL: 'https://auth.example.test',
+          AUTH_RAOIDC_CLIENT_ID: 'client',
+          AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS: 600,
+        }),
+    ).toThrow(expect.objectContaining({ errorCode: ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID }));
   });
 });

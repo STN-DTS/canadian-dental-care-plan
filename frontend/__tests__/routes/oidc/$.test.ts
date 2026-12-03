@@ -39,8 +39,8 @@ async function responseOf(promise: Promise<unknown>): Promise<Response> {
 }
 
 describe('mock RAOIDC route gating', () => {
-  it.each<AuthProvider>(['raoidc', 'mock'])('serves the mock discovery document for AUTH_PROVIDER=%s when the raoidc mock is enabled', async (authProvider) => {
-    const response = await responseOf(loader(createArgs(authProvider, ['raoidc'])));
+  it('serves the mock discovery document for AUTH_PROVIDER=raoidc when the raoidc mock is enabled', async () => {
+    const response = await responseOf(loader(createArgs('raoidc', ['raoidc'])));
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ authorization_endpoint: `${mockBaseUrl}/authorize`, token_endpoint: `${mockBaseUrl}/token` });

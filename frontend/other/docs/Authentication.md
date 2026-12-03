@@ -27,11 +27,12 @@ through the shared `AuthService` contract in
 | Value              | Sign-in                                                                                                                          |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
 | `raoidc` (default) | The RAOIDC service at `AUTH_RAOIDC_BASE_URL`. Environments that also set `raoidc` in `ENABLED_MOCKS` point it at the local mock. |
-| `mock`             | The RAOIDC flow against the local mock at `/oidc`. Requires `raoidc` in `ENABLED_MOCKS`.                                         |
 | `oidc`             | iSAMS OpenID Connect **connectivity proof only**. It never signs a CDCP user in; see below.                                      |
 
-`AUTH_RAOIDC_BASE_URL` and `AUTH_RAOIDC_CLIENT_ID` are required only for
-`raoidc` and `mock`. Each provider's `/auth/login/<provider>` and
+`AUTH_LOGOUT_REDIRECT_URL`, `AUTH_RAOIDC_BASE_URL`, `AUTH_RAOIDC_CLIENT_ID`, and
+`AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS` are validated only for `raoidc`.
+`AUTH_JWT_PRIVATE_KEY` is required by both providers, each with its own key
+validation. Each provider's `/auth/login/<provider>` and
 `/auth/callback/<provider>` routes return 404 unless that provider is selected,
 so there is no fallback between providers.
 
@@ -58,7 +59,7 @@ AccountMapper, CDCP sessions, refresh and logout are follow-up work.
 | `AUTH_OIDC_ISSUER_URL`                | HTTPS issuer identifier; endpoints come from its discovery document.                  |
 | `AUTH_OIDC_CLIENT_ID`                 | Client ID from the iSAMS registration.                                                |
 | `AUTH_OIDC_REDIRECT_URI`              | Exact registered redirect URI ending in `/auth/callback/oidc`; HTTPS except loopback. |
-| `AUTH_OIDC_PRIVATE_KEY`               | RSA (2048-bit or larger) signing key registered for `private_key_jwt`; from secrets.  |
+| `AUTH_JWT_PRIVATE_KEY`                | RSA (2048-bit or larger) signing key registered for `private_key_jwt`; from secrets.  |
 | `AUTH_OIDC_PRIVATE_KEY_ID`            | `kid` of the registered signing key.                                                  |
 | `AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE` | `token-endpoint` (default) or `issuer`; confirm against the registration.             |
 
