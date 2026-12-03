@@ -110,7 +110,7 @@ catalog:
   openid-client: 6.9.1
   oxfmt: 0.80.0
   oxlint-tsgolint: 7.0.2009
-  oxlint: 1.95.0
+  oxlint: 1.96.0
   react-dom: 19.3.1
   react-i18next: 18.0.3
   react-idle-timer: 5.7.3
