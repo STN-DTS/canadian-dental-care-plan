@@ -100,6 +100,14 @@ export default async function handleRequest(request: Request, responseStatusCode
         : 'onShellReady';
 
     let shellRendered = false;
+    let abortTimeout: ReturnType<typeof setTimeout> | undefined;
+
+    const clearAbortTimeout = () => {
+      if (abortTimeout !== undefined) {
+        clearTimeout(abortTimeout);
+        abortTimeout = undefined;
+      }
+    };
 
     const { pipe, abort } = renderToPipeableStream(
       <I18nextProvider i18n={i18n}>
@@ -120,11 +128,16 @@ export default async function handleRequest(request: Request, responseStatusCode
           const body = new PassThrough();
           const stream = createReadableStreamFromReadable(body);
 
+          body.once('finish', clearAbortTimeout);
+          body.once('close', clearAbortTimeout);
+          body.once('error', clearAbortTimeout);
+
           resolve(new Response(stream, { headers: responseHeaders, status: responseStatusCode }));
 
           pipe(body);
         },
         onShellError(error) {
+          clearAbortTimeout();
           reject(error);
         },
         onError(_error) {
@@ -142,10 +155,10 @@ export default async function handleRequest(request: Request, responseStatusCode
       },
     );
 
-    // Abort the streaming render pass after 11 seconds
+    // Abort the streaming render pass after 10 seconds
     // to allow the rejected boundaries to be flushed
     // see: https://reactrouter.com/explanation/special-files#streamtimeout
-    setTimeout(abort, 10_000);
+    abortTimeout = setTimeout(abort, 10_000);
   });
 }
 
