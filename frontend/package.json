@@ -14,7 +14,7 @@
     "build:server": "vite build --config ./vite.server.config.ts",
     "dbg": "tsx --env-file-if-exists=./.env.development --env-file-if-exists=./.env --conditions development --inspect --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import ./app/instrumentation/telemetry.server.ts ./app/.server/express-server/server.ts",
     "dev": "tsx --env-file-if-exists=./.env.development --env-file-if-exists=./.env --conditions development --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import ./app/instrumentation/telemetry.server.ts ./app/.server/express-server/server.ts",
-    "preview": "pnpm run build && node --env-file-if-exists=./.env.production --env-file-if-exists=./.env --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import ./build/server/telemetry.js ./build/server/server.js",
+    "preview": "pnpm run build && node --env-file-if-exists=./.env --env-file-if-exists=./.env.production --env-file-if-exists=./.env.preview --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import ./build/server/telemetry.js ./build/server/server.js",
     "start": "node --env-file-if-exists=./.env.production --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import ./build/server/telemetry.js ./build/server/server.js",
     "check": "run-s --continue-on-error -l typecheck lint",
     "lint": "oxlint",
