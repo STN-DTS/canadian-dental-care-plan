@@ -71,14 +71,19 @@ export interface AuthenticatedCallbackResult {
 }
 
 /**
- * The provider completed a verified code exchange, but no CDCP user was authenticated (iSAMS connectivity proof).
- * It carries no tokens, subject or claims, and `authenticated: false` keeps it from being treated as a signed-in user.
+ * The provider completed a verified code exchange and UserInfo decryption, but no CDCP user was authenticated
+ * (iSAMS connectivity proof). It carries no tokens, subject or claims, and `authenticated: false` keeps it from
+ * being treated as a signed-in user.
  */
 export interface ConnectivityVerifiedCallbackResult {
   readonly outcome: 'connectivity-verified';
   readonly authenticated: false;
   /** The discovered issuer identifier. */
   readonly issuer: string;
+  /** True when the encrypted UserInfo response was fetched, decrypted, and matched to the ID token subject. */
+  readonly userInfoVerified: boolean;
+  /** True when ILoA2-proofed `verified_claims` were present in the decrypted UserInfo payload. */
+  readonly hasVerifiedClaims: boolean;
 }
 
 /**

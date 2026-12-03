@@ -328,7 +328,17 @@ async function handleOidcCallbackRequest({ context, url }: Pick<Route.LoaderArgs
   }
 
   instrumentationService.createCounter('auth.callback.oidc.requests.connectivity-verified').add(1);
-  return Response.json({ outcome: result.outcome, authenticated: result.authenticated, issuer: result.issuer, verifiedAt: Temporal.Now.instant().toString() }, { headers: { 'Cache-Control': 'no-store' } });
+  return Response.json(
+    {
+      outcome: result.outcome,
+      authenticated: result.authenticated,
+      issuer: result.issuer,
+      userInfoVerified: result.userInfoVerified,
+      hasVerifiedClaims: result.hasVerifiedClaims,
+      verifiedAt: Temporal.Now.instant().toString(),
+    },
+    { headers: { 'Cache-Control': 'no-store' } },
+  );
 }
 
 /**

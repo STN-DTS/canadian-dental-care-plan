@@ -1,47 +1,14 @@
 import { Result } from 'effect';
 import * as z from 'zod';
 
-import { isPrivateKey } from '~/.server/utils/crypto-utils';
+import { OIDC_CALLBACK_PATHNAME, isValidOidcRedirectUri, isValidOidcRsaPrivateKey, isValidOidcScope, isValidRaoidcPrivateKey, normalizeOidcScope } from '~/.server/auth/auth-provider-config-utils';
 import { validateOAuthIssuer } from '~/.server/utils/url-utils';
 import { stringToRedacted } from '~/.server/utils/zod-utils';
 
-/** The only callback path the auth loader serves for AUTH_PROVIDER=oidc. */
-export const OIDC_CALLBACK_PATHNAME = '/auth/callback/oidc';
+export { OIDC_CALLBACK_PATHNAME } from '~/.server/auth/auth-provider-config-utils';
 
-/** Loopback hosts that may use plain HTTP for local development (RFC 8252 section 7.3); everything else needs HTTPS. */
-const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
-
-/**
- * The redirect URI is sent at authorization and token exchange, so it must point at the served callback path with no
- * query, fragment or credentials. It must also be canonical (for example no explicit default port or uppercase host),
- * because URL parsing would otherwise send a different string than the registered one. It must use HTTPS, except on
- * loopback hosts, so the authorization code and state are not sent without TLS.
- */
-function isValidOidcRedirectUri(value: string): boolean {
-  if (!URL.canParse(value)) {
-    return false;
-  }
-
-  const url = new URL(value);
-  const isSecure = url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK_HOSTNAMES.has(url.hostname));
-  return isSecure && url.href === value && url.pathname === OIDC_CALLBACK_PATHNAME && url.search === '' && url.hash === '' && !value.includes('?') && !value.includes('#') && url.username === '' && url.password === '';
-}
-
-/** RAOIDC imports the key via `atob()` as RSA PKCS#8 DER (base64 without PEM headers). */
-function isValidRaoidcPrivateKey(value: string): boolean {
-  try {
-    atob(value);
-  } catch {
-    return false;
-  }
-
-  return isPrivateKey(value, { asymmetricKeyType: 'rsa' });
-}
-
-/** RS256 requires an RSA key; iSAMS accepts 2048- or 4096-bit keys. */
-function isValidRs256PrivateKey(value: string): boolean {
-  return isPrivateKey(value, { asymmetricKeyType: 'rsa', minModulusLength: 2048 });
-}
+/** Default OIDC scopes for iSAMS UserInfo retrieval. */
+export const DEFAULT_OIDC_SCOPE = 'openid profile email';
 
 /** The RAOIDC (ECAS) sign-in service. The default when `AUTH_PROVIDER` is omitted. */
 const raoidcAuthProviderConfigSchema = z.object({
@@ -57,16 +24,17 @@ const raoidcAuthProviderConfigSchema = z.object({
 });
 
 /**
- * iSAMS OpenID Connect connectivity proof: authorization code flow with PKCE (S256) and `private_key_jwt` (RS256)
- * client authentication. Only the settings that exchange needs are accepted; endpoints come from the issuer's
- * discovery document. The callback reports verified connectivity and never signs a CDCP user in.
+ * iSAMS OpenID Connect connectivity & encrypted UserInfo proof: authorization code flow with PKCE (S256),
+ * `private_key_jwt` (RS256) client authentication, and UserInfo JWE/CEK decryption using a separate encryption key.
+ * Endpoints come from the issuer's discovery document. The callback reports verified connectivity and never signs a
+ * CDCP user in.
  */
 const oidcAuthProviderConfigSchema = z.object({
   // Common AUTH_* settings (validated for OIDC)
   AUTH_PROVIDER: z.literal('oidc'),
 
-  /** RSA signing key registered for `private_key_jwt` (PEM or single-line base64 PKCS#8). */
-  AUTH_JWT_PRIVATE_KEY: z.string().refine(isValidRs256PrivateKey, { error: 'OIDC private key must be an RSA key of at least 2048 bits' }).pipe(stringToRedacted),
+  /** RSA signing key registered for `private_key_jwt` (`-sig`, PEM or single-line base64 PKCS#8). */
+  AUTH_JWT_PRIVATE_KEY: z.string().refine(isValidOidcRsaPrivateKey, { error: 'OIDC signing private key must be an RSA key of at least 2048 bits' }).pipe(stringToRedacted),
 
   // OIDC-specific settings
   /** HTTPS issuer identifier; discovery uses `<issuer>/.well-known/openid-configuration`. */
@@ -82,8 +50,18 @@ const oidcAuthProviderConfigSchema = z.object({
     .trim()
     .refine(isValidOidcRedirectUri, { error: `OIDC redirect URI must use HTTPS (or HTTP on a loopback host) and the ${OIDC_CALLBACK_PATHNAME} path, in canonical form, with no query, fragment or credentials` }),
 
-  /** Key identifier (`kid`) of the registered signing key, as configured with the provider. */
+  /** Key identifier (`kid`) of the registered signing key (`-sig`), as configured with the provider. */
   AUTH_OIDC_PRIVATE_KEY_ID: z.string().trim().nonempty(),
+
+  /** Separate RSA encryption key registered for `/oauth2/userinfo` JWE decryption (`-enc`, PEM or single-line base64 PKCS#8). */
+  AUTH_OIDC_ENCRYPTION_PRIVATE_KEY: z.string().refine(isValidOidcRsaPrivateKey, { error: 'OIDC encryption private key must be an RSA key of at least 2048 bits' }).pipe(stringToRedacted),
+
+  /** Space-delimited scopes to request at authorization (must include `openid`; e.g., `openid profile email verified_claims`). */
+  AUTH_OIDC_SCOPE: z
+    .string()
+    .default(DEFAULT_OIDC_SCOPE)
+    .transform((val) => (val.trim() === '' ? DEFAULT_OIDC_SCOPE : normalizeOidcScope(val)))
+    .refine(isValidOidcScope, { error: 'OIDC scope must be unique space-delimited RFC 6749 scope tokens including openid' }),
 
   /** Client assertion `aud`: the discovered token endpoint, or the issuer identifier. Confirm against the registration. */
   AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: z.enum(['token-endpoint', 'issuer']).default('token-endpoint'),

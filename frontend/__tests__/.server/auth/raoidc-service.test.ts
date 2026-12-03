@@ -227,6 +227,8 @@ describe('RaoidcServiceConfig', () => {
           AUTH_OIDC_REDIRECT_URI: 'https://cdcp.example.test/auth/callback/oidc',
           AUTH_JWT_PRIVATE_KEY: Redacted.make('private-key'),
           AUTH_OIDC_PRIVATE_KEY_ID: 'kid',
+          AUTH_OIDC_ENCRYPTION_PRIVATE_KEY: Redacted.make('encryption-private-key'),
+          AUTH_OIDC_SCOPE: 'openid profile email',
           AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
           HTTP_PROXY_URL: undefined,
         }),

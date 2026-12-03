@@ -11,6 +11,12 @@ const { privateKey, publicKey } = generateKeyPairSync('rsa', {
   publicKeyEncoding: { type: 'spki', format: 'der' },
 });
 
+const { privateKey: encryptionPrivateKey } = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  publicKeyEncoding: { type: 'spki', format: 'pem' },
+});
+
 describe('getEnv secret values', () => {
   beforeEach(() => {
     deleteSingleton('serverEnv');
@@ -246,7 +252,8 @@ function stubOidcEnv() {
   vi.stubEnv('AUTH_OIDC_CLIENT_ID', 'cdcp-isams-client');
   vi.stubEnv('AUTH_OIDC_REDIRECT_URI', 'https://cdcp.example.test/auth/callback/oidc');
   vi.stubEnv('AUTH_JWT_PRIVATE_KEY', privateKey.toString('base64'));
-  vi.stubEnv('AUTH_OIDC_PRIVATE_KEY_ID', 'cdcp-isams-test');
+  vi.stubEnv('AUTH_OIDC_PRIVATE_KEY_ID', 'cdcp-isams-test-sig');
+  vi.stubEnv('AUTH_OIDC_ENCRYPTION_PRIVATE_KEY', encryptionPrivateKey);
 }
 
 describe('getEnv auth provider', () => {
@@ -306,7 +313,7 @@ describe('getEnv auth provider', () => {
     expect(() => getEnv()).toThrow('Invalid application configuration');
   });
 
-  it('accepts AUTH_PROVIDER=oidc with its settings, keeps the key redacted and drops the RAOIDC settings', () => {
+  it('accepts AUTH_PROVIDER=oidc with its settings, keeps the keys redacted and drops the RAOIDC settings', () => {
     stubOidcEnv();
     const env = getEnv();
 
@@ -315,15 +322,24 @@ describe('getEnv auth provider', () => {
       AUTH_OIDC_ISSUER_URL: 'https://isams.example.test/oauth2',
       AUTH_OIDC_CLIENT_ID: 'cdcp-isams-client',
       AUTH_OIDC_REDIRECT_URI: 'https://cdcp.example.test/auth/callback/oidc',
-      AUTH_OIDC_PRIVATE_KEY_ID: 'cdcp-isams-test',
+      AUTH_OIDC_PRIVATE_KEY_ID: 'cdcp-isams-test-sig',
+      AUTH_OIDC_SCOPE: 'openid profile email',
       AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
     });
     assert(env.AUTH_PROVIDER === 'oidc');
     expect(Redacted.isRedacted(env.AUTH_JWT_PRIVATE_KEY)).toBe(true);
+    expect(Redacted.isRedacted(env.AUTH_OIDC_ENCRYPTION_PRIVATE_KEY)).toBe(true);
     expect(env).not.toHaveProperty('AUTH_LOGOUT_REDIRECT_URL');
     expect(env).not.toHaveProperty('AUTH_RAOIDC_BASE_URL');
     expect(env).not.toHaveProperty('AUTH_RAOIDC_CLIENT_ID');
     expect(env).not.toHaveProperty('AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS');
+  });
+
+  it('normalizes AUTH_OIDC_SCOPE and accepts additional iSAMS scopes', () => {
+    stubOidcEnv();
+    vi.stubEnv('AUTH_OIDC_SCOPE', '  openid   profile  email  verified_claims ');
+
+    expect(getEnv()).toMatchObject({ AUTH_OIDC_SCOPE: 'openid profile email verified_claims' });
   });
 
   it('accepts AUTH_PROVIDER=oidc without the RAOIDC settings', () => {
@@ -336,7 +352,7 @@ describe('getEnv auth provider', () => {
     expect(getEnv().AUTH_PROVIDER).toBe('oidc');
   });
 
-  it.each(['AUTH_OIDC_ISSUER_URL', 'AUTH_OIDC_CLIENT_ID', 'AUTH_OIDC_REDIRECT_URI', 'AUTH_JWT_PRIVATE_KEY', 'AUTH_OIDC_PRIVATE_KEY_ID'])('requires %s for AUTH_PROVIDER=oidc', (name) => {
+  it.each(['AUTH_OIDC_ISSUER_URL', 'AUTH_OIDC_CLIENT_ID', 'AUTH_OIDC_REDIRECT_URI', 'AUTH_JWT_PRIVATE_KEY', 'AUTH_OIDC_PRIVATE_KEY_ID', 'AUTH_OIDC_ENCRYPTION_PRIVATE_KEY'])('requires %s for AUTH_PROVIDER=oidc', (name) => {
     stubOidcEnv();
     vi.stubEnv(name, '');
 
@@ -353,6 +369,11 @@ describe('getEnv auth provider', () => {
     ['a private key that is not a key', 'AUTH_JWT_PRIVATE_KEY', 'not-a-key'],
     ['a short RSA private key', 'AUTH_JWT_PRIVATE_KEY', generateKeyPairSync('rsa', { modulusLength: 1024, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey],
     ['an EC private key', 'AUTH_JWT_PRIVATE_KEY', generateKeyPairSync('ec', { namedCurve: 'P-256', privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey],
+    ['an encryption key that is not a key', 'AUTH_OIDC_ENCRYPTION_PRIVATE_KEY', 'not-a-key'],
+    ['a short RSA encryption key', 'AUTH_OIDC_ENCRYPTION_PRIVATE_KEY', generateKeyPairSync('rsa', { modulusLength: 1024, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey],
+    ['a scope list missing openid', 'AUTH_OIDC_SCOPE', 'profile email'],
+    ['a scope list with duplicate tokens', 'AUTH_OIDC_SCOPE', 'openid profile openid'],
+    ['a scope list with invalid characters', 'AUTH_OIDC_SCOPE', 'openid "profile"'],
     ['an unknown client assertion audience', 'AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE', 'client'],
   ])('rejects %s for AUTH_PROVIDER=oidc', (_label, name, value) => {
     stubOidcEnv();

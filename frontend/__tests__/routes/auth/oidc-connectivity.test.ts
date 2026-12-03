@@ -98,7 +98,7 @@ describe('auth loader', () => {
   it('does not create a session when the RAOIDC callback returns a connectivity result', async () => {
     const { args, authService, session } = createArgs('raoidc', 'callback/raoidc', '?code=synthetic-code&state=synthetic-state');
     withSigninValues(session);
-    authService.handleCallback.mockResolvedValue({ outcome: 'connectivity-verified', authenticated: false, issuer: 'https://isams.example.test/oauth2' });
+    authService.handleCallback.mockResolvedValue({ outcome: 'connectivity-verified', authenticated: false, issuer: 'https://isams.example.test/oauth2', userInfoVerified: true, hasVerifiedClaims: false });
 
     await expect(loader(args)).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CALLBACK_UNEXPECTED_OUTCOME });
     expect(session.set).not.toHaveBeenCalled();
@@ -135,13 +135,13 @@ describe('auth loader', () => {
     it('returns the diagnostic result without creating an authenticated session', async () => {
       const { args, authService, session } = createArgs('oidc', 'callback/oidc', '?code=synthetic-code&state=synthetic-state');
       withSigninValues(session);
-      authService.handleCallback.mockResolvedValue({ outcome: 'connectivity-verified', authenticated: false, issuer: 'https://isams.example.test/oauth2' });
+      authService.handleCallback.mockResolvedValue({ outcome: 'connectivity-verified', authenticated: false, issuer: 'https://isams.example.test/oauth2', userInfoVerified: true, hasVerifiedClaims: true });
 
       const response = (await loader(args)) as Response;
 
       expect(authService.handleCallback).toHaveBeenCalledWith({ requestUrl: args.url, codeVerifier: signinValues.codeVerifier, expectedNonce: signinValues.nonce, expectedState: signinValues.state, redirectUri });
       expect(response.headers.get('Cache-Control')).toBe('no-store');
-      expect(await response.json()).toEqual({ outcome: 'connectivity-verified', authenticated: false, issuer: 'https://isams.example.test/oauth2', verifiedAt: expect.any(String) });
+      expect(await response.json()).toEqual({ outcome: 'connectivity-verified', authenticated: false, issuer: 'https://isams.example.test/oauth2', userInfoVerified: true, hasVerifiedClaims: true, verifiedAt: expect.any(String) });
       expectSigninValuesCleared(session);
       expect(session.set).not.toHaveBeenCalled();
     });

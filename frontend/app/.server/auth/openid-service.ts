@@ -1,6 +1,8 @@
 import { ATTR_ERROR_TYPE, ERROR_TYPE_VALUE_OTHER } from '@opentelemetry/semantic-conventions';
 import { Redacted } from 'effect';
 import { inject, injectable } from 'inversify';
+import type { JSONWebKeySet } from 'jose';
+import type { KeyObject } from 'node:crypto';
 import {
   AuthorizationResponseError,
   ClientError,
@@ -21,6 +23,9 @@ import type { Configuration, CustomFetch } from 'openid-client';
 
 import type { AuthService, ConnectivityVerifiedCallbackResult, HandleCallbackArgs, SigninRequest } from '~/.server/auth/auth-service';
 import type { OpenIdServiceConfig } from '~/.server/auth/openid-service-config';
+import { decryptAndParseOpenIdUserInfo } from '~/.server/auth/openid-userinfo';
+import { hasIloa2VerifiedClaims } from '~/.server/auth/openid-userinfo-schema';
+import type { OpenIdUserInfoClaims } from '~/.server/auth/openid-userinfo-schema';
 import { TYPES } from '~/.server/constants';
 import type { HttpClient } from '~/.server/http';
 import { createLogger } from '~/.server/logging';
@@ -35,8 +40,7 @@ import type { ErrorCode } from '~/errors/error-codes';
 
 const log = createLogger('DefaultOpenIdService');
 
-/** Connectivity proof only; profile, email and AccountMapper scopes belong to the full sign-in (8845). */
-const SCOPE = 'openid';
+const REQUEST_TIMEOUT_MS = 10_000;
 
 /** Error codes the provider can return at the callback or token endpoint (RFC 6749 sections 4.1.2.1 and 5.2, OIDC Core 3.1.2.6). */
 const OAUTH_ERROR_CODES = new Set([
@@ -56,22 +60,25 @@ const OAUTH_ERROR_CODES = new Set([
   'unsupported_response_type',
 ]);
 
+/** Allowlisted RFC 6750 Bearer error codes from `WWW-Authenticate` headers on `/oauth2/userinfo`. */
+const BEARER_ERROR_CODES = new Set(['invalid_request', 'invalid_token', 'insufficient_scope']);
+const UNDICI_TIMEOUT_CODES = new Set(['UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_BODY_TIMEOUT']);
+
 /** Library failures meaning the token response, including the ID token signature and claims, failed validation. */
 const VALIDATION_ERROR_CODES = new Set(['OAUTH_INVALID_RESPONSE', 'OAUTH_JSON_ATTRIBUTE_COMPARISON_FAILED', 'OAUTH_JWT_CLAIM_COMPARISON_FAILED', 'OAUTH_JWT_TIMESTAMP_CHECK_FAILED', 'OAUTH_KEY_SELECTION_FAILED', 'OAUTH_PARSE_ERROR']);
 
 /**
- * iSAMS OIDC connectivity proof: authorization code flow with PKCE (S256) and `private_key_jwt` (RS256) client
- * authentication. Endpoints come from the issuer's discovery document, and the ID token's signature, issuer, audience,
- * expiry and nonce are validated.
+ * iSAMS OIDC connectivity and encrypted UserInfo proof: authorization code flow with PKCE (S256), `private_key_jwt`
+ * (RS256) client authentication (`-sig`), and encrypted `/oauth2/userinfo` JWE decryption (`-enc`).
  *
- * The callback only reports that the exchange was verified. Tokens and claims are discarded; no CDCP session is created.
- * This is not a complete iSAMS sign-in: UserInfo, AccountMapper, sessions and logout are follow-up work (8845).
+ * Tokens and claims are discarded; no CDCP session is created. AccountMapper, sessions, refresh and logout are follow-up work (8845).
  */
 @injectable()
 export class DefaultOpenIdService implements AuthService {
   private readonly config: OpenIdServiceConfig;
   private readonly httpClient: HttpClient;
   private signingKey?: Promise<CryptoKey>;
+  private encryptionKey?: KeyObject;
 
   constructor(@inject(TYPES.OpenIdServiceConfig) config: OpenIdServiceConfig, @inject(TYPES.HttpClient) httpClient: HttpClient) {
     this.config = config;
@@ -82,7 +89,7 @@ export class DefaultOpenIdService implements AuthService {
   async generateSigninRequest(redirectUri: string): Promise<SigninRequest> {
     log.debug('Generating OIDC connectivity sign-in request');
     this.assertRegisteredRedirectUri(redirectUri);
-    const configuration = await this.discover();
+    const { configuration } = await this.discover();
 
     const state = randomState();
     const nonce = randomNonce();
@@ -93,7 +100,7 @@ export class DefaultOpenIdService implements AuthService {
     try {
       authUrl = buildAuthorizationUrl(configuration, {
         redirect_uri: redirectUri,
-        scope: SCOPE,
+        scope: this.config.scope,
         code_challenge: codeChallenge,
         code_challenge_method: 'S256',
         state,
@@ -101,7 +108,7 @@ export class DefaultOpenIdService implements AuthService {
       });
     } catch (error) {
       // A missing or non-HTTPS authorization_endpoint in the discovered metadata.
-      throw connectivityError('OIDC discovery failed.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED, HttpStatusCodes.BAD_GATEWAY, libraryErrorType(error));
+      throw discoveryError(libraryErrorType(error));
     }
 
     return { authUrl, codeVerifier, state, nonce };
@@ -141,7 +148,7 @@ export class DefaultOpenIdService implements AuthService {
       throw callbackInvalidError('authorization_code_missing_or_duplicated');
     }
 
-    const configuration = await this.discover();
+    const { configuration, userinfoEndpoint } = await this.discover();
 
     // Rebuilt from the registered URI so the token request sends exactly the redirect_uri used at authorization.
     const currentUrl = new URL(redirectUri);
@@ -160,12 +167,31 @@ export class DefaultOpenIdService implements AuthService {
       throw tokenRequestError(error);
     }
 
-    if (tokens.claims() === undefined) {
+    const idTokenClaims = tokens.claims();
+
+    if (idTokenClaims === undefined) {
       throw tokenResponseInvalidError('id_token_missing');
     }
 
-    log.info('OIDC connectivity verified');
-    return { outcome: 'connectivity-verified', authenticated: false, issuer: configuration.serverMetadata().issuer };
+    if (typeof idTokenClaims.sub !== 'string' || !idTokenClaims.sub) {
+      throw tokenResponseInvalidError('id_token_subject_missing');
+    }
+
+    if (!tokens.access_token) {
+      throw tokenResponseInvalidError('access_token_missing');
+    }
+
+    const metadata = configuration.serverMetadata();
+    const userInfoClaims = await this.fetchAndDecryptUserInfo(userinfoEndpoint, metadata, tokens.access_token, idTokenClaims.sub);
+
+    log.info('OIDC connectivity and UserInfo decryption verified');
+    return {
+      outcome: 'connectivity-verified',
+      authenticated: false,
+      issuer: metadata.issuer,
+      userInfoVerified: true,
+      hasVerifiedClaims: hasIloa2VerifiedClaims(userInfoClaims),
+    };
   }
 
   /** The same registered redirect URI must be used at authorization and token exchange. */
@@ -179,7 +205,7 @@ export class DefaultOpenIdService implements AuthService {
    * Discovers the issuer's endpoints and binds `private_key_jwt` client authentication, with ID token signature
    * checks enabled. Not cached, so every attempt proves discovery is reachable.
    */
-  private async discover(): Promise<Configuration> {
+  private async discover(): Promise<{ configuration: Configuration; userinfoEndpoint: string }> {
     const { clientAssertionAudience, clientId, issuer, privateKeyId } = this.config;
     const key = await this.getSigningKey();
     let audience: string | undefined;
@@ -200,22 +226,111 @@ export class DefaultOpenIdService implements AuthService {
     try {
       configuration = await discovery(issuer, clientId, undefined, clientAuthentication, { [customFetch]: this.fetch, timeout: 10, execute: [enableNonRepudiationChecks] });
     } catch (error) {
-      throw connectivityError('OIDC discovery failed.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED, HttpStatusCodes.BAD_GATEWAY, libraryErrorType(error));
+      throw discoveryError(libraryErrorType(error));
     }
 
     const metadata = configuration.serverMetadata();
     audience = clientAssertionAudience === 'issuer' ? metadata.issuer : metadata.token_endpoint;
 
     if (!audience) {
-      throw connectivityError('OIDC discovery failed.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED, HttpStatusCodes.BAD_GATEWAY, 'token_endpoint_missing');
+      throw discoveryError('token_endpoint_missing');
     }
 
-    return configuration;
+    if (!metadata.userinfo_endpoint) {
+      throw discoveryError('userinfo_endpoint_missing');
+    }
+
+    if (!isHttpsEndpoint(metadata.userinfo_endpoint)) {
+      throw discoveryError('userinfo_endpoint_invalid');
+    }
+
+    return { configuration, userinfoEndpoint: metadata.userinfo_endpoint };
+  }
+
+  /** Fetches an encrypted `/oauth2/userinfo` response and decrypts it with the separate `-enc` RSA private key. */
+  private async fetchAndDecryptUserInfo(userinfoEndpoint: string, metadata: ReturnType<Configuration['serverMetadata']>, accessToken: string, expectedSubject: string): Promise<OpenIdUserInfoClaims> {
+    const response = await this.getEndpoint(userinfoEndpoint, { Accept: 'application/jwt', Authorization: `Bearer ${accessToken}` }, 'userinfo');
+    const mediaType = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
+
+    if (mediaType !== 'application/jwt') {
+      await response.body?.cancel().catch(() => {});
+      throw userInfoInvalidError('userinfo_content_type_invalid');
+    }
+
+    let jwe: string;
+
+    try {
+      jwe = await response.text();
+    } catch (error) {
+      throw userInfoFetchError(isTimeoutError(error) ? 'userinfo_request_timeout' : 'userinfo_body_read_failed');
+    }
+
+    return await decryptAndParseOpenIdUserInfo({
+      jwe,
+      encryptionKey: this.getEncryptionKey(),
+      expectedSubject,
+      expectedIssuer: metadata.issuer,
+      expectedAudience: this.config.clientId,
+      fetchJwks: async () => await this.fetchJwks(metadata.jwks_uri),
+    });
+  }
+
+  /** Fetches the issuer's JWKS if `/oauth2/userinfo` returns a nested signed+encrypted JWT (`cty: "JWT"`). */
+  private async fetchJwks(jwksUri: string | undefined): Promise<JSONWebKeySet> {
+    if (!jwksUri || !isHttpsEndpoint(jwksUri)) {
+      throw discoveryError('jwks_uri_invalid');
+    }
+
+    const response = await this.getEndpoint(jwksUri, { Accept: 'application/json' }, 'jwks');
+    let payload: unknown;
+
+    try {
+      payload = await response.json();
+    } catch (error) {
+      throw isTimeoutError(error) ? userInfoFetchError('jwks_request_timeout') : userInfoInvalidError('jwks_invalid_json');
+    }
+
+    if (typeof payload !== 'object' || payload === null || !('keys' in payload) || !Array.isArray(payload.keys) || payload.keys.length === 0) {
+      throw userInfoInvalidError('jwks_invalid_shape');
+    }
+
+    return payload as JSONWebKeySet;
+  }
+
+  /** Shared GET helper with proxy, no redirects/retries, timeout classification, and unread body cancellation. */
+  private async getEndpoint(url: string, headers: Record<string, string>, label: 'userinfo' | 'jwks') {
+    let response: Awaited<ReturnType<HttpClient['instrumentedFetch']>>;
+
+    try {
+      response = await this.httpClient.instrumentedFetch('http.client.oidc-connectivity.gets', url, {
+        method: 'GET',
+        headers,
+        proxyUrl: this.config.httpProxyUrl,
+        redirect: 'error',
+        retryOptions: { retries: 0, retryConditions: {} },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch (error) {
+      throw userInfoFetchError(isTimeoutError(error) ? `${label}_request_timeout` : `${label}_request_failed`);
+    }
+
+    if (response.status !== HttpStatusCodes.OK) {
+      const bearerError = label === 'userinfo' ? parseBearerError(response.headers.get('www-authenticate')) : undefined;
+      await response.body?.cancel().catch(() => {});
+      throw userInfoFetchError(bearerError ?? (label === 'userinfo' ? `http_${response.status}` : `jwks_http_${response.status}`));
+    }
+
+    return response;
   }
 
   private async getSigningKey(): Promise<CryptoKey> {
     this.signingKey ??= importSigningKey(this.config.privateKey);
     return await this.signingKey;
+  }
+
+  private getEncryptionKey(): KeyObject {
+    this.encryptionKey ??= parsePrivateKey(Redacted.value(this.config.encryptionPrivateKey));
+    return this.encryptionKey;
   }
 
   /**
@@ -238,6 +353,38 @@ export class DefaultOpenIdService implements AuthService {
 async function importSigningKey(privateKey: Redacted.Redacted<string>): Promise<CryptoKey> {
   const der = parsePrivateKey(Redacted.value(privateKey)).export({ format: 'der', type: 'pkcs8' });
   return await globalThis.crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+}
+
+function isHttpsEndpoint(value: string): boolean {
+  if (!URL.canParse(value)) {
+    return false;
+  }
+
+  const url = new URL(value);
+  return url.protocol === 'https:' && url.username === '' && url.password === '' && url.hash === '';
+}
+
+/** Extracts an allowlisted RFC 6750 Bearer error code from `WWW-Authenticate`, ignoring descriptions and arbitrary text. */
+function parseBearerError(header: string | null): string | undefined {
+  const match = header ? /\berror=(?:"([^"]+)"|([!#$%&'*+\-.^_`|~0-9A-Za-z]+))/i.exec(header) : null;
+  const code = match?.[1] ?? match?.[2];
+  return code && BEARER_ERROR_CODES.has(code) ? code : undefined;
+}
+
+/** Walks `cause` because `DefaultHttpClient` wraps fetch rejections in an `AppError` carrying the timeout cause. */
+function isTimeoutError(error: unknown): boolean {
+  const visited = new Set<unknown>();
+
+  for (let current = error; current instanceof Error && !visited.has(current); current = current.cause) {
+    visited.add(current);
+    const code = 'code' in current ? current.code : undefined;
+
+    if (current.name === 'TimeoutError' || current.name === 'AbortError' || (typeof code === 'string' && UNDICI_TIMEOUT_CODES.has(code))) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 /** Only allowlisted OAuth codes are logged; provider descriptions and URIs can carry arbitrary text. */
@@ -268,6 +415,10 @@ function connectivityError(message: string, errorCode: ErrorCode, httpStatusCode
   return createAppError(message, errorCode, { httpStatusCode, meta: { reason } });
 }
 
+function discoveryError(reason: string): AppError {
+  return connectivityError('OIDC discovery failed.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED, HttpStatusCodes.BAD_GATEWAY, reason);
+}
+
 function callbackInvalidError(reason: string): AppError {
   return connectivityError('OIDC callback is invalid.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_CALLBACK_INVALID, HttpStatusCodes.BAD_REQUEST, reason);
 }
@@ -278,6 +429,14 @@ function providerError(code: unknown): AppError {
 
 function tokenResponseInvalidError(reason: string): AppError {
   return connectivityError('OIDC token response is invalid.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_TOKEN_RESPONSE_INVALID, HttpStatusCodes.BAD_GATEWAY, reason);
+}
+
+function userInfoFetchError(reason: string): AppError {
+  return connectivityError('OIDC UserInfo request failed.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_USERINFO_FETCH_FAILED, HttpStatusCodes.BAD_GATEWAY, reason);
+}
+
+function userInfoInvalidError(reason: string): AppError {
+  return connectivityError('OIDC UserInfo response is invalid.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_USERINFO_INVALID, HttpStatusCodes.BAD_GATEWAY, reason);
 }
 
 /**

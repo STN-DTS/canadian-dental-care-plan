@@ -1,14 +1,15 @@
 import { RouterContextProvider } from 'react-router';
 
 import { Redacted } from 'effect';
-import { SignJWT, decodeProtectedHeader, exportJWK, generateKeyPair, jwtVerify } from 'jose';
+import { CompactEncrypt, SignJWT, decodeProtectedHeader, exportJWK, generateKeyPair, jwtVerify } from 'jose';
 import type { JWTPayload } from 'jose';
 import { createHash, createPublicKey, generateKeyPairSync } from 'node:crypto';
 import { inspect } from 'node:util';
-import { Response } from 'undici';
+import { Headers, Response } from 'undici';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
+import { DEFAULT_OIDC_SCOPE } from '~/.server/auth/auth-provider-config-schema';
 import type { HandleCallbackArgs, SigninRequest } from '~/.server/auth/auth-service';
 import { DefaultOpenIdService } from '~/.server/auth/openid-service';
 import { OpenIdServiceConfig } from '~/.server/auth/openid-service-config';
@@ -29,16 +30,20 @@ vi.mock(import('~/.server/logging'), async (importOriginal) => ({
 
 const issuer = 'https://isams.example.test/oauth2';
 const clientId = 'cdcp-isams-client';
-const keyId = 'cdcp-isams-test';
+const keyId = 'cdcp-isams-test-sig';
 const redirectUri = 'https://cdcp.example.test/auth/callback/oidc';
 const proxyUrl = 'http://proxy.example.test:3128';
 const authorizationEndpoint = `${issuer}/authorize`;
 const tokenEndpoint = `${issuer}/token`;
+const userinfoEndpoint = `${issuer}/userinfo`;
 const jwksUri = `${issuer}/jwks`;
 const authCode = 'synthetic-authorization-code';
 const accessToken = 'synthetic-access-token';
+const syntheticGivenName = 'SyntheticChristopher';
+const syntheticBirthdate = '1996-12-19';
 
 const clientKeys = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+const clientEncryptionKeys = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
 const providerKeys = await generateKeyPair('RS256');
 const attackerKeys = await generateKeyPair('RS256');
 const providerJwk = { ...(await exportJWK(providerKeys.publicKey)), kid: 'provider-key', alg: 'RS256', use: 'sig' };
@@ -50,6 +55,8 @@ type OidcServerConfig = Pick<ServerConfig, 'HTTP_PROXY_URL'> & {
   AUTH_OIDC_REDIRECT_URI: string;
   AUTH_JWT_PRIVATE_KEY: Redacted.Redacted<string>;
   AUTH_OIDC_PRIVATE_KEY_ID: string;
+  AUTH_OIDC_ENCRYPTION_PRIVATE_KEY: Redacted.Redacted<string>;
+  AUTH_OIDC_SCOPE: string;
   AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint' | 'issuer';
 };
 
@@ -62,9 +69,23 @@ function createConfig(overrides: Partial<OidcServerConfig> = {}): OpenIdServiceC
     AUTH_OIDC_REDIRECT_URI: redirectUri,
     AUTH_JWT_PRIVATE_KEY: Redacted.make(clientKeys.privateKey),
     AUTH_OIDC_PRIVATE_KEY_ID: keyId,
+    AUTH_OIDC_ENCRYPTION_PRIVATE_KEY: Redacted.make(clientEncryptionKeys.privateKey),
+    AUTH_OIDC_SCOPE: DEFAULT_OIDC_SCOPE,
     AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
     ...overrides,
   });
+}
+
+async function createEncryptedUserInfo(
+  claims: Record<string, unknown> = { sub: 'synthetic-subject', given_name: syntheticGivenName, locale: 'en-CA' },
+  { publicKey = createPublicKey(clientEncryptionKeys.publicKey), alg = 'RSA-OAEP-256', enc = 'A256GCM' }: { publicKey?: ReturnType<typeof createPublicKey>; alg?: 'RSA-OAEP' | 'RSA-OAEP-256'; enc?: 'A256GCM' | 'A128CBC-HS256' } = {},
+) {
+  return await new CompactEncrypt(new TextEncoder().encode(JSON.stringify(claims))).setProtectedHeader({ alg, enc }).encrypt(publicKey);
+}
+
+async function createNestedUserInfo(claims: Record<string, unknown> = { given_name: syntheticGivenName }) {
+  const innerJws = await new SignJWT(claims).setProtectedHeader({ alg: 'RS256', kid: providerJwk.kid }).setIssuer(issuer).setAudience(clientId).setSubject('synthetic-subject').setIssuedAt().setExpirationTime('5m').sign(providerKeys.privateKey);
+  return await new CompactEncrypt(new TextEncoder().encode(innerJws)).setProtectedHeader({ alg: 'RSA-OAEP-256', enc: 'A256GCM', cty: 'JWT' }).encrypt(createPublicKey(clientEncryptionKeys.publicKey));
 }
 
 interface IdTokenOptions {
@@ -88,15 +109,26 @@ async function createIdToken(nonce: string, { claims = {}, issuer: tokenIssuer =
 }
 
 /**
- * A fake provider: serves discovery and JWKS, and implements the token endpoint, which checks the PKCE verifier
- * against the challenge sent at authorization.
+ * A fake provider: serves discovery, JWKS, token endpoint (checking the PKCE verifier), and encrypted UserInfo.
  */
 class FakeProvider {
   codeChallenge?: string;
   tokenRequests: URLSearchParams[] = [];
+  userinfoAuthorizationHeaders: string[] = [];
   discovery = (): Response =>
-    Response.json({ issuer, authorization_endpoint: authorizationEndpoint, token_endpoint: tokenEndpoint, jwks_uri: jwksUri, response_types_supported: ['code'], subject_types_supported: ['public'], id_token_signing_alg_values_supported: ['RS256'] });
+    Response.json({
+      issuer,
+      authorization_endpoint: authorizationEndpoint,
+      token_endpoint: tokenEndpoint,
+      userinfo_endpoint: userinfoEndpoint,
+      jwks_uri: jwksUri,
+      response_types_supported: ['code'],
+      subject_types_supported: ['public'],
+      id_token_signing_alg_values_supported: ['RS256'],
+    });
   tokenResponse = async (nonce: string): Promise<Response> => Response.json({ access_token: accessToken, token_type: 'Bearer', expires_in: 300, id_token: await createIdToken(nonce) });
+  userinfoResponse = async (): Promise<Response> => new Response(await createEncryptedUserInfo(), { status: 200, headers: { 'content-type': 'application/jwt' } });
+  jwksResponse = async (): Promise<Response> => await Promise.resolve(Response.json({ keys: [providerJwk] }));
   nonce?: string;
 
   readonly fetch: HttpClient['instrumentedFetch'] = async (_metricPrefix, input, options) => {
@@ -107,7 +139,7 @@ class FakeProvider {
     }
 
     if (url === jwksUri) {
-      return Response.json({ keys: [providerJwk] });
+      return await this.jwksResponse();
     }
 
     if (url === tokenEndpoint && options?.method === 'POST') {
@@ -120,6 +152,12 @@ class FakeProvider {
       }
 
       return await this.tokenResponse(this.nonce ?? '');
+    }
+
+    if (url === userinfoEndpoint && options?.method === 'GET') {
+      const headers = new Headers(options.headers);
+      this.userinfoAuthorizationHeaders.push(headers.get('authorization') ?? '');
+      return await this.userinfoResponse();
     }
 
     return new Response('not found', { status: 404 });
@@ -149,7 +187,7 @@ async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
 function expectNoSensitiveValues(error: unknown, request: Pick<SigninRequest, 'codeVerifier' | 'nonce' | 'state'>) {
   const exposed = `${inspect(error, { depth: 5 })} ${JSON.stringify(Object.values(logger).map((fn) => fn.mock.calls))}`;
 
-  for (const secret of [authCode, accessToken, request.codeVerifier, request.nonce ?? 'nonce-missing', request.state, 'PRIVATE KEY', 'synthetic-subject', 'synthetic-provider-detail']) {
+  for (const secret of [authCode, accessToken, request.codeVerifier, request.nonce ?? 'nonce-missing', request.state, 'PRIVATE KEY', 'synthetic-subject', syntheticGivenName, syntheticBirthdate, 'synthetic-provider-detail']) {
     expect(exposed).not.toContain(secret);
   }
 }
@@ -188,12 +226,18 @@ describe('DefaultOpenIdService', () => {
         client_id: clientId,
         response_type: 'code',
         redirect_uri: redirectUri,
-        scope: 'openid',
+        scope: DEFAULT_OIDC_SCOPE,
         code_challenge: createHash('sha256').update(codeVerifier).digest('base64url'),
         code_challenge_method: 'S256',
         state,
         nonce,
       });
+    });
+
+    it('sends the configured OIDC scopes on the authorization request', async () => {
+      const { authUrl } = await createService({ AUTH_OIDC_SCOPE: 'openid profile email verified_claims' }).generateSigninRequest(redirectUri);
+
+      expect(authUrl.searchParams.get('scope')).toBe('openid profile email verified_claims');
     });
 
     it('rejects a redirect URI other than the registered one without contacting the provider', async () => {
@@ -243,6 +287,16 @@ describe('DefaultOpenIdService', () => {
       await expect(createService().generateSigninRequest(redirectUri)).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED, httpStatusCode: 502, meta: { reason } });
     });
 
+    it.each([
+      ['is missing', undefined, 'userinfo_endpoint_missing'],
+      ['is not HTTPS', 'http://isams.example.test/oauth2/userinfo', 'userinfo_endpoint_invalid'],
+    ])('fails as a discovery error when the userinfo endpoint %s', async (_label, endpoint, reason) => {
+      const metadata = (await provider.discovery().json()) as Record<string, unknown>;
+      provider.discovery = () => Response.json({ ...metadata, userinfo_endpoint: endpoint });
+
+      await expect(createService().generateSigninRequest(redirectUri)).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED, httpStatusCode: 502, meta: { reason } });
+    });
+
     it('fails when the discovered issuer does not match the configured issuer', async () => {
       const original = provider.discovery();
       const metadata = (await original.json()) as Record<string, unknown>;
@@ -253,14 +307,129 @@ describe('DefaultOpenIdService', () => {
   });
 
   describe('handleCallback', () => {
-    it('returns a verified connectivity result without tokens or claims', async () => {
+    it('returns a verified connectivity and UserInfo result without tokens or claims', async () => {
       const service = createService();
       const request = await startSignin(service);
 
       const result = await service.handleCallback(callbackArgs(request));
 
-      expect(result).toEqual({ outcome: 'connectivity-verified', authenticated: false, issuer });
+      expect(result).toEqual({ outcome: 'connectivity-verified', authenticated: false, issuer, userInfoVerified: true, hasVerifiedClaims: false });
+      expect(provider.userinfoAuthorizationHeaders).toEqual([`Bearer ${accessToken}`]);
       expect(JSON.stringify(result)).not.toContain(accessToken);
+      expect(JSON.stringify(result)).not.toContain(syntheticGivenName);
+    });
+
+    it('reports hasVerifiedClaims when ILoA2 verified_claims are present without leaking claims', async () => {
+      const service = createService({ AUTH_OIDC_SCOPE: 'openid profile email verified_claims' });
+      const request = await startSignin(service);
+      provider.userinfoResponse = async () =>
+        new Response(
+          await createEncryptedUserInfo(
+            { sub: 'synthetic-subject', given_name: 'Chris', verified_claims: { trust_framework: 'ca_gc_tf', assurance_level: 'ILoA2', given_name: syntheticGivenName, birthdate: syntheticBirthdate } },
+            { alg: 'RSA-OAEP', enc: 'A128CBC-HS256' },
+          ),
+          { status: 200, headers: { 'content-type': 'application/jwt; charset=utf-8' } },
+        );
+
+      const result = await service.handleCallback(callbackArgs(request));
+
+      expect(result).toEqual({ outcome: 'connectivity-verified', authenticated: false, issuer, userInfoVerified: true, hasVerifiedClaims: true });
+      const serialized = `${JSON.stringify(result)} ${JSON.stringify(Object.values(logger).map((fn) => fn.mock.calls))}`;
+      expect(serialized).not.toContain(syntheticGivenName);
+      expect(serialized).not.toContain(syntheticBirthdate);
+    });
+
+    it.each([
+      ['unencrypted application/json response', async () => await Promise.resolve(Response.json({ sub: 'synthetic-subject', given_name: syntheticGivenName })), ErrorCodes.AUTH_OIDC_CONNECTIVITY_USERINFO_INVALID, 'userinfo_content_type_invalid'],
+      [
+        'signing key used instead of encryption key',
+        async () => new Response(await createEncryptedUserInfo(undefined, { publicKey: createPublicKey(clientKeys.publicKey) }), { status: 200, headers: { 'content-type': 'application/jwt' } }),
+        ErrorCodes.AUTH_OIDC_CONNECTIVITY_USERINFO_INVALID,
+        'ERR_JWE_DECRYPTION_FAILED',
+      ],
+      [
+        'mismatched UserInfo sub',
+        async () => new Response(await createEncryptedUserInfo({ sub: 'other-subject', given_name: syntheticGivenName }), { status: 200, headers: { 'content-type': 'application/jwt' } }),
+        ErrorCodes.AUTH_OIDC_CONNECTIVITY_USERINFO_INVALID,
+        'userinfo_subject_mismatch',
+      ],
+      [
+        '401 with WWW-Authenticate Bearer error',
+        async () => await Promise.resolve(new Response('synthetic-provider-detail', { status: 401, headers: { 'www-authenticate': 'Bearer error="invalid_token", error_description="synthetic-provider-detail"' } })),
+        ErrorCodes.AUTH_OIDC_CONNECTIVITY_USERINFO_FETCH_FAILED,
+        'invalid_token',
+      ],
+      [
+        'wrapped TimeoutError rejection',
+        async () => await Promise.reject(new AppError('HTTP request did not complete.', ErrorCodes.API_HTTP_REQUEST_FAILED, { cause: new DOMException('timed out', 'TimeoutError') })),
+        ErrorCodes.AUTH_OIDC_CONNECTIVITY_USERINFO_FETCH_FAILED,
+        'userinfo_request_timeout',
+      ],
+      ['transport failure', async () => await Promise.reject(new Error('synthetic-provider-detail')), ErrorCodes.AUTH_OIDC_CONNECTIVITY_USERINFO_FETCH_FAILED, 'userinfo_request_failed'],
+    ])('rejects UserInfo %s without leaking details', async (_label, respond, expectedErrorCode, expectedReason) => {
+      const service = createService();
+      const request = await startSignin(service);
+      provider.userinfoResponse = respond;
+
+      const error = await rejectionOf(service.handleCallback(callbackArgs(request)));
+
+      expect(error).toMatchObject({ errorCode: expectedErrorCode, httpStatusCode: 502, meta: { reason: expectedReason } });
+      expectNoSensitiveValues(error, request);
+    });
+
+    it('verifies a nested JWS UserInfo response (cty: JWT) via the discovered JWKS endpoint', async () => {
+      const service = createService();
+      const request = await startSignin(service);
+      provider.userinfoResponse = async () =>
+        new Response(await createNestedUserInfo({ given_name: syntheticGivenName, verified_claims: { trust_framework: 'ca_gc_tf', assurance_level: 'ILoA2', birthdate: syntheticBirthdate } }), {
+          status: 200,
+          headers: { 'content-type': 'application/jwt' },
+        });
+
+      const result = await service.handleCallback(callbackArgs(request));
+
+      expect(result).toEqual({ outcome: 'connectivity-verified', authenticated: false, issuer, userInfoVerified: true, hasVerifiedClaims: true });
+      expect(httpClient.instrumentedFetch).toHaveBeenCalledWith('http.client.oidc-connectivity.gets', jwksUri, expect.objectContaining({ method: 'GET', proxyUrl, redirect: 'error', retryOptions: { retries: 0, retryConditions: {} } }));
+    });
+
+    it.each([
+      ['non-200 status', async () => await Promise.resolve(new Response('unavailable', { status: 503 })), ErrorCodes.AUTH_OIDC_CONNECTIVITY_USERINFO_FETCH_FAILED, 'jwks_http_503'],
+      ['invalid JSON', async () => await Promise.resolve(new Response('not-json', { status: 200 })), ErrorCodes.AUTH_OIDC_CONNECTIVITY_USERINFO_INVALID, 'jwks_invalid_json'],
+      ['empty keys array', async () => await Promise.resolve(Response.json({ keys: [] })), ErrorCodes.AUTH_OIDC_CONNECTIVITY_USERINFO_INVALID, 'jwks_invalid_shape'],
+      [
+        'wrapped timeout error',
+        async () => await Promise.reject(new AppError('HTTP request did not complete.', ErrorCodes.API_HTTP_REQUEST_FAILED, { cause: new DOMException('timed out', 'TimeoutError') })),
+        ErrorCodes.AUTH_OIDC_CONNECTIVITY_USERINFO_FETCH_FAILED,
+        'jwks_request_timeout',
+      ],
+    ])('reports %s from JWKS when verifying a nested JWS UserInfo response', async (_label, respondAfterIdToken, expectedErrorCode, expectedReason) => {
+      const service = createService();
+      const request = await startSignin(service);
+      provider.userinfoResponse = async () => new Response(await createNestedUserInfo(), { status: 200, headers: { 'content-type': 'application/jwt' } });
+
+      let jwksCalls = 0;
+
+      provider.jwksResponse = async () => ((jwksCalls += 1) === 1 ? Response.json({ keys: [providerJwk] }) : await respondAfterIdToken());
+
+      const error = await rejectionOf(service.handleCallback(callbackArgs(request)));
+
+      expect(error).toMatchObject({ errorCode: expectedErrorCode, httpStatusCode: 502, meta: { reason: expectedReason } });
+      expectNoSensitiveValues(error, request);
+    });
+
+    it('cancels unread UserInfo response bodies on early error exits', async () => {
+      const service = createService();
+      const request = await startSignin(service);
+      const cancel = vi.fn(async () => await Promise.resolve());
+      provider.userinfoResponse = async () =>
+        await Promise.resolve({
+          status: 200,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          body: { cancel },
+        } as unknown as Response);
+
+      await expect(service.handleCallback(callbackArgs(request))).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_USERINFO_INVALID, meta: { reason: 'userinfo_content_type_invalid' } });
+      expect(cancel).toHaveBeenCalledOnce();
     });
 
     it('sends the code, original verifier, exact redirect URI and an RS256 private_key_jwt assertion to the token endpoint', async () => {

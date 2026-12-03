@@ -36,32 +36,45 @@ validation. Each provider's `/auth/login/<provider>` and
 `/auth/callback/<provider>` routes return 404 unless that provider is selected,
 so there is no fallback between providers.
 
-### iSAMS OIDC connectivity proof
+### iSAMS OIDC connectivity and encrypted UserInfo proof
 
 `AUTH_PROVIDER=oidc` proves that the frontend can complete an iSAMS
-authorization code exchange. It is not a complete iSAMS sign-in: UserInfo,
-AccountMapper, CDCP sessions, refresh and logout are follow-up work.
+authorization code exchange and decrypt the encrypted `/oauth2/userinfo` JWE
+response. It is not a complete iSAMS sign-in: AccountMapper, CDCP sessions,
+refresh and logout are follow-up work.
 
 - `/auth/login/oidc` discovers the issuer's endpoints, stores a fresh state,
   nonce and PKCE verifier in the server-side session, and redirects with an S256
-  challenge and the registered redirect URI.
+  challenge, the configured scopes (`AUTH_OIDC_SCOPE`), and the registered
+  redirect URI.
 - `/auth/callback/oidc` checks the state, exchanges the code with the original
-  verifier and an RS256 `private_key_jwt` client assertion, and validates the
-  ID token's signature, issuer, audience, expiry and nonce. It clears the
-  temporary values and returns only
-  `{ outcome: 'connectivity-verified', authenticated: false, issuer, verifiedAt }`.
+  verifier and an RS256 `private_key_jwt` client assertion (signed with
+  `AUTH_JWT_PRIVATE_KEY` / `-sig`), validates the ID token's signature, issuer,
+  audience, expiry and nonce, and calls the discovered `userinfo_endpoint` with
+  the Bearer access token.
+- The `/oauth2/userinfo` response must be `application/jwt` encrypted as a JWE
+  (`RSA-OAEP` / `RSA-OAEP-256` with `A256GCM` / `A128CBC-HS256`) and is
+  decrypted with the separate `AUTH_OIDC_ENCRYPTION_PRIVATE_KEY` (`-enc`).
+  Nested signed JWTs (`cty: "JWT"`) are verified against the discovered JWKS.
+  The decrypted `sub` must match the ID token's `sub`, and self-asserted
+  `profile` claims are parsed separately from ILoA2-proofed `verified_claims`
+  (`ca_gc_tf` / `ILoA2`), whose absence is handled gracefully.
+- It clears the temporary values and returns only
+  `{ outcome: 'connectivity-verified', authenticated: false, issuer, userInfoVerified, hasVerifiedClaims, verifiedAt }`.
   Tokens and claims are discarded, so protected routes stay inaccessible.
 - Failures return the error code and correlation ID only. Logs record a bounded
-  reason, never tokens, codes, verifiers, keys or provider text.
+  reason, never tokens, codes, verifiers, keys, claims or provider text.
 
-| Setting                               | Description                                                                           |
-| ------------------------------------- | ------------------------------------------------------------------------------------- |
-| `AUTH_OIDC_ISSUER_URL`                | HTTPS issuer identifier; endpoints come from its discovery document.                  |
-| `AUTH_OIDC_CLIENT_ID`                 | Client ID from the iSAMS registration.                                                |
-| `AUTH_OIDC_REDIRECT_URI`              | Exact registered redirect URI ending in `/auth/callback/oidc`; HTTPS except loopback. |
-| `AUTH_JWT_PRIVATE_KEY`                | RSA (2048-bit or larger) signing key registered for `private_key_jwt`; from secrets.  |
-| `AUTH_OIDC_PRIVATE_KEY_ID`            | `kid` of the registered signing key.                                                  |
-| `AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE` | `token-endpoint` (default) or `issuer`; confirm against the registration.             |
+| Setting                               | Description                                                                                      |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `AUTH_OIDC_ISSUER_URL`                | HTTPS issuer identifier; endpoints come from its discovery document.                             |
+| `AUTH_OIDC_CLIENT_ID`                 | Client ID from the iSAMS registration.                                                           |
+| `AUTH_OIDC_REDIRECT_URI`              | Exact registered redirect URI ending in `/auth/callback/oidc`; HTTPS except loopback.            |
+| `AUTH_JWT_PRIVATE_KEY`                | RSA (2048-bit or larger) signing key (`-sig`) registered for `private_key_jwt`; from secrets.    |
+| `AUTH_OIDC_PRIVATE_KEY_ID`            | `kid` of the registered signing key (`-sig`).                                                    |
+| `AUTH_OIDC_ENCRYPTION_PRIVATE_KEY`    | Separate RSA (2048-bit or larger) encryption key (`-enc`) for `/oauth2/userinfo` JWE decryption. |
+| `AUTH_OIDC_SCOPE`                     | Space-delimited OAuth scopes including `openid` (default: `openid profile email`).               |
+| `AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE` | `token-endpoint` (default) or `issuer`; confirm against the registration.                        |
 
 ## Authentication routes
 
