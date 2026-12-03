@@ -35,10 +35,10 @@ vi.mock(import('~/.server/observability/application-state-metrics'), () => ({ co
 vi.mock(import('~/.server/utils/env-utils'), () => ({ getEnv: vi.fn() }));
 vi.mock(import('~/.server/utils/url-utils'), () => ({ getCdcpWebsiteApplyUrl: vi.fn(() => 'https://example.com/apply') }));
 
-async function inRequestScope<T>(session: Session, fn: () => Promise<T>): Promise<T> {
+async function inRequestScope<T>(session: Session, fn: () => Promise<T>, urlValue = 'https://localhost/en/application'): Promise<T> {
   const context = new RouterContextProvider();
   context.set(appContext, { appContainer: mock<AppContext['appContainer']>(), session });
-  const url = new URL('https://localhost/en/application');
+  const url = new URL(urlValue);
   let result!: T;
   await contextStorageMiddleware({ context, params: {}, request: new Request(url), url, pattern: '' }, async () => {
     result = await fn();
@@ -136,6 +136,31 @@ describe('public application time boundaries', () => {
 
     await expect(inRequestScope(session, async () => await getPublicApplicationState({ params: { id: 'flow', lang: 'en' } }))).rejects.toThrow();
     expect(countApplicationStateOutcome).toHaveBeenCalledExactlyOnceWith('public', 'missing');
+  });
+
+  it('expires submitted state at SESSION_EXPIRES_SECONDS after submittedOn even across sliding reads', async () => {
+    const session = mock<Session>({ id: 'session' });
+    const submittedState: PublicApplicationState = {
+      ...baseState,
+      inputModel: 'full',
+      typeOfApplication: 'adult',
+      submissionInfo: { confirmationCode: '1234567890123', submittedOn: '2026-07-01T12:00:00Z' },
+    };
+    await getSessionStorage(session).publicApplication.set('flow', submittedState);
+    const args = { params: { id: 'flow', lang: 'en' } };
+    const confirmationUrl = 'https://localhost/en/application/flow/full/adult/confirmation';
+
+    vi.advanceTimersByTime(1_199_999);
+    await expect(inRequestScope(session, async () => await getPublicApplicationState(args), confirmationUrl)).resolves.toMatchObject({
+      submissionInfo: submittedState.submissionInfo,
+    });
+
+    vi.advanceTimersByTime(1);
+    await expect(inRequestScope(session, async () => await getPublicApplicationState(args), confirmationUrl)).rejects.toMatchObject({
+      status: 302,
+    });
+    await expect(getSessionStorage(session).publicApplication.find('flow')).resolves.toEqual(Option.none());
+    expect(countApplicationStateOutcome).toHaveBeenCalledExactlyOnceWith('public', 'expired');
   });
 
   it('reads, updates, and clears only the current request session', async () => {
@@ -243,6 +268,30 @@ describe('protected application time boundaries', () => {
 
     await expect(inRequestScope(session, async () => await getProtectedApplicationState({ params: { id: 'flow', lang: 'en' } }))).rejects.toThrow();
     expect(countApplicationStateOutcome).toHaveBeenCalledExactlyOnceWith('protected', 'missing');
+  });
+
+  it('expires submitted state at SESSION_EXPIRES_SECONDS after submittedOn even across sliding reads', async () => {
+    const session = mock<Session>({ id: 'session' });
+    const submittedState: ProtectedApplicationState = {
+      ...baseState,
+      typeOfApplication: 'adult',
+      submissionInfo: { confirmationCode: '1234567890123', submittedOn: '2026-07-01T12:00:00Z' },
+    };
+    await getSessionStorage(session).protectedApplication.set('flow', submittedState);
+    const args = { params: { id: 'flow', lang: 'en' } };
+    const confirmationUrl = 'https://localhost/en/protected/application/flow/intake/adult/confirmation';
+
+    vi.advanceTimersByTime(1_199_999);
+    await expect(inRequestScope(session, async () => await getProtectedApplicationState(args), confirmationUrl)).resolves.toMatchObject({
+      submissionInfo: submittedState.submissionInfo,
+    });
+
+    vi.advanceTimersByTime(1);
+    await expect(inRequestScope(session, async () => await getProtectedApplicationState(args), confirmationUrl)).rejects.toMatchObject({
+      status: 302,
+    });
+    await expect(getSessionStorage(session).protectedApplication.find('flow')).resolves.toEqual(Option.none());
+    expect(countApplicationStateOutcome).toHaveBeenCalledExactlyOnceWith('protected', 'expired');
   });
 
   it('reads, updates, and clears only the current request session', async () => {

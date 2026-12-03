@@ -167,6 +167,19 @@ export async function getProtectedApplicationState({ params }: LoadStateArgs): P
   }
 
   if (state.submissionInfo) {
+    const { SESSION_EXPIRES_SECONDS } = getEnv();
+    const submittedOn = parseDateTimeString(state.submissionInfo.submittedOn);
+
+    if (Temporal.Instant.compare(Temporal.Now.instant(), submittedOn.add({ seconds: SESSION_EXPIRES_SECONDS })) >= 0) {
+      await sessionStore.delete(state.id);
+      countApplicationStateOutcome('protected', 'expired');
+      log.debug('Submitted application session state expired; redirecting to CDCP application website', {
+        [ATTR_CDCP_SESSION_KEY]: state.id,
+        [ATTR_SESSION_ID]: sessionStore.sessionId,
+      });
+      throw redirectDocument(cdcpWebsiteApplicationUrl);
+    }
+
     const confirmationRouteUrl = getConfirmationRouteUrl(state, params);
     const { pathname } = getUrl();
 

@@ -11,7 +11,7 @@ import type { InstrumentationService } from '~/.server/observability/instrumenta
 import { matchRouteId } from '~/.server/utils/server-build-utils';
 
 export type ApplicationStateChannel = 'public' | 'protected';
-export type ApplicationStateOutcome = 'missing';
+export type ApplicationStateOutcome = 'missing' | 'expired';
 
 const log = createLogger('observability/application-state-metrics');
 

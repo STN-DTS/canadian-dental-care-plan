@@ -1,7 +1,7 @@
 import { RouterContextProvider } from 'react-router';
 
 import { Option } from 'effect';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 
@@ -17,6 +17,7 @@ vi.mock(import('~/.server/utils/env-utils'));
 vi.mocked(getEnv, { partial: true }).mockReturnValue({
   CDCP_WEBSITE_APPLY_URL_EN: 'https://www.canada.ca/en/services/benefits/dental/dental-care-plan/apply.html',
   CDCP_WEBSITE_APPLY_URL_FR: 'https://www.canada.ca/fr/services/prestations/dentaire/regime-soins-dentaires/demande.html',
+  SESSION_EXPIRES_SECONDS: 1200,
 });
 
 function createSubmittedPublicState(): PublicApplicationState {
@@ -128,6 +129,10 @@ describe('public-application-route-helpers', () => {
   });
 
   describe('post-submission guard', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:05:00Z') });
+    });
+
     it('redirects spoke and entry routes to confirmation and prevents saving after submission', async () => {
       const state = createSubmittedPublicState();
       const params = { id: 'app-456', lang: 'en' };
