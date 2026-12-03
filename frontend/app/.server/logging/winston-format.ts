@@ -1,13 +1,11 @@
-import { Struct } from 'effect';
 import { inspect } from 'node:util';
-import { LEVEL, MESSAGE, SPLAT } from 'triple-beam';
+import { LEVEL } from 'triple-beam';
 import { format } from 'winston';
 import type { Logform } from 'winston';
 
 import { dynatraceLogLevelMapping, maxLogLevelNameLength } from '~/.server/logging/log-levels';
 import type { LogLevel } from '~/.server/logging/log-levels';
 import { URL_PATH_ATTRIBUTE_KEYS, UrlPathRedactor } from '~/instrumentation/url-path-redactor';
-import { isEmpty } from '~/utils/predicate-utils';
 
 export function formatUrlPaths(): Logform.Format {
   const redactor = new UrlPathRedactor();
@@ -153,14 +151,11 @@ export function formatPrintf(): Logform.Format {
 
     let msg = `${timestamp} ${level}${formattedTraceContext} ${label} : ${message}`;
 
-    // Append metadata if present, excluding Winston's internal properties
-    if (!isEmpty(rest)) {
-      const stripped = Struct.omit(rest, [LEVEL, MESSAGE, SPLAT]);
+    // Append string-keyed metadata only, excluding internal symbol properties (Winston, OpenTelemetry)
+    const metadataEntries = Object.entries(rest);
 
-      // Only append metadata if there are still properties after stripped internals
-      if (!isEmpty(stripped)) {
-        msg += ` ${inspect(stripped, { breakLength: Infinity, colors: true })}`;
-      }
+    if (metadataEntries.length > 0) {
+      msg += ` ${inspect(Object.fromEntries(metadataEntries), { breakLength: Infinity, colors: true })}`;
     }
 
     return msg;

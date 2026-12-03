@@ -1,6 +1,6 @@
 import { SeverityNumber } from '@opentelemetry/api';
 import type { Format, TransformableInfo } from 'logform';
-import { LEVEL, MESSAGE } from 'triple-beam';
+import { LEVEL, MESSAGE, SPLAT } from 'triple-beam';
 import { describe, expect, it } from 'vitest';
 
 import { addDynatraceLogLevel, formatPrintf, formatUrlPaths } from '~/.server/logging/winston-format';
@@ -183,5 +183,32 @@ describe('formatPrintf', () => {
         timestamp: '2026-07-29T14:32:10.123Z',
       }),
     ).toBe(`2026-07-29T14:32:10.123Z INFO [Service] : Request completed { requestId: '${requestId}' }`);
+  });
+
+  it('omits symbol-keyed internals such as OpenTelemetry context from rendered metadata', () => {
+    const otelContextSymbol = Symbol('opentelemetry.js.contrib.winston.context');
+
+    expect(
+      print({
+        [SPLAT]: [{ requestId: 'request-123' }],
+        [otelContextSymbol]: { _currentContext: new Map() },
+        label: '[Service]',
+        level: 'INFO',
+        message: 'Request completed',
+        requestId: 'request-123',
+        timestamp: '2026-07-29T14:32:10.123Z',
+      }),
+    ).toBe("2026-07-29T14:32:10.123Z INFO [Service] : Request completed { requestId: 'request-123' }");
+
+    expect(
+      print({
+        [SPLAT]: [],
+        [otelContextSymbol]: { _currentContext: new Map() },
+        label: '[Service]',
+        level: 'INFO',
+        message: 'Request completed',
+        timestamp: '2026-07-29T14:32:10.123Z',
+      }),
+    ).toBe('2026-07-29T14:32:10.123Z INFO [Service] : Request completed');
   });
 });
