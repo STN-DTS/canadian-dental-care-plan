@@ -94,7 +94,7 @@ catalog:
   i18next-http-backend: 4.1.2
   i18next: 27.2.10
   inversify: 8.3.0
-  isbot: 5.2.4
+  isbot: 5.2.5
   jose: 6.2.18
   jsdom: 31.0.1
   libphonenumber-js: 1.13.17
