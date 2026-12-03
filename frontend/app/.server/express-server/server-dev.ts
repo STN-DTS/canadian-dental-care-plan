@@ -8,8 +8,9 @@ const log = createLogger('express/server-dev');
  * Configures an Express development server for React-Router.
  *
  * @param app The Express application to configure.
+ * @returns A shutdown callback that closes the underlying Vite dev server.
  */
-export async function configureDevServer(app: express.Express): Promise<void> {
+export async function configureDevServer(app: express.Express): Promise<() => Promise<void>> {
   log.info('Configuring express development server...');
 
   const vite = await import('vite');
@@ -37,6 +38,12 @@ export async function configureDevServer(app: express.Express): Promise<void> {
   });
 
   log.info('Express development server configured successfully.');
+
+  return async () => {
+    log.info('Closing Vite dev server');
+    await viteDevServer.close();
+    log.info('Vite dev server closed');
+  };
 }
 
 /**

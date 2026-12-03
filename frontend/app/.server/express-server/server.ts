@@ -94,10 +94,12 @@ app.all(['/:lang/apply{/*splat}', '/:lang/demander{/*splat}'], (req, res) => {
   res.redirect(302, redirectUrl);
 });
 
+let closeDevServer: (() => Promise<void>) | undefined;
+
 if (isProduction) {
   await configureProductionServer(app);
 } else {
-  await configureDevServer(app);
+  closeDevServer = await configureDevServer(app);
 }
 
 log.info('Registering global error handler');
@@ -114,7 +116,11 @@ server.on('error', (error: Error) => {
 
 configureGracefulShutdown(server, {
   onShutdown: async () => {
-    await closeGlobalCaches();
-    await closeRedisClient();
+    try {
+      await closeDevServer?.();
+    } finally {
+      await closeGlobalCaches();
+      await closeRedisClient();
+    }
   },
 });
