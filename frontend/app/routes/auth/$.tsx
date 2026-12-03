@@ -6,7 +6,6 @@ import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating'
 import { Option } from 'effect';
 
 import { AUDIT_EVENT_AUTH_SESSION_CREATED, AUDIT_EVENT_AUTH_SESSION_DESTROYED } from '~/.server/audit/audit-event-ids';
-import { usesRaoidc } from '~/.server/auth/auth-provider-config-schema';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { createLogger } from '~/.server/logging';
@@ -50,7 +49,7 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   const { '*': slug } = params;
   const instrumentationService = appContainer.get(TYPES.InstrumentationService);
   const serverConfig = appContainer.get(TYPES.ServerConfig);
-  const isRaoidc = usesRaoidc(serverConfig);
+  const isRaoidc = serverConfig.AUTH_PROVIDER === 'raoidc';
   const isOidc = serverConfig.AUTH_PROVIDER === 'oidc';
 
   // Only the configured provider's routes are served, so there is no fallback between providers.
@@ -98,7 +97,8 @@ function handleLoginRequest({ context, url }: Pick<Route.LoaderArgs, 'context' |
   const instrumentationService = appContainer.get(TYPES.InstrumentationService);
   instrumentationService.createCounter('auth.login.requests').add(1);
 
-  const loginUrl = new URL(`/auth/login/${getLoginProviderId(appContainer.get(TYPES.ServerConfig))}`, url);
+  const { AUTH_PROVIDER } = appContainer.get(TYPES.ServerConfig);
+  const loginUrl = new URL(`/auth/login/${AUTH_PROVIDER}`, url);
   loginUrl.search = url.search;
 
   log.debug('Redirecting to default authentication provider', { [ATTR_URL_PATH]: loginUrl.pathname });
@@ -240,14 +240,6 @@ async function handleRaoidcCallbackRequest({ context, url }: Pick<Route.LoaderAr
   auditService.createAudit(AUDIT_EVENT_AUTH_SESSION_CREATED, { userId: idToken.sub });
 
   return redirectDocument(returnUrl);
-}
-
-/**
- * Returns the provider-specific login route for the configured provider. AUTH_PROVIDER=raoidc and mock both use the
- * RAOIDC routes.
- */
-function getLoginProviderId(serverConfig: Parameters<typeof usesRaoidc>[0]): 'raoidc' | 'oidc' {
-  return usesRaoidc(serverConfig) ? 'raoidc' : 'oidc';
 }
 
 /**

@@ -245,7 +245,7 @@ function stubOidcEnv() {
   vi.stubEnv('AUTH_OIDC_ISSUER_URL', 'https://isams.example.test/oauth2');
   vi.stubEnv('AUTH_OIDC_CLIENT_ID', 'cdcp-isams-client');
   vi.stubEnv('AUTH_OIDC_REDIRECT_URI', 'https://cdcp.example.test/auth/callback/oidc');
-  vi.stubEnv('AUTH_OIDC_PRIVATE_KEY', privateKey.toString('base64'));
+  vi.stubEnv('AUTH_JWT_PRIVATE_KEY', privateKey.toString('base64'));
   vi.stubEnv('AUTH_OIDC_PRIVATE_KEY_ID', 'cdcp-isams-test');
 }
 
@@ -273,7 +273,13 @@ describe('getEnv auth provider', () => {
   });
 
   it('defaults to raoidc when AUTH_PROVIDER is omitted', () => {
-    expect(getEnv()).toMatchObject({ AUTH_PROVIDER: 'raoidc', AUTH_RAOIDC_BASE_URL: 'https://auth.example.test', AUTH_RAOIDC_CLIENT_ID: 'client-id' });
+    expect(getEnv()).toMatchObject({
+      AUTH_PROVIDER: 'raoidc',
+      AUTH_LOGOUT_REDIRECT_URL: 'https://auth.example.test/logout',
+      AUTH_RAOIDC_BASE_URL: 'https://auth.example.test',
+      AUTH_RAOIDC_CLIENT_ID: 'client-id',
+      AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS: 600,
+    });
   });
 
   it('keeps the existing default-plus-ENABLED_MOCKS=raoidc configuration working', () => {
@@ -282,26 +288,22 @@ describe('getEnv auth provider', () => {
     expect(getEnv()).toMatchObject({ AUTH_PROVIDER: 'raoidc', ENABLED_MOCKS: ['raoidc'] });
   });
 
-  it.each(['raoidc', 'mock'])('requires the RAOIDC settings for AUTH_PROVIDER=%s', (provider) => {
-    vi.stubEnv('AUTH_PROVIDER', provider);
-    vi.stubEnv('ENABLED_MOCKS', 'raoidc');
-    vi.stubEnv('AUTH_RAOIDC_CLIENT_ID', ' ');
+  it.each(['AUTH_JWT_PRIVATE_KEY', 'AUTH_LOGOUT_REDIRECT_URL', 'AUTH_RAOIDC_BASE_URL', 'AUTH_RAOIDC_CLIENT_ID'])('requires %s for AUTH_PROVIDER=raoidc', (name) => {
+    vi.stubEnv('AUTH_PROVIDER', 'raoidc');
+    vi.stubEnv(name, ' ');
 
     expect(() => getEnv()).toThrow('Invalid application configuration');
   });
 
-  it('accepts AUTH_PROVIDER=mock when the raoidc mock is enabled', () => {
-    vi.stubEnv('AUTH_PROVIDER', 'mock');
-    vi.stubEnv('ENABLED_MOCKS', 'raoidc');
+  it.each([
+    ['a value that is not a key', 'not-a-key'],
+    ['a PEM-wrapped RSA private key', generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey],
+    ['a base64 EC private key', generateKeyPairSync('ec', { namedCurve: 'P-256', privateKeyEncoding: { type: 'pkcs8', format: 'der' }, publicKeyEncoding: { type: 'spki', format: 'der' } }).privateKey.toString('base64')],
+  ])('rejects %s for AUTH_PROVIDER=raoidc', (_label, value) => {
+    vi.stubEnv('AUTH_PROVIDER', 'raoidc');
+    vi.stubEnv('AUTH_JWT_PRIVATE_KEY', value);
 
-    expect(getEnv()).toMatchObject({ AUTH_PROVIDER: 'mock', AUTH_RAOIDC_BASE_URL: 'https://auth.example.test' });
-  });
-
-  it('rejects AUTH_PROVIDER=mock without the raoidc mock', () => {
-    vi.stubEnv('AUTH_PROVIDER', 'mock');
-    vi.stubEnv('ENABLED_MOCKS', 'verification-code');
-
-    expect(() => getEnv()).toThrow("AUTH_PROVIDER=mock requires 'raoidc' in ENABLED_MOCKS");
+    expect(() => getEnv()).toThrow('Invalid application configuration');
   });
 
   it('accepts AUTH_PROVIDER=oidc with its settings, keeps the key redacted and drops the RAOIDC settings', () => {
@@ -317,19 +319,24 @@ describe('getEnv auth provider', () => {
       AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
     });
     assert(env.AUTH_PROVIDER === 'oidc');
-    expect(Redacted.isRedacted(env.AUTH_OIDC_PRIVATE_KEY)).toBe(true);
+    expect(Redacted.isRedacted(env.AUTH_JWT_PRIVATE_KEY)).toBe(true);
+    expect(env).not.toHaveProperty('AUTH_LOGOUT_REDIRECT_URL');
     expect(env).not.toHaveProperty('AUTH_RAOIDC_BASE_URL');
+    expect(env).not.toHaveProperty('AUTH_RAOIDC_CLIENT_ID');
+    expect(env).not.toHaveProperty('AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS');
   });
 
   it('accepts AUTH_PROVIDER=oidc without the RAOIDC settings', () => {
     stubOidcEnv();
+    vi.stubEnv('AUTH_LOGOUT_REDIRECT_URL', '');
     vi.stubEnv('AUTH_RAOIDC_BASE_URL', '');
     vi.stubEnv('AUTH_RAOIDC_CLIENT_ID', '');
+    vi.stubEnv('AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS', '');
 
     expect(getEnv().AUTH_PROVIDER).toBe('oidc');
   });
 
-  it.each(['AUTH_OIDC_ISSUER_URL', 'AUTH_OIDC_CLIENT_ID', 'AUTH_OIDC_REDIRECT_URI', 'AUTH_OIDC_PRIVATE_KEY', 'AUTH_OIDC_PRIVATE_KEY_ID'])('requires %s for AUTH_PROVIDER=oidc', (name) => {
+  it.each(['AUTH_OIDC_ISSUER_URL', 'AUTH_OIDC_CLIENT_ID', 'AUTH_OIDC_REDIRECT_URI', 'AUTH_JWT_PRIVATE_KEY', 'AUTH_OIDC_PRIVATE_KEY_ID'])('requires %s for AUTH_PROVIDER=oidc', (name) => {
     stubOidcEnv();
     vi.stubEnv(name, '');
 
@@ -343,9 +350,9 @@ describe('getEnv auth provider', () => {
     ['a redirect URI on another path', 'AUTH_OIDC_REDIRECT_URI', 'https://cdcp.example.test/auth/callback/raoidc'],
     ['a redirect URI with a query', 'AUTH_OIDC_REDIRECT_URI', 'https://cdcp.example.test/auth/callback/oidc?x=1'],
     ['a non-canonical redirect URI', 'AUTH_OIDC_REDIRECT_URI', 'https://CDCP.example.test:443/auth/callback/oidc'],
-    ['a private key that is not a key', 'AUTH_OIDC_PRIVATE_KEY', 'not-a-key'],
-    ['a short RSA private key', 'AUTH_OIDC_PRIVATE_KEY', generateKeyPairSync('rsa', { modulusLength: 1024, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey],
-    ['an EC private key', 'AUTH_OIDC_PRIVATE_KEY', generateKeyPairSync('ec', { namedCurve: 'P-256', privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey],
+    ['a private key that is not a key', 'AUTH_JWT_PRIVATE_KEY', 'not-a-key'],
+    ['a short RSA private key', 'AUTH_JWT_PRIVATE_KEY', generateKeyPairSync('rsa', { modulusLength: 1024, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey],
+    ['an EC private key', 'AUTH_JWT_PRIVATE_KEY', generateKeyPairSync('ec', { namedCurve: 'P-256', privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey],
     ['an unknown client assertion audience', 'AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE', 'client'],
   ])('rejects %s for AUTH_PROVIDER=oidc', (_label, name, value) => {
     stubOidcEnv();
@@ -361,7 +368,7 @@ describe('getEnv auth provider', () => {
     expect(getEnv()).toMatchObject({ AUTH_OIDC_REDIRECT_URI: 'http://localhost:3000/auth/callback/oidc' });
   });
 
-  it.each(['RAOIDC', 'isams', 'none', 'mock,raoidc'])('rejects the unknown AUTH_PROVIDER %s', (provider) => {
+  it.each(['RAOIDC', 'mock', 'isams', 'none', 'mock,raoidc'])('rejects the unknown AUTH_PROVIDER %s', (provider) => {
     vi.stubEnv('AUTH_PROVIDER', provider);
 
     expect(() => getEnv()).toThrow('Invalid application configuration');

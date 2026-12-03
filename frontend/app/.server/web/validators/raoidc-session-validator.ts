@@ -4,7 +4,6 @@ import { Option } from 'effect';
 import { inject, injectable } from 'inversify';
 
 import type { AuthProviderConfig } from '~/.server/auth/auth-provider-config-schema';
-import { usesRaoidc } from '~/.server/auth/auth-provider-config-schema';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import type { FetchFn, HttpClient } from '~/.server/http';
@@ -78,7 +77,7 @@ export class DefaultRaoidcSessionValidator implements RaoidcSessionValidator {
     this.log.debug('Performing RAOIDC session validation', { [ATTR_SESSION_ID]: session.id });
     const { serverConfig } = this;
 
-    if (!usesRaoidc(serverConfig)) {
+    if (serverConfig.AUTH_PROVIDER !== 'raoidc') {
       this.log.debug('RAOIDC is not the configured auth provider');
       return { isValid: false, errorMessage: 'RAOIDC session validation failed; RAOIDC is not the configured auth provider' };
     }

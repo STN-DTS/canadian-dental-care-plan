@@ -9,7 +9,7 @@ import type { MockProxy } from 'vitest-mock-extended';
 
 import type { AuthService } from '~/.server/auth/auth-service';
 import { DefaultRaoidcService } from '~/.server/auth/raoidc-service';
-import type { DefaultRaoidcService_ServerConfig } from '~/.server/auth/raoidc-service';
+import { RaoidcServiceConfig } from '~/.server/auth/raoidc-service-config';
 import type { HttpClient } from '~/.server/http';
 import { generateCryptoKey, generateJwkId } from '~/.server/utils/crypto-utils';
 import type { IdToken, JWKSet, ServerMetadata, UserinfoToken } from '~/.server/utils/raoidc-utils';
@@ -39,7 +39,7 @@ vi.mock(import('~/.server/utils/raoidc-utils'));
 vi.mock(import('~/utils/string-utils'));
 
 describe('DefaultRaoidcService', () => {
-  const mockServerConfig: DefaultRaoidcService_ServerConfig = {
+  const mockServerConfig: ConstructorParameters<typeof RaoidcServiceConfig>[0] = {
     AUTH_PROVIDER: 'raoidc',
     AUTH_RAOIDC_BASE_URL: 'https://example.com/auth',
     AUTH_RAOIDC_CLIENT_ID: 'mock_client_id',
@@ -56,7 +56,7 @@ describe('DefaultRaoidcService', () => {
   beforeEach(() => {
     cacheFactory = createTestCacheFactory();
     mockHttpClient = mock<HttpClient>();
-    service = new DefaultRaoidcService(mockServerConfig, mockHttpClient, cacheFactory);
+    service = new DefaultRaoidcService(new RaoidcServiceConfig(mockServerConfig), mockHttpClient, cacheFactory);
   });
 
   afterEach(async () => {
@@ -103,20 +103,10 @@ describe('DefaultRaoidcService', () => {
 
     it('keys metadata by the authorization server URL', async () => {
       await service.generateSigninRequest('https://example.com/callback');
-      const otherService = new DefaultRaoidcService({ ...mockServerConfig, AUTH_RAOIDC_BASE_URL: 'https://example.com/other-auth' }, mockHttpClient, cacheFactory);
+      const otherService = new DefaultRaoidcService(new RaoidcServiceConfig({ ...mockServerConfig, AUTH_RAOIDC_BASE_URL: 'https://example.com/other-auth' }), mockHttpClient, cacheFactory);
       await otherService.generateSigninRequest('https://example.com/callback');
       expect(fetchServerMetadata).toHaveBeenCalledTimes(2);
     });
-  });
-
-  it('refuses to run for a provider that does not use the RAOIDC flow', () => {
-    expect(() => new DefaultRaoidcService({ ...mockServerConfig, AUTH_PROVIDER: 'oidc' } as unknown as DefaultRaoidcService_ServerConfig, mockHttpClient, cacheFactory)).toThrow(
-      expect.objectContaining({ errorCode: ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID }),
-    );
-  });
-
-  it('runs the RAOIDC flow for AUTH_PROVIDER=mock', () => {
-    expect(new DefaultRaoidcService({ ...mockServerConfig, AUTH_PROVIDER: 'mock' }, mockHttpClient, cacheFactory)).toBeInstanceOf(DefaultRaoidcService);
   });
 
   describe('generateSigninRequest', () => {
@@ -223,5 +213,23 @@ describe('DefaultRaoidcService', () => {
         message: 'Callback state differs from expected state.',
       });
     });
+  });
+});
+
+describe('RaoidcServiceConfig', () => {
+  it('requires the raoidc provider', () => {
+    expect(
+      () =>
+        new RaoidcServiceConfig({
+          AUTH_PROVIDER: 'oidc',
+          AUTH_OIDC_ISSUER_URL: 'https://isams.example.test/oauth2',
+          AUTH_OIDC_CLIENT_ID: 'client',
+          AUTH_OIDC_REDIRECT_URI: 'https://cdcp.example.test/auth/callback/oidc',
+          AUTH_JWT_PRIVATE_KEY: Redacted.make('private-key'),
+          AUTH_OIDC_PRIVATE_KEY_ID: 'kid',
+          AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
+          HTTP_PROXY_URL: undefined,
+        }),
+    ).toThrow(expect.objectContaining({ errorCode: ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID }));
   });
 });

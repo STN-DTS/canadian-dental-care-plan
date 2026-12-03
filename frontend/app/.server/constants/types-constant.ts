@@ -9,6 +9,7 @@ import type { AppIdentityTokenCache } from '~/.server/auth/app-identity-token-ca
 import type { AppIdentityTokenCacheConfig } from '~/.server/auth/app-identity-token-cache-config';
 import type { AuthService } from '~/.server/auth/auth-service';
 import type { OpenIdServiceConfig } from '~/.server/auth/openid-service-config';
+import type { RaoidcServiceConfig } from '~/.server/auth/raoidc-service-config';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ClientConfig, ServerConfig } from '~/.server/configs';
 import type { BuildInfoService } from '~/.server/core';
@@ -268,6 +269,7 @@ export const TYPES = assignServiceIdentifiers({
   ProvincialGovernmentInsurancePlanService: serviceId<ProvincialGovernmentInsurancePlanService>(),
   RecordSourceDtoMapper: serviceId<RecordSourceDtoMapper>(),
   RecordSourceService: serviceId<RecordSourceService>(),
+  RaoidcServiceConfig: serviceId<RaoidcServiceConfig>(),
   RaoidcSessionValidator: serviceId<RaoidcSessionValidator>(),
   RedisService: serviceId<RedisService>(),
   SecurityHandler: serviceId<SecurityHandler>(),

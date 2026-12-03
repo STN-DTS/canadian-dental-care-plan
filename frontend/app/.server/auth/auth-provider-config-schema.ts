@@ -27,30 +27,33 @@ function isValidOidcRedirectUri(value: string): boolean {
   return isSecure && url.href === value && url.pathname === OIDC_CALLBACK_PATHNAME && url.search === '' && url.hash === '' && !value.includes('?') && !value.includes('#') && url.username === '' && url.password === '';
 }
 
+/** RAOIDC imports the key via `atob()` as RSA PKCS#8 DER (base64 without PEM headers). */
+function isValidRaoidcPrivateKey(value: string): boolean {
+  try {
+    atob(value);
+  } catch {
+    return false;
+  }
+
+  return isPrivateKey(value, { asymmetricKeyType: 'rsa' });
+}
+
 /** RS256 requires an RSA key; iSAMS accepts 2048- or 4096-bit keys. */
 function isValidRs256PrivateKey(value: string): boolean {
   return isPrivateKey(value, { asymmetricKeyType: 'rsa', minModulusLength: 2048 });
 }
 
-/** Settings for the RAOIDC sign-in flow, used by both the real service (`raoidc`) and the local mock (`mock`). */
-const raoidcSettingsSchema = {
+/** The RAOIDC (ECAS) sign-in service. The default when `AUTH_PROVIDER` is omitted. */
+const raoidcAuthProviderConfigSchema = z.object({
+  // Common AUTH_* settings (validated for RAOIDC)
+  AUTH_PROVIDER: z.literal('raoidc').default('raoidc'),
+  AUTH_JWT_PRIVATE_KEY: z.string().refine(isValidRaoidcPrivateKey, { error: 'RAOIDC private key must be a base64-encoded PKCS#8 RSA key' }).pipe(stringToRedacted),
+  AUTH_LOGOUT_REDIRECT_URL: z.url(),
+
+  // RAOIDC-specific settings
   AUTH_RAOIDC_BASE_URL: z.string().trim().nonempty(),
   AUTH_RAOIDC_CLIENT_ID: z.string().trim().nonempty(),
-};
-
-/** The real RAOIDC (ECAS) service. The default when `AUTH_PROVIDER` is omitted. */
-const raoidcAuthProviderConfigSchema = z.object({
-  AUTH_PROVIDER: z.literal('raoidc').default('raoidc'),
-  ...raoidcSettingsSchema,
-});
-
-/**
- * The RAOIDC flow against the simulated provider served at `/oidc/*`. That route is gated by `raoidc` in
- * `ENABLED_MOCKS`, which the server config requires for this provider.
- */
-const mockAuthProviderConfigSchema = z.object({
-  AUTH_PROVIDER: z.literal('mock'),
-  ...raoidcSettingsSchema,
+  AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS: z.coerce.number().default(10 * 60),
 });
 
 /**
@@ -59,8 +62,13 @@ const mockAuthProviderConfigSchema = z.object({
  * discovery document. The callback reports verified connectivity and never signs a CDCP user in.
  */
 const oidcAuthProviderConfigSchema = z.object({
+  // Common AUTH_* settings (validated for OIDC)
   AUTH_PROVIDER: z.literal('oidc'),
 
+  /** RSA signing key registered for `private_key_jwt` (PEM or single-line base64 PKCS#8). */
+  AUTH_JWT_PRIVATE_KEY: z.string().refine(isValidRs256PrivateKey, { error: 'OIDC private key must be an RSA key of at least 2048 bits' }).pipe(stringToRedacted),
+
+  // OIDC-specific settings
   /** HTTPS issuer identifier; discovery uses `<issuer>/.well-known/openid-configuration`. */
   AUTH_OIDC_ISSUER_URL: z
     .string()
@@ -74,9 +82,6 @@ const oidcAuthProviderConfigSchema = z.object({
     .trim()
     .refine(isValidOidcRedirectUri, { error: `OIDC redirect URI must use HTTPS (or HTTP on a loopback host) and the ${OIDC_CALLBACK_PATHNAME} path, in canonical form, with no query, fragment or credentials` }),
 
-  /** RSA signing key registered for `private_key_jwt` (PEM or single-line base64 PKCS#8). */
-  AUTH_OIDC_PRIVATE_KEY: z.string().refine(isValidRs256PrivateKey, { error: 'OIDC private key must be an RSA key of at least 2048 bits' }).pipe(stringToRedacted),
-
   /** Key identifier (`kid`) of the registered signing key, as configured with the provider. */
   AUTH_OIDC_PRIVATE_KEY_ID: z.string().trim().nonempty(),
 
@@ -87,21 +92,8 @@ const oidcAuthProviderConfigSchema = z.object({
 /**
  * Selects the interactive user sign-in provider and validates only that provider's settings.
  */
-export const authProviderConfigSchema = z.discriminatedUnion('AUTH_PROVIDER', [raoidcAuthProviderConfigSchema, mockAuthProviderConfigSchema, oidcAuthProviderConfigSchema]);
+export const authProviderConfigSchema = z.discriminatedUnion('AUTH_PROVIDER', [raoidcAuthProviderConfigSchema, oidcAuthProviderConfigSchema]);
 
 export type AuthProviderConfig = z.infer<typeof authProviderConfigSchema>;
 
 export type AuthProvider = AuthProviderConfig['AUTH_PROVIDER'];
-
-/** Config for the providers that use the RAOIDC sign-in flow (`raoidc` and `mock`). */
-export type RaoidcAuthProviderConfig = Extract<AuthProviderConfig, { AUTH_PROVIDER: 'raoidc' | 'mock' }>;
-
-/** Config for the iSAMS OIDC connectivity proof (`oidc`). */
-export type OidcAuthProviderConfig = Extract<AuthProviderConfig, { AUTH_PROVIDER: 'oidc' }>;
-
-/**
- * Returns true if the provider uses the RAOIDC sign-in flow, which narrows the config to include the RAOIDC settings.
- */
-export function usesRaoidc<T extends AuthProviderConfig>(config: T): config is Extract<T, { AUTH_PROVIDER: 'raoidc' | 'mock' }> {
-  return config.AUTH_PROVIDER === 'raoidc' || config.AUTH_PROVIDER === 'mock';
-}

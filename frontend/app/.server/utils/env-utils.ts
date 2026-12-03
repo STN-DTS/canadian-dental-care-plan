@@ -37,10 +37,6 @@ const isValidPublicKey = (val: string) =>
   tryOrElseFalse(async () => {
     await generateCryptoKey(val, 'verify');
   });
-const isValidPrivateKey = (val: string) =>
-  tryOrElseFalse(async () => {
-    await generateCryptoKey(val, 'sign');
-  });
 
 // transformers
 const csvToArray = (csv?: string) => csv?.split(',').map((str) => str.trim()) ?? [];
@@ -158,11 +154,8 @@ const baseServerEnvSchema  = clientEnvSchema.extend({
   INTEROP_VERIFICATION_CODE_SUBSCRIPTION_KEY: z.string().trim().transform(emptyToUndefined).pipe(stringToRedacted.optional()).optional(),
 
   // auth/oidc settings
-  AUTH_JWT_PRIVATE_KEY: z.string().refine(isValidPrivateKey).pipe(stringToRedacted),
-  AUTH_JWT_PUBLIC_KEY: z.string().refine(isValidPublicKey),
-  AUTH_LOGOUT_REDIRECT_URL: z.url(),
   // AUTH_PROVIDER and the provider-specific settings are in authProviderConfigSchema
-  AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS: z.coerce.number().default(10 * 60),
+  AUTH_JWT_PUBLIC_KEY: z.string().refine(isValidPublicKey),
   AUTH_RASCL_LOGOUT_URL: z.string().trim().nonempty(),
 
   // GC Notify settings (@see https://documentation.notification.canada.ca/en/)
@@ -327,14 +320,7 @@ const serverEnvSchema = baseServerEnvSchema
   .and(documentUploadRepositoryConfigSchema)
   .and(appIdentityTokenCacheConfigSchema)
   .and(appIdentityDiscoveryCacheConfigSchema)
-  .and(authProviderConfigSchema)
-  /**
-   * AUTH_PROVIDER=mock signs in through the simulated provider at /oidc, which is only served when the raoidc mock is enabled.
-   */
-  .refine(({ AUTH_PROVIDER, ENABLED_MOCKS }) => AUTH_PROVIDER !== 'mock' || ENABLED_MOCKS.includes('raoidc'), {
-    path: ['AUTH_PROVIDER'],
-    message: "AUTH_PROVIDER=mock requires 'raoidc' in ENABLED_MOCKS",
-  });
+  .and(authProviderConfigSchema);
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
 

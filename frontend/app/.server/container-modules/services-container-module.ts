@@ -10,6 +10,7 @@ import { OpenIdAppIdentityClient } from '~/.server/auth/openid-app-identity-clie
 import { DefaultOpenIdService } from '~/.server/auth/openid-service';
 import { OpenIdServiceConfig } from '~/.server/auth/openid-service-config';
 import { DefaultRaoidcService } from '~/.server/auth/raoidc-service';
+import { RaoidcServiceConfig } from '~/.server/auth/raoidc-service-config';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { DefaultBuildInfoService } from '~/.server/core';
@@ -59,8 +60,8 @@ function isMockEnabled(serverConfig: Pick<ServerConfig, 'ENABLED_MOCKS'>, mockNa
   };
 }
 
-function authProviderIs(serverConfig: Pick<ServerConfig, 'AUTH_PROVIDER'>, ...providers: ReadonlyArray<AuthProvider>) {
-  return () => providers.includes(serverConfig.AUTH_PROVIDER);
+function authProviderIs(serverConfig: Pick<ServerConfig, 'AUTH_PROVIDER'>, provider: AuthProvider) {
+  return () => serverConfig.AUTH_PROVIDER === provider;
 }
 
 function sessionTypeIs(serverConfig: Pick<ServerConfig, 'SESSION_STORAGE_TYPE'>, sessionType: ServerConfig['SESSION_STORAGE_TYPE']) {
@@ -85,8 +86,8 @@ export function createServicesContainerModule(serverConfig: Pick<ServerConfig, '
     options.bind(TYPES.ApplicationStatusService).to(DefaultApplicationStatusService);
     options.bind(TYPES.ApplicationYearService).to(DefaultApplicationYearService);
     options.bind(TYPES.AuditService).to(DefaultAuditService);
-    // AuthService bindings depend on the AUTH_PROVIDER configuration string; raoidc and mock share the RAOIDC flow
-    options.bind(TYPES.AuthService).to(DefaultRaoidcService).when(authProviderIs(serverConfig, 'raoidc', 'mock'));
+    // AuthService bindings depend on the AUTH_PROVIDER configuration string
+    options.bind(TYPES.AuthService).to(DefaultRaoidcService).inSingletonScope().when(authProviderIs(serverConfig, 'raoidc'));
     options.bind(TYPES.AuthService).to(DefaultOpenIdService).inSingletonScope().when(authProviderIs(serverConfig, 'oidc'));
     options.bind(TYPES.BenefitApplicationService).to(DefaultBenefitApplicationService);
     options.bind(TYPES.BenefitRenewalService).to(DefaultBenefitRenewalService);
@@ -116,6 +117,7 @@ export function createServicesContainerModule(serverConfig: Pick<ServerConfig, '
     options.bind(TYPES.ProgramApplicantService).to(DefaultProgramApplicantService);
     options.bind(TYPES.ProvinceTerritoryStateService).to(DefaultProvinceTerritoryStateService);
     options.bind(TYPES.ProvincialGovernmentInsurancePlanService).to(DefaultProvincialGovernmentInsurancePlanService);
+    options.bind(TYPES.RaoidcServiceConfig).to(RaoidcServiceConfig).inSingletonScope().when(authProviderIs(serverConfig, 'raoidc'));
     options.bind(TYPES.RecordSourceService).to(DefaultRecordSourceService);
     // RedisService bindings depend on the SESSION_STORAGE_TYPE configuration string
     options.bind(TYPES.RedisService).to(DefaultRedisService).when(sessionTypeIs(serverConfig, 'redis'));

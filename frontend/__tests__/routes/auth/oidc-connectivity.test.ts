@@ -25,7 +25,7 @@ const signinValues = { state: 'synthetic-state', nonce: 'synthetic-nonce', codeV
 const redirectUri = 'https://cdcp.example.test/auth/callback/oidc';
 const authUrl = new URL('https://isams.example.test/oauth2/authorize?client_id=cdcp');
 
-function createArgs(provider: 'raoidc' | 'mock' | 'oidc', slug: string, search = '') {
+function createArgs(provider: 'raoidc' | 'oidc', slug: string, search = '') {
   const serverConfig = { AUTH_PROVIDER: provider, AUTH_OIDC_REDIRECT_URI: redirectUri } as unknown as ServerConfig;
   const authService = mock<AuthService>();
   const instrumentationService = mock<InstrumentationService>();
@@ -71,7 +71,6 @@ describe('auth loader', () => {
 
   it.each([
     ['raoidc', '/auth/login/raoidc'],
-    ['mock', '/auth/login/raoidc'],
     ['oidc', '/auth/login/oidc'],
   ] as const)('redirects /auth/login to the configured %s provider', async (provider, expectedPath) => {
     const { args } = createArgs(provider, 'login', '?returnto=/en/protected');
@@ -86,8 +85,6 @@ describe('auth loader', () => {
     ['oidc', 'callback/raoidc'],
     ['raoidc', 'login/oidc'],
     ['raoidc', 'callback/oidc'],
-    ['mock', 'login/oidc'],
-    ['mock', 'callback/oidc'],
   ] as const)('with AUTH_PROVIDER=%s returns 404 for %s without calling the provider', async (provider, slug) => {
     const { args, authService } = createArgs(provider, slug);
 
