@@ -145,10 +145,10 @@ Rejected alternatives: a separate key list per namespace (it could miss keys on 
 ```sh
 pnpm --filter @cdcp-rcsd/frontend run build
 pnpm --filter @cdcp-rcsd/frontend run test:e2e
-pnpm --filter @cdcp-rcsd/frontend exec playwright test --config=e2e/session-storage.config.ts
+pnpm --filter @cdcp-rcsd/frontend exec playwright test --project=session-storage
 ```
 
-The `session-storage.config.ts` suite uses the memory backend and mock services, with a 15-second storage TTL. It checks the status flow in English and French, and confirms that an extended application outlasts the original TTL while an unextended application expires. It does not test Redis expiry or failover. Add page interactions to the page objects in `frontend/e2e/pages/` rather than duplicating locators in specs.
+The `session-storage` project uses the memory backend and mock services, with a 15-second storage TTL. It checks the status flow in English and French, and confirms that an extended application outlasts the original TTL while an unextended application expires. It does not test Redis expiry or failover. Add page interactions to the page objects in `frontend/e2e/pages/` rather than duplicating locators in specs.
 
 The optional Redis integration test uses two independent clients and a unique key prefix. Run it only against a Redis instance used for this task and bound to loopback:
 

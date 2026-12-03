@@ -370,7 +370,7 @@ pnpm test frontend/__tests__/.server/utils/app-error-boundary.test.ts frontend/_
 pnpm run check
 pnpm run test:unit:coverage
 pnpm --filter @cdcp-rcsd/frontend run build
-pnpm --filter @cdcp-rcsd/frontend exec playwright test --config e2e/error-correlation.config.ts
+pnpm --filter @cdcp-rcsd/frontend exec playwright test --project=error-correlation
 ```
 
 The last command runs `pnpm run start` against the production build created by

@@ -77,13 +77,12 @@ dependency automation, and report-upload workflows do not repeat these checks.
 
 ### Nightly end-to-end testing
 
-The nightly workflow builds once and runs the default suite followed by the
-error-correlation and short-TTL session-storage configurations. All suites run
-even if an earlier suite fails; setup failures and cancellation stop the run.
-Each suite writes a separate HTML report under `frontend/playwright-report/`.
-Reports and test results are uploaded together for seven days after completed
-test runs. When adding a configuration under `frontend/e2e/`, include it in
-the nightly workflow.
+The nightly workflow builds once and runs `test:e2e`, which executes all
+Playwright projects (`chromium`, `error-correlation`, and `session-storage`)
+from `frontend/playwright.config.ts` into a single HTML report under
+`frontend/playwright-report/`. Reports and test results are uploaded together
+for seven days after completed test runs. When adding a new suite, register it
+as a project in `frontend/playwright.config.ts`.
 
 ### Nonprod branch guards
 

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-/** Written by the server that error-correlation.config.ts starts. */
+/** Written by the server that the `error-correlation` Playwright project starts. */
 const serverLogPath = resolve(import.meta.dirname, '../../test-results/error-correlation-server.log');
 
 /**
