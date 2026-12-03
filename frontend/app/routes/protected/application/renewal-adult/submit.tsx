@@ -6,6 +6,7 @@ import * as z from 'zod';
 
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
+import { getSessionStorages } from '~/.server/context/session-storages-context';
 import { loadProtectedApplicationRenewalAdultStateForReview } from '~/.server/routes/helpers/protected-application-renewal-adult-route-helpers';
 import { clearProtectedApplicationState, saveProtectedApplicationState, shouldSkipMaritalStatus, validateApplicationFlow } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { withActionAppError } from '~/.server/utils/action-app-error';
@@ -107,7 +108,7 @@ export const action = withActionAppError(async ({ context, params, request, url 
   const benefitApplicationDto = appContainer.get(TYPES.BenefitRenewalStateMapper).mapBenefitRenewalAdultStateToBenefitRenewalDto(state);
   const confirmationCode = await appContainer.get(TYPES.BenefitRenewalService).createProtectedBenefitRenewal(benefitApplicationDto);
   const submissionInfo = { confirmationCode, submittedOn: Temporal.Now.instant().toString() };
-  await saveProtectedApplicationState({ params, state: { submitTerms: parsedDataResult.data, submissionInfo } });
+  await Promise.all([saveProtectedApplicationState({ params, state: { submitTerms: parsedDataResult.data, submissionInfo } }), getSessionStorages(context).clientApplication.delete()]);
 
   return redirect(getPathById('protected/application/$id/renewal-adult/confirmation', params));
 });

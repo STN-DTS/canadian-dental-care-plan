@@ -12,6 +12,7 @@ import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import type { AppContext } from '~/.server/context/app-context';
+import { sessionStoragesContext } from '~/.server/context/session-storages-context';
 import type { BenefitApplicationDto, BenefitRenewalDto } from '~/.server/domain/dtos';
 import type { BenefitApplicationRequestEntity, BenefitRenewalRequestEntity } from '~/.server/domain/entities';
 import type { BenefitApplicationDtoMapper, BenefitRenewalDtoMapper } from '~/.server/domain/mappers';
@@ -22,6 +23,7 @@ import { DefaultBenefitRenewalService } from '~/.server/domain/services/benefit-
 import { DefaultHttpClient } from '~/.server/http';
 import type { FetchFn } from '~/.server/http';
 import type { InstrumentationService } from '~/.server/observability';
+import type { SessionStorages } from '~/.server/routes/data/session-storage-registry';
 import { loadProtectedApplicationIntakeAdultStateForReview } from '~/.server/routes/helpers/protected-application-intake-adult-route-helpers';
 import { loadProtectedApplicationIntakeChildStateForReview } from '~/.server/routes/helpers/protected-application-intake-child-route-helpers';
 import { loadProtectedApplicationIntakeFamilyStateForReview } from '~/.server/routes/helpers/protected-application-intake-family-route-helpers';
@@ -183,8 +185,17 @@ function createSubmissionHarness(channel: 'public' | 'protected', fetchFn: Fetch
   appContainer.get.calledWith(TYPES.BenefitRenewalStateMapper).mockReturnValue(renewalStateMapper);
   appContainer.get.calledWith(TYPES.BenefitApplicationService).mockReturnValue(applicationService);
   appContainer.get.calledWith(TYPES.BenefitRenewalService).mockReturnValue(renewalService);
+  const applicantStorage = mock<SessionStorages['applicant']>();
+  applicantStorage.delete.mockResolvedValue();
+  const clientApplicationStorage = mock<SessionStorages['clientApplication']>();
+  clientApplicationStorage.delete.mockResolvedValue();
+  const sessionStorages = mock<SessionStorages>({
+    applicant: applicantStorage,
+    clientApplication: clientApplicationStorage,
+  });
   const context = new RouterContextProvider();
   context.set(appContext, { appContainer, session });
+  context.set(sessionStoragesContext, sessionStorages);
 
   const formData = new FormData();
   formData.set('acknowledgeInfo', 'yes');
@@ -196,7 +207,7 @@ function createSubmissionHarness(channel: 'public' | 'protected', fetchFn: Fetch
     return { context, params: { id, lang: 'en' }, request, url, pattern: '/:lang/application/:id/submit' };
   };
 
-  return { createActionArgs };
+  return { createActionArgs, sessionStorages };
 }
 
 describe.each(cases)('$name', ({ action, channel, context: applicationContext }) => {
@@ -236,7 +247,7 @@ describe.each(cases)('$name', ({ action, channel, context: applicationContext })
   it('returns an inline ActionAppError instead of throwing when Interop returns 502', async () => {
     setReviewState(applicationId, applicationContext);
     const fetchFn = vi.fn<FetchFn>().mockResolvedValue(new Response('Bad Gateway', { status: HttpStatusCodes.BAD_GATEWAY }));
-    const { createActionArgs } = createSubmissionHarness(channel, fetchFn);
+    const { createActionArgs, sessionStorages } = createSubmissionHarness(channel, fetchFn);
 
     const expectedErrorCode = applicationContext === 'intake' ? ErrorCodes.API_BENEFIT_APPLICATION_CREATE_FAILED : ErrorCodes.API_BENEFIT_RENEWAL_CREATE_FAILED;
 
@@ -254,5 +265,22 @@ describe.each(cases)('$name', ({ action, channel, context: applicationContext })
         { status: HttpStatusCodes.INTERNAL_SERVER_ERROR },
       ),
     );
+    expect(sessionStorages.clientApplication.delete).not.toHaveBeenCalled();
+    expect(sessionStorages.applicant.delete).not.toHaveBeenCalled();
+  });
+});
+
+describe.each(cases.filter((entry) => entry.channel === 'protected'))('$name session cache invalidation', ({ action, channel, context: applicationContext }) => {
+  it('invalidates cached session profile state after a successful protected submission', async () => {
+    setReviewState(applicationId, applicationContext);
+    const fetchFn = vi.fn<FetchFn>().mockResolvedValue(new Response('{}'));
+    const { createActionArgs, sessionStorages } = createSubmissionHarness(channel, fetchFn);
+    const expectedApplicantDeleteCalls = applicationContext === 'intake' ? 1 : 0;
+
+    const result = await action(createActionArgs(applicationId));
+
+    expect(result).toMatchObject({ status: 302 });
+    expect(sessionStorages.clientApplication.delete).toHaveBeenCalledOnce();
+    expect(sessionStorages.applicant.delete).toHaveBeenCalledTimes(expectedApplicantDeleteCalls);
   });
 });
