@@ -404,8 +404,8 @@ catalogs:
       specifier: 8.3.0
       version: 8.3.0
     isbot:
-      specifier: 5.2.4
-      version: 5.2.4
+      specifier: 5.2.5
+      version: 5.2.5
     jose:
       specifier: 6.2.18
       version: 6.2.18
@@ -719,7 +719,7 @@ importers:
         version: 8.3.0(reflect-metadata@0.2.2)
       isbot:
         specifier: 'catalog:'
-        version: 5.2.4
+        version: 5.2.5
       jose:
         specifier: 'catalog:'
         version: 6.2.18
@@ -4330,8 +4330,8 @@ packages:
     resolution: {integrity: sha512-jv+8jaWCl0g2lSBkNSVXdzfBA0npK1HGC2KtWM9FumFRoGS94g3NbCCLVnCYHLjp4GrW2KZeeSTMo5ddtznmGw==}
     engines: {node: '>=18'}
 
-  isbot@5.2.4:
-    resolution: {integrity: sha512-qFPSy82nnxEUrHdKpIQPVpYwsGJqL/+VGWYVYP5c8XMOyRRPDVb1C5ZMwmKs3nB4Evsw/ux0WqHBkf2UUawC1A==}
+  isbot@5.2.5:
+    resolution: {integrity: sha512-gspMa/NLiRYqjwiqbvtnUdqNTkeERrELY3L8ZmVmpqiX0k28zyu9mrMYNNQACbhUhIVaD4kVlTmoCIb0/9FUFA==}
     engines: {node: '>=18'}
 
   isexe@2.0.0:
@@ -7610,7 +7610,7 @@ snapshots:
       dedent: 1.7.2
       es-module-lexer: 2.3.2
       exit-hook: 5.1.0
-      isbot: 5.2.4
+      isbot: 5.2.5
       jsesc: 3.1.0
       lodash: 4.18.1
       p-map: 7.1.1
@@ -9232,7 +9232,7 @@ snapshots:
     dependencies:
       system-architecture: 0.1.0
 
-  isbot@5.2.4: {}
+  isbot@5.2.5: {}
 
   isexe@2.0.0: {}
 
