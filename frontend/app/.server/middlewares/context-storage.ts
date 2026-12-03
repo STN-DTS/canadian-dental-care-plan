@@ -1,5 +1,6 @@
 import type { MiddlewareFunction, RouterContextProvider } from 'react-router';
 
+import { ROOT_CONTEXT, context as otelContext } from '@opentelemetry/api';
 import { Option } from 'effect';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
@@ -35,6 +36,18 @@ function getStore(getterName: string): ContextStorage {
 export const contextStorageMiddleware: MiddlewareFunction<Response> = async ({ context, request, url }, next) => {
   return await contextStorage.run({ context, request, url }, async () => await next());
 };
+
+/**
+ * Runs `fn` detached from both the current request's `AsyncLocalStorage` and
+ * active OpenTelemetry context.
+ *
+ * Use around background refreshes and shared lazy resource initialization so
+ * detached async work neither retains the triggering request's router context
+ * nor attributes logs, spans, or errors to that request.
+ */
+export function runOutsideRequestContext<T>(fn: () => T): T {
+  return contextStorage.exit(() => otelContext.with(ROOT_CONTEXT, fn));
+}
 
 /**
  * Returns the current request's `RouterContextProvider`, or `undefined` when

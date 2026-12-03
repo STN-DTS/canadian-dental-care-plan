@@ -27,6 +27,7 @@ Inspect `cacheFactory.getGlobalCache` / `createLocalCache` call sites in `app/.s
 - **Entry count, not byte size.** `maxItems` bounds the number of L1 entries, not memory bytes; avoid caching large payloads (such as base64 PDFs) in BentoCache.
 - **Reuse the Redis singleton.** Shared caches attach to the application Redis singleton only if it already exists and never initialize Redis themselves. Without Redis, they degrade to memory-only L1.
 - **Per-process cold-miss locking.** BentoCache deduplicates concurrent cold misses within a single pod, not across pods.
+- **Detached background refreshes and lazy initialization.** `GlobalCacheRegistry` detaches lazy cache/Pub-Sub initialization and `getOrSet()` detaches `grace`-enabled factories via `runOutsideRequestContext` (see [middleware.md](./middleware.md#detaching-background-and-shared-work-runoutsiderequestcontext)). Do not read request-scoped `AsyncLocalStorage` context inside `grace`-enabled cache factories; foreground cold-miss `AppError`s are re-stamped with the caller's `correlationId` by `getOrSet()`.
 - **JSON-only shared payloads.** Store plain JSON-compatible DTOs in `mode: 'shared'` caches and reconstruct `Map`s, Effect `Option`s, or localized views outside the cache.
 
 ## Code entry points

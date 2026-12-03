@@ -43,6 +43,22 @@ Context getters (such as `getApplicant(context)` or route-local getters) fail fa
 
 `contextStorageMiddleware` is registered in [`app/root.tsx`](../../app/root.tsx), so descendant server code outside route arguments can call `getContext()`, `getRequest()`, and `getUrl()` from [`context-storage.ts`](../../app/.server/middlewares/context-storage.ts). Each getter throws an `AppError` if called outside a handled request.
 
+### Detaching background and shared work (`runOutsideRequestContext`)
+
+Node.js `AsyncLocalStorage` and OpenTelemetry's active context propagate automatically into promises, timers, and event listeners created while handling a request. If work outlives the request or initializes process-wide shared state without detaching, it retains the triggering request's `RouterContextProvider` (`Request`, `URL`, `Session`, and `UserContext`) and stamps that request's `correlationId`, `trace_id`/`span_id`, and outbound `traceparent` onto unrelated background logs, spans, and errors.
+
+Use `runOutsideRequestContext(fn)` from [`context-storage.ts`](../../app/.server/middlewares/context-storage.ts) to exit `contextStorage` and reset OpenTelemetry to `ROOT_CONTEXT`:
+
+- **Use it for:**
+  - Fire-and-forget background refreshes (for example, `AppIdentityTokenCache.refreshInBackground`).
+  - Stale-while-revalidate background cache refreshes (handled automatically by `getOrSet()` in [`cache.ts`](../../app/.server/caching/cache.ts) when `grace` is enabled).
+  - Lazy process-wide resource initialization triggered by the first request (for example, `GlobalCacheRegistry` creating `NodeRedisBus` Pub/Sub sockets and reconnect timers in [`global-cache.ts`](../../app/.server/caching/global-cache.ts)).
+- **Do not use it for:**
+  - Foreground work awaited by the current request (such as normal loaders, actions, repositories, or cold cache misses without `grace`). Those should stay attached so spans, `correlationId`, audit actors, and user log attributes belong to the active request.
+  - Code that reads request-scoped getters (`getContext()`, `getSessionStorages()`, `getUser()`, `getUrl()`) — those throw `PLT-CTX-0001` inside a detached scope, and optional getters (`findContext()`, `findUser()`, `getCorrelationId()`) return empty values.
+
+`runOutsideRequestContext` uses `contextStorage.exit()` and `otelContext.with(ROOT_CONTEXT, fn)` at call time rather than a module-load `AsyncLocalStorage.snapshot()`, because Vite's dev `ssrLoadModule` loads server modules inside the first HTTP request's active OpenTelemetry span.
+
 ## Adding middleware
 
 - Put reusable React Router middleware in `app/.server/middlewares` (without the `.server.ts` suffix, since the `.server` directory already keeps modules server-only).

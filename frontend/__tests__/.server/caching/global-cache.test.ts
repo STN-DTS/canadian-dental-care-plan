@@ -1,6 +1,9 @@
+import { RouterContextProvider } from 'react-router';
+
 import { BentoCache, bentostore } from 'bentocache';
 import { memoryDriver } from 'bentocache/drivers/memory';
 import type { CacheProvider } from 'bentocache/types';
+import { Option } from 'effect';
 import { EventEmitter } from 'node:events';
 import { createClient } from 'redis';
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
@@ -15,8 +18,13 @@ import { closeGlobalCaches, createCacheProvider, globalCache } from '~/.server/c
 import type { GlobalCacheOptions } from '~/.server/caching/global-cache';
 import { getGlobalCachePrefix } from '~/.server/caching/global-cache-config';
 import { NodeRedisBus } from '~/.server/caching/node-redis-bus';
+import { correlationIdContext, getCorrelationId } from '~/.server/context/correlation-context';
 import type { Logger } from '~/.server/logging';
+import { contextStorageMiddleware, findContext } from '~/.server/middlewares/context-storage';
+import { throwAppError } from '~/.server/utils/error-utils';
 import { deleteSingleton, hasSingleton, setSingleton } from '~/.server/utils/instance-registry';
+import { AppError } from '~/errors/app-error';
+import { ErrorCodes } from '~/errors/error-codes';
 
 afterEach(async () => {
   await closeGlobalCaches();
@@ -349,5 +357,99 @@ describe('globalCache', () => {
     expect(otherCache).toBe(cache);
     await otherModule.closeGlobalCaches();
     expect(hasSingleton('globalCacheRegistry')).toBe(false);
+  });
+
+  it('detaches grace background refreshes from request context while preserving foreground AppError correlationId', async () => {
+    vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z') });
+    const logger = mock<Logger>();
+    const cache = await createCacheProvider('CLIENT_FRIENDLY_STATUS_SERVICE_ALL', 2, 'TEST', logger);
+    const observations: Array<{ hasContext: boolean; correlationId: string }> = [];
+    const url = new URL('https://localhost:3000/en/status');
+    const context = new RouterContextProvider();
+    context.set(correlationIdContext, 'corr-grace-a');
+
+    try {
+      await contextStorageMiddleware({ context, params: {}, request: new Request(url), url, pattern: '' }, async () => {
+        await expect(
+          getOrSet(cache, {
+            key: 'cold-failure',
+            ttl: 1000,
+            grace: '1h',
+            factory: () => {
+              throwAppError('Cold failure', ErrorCodes.API_REFDATA_CLIENT_FRIENDLY_STATUS_LIST_FAILED);
+            },
+          }),
+        ).rejects.toMatchObject({
+          errorCode: ErrorCodes.API_REFDATA_CLIENT_FRIENDLY_STATUS_LIST_FAILED,
+          correlationId: 'corr-grace-a',
+        });
+
+        await getOrSet(cache, {
+          key: 'status-list',
+          ttl: 1000,
+          grace: '1h',
+          factory: () => {
+            observations.push({ hasContext: Option.isSome(findContext()), correlationId: getCorrelationId() });
+            return 'v1';
+          },
+        });
+
+        await vi.advanceTimersByTimeAsync(1001);
+
+        const stale = await getOrSet(cache, {
+          key: 'status-list',
+          ttl: 1000,
+          grace: '1h',
+          factory: async () => {
+            await Promise.resolve();
+            observations.push({ hasContext: Option.isSome(findContext()), correlationId: getCorrelationId() });
+            return 'v2';
+          },
+        });
+
+        expect(stale).toBe('v1');
+        return new Response(null, { status: 200 });
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      await Promise.resolve();
+
+      expect(observations).toEqual([
+        { hasContext: false, correlationId: '' },
+        { hasContext: false, correlationId: '' },
+      ]);
+      expect(await cache.get({ key: 'status-list' })).toBe('v2');
+    } finally {
+      await cache.disconnect();
+      vi.useRealTimers();
+    }
+  });
+
+  it('detaches lazy shared cache provider initialization from the first request context', async () => {
+    const client = setSingleton('redisClient', createClient());
+    let initHadContext: boolean | undefined;
+    let initCorrelationId: string | undefined;
+
+    vi.spyOn(NodeRedisBus.prototype, 'connect').mockImplementation(async () => {
+      await Promise.resolve();
+      initHadContext = Option.isSome(findContext());
+      initCorrelationId = getCorrelationId();
+      throw new AppError('Stop after connect probe', ErrorCodes.DEV_TEST_ERROR);
+    });
+    vi.spyOn(client, 'duplicate');
+
+    const cache = globalCache('LAZY_DETACH_TEST', { mode: 'shared', maxItems: 1 });
+    const url = new URL('https://localhost:3000/en/status');
+    const context = new RouterContextProvider();
+    context.set(correlationIdContext, 'corr-first-request');
+
+    await contextStorageMiddleware({ context, params: {}, request: new Request(url), url, pattern: '' }, async () => {
+      await expect(getOrSet(cache, { key: 'key', factory: () => 'value' })).rejects.toBeInstanceOf(AppError);
+      expect(getCorrelationId()).toBe('corr-first-request');
+      return new Response(null, { status: 200 });
+    });
+
+    expect(initHadContext).toBe(false);
+    expect(initCorrelationId).toBe('');
   });
 });

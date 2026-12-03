@@ -3,6 +3,11 @@ import type { Brand } from 'effect';
 import { String as Str } from 'effect';
 import { createHash } from 'node:crypto';
 
+import { getCorrelationId } from '~/.server/context/correlation-context';
+import { runOutsideRequestContext } from '~/.server/middlewares/context-storage';
+import { createAppError } from '~/.server/utils/error-utils';
+import { isAppError } from '~/errors/app-error';
+
 /** Options supported by the application's cache lookup. */
 export interface CacheGetOrSetOptions<T> {
   key: string;
@@ -44,11 +49,31 @@ export function cacheKey(parts: readonly string[]): string {
  * @throws The original factory error, or a non-factory BentoCache error.
  */
 export async function getOrSet<T>(cache: Pick<GlobalCache, 'getOrSet'>, options: CacheGetOrSetOptions<T>): Promise<T> {
+  const hasGrace = options.grace !== undefined && options.grace !== null && options.grace !== false && options.grace !== 0;
+  // Detach grace-enabled factories so stale-while-revalidate background refreshes
+  // do not inherit or retain the triggering request's ALS/OTel context.
+  const cacheOptions = hasGrace ? { ...options, factory: async () => await runOutsideRequestContext(options.factory) } : options;
+
   try {
-    return await cache.getOrSet(options);
+    return await cache.getOrSet(cacheOptions);
   } catch (error) {
     if (error instanceof errors.E_FACTORY_ERROR) {
-      throw error.cause;
+      const cause: unknown = error.cause;
+
+      if (hasGrace && isAppError(cause) && cause.correlationId === '') {
+        const correlationId = getCorrelationId();
+
+        if (correlationId) {
+          throw createAppError(cause.message, cause.errorCode, {
+            cause: cause.cause,
+            correlationId,
+            httpStatusCode: cause.httpStatusCode,
+            meta: cause.meta,
+          });
+        }
+      }
+
+      throw cause;
     }
 
     throw error;
