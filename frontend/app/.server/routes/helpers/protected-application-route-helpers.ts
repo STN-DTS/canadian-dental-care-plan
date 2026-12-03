@@ -1,4 +1,4 @@
-import { data, redirectDocument } from 'react-router';
+import { data, redirect, redirectDocument } from 'react-router';
 import type { Params } from 'react-router';
 
 import { invariant } from '@dts-stn/invariant';
@@ -18,8 +18,10 @@ import {
   ATTR_CDCP_APPLICATION_EXPECTED_CONTEXT,
   ATTR_CDCP_APPLICATION_FLOW,
   ATTR_CDCP_APPLICATION_ID,
+  ATTR_CDCP_REDIRECT_TARGET,
   ATTR_CDCP_SESSION_KEY,
 } from '~/.server/logging/log-attributes';
+import { getUrl } from '~/.server/middlewares/context-storage';
 import { countApplicationStateOutcome } from '~/.server/observability/application-state-metrics';
 import type {
   BaseApplicationAddressDeclaredChangeState,
@@ -120,6 +122,14 @@ interface LoadStateArgs {
   params: ApplicationStateParams;
 }
 
+function getConfirmationRouteUrl(state: Pick<ProtectedApplicationState, 'context' | 'typeOfApplication'>, params: ApplicationStateParams): string | undefined {
+  if (!state.typeOfApplication || state.typeOfApplication === 'delegate') {
+    return undefined;
+  }
+
+  return getPathById(`protected/application/$id/${state.context}-${state.typeOfApplication}/confirmation`, params);
+}
+
 /**
  * Gets protected application state.
  * @param args - The arguments.
@@ -154,6 +164,20 @@ export async function getProtectedApplicationState({ params }: LoadStateArgs): P
 
   if (channelCode !== undefined && channelCode !== 'protected') {
     throwAppError('Protected session state has another channel.', ErrorCodes.APP_STATE_PROTECTED_CHANNEL_MISMATCH);
+  }
+
+  if (state.submissionInfo) {
+    const confirmationRouteUrl = getConfirmationRouteUrl(state, params);
+    const { pathname } = getUrl();
+
+    if (confirmationRouteUrl && !pathname.endsWith(confirmationRouteUrl)) {
+      log.debug('Application already submitted; redirecting to confirmation', {
+        [ATTR_URL_PATH]: pathname,
+        [ATTR_CDCP_REDIRECT_TARGET]: confirmationRouteUrl,
+        [ATTR_CDCP_APPLICATION_ID]: state.id,
+      });
+      throw redirect(confirmationRouteUrl);
+    }
   }
 
   return {

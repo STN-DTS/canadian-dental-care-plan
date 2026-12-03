@@ -1,4 +1,4 @@
-import { data, redirectDocument } from 'react-router';
+import { data, redirect, redirectDocument } from 'react-router';
 import type { Params } from 'react-router';
 
 import { ATTR_URL_PATH } from '@opentelemetry/semantic-conventions';
@@ -10,7 +10,8 @@ import type { ArrayElement, PickDeep, ReadonlyDeep } from 'type-fest';
 import { getSessionStorages } from '~/.server/context/session-storages-context';
 import type { ClientApplicationRenewalEligibleDto } from '~/.server/domain/dtos';
 import { createLogger } from '~/.server/logging';
-import { ATTR_CDCP_APPLICATION_ALLOWED_FLOWS, ATTR_CDCP_APPLICATION_CHILD_ID, ATTR_CDCP_APPLICATION_FLOW, ATTR_CDCP_APPLICATION_ID, ATTR_CDCP_SESSION_KEY } from '~/.server/logging/log-attributes';
+import { ATTR_CDCP_APPLICATION_ALLOWED_FLOWS, ATTR_CDCP_APPLICATION_CHILD_ID, ATTR_CDCP_APPLICATION_FLOW, ATTR_CDCP_APPLICATION_ID, ATTR_CDCP_REDIRECT_TARGET, ATTR_CDCP_SESSION_KEY } from '~/.server/logging/log-attributes';
+import { getUrl } from '~/.server/middlewares/context-storage';
 import { countApplicationStateOutcome } from '~/.server/observability/application-state-metrics';
 import type {
   BaseApplicationAddressDeclaredChangeState,
@@ -112,6 +113,14 @@ interface LoadStateArgs {
   params: ApplicationStateParams;
 }
 
+function getConfirmationRouteUrl(state: Pick<PublicApplicationState, 'inputModel' | 'typeOfApplication'>, params: ApplicationStateParams): string | undefined {
+  if (!state.inputModel || !state.typeOfApplication || state.typeOfApplication === 'delegate') {
+    return undefined;
+  }
+
+  return getPathById(`public/application/$id/${state.inputModel}-${state.typeOfApplication}/confirmation`, params);
+}
+
 /**
  * Gets public application state.
  * @param args - The arguments.
@@ -146,6 +155,20 @@ export async function getPublicApplicationState({ params }: LoadStateArgs): Prom
 
   if (channelCode !== undefined && channelCode !== 'public') {
     throwAppError('Public session state has another channel.', ErrorCodes.APP_STATE_PUBLIC_CHANNEL_MISMATCH);
+  }
+
+  if (state.submissionInfo) {
+    const confirmationRouteUrl = getConfirmationRouteUrl(state, params);
+    const { pathname } = getUrl();
+
+    if (confirmationRouteUrl && !pathname.endsWith(confirmationRouteUrl)) {
+      log.debug('Application already submitted; redirecting to confirmation', {
+        [ATTR_URL_PATH]: pathname,
+        [ATTR_CDCP_REDIRECT_TARGET]: confirmationRouteUrl,
+        [ATTR_CDCP_APPLICATION_ID]: state.id,
+      });
+      throw redirect(confirmationRouteUrl);
+    }
   }
 
   return {
