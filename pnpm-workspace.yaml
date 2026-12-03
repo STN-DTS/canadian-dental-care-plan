@@ -10,7 +10,6 @@ allowBuilds:
   esbuild: false
   keytar: false
   protobufjs: false
-  unrs-resolver: false
 
 # Automatically deduplicate dependencies to reduce duplication in the dependency graph.
 # https://pnpm.io/settings/dependency-resolution#autodedupe
@@ -86,7 +85,6 @@ catalog:
   compression: 1.8.2
   connect-redis: 11.0.0
   content-disposition: 3.1.0
-  cross-env: 10.1.0
   effect: 4.1.7
   express-session: 1.19.0
   express: 5.3.0
@@ -162,6 +160,11 @@ lockfile:
 # https://pnpm.io/settings#minimumreleaseage
 minimumReleaseAge: 4320
 
+# Automatically removes stale minimumReleaseAgeExclude entries (missing versions
+# or packages) whenever pnpm updates the lockfile (install, add, update, remove, dedupe).
+# https://pnpm.io/settings/dependency-resolution#minimumreleaseageexcludeprune
+minimumReleaseAgeExcludePrune: true
+
 # Overrides allows you to instruct pnpm to override any dependency in the dependency graph,
 # including peer dependencies.
 # https://pnpm.io/settings/dependency-resolution#overrides
@@ -177,12 +180,7 @@ trustPolicy: no-downgrade
 # Exclude specific packages from the trust policy checks, allowing them to be installed
 # even if their trust level has decreased.
 # https://pnpm.io/settings#trustpolicyexclude
-trustPolicyExclude:
-  # semver@6.3.1 is a v6 backport published (2023/7/10) after 7.5.1+ which had provenance.
-  # pnpm evaluates trust by publish date (not semver), so this triggers a false downgrade.
-  # The semver maintainer states this is not a security concern.
-  # See: https://github.com/npm/node-semver/issues/838
-  - 'semver@6.3.1'
+#trustPolicyExclude:
 
 # Save exact versions of dependencies.
 # This ensures that the installed versions match exactly what is specified in package.json.
@@ -200,18 +198,4 @@ savePrefix: ''
 saveTypes: true
 
 audit:
-  level: high
   ignorePrune: true
-
-minimumReleaseAgeExclude:
-  - '@pnp/cli-microsoft365@12.1.0'
-
-overrides:
-  # cross-spawn <7.1.0: command injection on Windows when spawning batch files.
-  # https://github.com/advisories/GHSA-ghv9-86vm-4v8m
-  # Upgrade vulnerable versions to 8.0.0, except for npm-run-all2, which uses
-  # `import crossSpawn from 'cross-spawn'`. cross-spawn 8 is ESM-only without a
-  # default export, so run-s/run-p fail with "does not provide an export named
-  # 'default'". Keep npm-run-all2 on patched 7.1.2 until it supports v8.
-  npm-run-all2>cross-spawn@>=7.0.0 <7.1.0: 7.1.2
-  cross-spawn@>=7.0.0 <7.1.0: 8.0.0
