@@ -13,6 +13,7 @@ import {
   isEmailAddressRequired,
   isSinReserved,
   maritalStatusHasPartner,
+  resolvePreferredEmailLocale,
 } from '~/.server/routes/helpers/base-application-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
 
@@ -480,6 +481,69 @@ describe('base-application-route-helpers', () => {
       ['valid@example.com', undefined],
     ])('returns invalid when email is [%s] or not verified is [%s]', (email, emailVerified) => {
       expect(checkValidAndVerifiedEmailAddress({ email, emailVerified })).toEqual({ success: false, email, emailVerified });
+    });
+  });
+
+  describe('resolvePreferredEmailLocale', () => {
+    const languageCodes = { englishLanguageCode: 1033, frenchLanguageCode: 1036 };
+
+    it('uses the updated communication preference when hasChanged is true', () => {
+      expect(
+        resolvePreferredEmailLocale(
+          {
+            communicationPreferences: {
+              hasChanged: true,
+              value: { preferredLanguage: '1033', preferredMethod: 'email', preferredNotificationMethod: 'digital' },
+            },
+            clientApplication: { communicationPreferences: { preferredLanguage: '1036' } },
+          },
+          languageCodes,
+          'fr',
+        ),
+      ).toBe('en');
+
+      expect(
+        resolvePreferredEmailLocale(
+          {
+            communicationPreferences: {
+              hasChanged: true,
+              value: { preferredLanguage: '1036', preferredMethod: 'email', preferredNotificationMethod: 'digital' },
+            },
+            clientApplication: { communicationPreferences: { preferredLanguage: '1033' } },
+          },
+          languageCodes,
+          'en',
+        ),
+      ).toBe('fr');
+    });
+
+    it('uses clientApplication preferredLanguage when communication preferences are unchanged', () => {
+      expect(
+        resolvePreferredEmailLocale(
+          {
+            communicationPreferences: { hasChanged: false },
+            clientApplication: { communicationPreferences: { preferredLanguage: '1033' } },
+          },
+          languageCodes,
+          'fr',
+        ),
+      ).toBe('en');
+
+      expect(
+        resolvePreferredEmailLocale(
+          {
+            communicationPreferences: { hasChanged: false },
+            clientApplication: { communicationPreferences: { preferredLanguage: '1036' } },
+          },
+          languageCodes,
+          'en',
+        ),
+      ).toBe('fr');
+    });
+
+    it('falls back to the current request locale when no preferred language code is present', () => {
+      expect(resolvePreferredEmailLocale({ communicationPreferences: { hasChanged: false } }, languageCodes, 'en')).toBe('en');
+      expect(resolvePreferredEmailLocale({}, languageCodes, 'fr')).toBe('fr');
     });
   });
 });

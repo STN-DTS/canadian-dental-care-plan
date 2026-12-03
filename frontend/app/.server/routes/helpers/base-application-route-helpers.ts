@@ -490,3 +490,32 @@ export function checkValidAndVerifiedEmailAddress({ email, emailVerified }: Chec
   // The email is either invalid or not verified, return failure with the email and verification status.
   return { success: false, email, emailVerified };
 }
+
+type ResolvePreferredEmailLocaleState = {
+  readonly communicationPreferences?: BaseApplicationCommunicationPreferencesDeclaredChangeState;
+  readonly clientApplication?: PickDeep<ClientApplicationRenewalEligibleDto, 'communicationPreferences.preferredLanguage'>;
+};
+
+type LanguageCodes = {
+  readonly englishLanguageCode: number;
+  readonly frenchLanguageCode: number;
+};
+
+/**
+ * Resolves the applicant's preferred email locale (`'en'` or `'fr'`) from the application state,
+ * falling back to the carried-forward `clientApplication` preference when communication
+ * preferences are unchanged, and finally to `fallbackLocale`.
+ */
+export function resolvePreferredEmailLocale(state: ResolvePreferredEmailLocaleState, languageCodes: LanguageCodes, fallbackLocale: AppLocale): AppLocale {
+  const preferredLanguageId = state.communicationPreferences?.hasChanged ? state.communicationPreferences.value.preferredLanguage : state.clientApplication?.communicationPreferences.preferredLanguage;
+
+  if (preferredLanguageId === languageCodes.englishLanguageCode.toString()) {
+    return 'en';
+  }
+
+  if (preferredLanguageId === languageCodes.frenchLanguageCode.toString()) {
+    return 'fr';
+  }
+
+  return fallbackLocale;
+}

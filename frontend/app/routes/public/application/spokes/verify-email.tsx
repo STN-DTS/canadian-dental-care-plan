@@ -8,9 +8,10 @@ import * as z from 'zod';
 
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
+import { resolvePreferredEmailLocale } from '~/.server/routes/helpers/base-application-route-helpers';
 import { getPublicApplicationState, savePublicApplicationState, validateApplicationFlow } from '~/.server/routes/helpers/public-application-route-helpers';
 import type { ApplicationFlow } from '~/.server/routes/helpers/public-application-route-helpers';
-import { getFixedT } from '~/.server/utils/locale-utils';
+import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { transformFlattenedError } from '~/.server/utils/zod-utils';
 import { AppPageTitle } from '~/components/app-page-title';
 import { Button, ButtonLink } from '~/components/buttons';
@@ -89,14 +90,21 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
   const applicationFlow: ApplicationFlow = `${state.inputModel}-${state.typeOfApplication}`;
 
-  const { ENGLISH_LANGUAGE_CODE } = appContainer.get(TYPES.ServerConfig);
+  const { ENGLISH_LANGUAGE_CODE, FRENCH_LANGUAGE_CODE } = appContainer.get(TYPES.ServerConfig);
 
   const verificationCodeService = appContainer.get(TYPES.VerificationCodeService);
 
   const formAction = z.enum(FORM_ACTION).parse(formData.get('_action'));
 
   if (formAction === FORM_ACTION.request) {
+    invariant(state.email, 'Expected state.email to be defined');
     const verificationCode = verificationCodeService.createVerificationCode();
+
+    await verificationCodeService.sendVerificationCodeEmail({
+      email: state.email,
+      verificationCode,
+      preferredLanguage: resolvePreferredEmailLocale(state, { englishLanguageCode: ENGLISH_LANGUAGE_CODE, frenchLanguageCode: FRENCH_LANGUAGE_CODE }, getLocale(url)),
+    });
 
     await savePublicApplicationState({
       params,
@@ -109,78 +117,69 @@ export async function action({ context, params, request, url }: Route.ActionArgs
       },
     });
 
-    if (state.email && state.communicationPreferences?.value?.preferredLanguage) {
-      await verificationCodeService.sendVerificationCodeEmail({
-        email: state.email,
-        verificationCode,
-        preferredLanguage: state.communicationPreferences.value.preferredLanguage === ENGLISH_LANGUAGE_CODE.toString() ? 'en' : 'fr',
-      });
-      return { status: 'verification-code-sent' } as const;
-    }
+    return { status: 'verification-code-sent' } as const;
   }
 
-  if (formAction === FORM_ACTION.submit) {
-    const verificationCodeSchema = z.object({
-      verificationCode: z
-        .string()
-        .trim()
-        .min(
-          1,
-          t(($) => $.verifyEmail.errorMessage.verificationCodeRequired),
-        )
-        .transform(extractDigits)
+  const verificationCodeSchema = z.object({
+    verificationCode: z
+      .string()
+      .trim()
+      .min(
+        1,
+        t(($) => $.verifyEmail.errorMessage.verificationCodeRequired),
+      )
+      .transform(extractDigits)
 
-        .superRefine((val, ctx) => {
-          if (state.verifyEmail && state.verifyEmail.verificationAttempts >= MAX_ATTEMPTS) {
-            ctx.addIssue({
-              code: 'custom',
-              message: t(($) => $.verifyEmail.errorMessage.verificationCodeMaxAttempts),
-              path: ['verificationCode'],
-            });
-          }
-        }),
-    });
+      .superRefine((val, ctx) => {
+        if (state.verifyEmail && state.verifyEmail.verificationAttempts >= MAX_ATTEMPTS) {
+          ctx.addIssue({
+            code: 'custom',
+            message: t(($) => $.verifyEmail.errorMessage.verificationCodeMaxAttempts),
+            path: ['verificationCode'],
+          });
+        }
+      }),
+  });
 
-    const parsedDataResult = verificationCodeSchema.safeParse({
-      verificationCode: formData.get('verificationCode') ?? '',
-    });
+  const parsedDataResult = verificationCodeSchema.safeParse({
+    verificationCode: formData.get('verificationCode') ?? '',
+  });
 
-    if (!parsedDataResult.success) {
-      return data({ errors: transformFlattenedError(z.flattenError(parsedDataResult.error)) }, { status: 400 });
-    }
-
-    // Check if the verification code matches
-    if (state.verifyEmail && state.verifyEmail.verificationCode !== parsedDataResult.data.verificationCode) {
-      const verificationAttempts = state.verifyEmail.verificationAttempts + 1;
-
-      await savePublicApplicationState({
-        params,
-        state: {
-          verifyEmail: {
-            ...state.verifyEmail,
-            verificationAttempts,
-          },
-        },
-      });
-
-      return { status: 'verification-code-mismatch' } as const;
-    }
-
-    if (state.verifyEmail) {
-      await savePublicApplicationState({
-        params,
-        state: {
-          verifyEmail: {
-            ...state.verifyEmail,
-            verificationAttempts: 0,
-          },
-          emailVerified: true,
-        },
-      });
-    }
-
-    return redirect(getPathById(getRouteFromApplicationFlow(applicationFlow), params));
+  if (!parsedDataResult.success) {
+    return data({ errors: transformFlattenedError(z.flattenError(parsedDataResult.error)) }, { status: 400 });
   }
+
+  // Check if the verification code matches
+  if (state.verifyEmail && state.verifyEmail.verificationCode !== parsedDataResult.data.verificationCode) {
+    const verificationAttempts = state.verifyEmail.verificationAttempts + 1;
+
+    await savePublicApplicationState({
+      params,
+      state: {
+        verifyEmail: {
+          ...state.verifyEmail,
+          verificationAttempts,
+        },
+      },
+    });
+
+    return { status: 'verification-code-mismatch' } as const;
+  }
+
+  if (state.verifyEmail) {
+    await savePublicApplicationState({
+      params,
+      state: {
+        verifyEmail: {
+          ...state.verifyEmail,
+          verificationAttempts: 0,
+        },
+        emailVerified: true,
+      },
+    });
+  }
+
+  return redirect(getPathById(getRouteFromApplicationFlow(applicationFlow), params));
 }
 
 export default function ApplicationVerifyEmail({ loaderData, params }: Route.ComponentProps) {
