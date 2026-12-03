@@ -82,7 +82,10 @@ export const padWithZero = (value: number, maxLength: number) => {
   return value.toString().padStart(maxLength, '0');
 };
 
-export const invalidInputCharactersRegex = /[^a-zA-Z0-9(),\-.'\u2019\s\u00A0ÀÁÂÄÇÈÉÊËÌÍÎÏÒÓÔÖÙÚÛÜÝàáâäçèéêëìíîïòóôöùúûüýÿ]/g;
+const ALLOWED_INPUT_CHARACTERS = "a-zA-Z0-9(),\\-.'\\u2019\\s\\u00A0ÀÁÂÄÇÈÉÊËÌÍÎÏÒÓÔÖÙÚÛÜÝàáâäçèéêëìíîïòóôöùúûüýÿ";
+
+const invalidInputCharactersRegex = new RegExp(`[^${ALLOWED_INPUT_CHARACTERS}]`, 'g');
+const validInputCharactersRegex = new RegExp(`^[${ALLOWED_INPUT_CHARACTERS}]*$`);
 
 /**
  * Checks if the input string contains only valid characters.
@@ -90,9 +93,8 @@ export const invalidInputCharactersRegex = /[^a-zA-Z0-9(),\-.'\u2019\s\u00A0ÀÁ
  * @param value - The input string to be checked.
  * @returns - Returns true if the input contains only valid characters, otherwise false.
  */
-export function isAllValidInputCharacters(value: string) {
-  const hasInvalidCharacters = invalidInputCharactersRegex.test(value);
-  return !hasInvalidCharacters;
+export function isAllValidInputCharacters(value: string): boolean {
+  return validInputCharactersRegex.test(value);
 }
 
 /**
@@ -101,7 +103,7 @@ export function isAllValidInputCharacters(value: string) {
  * @param value - The input string to be filtered.
  * @returns - The filtered string with invalid characters removed.
  */
-export function removeInvalidInputCharacters(value: string) {
+export function removeInvalidInputCharacters(value: string): string {
   return value.replaceAll(invalidInputCharactersRegex, '');
 }
 
