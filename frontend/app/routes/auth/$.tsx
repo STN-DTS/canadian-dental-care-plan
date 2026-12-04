@@ -142,9 +142,6 @@ async function handleRaoidcLoginRequest({ context, url }: Pick<Route.LoaderArgs,
   const raoidcService = appContainer.get(TYPES.RaoidcService);
   const { authUrl, codeVerifier, nonce, state } = await raoidcService.generateSigninRequest(redirectUri);
 
-  log.debug('Regenerate session to prevent fixation and wipe prior session data');
-  await session.regenerate();
-
   log.debug('Storing [codeVerifier], [nonce], and [state] in session for future validation');
   session.set('authCodeVerifier', codeVerifier);
   session.set('authNonce', nonce);
@@ -220,6 +217,9 @@ async function handleRaoidcCallbackRequest({ context, url }: Pick<Route.LoaderAr
 
       throw error;
     });
+
+  log.debug('Regenerating session after authentication to rotate session ID and clear OIDC handshake state');
+  await session.regenerate();
 
   log.debug('Storing auth tokens and userinfo in session');
   const { idToken, userInfoToken } = callbackResult;

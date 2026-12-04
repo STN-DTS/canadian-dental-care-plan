@@ -73,6 +73,8 @@ describe('auth route audit attribution', () => {
     await runLoader(args);
 
     expect(raoidcService.handleCallback).toHaveBeenCalledWith(expect.objectContaining({ expectedNonce: 'value', expectedState: 'value', codeVerifier: 'value' }));
+    expect(session.regenerate).toHaveBeenCalledOnce();
+    expect(session.regenerate.mock.invocationCallOrder[0]).toBeLessThan(session.set.mock.invocationCallOrder[0]!);
     expectSessionAudit(logger, 'auth.session-created');
     expect(session.set).toHaveBeenCalledWith('idToken', idToken);
     expect(session.set).toHaveBeenCalledWith('userInfoToken', userInfoToken);
@@ -178,7 +180,7 @@ describe('auth login and callback nonce handling', () => {
 
     expect(response).toBeInstanceOf(Response);
     expect((response as Response).status).toBe(302);
-    expect(session.regenerate).toHaveBeenCalledOnce();
+    expect(session.regenerate).not.toHaveBeenCalled();
     expect(session.set).toHaveBeenCalledWith('authCodeVerifier', 'verifier-1');
     expect(session.set).toHaveBeenCalledWith('authNonce', 'nonce-1');
     expect(session.set).toHaveBeenCalledWith('authState', 'state-1');
@@ -209,6 +211,7 @@ describe('auth callback state mismatch', () => {
     expect((response as Response).status).toBe(302);
     expect((response as Response).headers.get('Location')).toBe(`/auth/login?${new URLSearchParams({ returnto: '/en/protected/home?lang=en' })}`);
     expect(logger.warn).toHaveBeenCalledWith('Authentication callback state does not match; restarting login', expect.objectContaining({ 'error.type': 'authentication_callback_state_mismatch' }));
+    expect(session.regenerate).not.toHaveBeenCalled();
     expect(session.set).not.toHaveBeenCalledWith('idToken', expect.anything());
     expect(logger.audit).not.toHaveBeenCalled();
   });
