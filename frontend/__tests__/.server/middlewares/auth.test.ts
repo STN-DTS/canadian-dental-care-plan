@@ -9,7 +9,6 @@ import { appContext } from '~/.server/context/app-context';
 import { userContext } from '~/.server/context/user-context';
 import { authMiddleware } from '~/.server/middlewares/auth';
 import type { SecurityHandler } from '~/.server/routes/security';
-import type { IdToken, UserinfoToken } from '~/.server/utils/raoidc-utils';
 import type { Session } from '~/.server/web/session';
 
 describe('authMiddleware', () => {
@@ -20,14 +19,14 @@ describe('authMiddleware', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     appContainer.get.calledWith(TYPES.SecurityHandler).mockReturnValue(securityHandler);
-    session.get.calledWith('idToken').mockReturnValue({ sub: 'user-123' } as IdToken);
+    session.get.calledWith('idToken').mockReturnValue({ sid: 'session-123', sub: 'user-123' });
     session.get.calledWith('userInfoToken').mockReturnValue({
       birthdate: '1990-01-01',
       locale: 'fr',
       mocked: true,
       sin: '999999999',
       sub: 'user-123',
-    } as UserinfoToken);
+    });
   });
 
   function createMiddlewareArgs(url: URL, method = 'GET'): Parameters<typeof authMiddleware>[0] {
@@ -83,5 +82,19 @@ describe('authMiddleware', () => {
 
     expect(securityHandler.validateAuthSession).toHaveBeenCalledWith({ requestUrl: url, session });
     expect(next).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['mismatched subjects', { sid: 'session-123', sub: 'different-user' }, { sub: 'user-123', sin: '999999999' }, 'Expected idToken.sub to match userInfoToken.sub'],
+    ['missing SIN', { sid: 'session-123', sub: 'user-123' }, { sub: 'user-123' }, 'Expected userInfoToken.sin to be defined'],
+  ])('rejects authenticated session data with %s', async (_case, idToken, userInfoToken, message) => {
+    const url = new URL('https://localhost:3000/en/protected/profile');
+    const next = vi.fn();
+    session.get.calledWith('idToken').mockReturnValue(idToken);
+    session.get.calledWith('userInfoToken').mockReturnValue(userInfoToken);
+
+    await expect(authMiddleware(createMiddlewareArgs(url), next)).rejects.toThrow(message);
+
+    expect(next).not.toHaveBeenCalled();
   });
 });

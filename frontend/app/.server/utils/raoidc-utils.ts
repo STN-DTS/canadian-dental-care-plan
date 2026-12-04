@@ -5,6 +5,7 @@ import type { webcrypto } from 'node:crypto';
 import { createHash, subtle } from 'node:crypto';
 import { fetch } from 'undici';
 
+import type { AuthIdToken, AuthUserInfo } from '~/.server/auth/auth-contracts';
 import type { FetchFn } from '~/.server/http';
 import { createLogger } from '~/.server/logging';
 /**
@@ -17,7 +18,7 @@ import { ErrorCodes } from '~/errors/error-codes';
 /**
  * An OIDC ID token.
  */
-export interface IdToken extends Record<string, unknown> {
+export interface IdToken extends AuthIdToken {
   aud: string;
   exp: number;
   iat: number;
@@ -25,32 +26,18 @@ export interface IdToken extends Record<string, unknown> {
   jti: string;
   nbf: number;
   nonce: string;
-  sid: string;
-  sub: string;
-  //
-  // optional
-  //
-  locale?: string;
 }
 
 /**
  * An OIDC userinfo token.
  */
-export interface UserinfoToken extends Record<string, unknown> {
+export interface UserinfoToken extends AuthUserInfo {
   aud: string;
   exp: number;
   iat: number;
   iss: string;
   jti: string;
   nbf: number;
-  sub: string;
-  //
-  // optional
-  //
-  birthdate?: string;
-  locale?: string;
-  sin?: string;
-  mocked?: boolean;
 }
 
 /**

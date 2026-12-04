@@ -1,11 +1,12 @@
 import { createContext } from 'react-router';
 import type { RouterContextProvider } from 'react-router';
 
+import { invariant } from '@dts-stn/invariant';
 import { Option } from 'effect';
 
 import { findContext, getContext } from '~/.server/middlewares/context-storage';
 import { throwAppError } from '~/.server/utils/error-utils';
-import type { IdToken, UserinfoToken } from '~/.server/utils/raoidc-utils';
+import type { Session } from '~/.server/web/session';
 import { ErrorCodes } from '~/errors/error-codes';
 
 export type UserContext = {
@@ -53,21 +54,20 @@ export function findUser(context?: Pick<Readonly<RouterContextProvider>, 'get'>)
 }
 
 /**
- * Builds authenticated user details from RAOIDC session tokens.
- *
- * @returns The user details, or `Option.none()` when the tokens belong to different subjects or
- * the userinfo token has no SIN.
+ * Builds user context from a validated session, requiring matching subjects and a SIN.
  */
-export function createUserContext(idToken: IdToken, userInfoToken: UserinfoToken): Option.Option<UserContext> {
-  if (idToken.sub !== userInfoToken.sub || !userInfoToken.sin) {
-    return Option.none();
-  }
+export function createUserContext(session: Session): UserContext {
+  const idToken = session.get('idToken');
+  const userInfoToken = session.get('userInfoToken');
 
-  return Option.some({
+  invariant(idToken.sub === userInfoToken.sub, 'Expected idToken.sub to match userInfoToken.sub');
+  invariant(userInfoToken.sin, 'Expected userInfoToken.sin to be defined');
+
+  return {
     id: idToken.sub,
     sin: userInfoToken.sin,
     locale: userInfoToken.locale,
     mocked: userInfoToken.mocked === true,
     birthdate: userInfoToken.birthdate,
-  });
+  };
 }

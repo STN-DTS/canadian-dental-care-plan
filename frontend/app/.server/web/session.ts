@@ -3,13 +3,13 @@ import { Option } from 'effect';
 import type { Request } from 'express';
 import assert from 'node:assert';
 
+import type { AuthIdToken, AuthUserInfo } from '~/.server/auth/auth-contracts';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { ATTR_CDCP_SESSION_KEY, ATTR_CDCP_SESSION_KEY_EXISTS } from '~/.server/logging/log-attributes';
 import { Traced } from '~/.server/observability/decorator';
 import { deleteSessionStorage } from '~/.server/routes/data/session-storage';
 import { throwAppError } from '~/.server/utils/error-utils';
-import type { IdToken, UserinfoToken } from '~/.server/utils/raoidc-utils';
 import { ErrorCodes } from '~/errors/error-codes';
 import { isEmpty } from '~/utils/string-utils';
 
@@ -25,8 +25,8 @@ type SessionTypeMap = {
   authNonce: string;
   authReturnUrl: string;
   authState: string;
-  idToken: IdToken;
-  userInfoToken: UserinfoToken;
+  idToken: AuthIdToken;
+  userInfoToken: AuthUserInfo;
 };
 
 /**

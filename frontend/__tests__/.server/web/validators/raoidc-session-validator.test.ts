@@ -43,11 +43,11 @@ describe('DefaultRaoidcSessionValidator', () => {
     validator = new DefaultRaoidcSessionValidator(mockServerConfig, mockHttpClient);
   });
 
-  describe('validateRaoidcSession', () => {
+  describe('validateAuthSession', () => {
     it('should return isValid: false if idToken is not found in session', async () => {
       mockSession.find.calledWith('idToken').mockReturnValueOnce(Option.none());
 
-      const result = await validator.validateRaoidcSession({ session: mockSession });
+      const result = await validator.validateAuthSession({ session: mockSession });
 
       expect(result).toEqual({ isValid: false, errorMessage: 'RAOIDC session validation failed; idToken not found in session [test-session-id]' });
       expect(mockLogger.debug).toHaveBeenCalledWith('ID token not found in session', { [ATTR_SESSION_ID]: 'test-session-id' });
@@ -57,7 +57,7 @@ describe('DefaultRaoidcSessionValidator', () => {
       mockSession.find.calledWith('idToken').mockReturnValueOnce(Option.some({ sid: 'session-id' } as IdToken));
       mockSession.find.calledWith('userInfoToken').mockReturnValueOnce(Option.none());
 
-      const result = await validator.validateRaoidcSession({ session: mockSession });
+      const result = await validator.validateAuthSession({ session: mockSession });
 
       expect(result).toEqual({ isValid: false, errorMessage: 'RAOIDC session validation failed; userInfoToken not found in session [test-session-id]' });
       expect(mockLogger.debug).toHaveBeenCalledWith('User information token not found in session', { [ATTR_SESSION_ID]: 'test-session-id' });
@@ -67,7 +67,7 @@ describe('DefaultRaoidcSessionValidator', () => {
       mockSession.find.calledWith('idToken').mockReturnValueOnce(Option.some({ sid: 'session-id' } as IdToken));
       mockSession.find.calledWith('userInfoToken').mockReturnValueOnce(Option.some({ mocked: true } as UserinfoToken));
 
-      const result = await validator.validateRaoidcSession({ session: mockSession });
+      const result = await validator.validateAuthSession({ session: mockSession });
 
       expect(result).toEqual({ isValid: true });
       expect(mockLogger.debug).toHaveBeenCalledWith('Mocked user; skipping RAOIDC session validation', { [ATTR_SESSION_ID]: 'test-session-id' });
@@ -78,7 +78,7 @@ describe('DefaultRaoidcSessionValidator', () => {
       mockSession.find.calledWith('userInfoToken').mockReturnValueOnce(Option.some({ mocked: false } as UserinfoToken));
       vi.mocked(validateSession).mockResolvedValueOnce(false);
 
-      const result = await validator.validateRaoidcSession({ session: mockSession });
+      const result = await validator.validateAuthSession({ session: mockSession });
 
       expect(result).toEqual({ isValid: false, errorMessage: 'RAOIDC session validation failed; session [test-session-id] has expired' });
       expect(mockLogger.debug).toHaveBeenCalledWith('RAOIDC session has expired', { [ATTR_SESSION_ID]: 'test-session-id' });
@@ -89,7 +89,7 @@ describe('DefaultRaoidcSessionValidator', () => {
       mockSession.find.calledWith('userInfoToken').mockReturnValueOnce(Option.some({ mocked: false } as UserinfoToken));
       vi.mocked(validateSession).mockResolvedValueOnce(true);
 
-      const result = await validator.validateRaoidcSession({ session: mockSession });
+      const result = await validator.validateAuthSession({ session: mockSession });
 
       expect(result).toEqual({ isValid: true });
       expect(mockLogger.debug).toHaveBeenCalledWith('Authentication check passed for RAOIDC session', { [ATTR_SESSION_ID]: 'test-session-id' });
@@ -101,7 +101,7 @@ describe('DefaultRaoidcSessionValidator', () => {
       vi.mocked(validateSession).mockImplementationOnce(async (_authUrl, _clientId, _sessionId, fetchFn) => (await fetchFn?.('https://auth.example.com/validatesession'))?.ok ?? false);
       mockHttpClient.instrumentedFetch.mockResolvedValueOnce(new Response('true'));
 
-      const result = await validator.validateRaoidcSession({ session: mockSession });
+      const result = await validator.validateAuthSession({ session: mockSession });
 
       expect(result).toEqual({ isValid: true });
       expect(validateSession).toHaveBeenCalledWith('https://auth.example.com', 'client-id', 'session-id', expect.any(Function));
@@ -121,7 +121,7 @@ describe('DefaultRaoidcSessionValidator', () => {
       mockSession.find.calledWith('idToken').mockReturnValue(Option.some({ sid: 'session-id' } as IdToken));
       mockSession.find.calledWith('userInfoToken').mockReturnValue(Option.some({ mocked: true } as UserinfoToken));
 
-      const result = await oidcValidator.validateRaoidcSession({ session: mockSession });
+      const result = await oidcValidator.validateAuthSession({ session: mockSession });
 
       expect(result).toEqual({ isValid: false, errorMessage: 'RAOIDC session validation failed; RAOIDC is not the configured auth provider' });
       expect(validateSession).not.toHaveBeenCalled();

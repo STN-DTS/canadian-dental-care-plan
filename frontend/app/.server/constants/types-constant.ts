@@ -112,7 +112,7 @@ import type { HCaptchaDtoMapper } from '~/.server/web/mappers';
 import type { DynatraceDtoMapper } from '~/.server/web/mappers/dynatrace-dto-mapper';
 import type { DynatraceRepository, HCaptchaRepository } from '~/.server/web/repositories';
 import type { DynatraceService, HCaptchaService } from '~/.server/web/services';
-import type { HCaptchaValidator, RaoidcSessionValidator } from '~/.server/web/validators';
+import type { AuthSessionValidator, HCaptchaValidator } from '~/.server/web/validators';
 
 /**
  * Represents a type-safe service identifier used for dependency injection.
@@ -186,6 +186,7 @@ export const TYPES = assignServiceIdentifiers({
   ApplicationYearService: serviceId<ApplicationYearService>(),
   AuditService: serviceId<AuditService>(),
   AuthService: serviceId<AuthService>(),
+  AuthSessionValidator: serviceId<AuthSessionValidator>(),
   BearerTokenResolver: serviceId<BearerTokenResolver>(),
   BenefitApplicationDtoMapper: serviceId<BenefitApplicationDtoMapper>(),
   BenefitApplicationRepository: serviceId<BenefitApplicationRepository>(),
@@ -270,7 +271,6 @@ export const TYPES = assignServiceIdentifiers({
   RecordSourceDtoMapper: serviceId<RecordSourceDtoMapper>(),
   RecordSourceService: serviceId<RecordSourceService>(),
   RaoidcServiceConfig: serviceId<RaoidcServiceConfig>(),
-  RaoidcSessionValidator: serviceId<RaoidcSessionValidator>(),
   RedisService: serviceId<RedisService>(),
   SecurityHandler: serviceId<SecurityHandler>(),
   ServerConfig: serviceId<ServerConfig>(),

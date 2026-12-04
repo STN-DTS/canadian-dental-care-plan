@@ -9,6 +9,6 @@ import { DefaultHCaptchaValidator, DefaultRaoidcSessionValidator } from '~/.serv
 export function createWebContainerModule(): ContainerModule {
   return new ContainerModule((options) => {
     options.bind(TYPES.HCaptchaValidator).to(DefaultHCaptchaValidator);
-    options.bind(TYPES.RaoidcSessionValidator).to(DefaultRaoidcSessionValidator);
+    options.bind(TYPES.AuthSessionValidator).to(DefaultRaoidcSessionValidator);
   });
 }

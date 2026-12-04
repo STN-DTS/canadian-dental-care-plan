@@ -11,42 +11,14 @@ import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { Traced } from '~/.server/observability/decorator';
 import { validateSession } from '~/.server/utils/raoidc-utils';
-import type { Session } from '~/.server/web/session';
+import type { AuthSessionValidator, ValidateAuthSessionParams, ValidateAuthSessionResult } from '~/.server/web/validators/auth-session-validator';
 import { HttpStatusCodes } from '~/constants/http-status-codes';
 
 const VALIDATE_SESSION_MAX_RETRIES = 2;
 const VALIDATE_SESSION_BACKOFF_MS = 100;
 
-/**
- * Parameters for RAOIDC session validation.
- */
-export interface ValidateRaoidcSessionParams {
-  /**
-   * The session object to validate, containing RAOIDC tokens.
-   */
-  session: Session;
-}
-
-/**
- * Result of RAOIDC session validation.
- */
-export type ValidateRaoidcSessionResult = { isValid: true } | { isValid: false; errorMessage: string };
-
-/**
- * Provides functionality to validate RAOIDC sessions.
- */
-export interface RaoidcSessionValidator {
-  /**
-   * Validates the RAOIDC session by checking the presence and validity of session tokens.
-   *
-   * @param params - The session object to validate.
-   * @returns The result of the session validation.
-   */
-  validateRaoidcSession(params: ValidateRaoidcSessionParams): Promise<ValidateRaoidcSessionResult>;
-}
-
 @injectable()
-export class DefaultRaoidcSessionValidator implements RaoidcSessionValidator {
+export class DefaultRaoidcSessionValidator implements AuthSessionValidator {
   private readonly log: Logger;
   private readonly serverConfig: Pick<ServerConfig, 'HTTP_PROXY_URL'> & AuthProviderConfig;
   private readonly fetchFn: FetchFn;
@@ -73,7 +45,7 @@ export class DefaultRaoidcSessionValidator implements RaoidcSessionValidator {
   }
 
   @Traced()
-  async validateRaoidcSession({ session }: ValidateRaoidcSessionParams): Promise<ValidateRaoidcSessionResult> {
+  async validateAuthSession({ session }: ValidateAuthSessionParams): Promise<ValidateAuthSessionResult> {
     this.log.debug('Performing RAOIDC session validation', { [ATTR_SESSION_ID]: session.id });
     const { serverConfig } = this;
 

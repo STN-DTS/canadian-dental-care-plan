@@ -14,7 +14,6 @@ import { ATTR_CDCP_AUTH_MISSING_SESSION_FIELDS } from '~/.server/logging/log-att
 import type { InstrumentationService } from '~/.server/observability/instrumentation-service';
 import { throwAppError } from '~/.server/utils/error-utils';
 import { recordError } from '~/.server/utils/otel-instrumentation-utils';
-import type { IdToken } from '~/.server/utils/raoidc-utils';
 import { generateCallbackUri } from '~/.server/utils/raoidc-utils';
 import { HttpStatusCodes } from '~/constants/http-status-codes';
 import { isAppError } from '~/errors/app-error';
@@ -120,7 +119,7 @@ async function handleLogoutRequest({ context, url }: Pick<Route.LoaderArgs, 'con
     throw redirectDocument(AUTH_RASCL_LOGOUT_URL);
   }
 
-  const idToken: IdToken = session.get('idToken');
+  const idToken = session.get('idToken');
   const detectedLocale = url.searchParams.get('locale');
   const locale: AppLocale = detectedLocale === 'fr' ? 'fr' : 'en';
 

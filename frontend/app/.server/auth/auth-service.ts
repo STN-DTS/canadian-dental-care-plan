@@ -1,4 +1,4 @@
-import type { IdToken, UserinfoToken } from '~/.server/utils/raoidc-utils';
+import type { AuthIdToken, AuthUserInfo } from '~/.server/auth/auth-contracts';
 
 /**
  * Interactive user sign-in provider used by the `/auth/*` routes, selected by `AUTH_PROVIDER`.
@@ -65,9 +65,9 @@ export interface AuthenticatedCallbackResult {
   /** The access token issued by the provider. */
   readonly accessToken: string;
   /** The ID token issued by the provider. */
-  readonly idToken: IdToken;
+  readonly idToken: AuthIdToken;
   /** The user information token. */
-  readonly userInfoToken: UserinfoToken;
+  readonly userInfoToken: AuthUserInfo;
 }
 
 /**

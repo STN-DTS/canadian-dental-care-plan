@@ -18,12 +18,12 @@ import { Traced } from '~/.server/observability/decorator';
 import { getSessionStorage } from '~/.server/routes/data/session-storage';
 import { getClientIpAddress } from '~/.server/utils/ip-address-utils';
 import type { Session } from '~/.server/web/session';
-import type { HCaptchaValidator, RaoidcSessionValidator } from '~/.server/web/validators';
+import type { AuthSessionValidator, HCaptchaValidator } from '~/.server/web/validators';
 import type { FeatureName } from '~/utils/env-utils';
 import { getPathById } from '~/utils/route-utils';
 
 /**
- * Parameters for validating the RAOIDC authentication session.
+ * Parameters for validating the authenticated application session.
  */
 export interface ValidateAuthSessionParams {
   /**  The incoming request URL to validate. */
@@ -111,7 +111,7 @@ export interface RequireEnrolledApplicantArgs {
  */
 export interface SecurityHandler {
   /**
-   * Validates the RAOIDC authentication session.
+   * Validates the authenticated application session.
    *
    * @param params - Parameters containing the session and request URL.
    * @throws Throws a redirect response if the session is invalid.
@@ -191,7 +191,7 @@ export class DefaultSecurityHandler implements SecurityHandler {
   private readonly log: Logger;
   private readonly serverConfig: Pick<ServerConfig, 'ENABLED_FEATURES' | 'ENROLLMENT_STATUS_CODE_ENROLLED'>;
   private readonly hCaptchaValidator: HCaptchaValidator;
-  private readonly raoidcSessionValidator: RaoidcSessionValidator;
+  private readonly authSessionValidator: AuthSessionValidator;
   private readonly clientApplicationService: ClientApplicationService;
   private readonly applicantService: ApplicantService;
   private readonly programApplicantService: ProgramApplicantService;
@@ -200,7 +200,7 @@ export class DefaultSecurityHandler implements SecurityHandler {
   constructor(
     @inject(TYPES.ServerConfig) serverConfig: Pick<ServerConfig, 'ENABLED_FEATURES' | 'ENROLLMENT_STATUS_CODE_ENROLLED'>,
     @inject(TYPES.HCaptchaValidator) hCaptchaValidator: HCaptchaValidator,
-    @inject(TYPES.RaoidcSessionValidator) raoidcSessionValidator: RaoidcSessionValidator,
+    @inject(TYPES.AuthSessionValidator) authSessionValidator: AuthSessionValidator,
     @inject(TYPES.ClientApplicationService) clientApplicationService: ClientApplicationService,
     @inject(TYPES.ApplicantService) applicantService: ApplicantService,
     @inject(TYPES.ProgramApplicantService) programApplicantService: ProgramApplicantService,
@@ -209,7 +209,7 @@ export class DefaultSecurityHandler implements SecurityHandler {
     this.log = createLogger('DefaultSecurityHandler');
     this.serverConfig = serverConfig;
     this.hCaptchaValidator = hCaptchaValidator;
-    this.raoidcSessionValidator = raoidcSessionValidator;
+    this.authSessionValidator = authSessionValidator;
     this.clientApplicationService = clientApplicationService;
     this.applicantService = applicantService;
     this.programApplicantService = programApplicantService;
@@ -217,7 +217,7 @@ export class DefaultSecurityHandler implements SecurityHandler {
   }
 
   /**
-   * Validates the RAOIDC authentication session.
+   * Validates the authenticated application session.
    *
    * @param params - The session and request URL to validate.
    * @throws {Response} Redirects to the login page if the session is invalid.
@@ -225,17 +225,17 @@ export class DefaultSecurityHandler implements SecurityHandler {
    */
   @Traced()
   async validateAuthSession({ requestUrl, session }: ValidateAuthSessionParams): Promise<void> {
-    this.log.debug('Validating RAOIDC session', { [ATTR_SESSION_ID]: session.id });
-    const result = await this.raoidcSessionValidator.validateRaoidcSession({ session });
+    this.log.debug('Validating authenticated session', { [ATTR_SESSION_ID]: session.id });
+    const result = await this.authSessionValidator.validateAuthSession({ session });
 
     if (!result.isValid) {
-      this.log.debug('RAOIDC session is invalid; redirecting to login', { [ATTR_SESSION_ID]: session.id });
+      this.log.debug('Authenticated session is invalid; redirecting to login', { [ATTR_SESSION_ID]: session.id });
       const { pathname, searchParams } = requestUrl;
       const returnTo = encodeURIComponent(`${pathname}?${searchParams}`);
       throw redirectDocument(`/auth/login?returnto=${returnTo}`);
     }
 
-    this.log.debug('RAOIDC session is valid');
+    this.log.debug('Authenticated session is valid');
   }
 
   /**

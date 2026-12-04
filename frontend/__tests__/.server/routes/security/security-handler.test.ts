@@ -15,7 +15,7 @@ import type { ValidateRequestMethodParams } from '~/.server/routes/security';
 import { getClientIpAddress } from '~/.server/utils/ip-address-utils';
 import type { UserinfoToken } from '~/.server/utils/raoidc-utils';
 import type { Session } from '~/.server/web/session';
-import type { HCaptchaValidator, RaoidcSessionValidator } from '~/.server/web/validators';
+import type { AuthSessionValidator, HCaptchaValidator } from '~/.server/web/validators';
 import type { FeatureName } from '~/utils/env-utils';
 
 vi.mock(import('~/.server/routes/data/session-storage'));
@@ -35,7 +35,7 @@ beforeEach(() => {
 describe('DefaultSecurityHandler', () => {
   let mockLogger: MockProxy<Logger>;
   let mockHCaptchaValidator: MockProxy<HCaptchaValidator>;
-  let mockRaoidcSessionValidator: MockProxy<RaoidcSessionValidator>;
+  let mockAuthSessionValidator: MockProxy<AuthSessionValidator>;
   let mockClientApplicationService: MockProxy<ClientApplicationService>;
   let mockApplicantService: MockProxy<ApplicantService>;
   let mockProgramApplicantService: MockProxy<ProgramApplicantService>;
@@ -47,7 +47,7 @@ describe('DefaultSecurityHandler', () => {
     mockLogger = mock<Logger>();
     vi.mocked(createLogger).mockReturnValue(mockLogger);
     mockHCaptchaValidator = mock<HCaptchaValidator>();
-    mockRaoidcSessionValidator = mock<RaoidcSessionValidator>();
+    mockAuthSessionValidator = mock<AuthSessionValidator>();
     mockClientApplicationService = mock<ClientApplicationService>();
     mockApplicantService = mock<ApplicantService>();
     mockProgramApplicantService = mock<ProgramApplicantService>();
@@ -57,7 +57,7 @@ describe('DefaultSecurityHandler', () => {
     securityHandler = new DefaultSecurityHandler(
       { ENABLED_FEATURES: ['hcaptcha'], ENROLLMENT_STATUS_CODE_ENROLLED: 'enrolled' }, // Mocked server config
       mockHCaptchaValidator,
-      mockRaoidcSessionValidator,
+      mockAuthSessionValidator,
       mockClientApplicationService,
       mockApplicantService,
       mockProgramApplicantService,
@@ -70,9 +70,8 @@ describe('DefaultSecurityHandler', () => {
   });
 
   describe('validateAuthSession', () => {
-    it('should throw a redirect response when the RAOIDC session is invalid', async () => {
-      // Mocking the result of the RAOIDC session validation
-      mockRaoidcSessionValidator.validateRaoidcSession.mockResolvedValue({ isValid: false, errorMessage: 'Invalid session' });
+    it('should throw a redirect response when the authenticated session is invalid', async () => {
+      mockAuthSessionValidator.validateAuthSession.mockResolvedValue({ isValid: false, errorMessage: 'Invalid session' });
 
       const mockSession = mock<Session>();
       const mockRequestUrl = new URL('https://localhost:3000/en/protected-page');
@@ -91,9 +90,9 @@ describe('DefaultSecurityHandler', () => {
       expect((error as Response).headers.get('X-Remix-Reload-Document')).toBe('true');
     });
 
-    it('should not throw anything when the RAOIDC session is valid', async () => {
-      // Mocking the result of the RAOIDC session validation
-      mockRaoidcSessionValidator.validateRaoidcSession.mockResolvedValue({ isValid: true });
+    it('should not throw anything when the authenticated session is valid', async () => {
+      // Mocking the result of the authenticated session validation
+      mockAuthSessionValidator.validateAuthSession.mockResolvedValue({ isValid: true });
 
       const mockSession = mock<Session>();
       const mockRequestUrl = new URL('https://localhost:3000/en/protected-page');
@@ -110,7 +109,7 @@ describe('DefaultSecurityHandler', () => {
       const securityHandler = new DefaultSecurityHandler(
         { ENABLED_FEATURES: ['hcaptcha'], ENROLLMENT_STATUS_CODE_ENROLLED: 'enrolled' }, // Mocked server config
         mockHCaptchaValidator,
-        mockRaoidcSessionValidator,
+        mockAuthSessionValidator,
         mockClientApplicationService,
         mockApplicantService,
         mockProgramApplicantService,
@@ -132,7 +131,7 @@ describe('DefaultSecurityHandler', () => {
       const securityHandler = new DefaultSecurityHandler(
         { ENABLED_FEATURES: ['hcaptcha'], ENROLLMENT_STATUS_CODE_ENROLLED: 'enrolled' }, // Mocked server config
         mockHCaptchaValidator,
-        mockRaoidcSessionValidator,
+        mockAuthSessionValidator,
         mockClientApplicationService,
         mockApplicantService,
         mockProgramApplicantService,
@@ -171,7 +170,7 @@ describe('DefaultSecurityHandler', () => {
       securityHandler = new DefaultSecurityHandler(
         { ENABLED_FEATURES: [], ENROLLMENT_STATUS_CODE_ENROLLED: 'enrolled' }, // hCaptcha feature is not enabled
         mockHCaptchaValidator,
-        mockRaoidcSessionValidator,
+        mockAuthSessionValidator,
         mockClientApplicationService,
         mockApplicantService,
         mockProgramApplicantService,
