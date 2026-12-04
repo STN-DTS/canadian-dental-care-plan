@@ -110,7 +110,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
   const applicationFlow: ApplicationFlow = `${state.inputModel}-${state.typeOfApplication}`;
 
-  const mailingAddressValidator = await appContainer.get(TYPES.MailingAddressValidatorFactory).createMailingAddressValidator(locale);
+  const mailingAddressValidator = appContainer.get(TYPES.MailingAddressValidatorFactory).createMailingAddressValidator(locale);
   const parsedDataResult = await mailingAddressValidator.validateMailingAddress({
     address: formData.get('address')?.toString(),
     apartment: formData.get('apartment')?.toString(),
