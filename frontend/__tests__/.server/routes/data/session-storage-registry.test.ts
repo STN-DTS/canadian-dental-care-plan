@@ -177,4 +177,40 @@ describe('SessionStorageRegistry', () => {
     await expect(store.scope('sid:STATE:CLIENT_ELIGIBILITY').find('111')).resolves.toEqual(Option.none());
     await expect(store.scope('sid:STATE:CLIENT_ELIGIBILITY').find(cacheKey(['111', '222']))).resolves.toEqual(Option.some([]));
   });
+
+  it('uses originalId as storageId for reads and writes after rotation while keeping sessionId as the active Express SID', async () => {
+    const registry = new SessionStorageRegistry(createSessionStorageConfigs(env));
+    const store = createStore<JsonValue>('SESSION', { backend: 'memory', ttlSeconds: 73, maxSize: 1000 });
+    const originalSession = mock<Session>({ id: 'original-sid' });
+    originalSession.find.mockReturnValue(Option.none());
+    const rotatedSession = mock<Session>({ id: 'rotated-sid' });
+    rotatedSession.find.mockImplementation(((key: string) => (key === 'originalId' ? Option.some('original-sid') : Option.none())) as Session['find']);
+
+    const statusKey = new StatusStorageKey({ flowId: 'status-1' });
+    const initialState = { id: 'status-1' } as StatusState;
+    const updatedState = { id: 'status-1-updated' } as StatusState;
+    const applicant = { id: 'applicant-1' } as unknown as ApplicantDto;
+
+    await registry.forSession(originalSession).status.set(statusKey, initialState);
+
+    const rotatedStorages = registry.forSession(rotatedSession);
+    expect(rotatedStorages.sessionId).toBe('rotated-sid');
+    expect(rotatedStorages.storageId).toBe('original-sid');
+    expect(rotatedStorages.status.sessionId).toBe('rotated-sid');
+    expect(rotatedStorages.status.storageId).toBe('original-sid');
+    expect(rotatedStorages.applicant.sessionId).toBe('rotated-sid');
+    expect(rotatedStorages.applicant.storageId).toBe('original-sid');
+    expect(rotatedStorages.clientApplication.sessionId).toBe('rotated-sid');
+    expect(rotatedStorages.clientApplication.storageId).toBe('original-sid');
+    await expect(rotatedStorages.status.find(statusKey)).resolves.toEqual(Option.some(initialState));
+
+    // Writes through the rotated session must land under originalId, not rotated-sid.
+    await rotatedStorages.status.set(statusKey, updatedState);
+    await rotatedStorages.applicant.set(applicant);
+
+    await expect(registry.forSession(originalSession).status.find(statusKey)).resolves.toEqual(Option.some(updatedState));
+    await expect(registry.forSession(originalSession).applicant.find()).resolves.toEqual(Option.some(applicant));
+    await expect(store.scope('rotated-sid:STATE:STATUS').find('status-1')).resolves.toEqual(Option.none());
+    await expect(store.scope('rotated-sid:STATE:APPLICANT').find('current')).resolves.toEqual(Option.none());
+  });
 });

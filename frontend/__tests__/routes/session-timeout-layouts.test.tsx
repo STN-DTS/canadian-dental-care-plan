@@ -2,6 +2,7 @@ import { render } from '@testing-library/react';
 
 import { RouterContextProvider, useMatches, useNavigate } from 'react-router';
 
+import { Option } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
@@ -131,6 +132,24 @@ describe('/api/session action and CSRF protection', () => {
 
     expect(response.status).toBe(200);
     expect(touchSessionStorage).toHaveBeenCalledExactlyOnceWith('session-a');
+  });
+
+  it('touches the originalId when extending a re-authenticated session', async () => {
+    const rotatedSession = mock<Session>({ id: 'rotated-session' });
+    rotatedSession.find.mockImplementation(((key: string) => (key === 'originalId' ? Option.some('original-session') : Option.none())) as Session['find']);
+    const context = new RouterContextProvider();
+    context.set(appContext, { appContainer, session: rotatedSession });
+    const url = new URL('https://example.test/api/session');
+    const request = new Request(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'https://example.test' },
+      body: JSON.stringify({ action: 'extend' }),
+    });
+
+    const response = await apiSessionAction({ context, request, url, params: {}, pattern: '/api/session' });
+
+    expect(response.status).toBe(200);
+    expect(touchSessionStorage).toHaveBeenCalledExactlyOnceWith('original-session');
   });
 
   it.each(['https://evil.example.test', 'https://sibling.example.test', 'null'])('rejects mismatched Origin %s with 403 before touching or destroying the session', async (origin) => {

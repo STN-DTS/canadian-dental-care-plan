@@ -4,14 +4,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 
+import { getSessionStorageId } from '~/.server/data/session-storage';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
-import { deleteSessionStorage } from '~/.server/routes/data/session-storage';
+import { deleteSessionStorage, touchSessionStorage } from '~/.server/routes/data/session-storage';
 import { ExpressSession, NoopSession } from '~/.server/web/session';
 import type { SessionKey } from '~/.server/web/session';
 
 vi.mock(import('~/.server/routes/data/session-storage'), () => ({
   deleteSessionStorage: vi.fn().mockResolvedValue(undefined),
+  touchSessionStorage: vi.fn().mockResolvedValue(undefined),
 }));
 
 describe('Session', () => {
@@ -24,6 +26,7 @@ describe('Session', () => {
 
       vi.mocked(createLogger).mockReturnValue(mockLogger);
       vi.mocked(deleteSessionStorage).mockClear();
+      vi.mocked(touchSessionStorage).mockClear();
       mockRequest = {
         session: {
           cookie: mock<Request['session']['cookie']>(),
@@ -172,6 +175,17 @@ describe('Session', () => {
         expect(deleteSessionStorage).toHaveBeenCalledWith('mockSessionId');
         expect(mockRequest.session.destroy).toHaveBeenCalledOnce();
       });
+
+      it('deletes the preserved originalId when the session was rotated during re-auth', async () => {
+        mockRequest.session.originalId = 'original-session-id';
+        const session = new ExpressSession(mockRequest);
+        expect(getSessionStorageId(session)).toBe('original-session-id');
+
+        await session.destroy();
+
+        expect(deleteSessionStorage).toHaveBeenCalledWith('original-session-id');
+        expect(mockRequest.session.destroy).toHaveBeenCalledOnce();
+      });
     });
 
     describe('regenerate', () => {
@@ -180,6 +194,73 @@ describe('Session', () => {
         await session.regenerate();
         expect(deleteSessionStorage).toHaveBeenCalledWith('mockSessionId');
         expect(mockRequest.session.regenerate).toHaveBeenCalledOnce();
+      });
+
+      it('deletes the preserved originalId on default regeneration', async () => {
+        mockRequest.session.originalId = 'original-session-id';
+        const session = new ExpressSession(mockRequest);
+        await session.regenerate();
+        expect(deleteSessionStorage).toHaveBeenCalledWith('original-session-id');
+        expect(mockRequest.session.regenerate).toHaveBeenCalledOnce();
+      });
+
+      it('touches existing storage and records originalId across repeated preserveOriginalId regenerations', async () => {
+        let nextId = 'rotated-session-1';
+        const createExpressSession = (id: string): Request['session'] => ({
+          cookie: mock<Request['session']['cookie']>(),
+          destroy: vi.fn().mockImplementation((callback: (err: unknown) => void) => callback(undefined)),
+          id,
+          regenerate: vi.fn().mockImplementation((callback: (err: unknown) => void) => {
+            mockRequest.session = createExpressSession(nextId);
+            callback(undefined);
+          }),
+          reload: vi.fn(),
+          resetMaxAge: vi.fn(),
+          save: vi.fn().mockImplementation((callback: (err: unknown) => void) => callback(undefined)),
+          touch: vi.fn(),
+        });
+        mockRequest.session = createExpressSession('mockSessionId');
+
+        const session = new ExpressSession(mockRequest);
+        await session.regenerate({ preserveOriginalId: true });
+
+        expect(deleteSessionStorage).not.toHaveBeenCalled();
+        expect(touchSessionStorage).toHaveBeenCalledExactlyOnceWith('mockSessionId');
+        expect(session.id).toBe('rotated-session-1');
+        expect(mockRequest.session.originalId).toBe('mockSessionId');
+        expect(getSessionStorageId(session)).toBe('mockSessionId');
+
+        nextId = 'rotated-session-2';
+        await session.regenerate({ preserveOriginalId: true });
+
+        expect(deleteSessionStorage).not.toHaveBeenCalled();
+        expect(touchSessionStorage).toHaveBeenCalledTimes(2);
+        expect(touchSessionStorage).toHaveBeenLastCalledWith('mockSessionId');
+        expect(session.id).toBe('rotated-session-2');
+        expect(mockRequest.session.originalId).toBe('mockSessionId');
+        expect(getSessionStorageId(session)).toBe('mockSessionId');
+      });
+
+      it('does not rotate Express session or write originalId when touchSessionStorage rejects', async () => {
+        const touchError = new Error('Redis touch failed');
+        vi.mocked(touchSessionStorage).mockRejectedValueOnce(touchError);
+
+        const session = new ExpressSession(mockRequest);
+
+        await expect(session.regenerate({ preserveOriginalId: true })).rejects.toBe(touchError);
+        expect(mockRequest.session.regenerate).not.toHaveBeenCalled();
+        expect(mockRequest.session.originalId).toBeUndefined();
+      });
+
+      it('does not write originalId when Express session regeneration fails', async () => {
+        const regenerateError = new Error('Express regenerate failed');
+        mockRequest.session.regenerate = vi.fn().mockImplementation((callback: (err: unknown) => void) => callback(regenerateError));
+
+        const session = new ExpressSession(mockRequest);
+
+        await expect(session.regenerate({ preserveOriginalId: true })).rejects.toBe(regenerateError);
+        expect(touchSessionStorage).toHaveBeenCalledExactlyOnceWith('mockSessionId');
+        expect(mockRequest.session.originalId).toBeUndefined();
       });
     });
 

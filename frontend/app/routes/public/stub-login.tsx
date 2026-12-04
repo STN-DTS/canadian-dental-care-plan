@@ -141,8 +141,18 @@ export async function action({ context, params, request, url }: Route.ActionArgs
     mocked: true,
   };
 
-  // Regenerate the session like real login so the session ID rotates and all prior session storage is cleared.
-  await session.regenerate();
+  const previousIdToken = session.find('idToken');
+  const previousUserInfoToken = session.find('userInfoToken');
+  const preserveOriginalId =
+    Option.isSome(previousIdToken) && //
+    Option.isSome(previousUserInfoToken) &&
+    previousUserInfoToken.value.mocked === true &&
+    previousIdToken.value.sub === sub &&
+    previousUserInfoToken.value.sin === sin;
+
+  // Regenerate the session like real login so the session ID rotates, preserving storage only when re-authenticating the same mocked identity.
+  await session.regenerate({ preserveOriginalId });
+
   session.set('idToken', idToken);
   session.set('userInfoToken', userInfoTokenPayload);
   // Persist before returning a Single-Fetch redirectDocument (202) so compression() cannot flush the redirect before express-session saves.

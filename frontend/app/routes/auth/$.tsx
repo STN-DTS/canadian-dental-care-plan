@@ -218,11 +218,14 @@ async function handleRaoidcCallbackRequest({ context, url }: Pick<Route.LoaderAr
       throw error;
     });
 
+  const { idToken, userInfoToken } = callbackResult;
+  const previousIdToken = session.find('idToken');
+  const preserveOriginalId = Option.isSome(previousIdToken) && Boolean(idToken.sub) && previousIdToken.value.sub === idToken.sub;
+
   log.debug('Regenerating session after authentication to rotate session ID and clear OIDC handshake state');
-  await session.regenerate();
+  await session.regenerate({ preserveOriginalId });
 
   log.debug('Storing auth tokens and userinfo in session');
-  const { idToken, userInfoToken } = callbackResult;
   session.set('idToken', idToken);
   session.set('userInfoToken', userInfoToken);
 

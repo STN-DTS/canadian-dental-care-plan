@@ -2,7 +2,7 @@
 
 Multi-step flow state and per-session Power Platform caches are stored outside the Express session, in session-scoped storage backed by Redis (production) or memory (local development and tests).
 
-The Express session itself holds only authentication and OIDC handshake values: `idToken`, `userInfoToken`, `authCodeVerifier`, `authNonce`, `authReturnUrl`, and `authState`.
+The Express session itself holds only authentication and OIDC handshake values: `idToken`, `userInfoToken`, `authCodeVerifier`, `authNonce`, `authReturnUrl`, `authState`, and (after same-user re-authentication) `originalId`.
 
 ## Why
 
@@ -76,8 +76,8 @@ The `SESSION` prefix comes from `SESSION_KEY_PREFIX`. It stays the same across r
 
 Each namespace store can touch or delete all of its own entries for a session. The registry calls every store, so there is no per-session index and Redis is never scanned:
 
-- `touchSessionStorage(sessionId)` calls `touchSession()` on every store. Only sliding namespaces extend their entries; fixed-TTL caches keep their expiry and are fetched again on a miss. `POST /api/session` (`action: 'extend'`) calls it together with the Express session `touch()`.
-- `deleteSessionStorage(sessionId)` calls `deleteSession()` on every store. `ExpressSession.destroy()` and `regenerate()` call it.
+- `touchSessionStorage(sessionId)` calls `touchSession()` on every store. Only sliding namespaces extend their entries; fixed-TTL caches keep their expiry and are fetched again on a miss. `POST /api/session` (`action: 'extend'`) and `ExpressSession.regenerate({ preserveOriginalId: true })` call it with `getSessionStorageId(session)` to keep sliding state aligned with the refreshed Express session.
+- `deleteSessionStorage(sessionId)` calls `deleteSession()` on every store. `ExpressSession.destroy()` and default `regenerate()` call it with `getSessionStorageId(session)`.
 
 The hash is the namespace's own list of keys:
 

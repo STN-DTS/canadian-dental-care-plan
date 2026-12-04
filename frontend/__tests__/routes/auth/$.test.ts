@@ -73,11 +73,44 @@ describe('auth route audit attribution', () => {
     await runLoader(args);
 
     expect(raoidcService.handleCallback).toHaveBeenCalledWith(expect.objectContaining({ expectedNonce: 'value', expectedState: 'value', codeVerifier: 'value' }));
-    expect(session.regenerate).toHaveBeenCalledOnce();
+    expect(session.regenerate).toHaveBeenCalledExactlyOnceWith({ preserveOriginalId: false });
     expect(session.regenerate.mock.invocationCallOrder[0]).toBeLessThan(session.set.mock.invocationCallOrder[0]!);
     expectSessionAudit(logger, 'auth.session-created');
     expect(session.set).toHaveBeenCalledWith('idToken', idToken);
     expect(session.set).toHaveBeenCalledWith('userInfoToken', userInfoToken);
+  });
+
+  it('preserves session storage across regeneration when re-authenticating the same sub', async () => {
+    const session = mock<Session>({ id: 'original-sid' });
+    session.find.mockImplementation(((key: string) => {
+      if (key === 'idToken') {
+        return Option.some({ sub: 'session-user', sid: 'old-provider-sid' } as IdToken);
+      }
+
+      return key === 'authCodeVerifier' || key === 'authNonce' || key === 'authState' ? Option.some('value') : Option.none();
+    }) as Session['find']);
+    const { args } = createArgs('callback/raoidc', session);
+
+    await runLoader(args);
+
+    expect(session.regenerate).toHaveBeenCalledExactlyOnceWith({ preserveOriginalId: true });
+    expect(session.set).toHaveBeenCalledWith('idToken', idToken);
+  });
+
+  it('clears previous storage when re-authenticating as a different sub', async () => {
+    const session = mock<Session>({ id: 'original-sid' });
+    session.find.mockImplementation(((key: string) => {
+      if (key === 'idToken') {
+        return Option.some({ sub: 'different-user', sid: 'old-provider-sid' } as IdToken);
+      }
+
+      return key === 'authCodeVerifier' || key === 'authNonce' || key === 'authState' ? Option.some('value') : Option.none();
+    }) as Session['find']);
+    const { args } = createArgs('callback/raoidc', session);
+
+    await runLoader(args);
+
+    expect(session.regenerate).toHaveBeenCalledExactlyOnceWith({ preserveOriginalId: false });
   });
 
   it.each([
