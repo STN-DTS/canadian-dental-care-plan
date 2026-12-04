@@ -1,14 +1,18 @@
+import { ROOT_CONTEXT, context as otelContext } from '@opentelemetry/api';
 import type { Attributes, MetricOptions } from '@opentelemetry/api';
+import { isTracingSuppressed, suppressTracing } from '@opentelemetry/core';
 import { ATTR_ERROR_TYPE, ATTR_HTTP_REQUEST_METHOD, ATTR_HTTP_RESPONSE_STATUS_CODE, ATTR_SERVER_ADDRESS, ATTR_SERVER_PORT, ATTR_URL_PATH } from '@opentelemetry/semantic-conventions';
-import { inject } from 'inversify';
+import { inject, injectable } from 'inversify';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { ProxyAgent, Request, fetch } from 'undici';
+import { Request, fetch } from 'undici';
 import type { RequestInfo, RequestInit, Response } from 'undici';
 
 import { TYPES } from '~/.server/constants';
+import { getProxyAgent } from '~/.server/http/http-proxy';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
-import { ATTR_CDCP_OPERATION_NAME, ATTR_CDCP_PROXY_TLS_TIMEOUT_MS, ATTR_CDCP_PROXY_URL, ATTR_CDCP_RETRY_COUNT, ATTR_CDCP_RETRY_LIMIT } from '~/.server/logging/log-attributes';
+import { ATTR_CDCP_OPERATION_NAME, ATTR_CDCP_RETRY_COUNT, ATTR_CDCP_RETRY_LIMIT } from '~/.server/logging/log-attributes';
+import { runOutsideRequestContext } from '~/.server/middlewares/context-storage';
 import type { InstrumentationService } from '~/.server/observability';
 import { Traced, TracedHttpRequest } from '~/.server/observability/decorator';
 import { getEnv } from '~/.server/utils/env-utils';
@@ -168,6 +172,7 @@ export interface HttpClient {
   instrumentedFetch(metricPrefix: string, input: RequestInfo | URL, options?: InstrumentedFetchOptions): Promise<Response>;
 }
 
+@injectable()
 export class DefaultHttpClient implements HttpClient {
   private readonly log: Logger;
   private readonly instrumentationService: InstrumentationService;
@@ -183,13 +188,17 @@ export class DefaultHttpClient implements HttpClient {
     const { proxyUrl, timeout } = options;
 
     if (proxyUrl) {
-      const { HTTP_PROXY_TLS_TIMEOUT } = getEnv();
-      const proxyTlsTimeout = timeout ?? HTTP_PROXY_TLS_TIMEOUT;
-      const dispatcher = new ProxyAgent({ uri: proxyUrl, proxyTls: { timeout: proxyTlsTimeout } });
-      this.log.debug('Using proxy fetch', { [ATTR_CDCP_PROXY_URL]: new URL(proxyUrl).origin, [ATTR_CDCP_PROXY_TLS_TIMEOUT_MS]: proxyTlsTimeout });
+      const proxyTlsTimeout = timeout ?? getEnv().HTTP_PROXY_TLS_TIMEOUT;
+      const dispatcher = getProxyAgent(proxyUrl, proxyTlsTimeout);
 
       return async (input, init) => {
-        return await fetch(input, { ...init, dispatcher });
+        // Detach pooled socket creation from the triggering request's ALS (and active OTel
+        // span when @TracedHttpRequest suppresses transport tracing) so keep-alive sockets
+        // do not retain the opening request's router context or session state.
+        const activeOtelContext = otelContext.active();
+        const dispatchOtelContext = isTracingSuppressed(activeOtelContext) ? suppressTracing(ROOT_CONTEXT) : activeOtelContext;
+
+        return await runOutsideRequestContext(async () => await otelContext.with(dispatchOtelContext, async () => await fetch(input, { ...init, dispatcher })));
       };
     }
 

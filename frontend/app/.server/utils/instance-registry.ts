@@ -8,6 +8,7 @@
  */
 import type { RouteObject, ServerBuild } from 'react-router';
 
+import type { ProxyAgent } from 'undici';
 import type { Logger } from 'winston';
 
 import type { GlobalCacheRegistry } from '~/.server/caching/global-cache';
@@ -29,6 +30,7 @@ interface InstanceTypeMap {
   agnosticRoutes: ReadonlyArray<RouteObject>;
   clientEnv: ClientEnv;
   globalCacheRegistry: GlobalCacheRegistry;
+  httpProxyAgents: Map<string, ProxyAgent>;
   loggingConfig: LoggingConfig;
   redisClient: RedisClient;
   serverBuild: ServerBuild;

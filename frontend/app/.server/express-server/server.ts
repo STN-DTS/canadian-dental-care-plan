@@ -10,6 +10,7 @@ import { createGlobalErrorHandler } from '~/.server/express-server/request-handl
 import { configureDevServer, configureDevStaticAssets } from '~/.server/express-server/server-dev';
 import { configureProductionServer, configureProductionStaticAssets } from '~/.server/express-server/server-prod';
 import { configureGracefulShutdown } from '~/.server/express-server/shutdown';
+import { closeProxyAgents } from '~/.server/http/http-proxy';
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_REDIRECT_TARGET, ATTR_CDCP_RUNTIME_MODE, ATTR_CDCP_SERVER_LISTEN_TARGET, ATTR_CDCP_SESSION_STORAGE } from '~/.server/logging/log-attributes';
 import { getEnv } from '~/.server/utils/env-utils';
@@ -115,12 +116,5 @@ server.on('error', (error: Error) => {
 });
 
 configureGracefulShutdown(server, {
-  onShutdown: async () => {
-    try {
-      await closeDevServer?.();
-    } finally {
-      await closeGlobalCaches();
-      await closeRedisClient();
-    }
-  },
+  onShutdown: [closeDevServer, closeProxyAgents, closeGlobalCaches, closeRedisClient],
 });

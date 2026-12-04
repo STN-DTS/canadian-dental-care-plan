@@ -19,12 +19,15 @@ export interface ShutdownProcess {
   exitCode?: number | string | null;
 }
 
+export type ShutdownHook = () => Promise<void>;
+
 export interface ConfigureGracefulShutdownOptions {
   /**
-   * Optional async cleanup hook run after the HTTP server stops accepting connections
-   * (for example, closing the shared Redis client).
+   * Optional async cleanup hook or list of hooks run concurrently after the HTTP server
+   * stops accepting connections (for example, closing proxy agents, caches, and the shared
+   * Redis client). Every hook runs to completion even if another hook rejects.
    */
-  onShutdown?: () => Promise<void>;
+  onShutdown?: ShutdownHook | readonly (ShutdownHook | undefined)[];
   /**
    * Maximum time to wait for graceful drain and exit before forcing termination.
    * Defaults to 15 seconds to leave headroom before Kubernetes sends SIGKILL.
@@ -94,14 +97,22 @@ export function configureGracefulShutdown(server: ShutdownServer, options: Confi
         logError(error);
       }
 
-      if (onShutdown) {
-        try {
-          await onShutdown();
-        } catch (error) {
-          failed = true;
-          logError(error);
-        }
-      }
+      const hooks: readonly (ShutdownHook | undefined)[] = Array.isArray(onShutdown) ? onShutdown : [onShutdown as ShutdownHook | undefined];
+
+      await Promise.all(
+        hooks.map(async (hook) => {
+          if (!hook) {
+            return;
+          }
+
+          try {
+            await hook();
+          } catch (error) {
+            failed = true;
+            logError(error);
+          }
+        }),
+      );
 
       if (failed) {
         processRef.exitCode = 1;

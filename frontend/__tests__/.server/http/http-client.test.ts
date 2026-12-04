@@ -1,15 +1,25 @@
+import { RouterContextProvider } from 'react-router';
+
 import { SpanKind, SpanStatusCode, context, propagation, trace } from '@opentelemetry/api';
-import { isTracingSuppressed } from '@opentelemetry/core';
+import { isTracingSuppressed, suppressTracing } from '@opentelemetry/core';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
-import { Headers, Request, Response } from 'undici';
+import { Option } from 'effect';
+import { Container } from 'inversify';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { Headers, Request, Response, fetch } from 'undici';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
+import { TYPES } from '~/.server/constants';
 import { DefaultHttpClient } from '~/.server/http/http-client';
+import { closeProxyAgents } from '~/.server/http/http-proxy';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
+import { contextStorageMiddleware, findContext } from '~/.server/middlewares/context-storage';
 import type { InstrumentationService } from '~/.server/observability';
+import { hasSingleton, singleton } from '~/.server/utils/instance-registry';
 import { AppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
 
@@ -627,6 +637,99 @@ describe('DefaultHttpClient', () => {
 
       expect(res.status).toBe(201);
       expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('getFetchFn and DI', () => {
+    afterEach(async () => {
+      await closeProxyAgents();
+    });
+
+    it('is injectable via an Inversify container', () => {
+      const container = new Container();
+      container.bind(TYPES.InstrumentationService).toConstantValue(mock<InstrumentationService>());
+      container.bind(TYPES.HttpClient).to(DefaultHttpClient);
+
+      expect(container.get(TYPES.HttpClient)).toBeInstanceOf(DefaultHttpClient);
+    });
+
+    it('returns undici fetch when no proxyUrl is configured', () => {
+      const client = new DefaultHttpClient(mock<InstrumentationService>());
+
+      expect(client.getFetchFn({})).toBe(fetch);
+      expect(hasSingleton('httpProxyAgents')).toBe(false);
+    });
+
+    it('routes proxy requests through the cached ProxyAgent detached from request ALS and active OTel span', async () => {
+      const sdk = new NodeSDK({ autoDetectResources: false, spanProcessors: [], logRecordProcessors: [], metricReaders: [] });
+      sdk.start();
+
+      const proxiedUrls: string[] = [];
+      const proxyServer = createServer((req, res) => {
+        proxiedUrls.push(req.url ?? '');
+        res.writeHead(200, { 'content-type': 'text/plain' });
+        res.end('proxied-ok');
+      });
+
+      await new Promise<void>((resolve) => {
+        proxyServer.listen(0, '127.0.0.1', resolve);
+      });
+
+      try {
+        const { port } = proxyServer.address() as AddressInfo;
+        const proxyUrl = `http://127.0.0.1:${port}`;
+        const client = new DefaultHttpClient(mock<InstrumentationService>());
+        const proxyFetch = client.getFetchFn({ proxyUrl, timeout: 5000 });
+
+        const cachedAgent = [...singleton('httpProxyAgents').values()][0];
+        expect(cachedAgent).toBeDefined();
+
+        let contextDuringDispatch: Option.Option<Readonly<RouterContextProvider>> | undefined;
+        let suppressedDuringDispatch: boolean | undefined;
+        let spanDuringDispatch: ReturnType<typeof trace.getActiveSpan>;
+        const originalDispatch = cachedAgent!.dispatch.bind(cachedAgent);
+        vi.spyOn(cachedAgent!, 'dispatch').mockImplementation((options, handler) => {
+          contextDuringDispatch = findContext();
+          suppressedDuringDispatch = isTracingSuppressed(context.active());
+          spanDuringDispatch = trace.getActiveSpan();
+          return originalDispatch(options, handler);
+        });
+
+        const routerContext = new RouterContextProvider();
+        const request = new globalThis.Request('https://app.example.test/en');
+        const url = new URL(request.url);
+
+        await contextStorageMiddleware({ context: routerContext, request, url, params: {}, pattern: '/' }, async () => {
+          return await trace.getTracer('http-client-proxy-test').startActiveSpan('inbound.request', async (span) => {
+            try {
+              const response = await context.with(suppressTracing(context.active()), async () => await proxyFetch('http://upstream.example.test/resource'));
+
+              expect(response.status).toBe(200);
+              expect(await response.text()).toBe('proxied-ok');
+              expect(Option.getOrUndefined(findContext())).toBe(routerContext);
+              expect(trace.getActiveSpan()).toBe(span);
+              return new globalThis.Response(null);
+            } finally {
+              span.end();
+            }
+          });
+        });
+
+        expect(proxiedUrls).toEqual(['http://upstream.example.test/resource']);
+        expect(contextDuringDispatch).toBeDefined();
+        expect(Option.isNone(contextDuringDispatch!)).toBe(true);
+        expect(suppressedDuringDispatch).toBe(true);
+        expect(spanDuringDispatch).toBeUndefined();
+      } finally {
+        await closeProxyAgents();
+        await new Promise<void>((resolve) => {
+          proxyServer.close(() => resolve());
+        });
+        await sdk.shutdown();
+        trace.disable();
+        context.disable();
+        propagation.disable();
+      }
     });
   });
 });
