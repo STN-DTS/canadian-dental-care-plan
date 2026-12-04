@@ -8,6 +8,7 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 
 import type { AppContainerProvider } from '~/.server/app-container-provider';
+import { cacheKey } from '~/.server/caching/cache';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { applicantContext } from '~/.server/context/applicant-context';
@@ -57,8 +58,10 @@ describe('appealUploadEligibilityMiddleware', () => {
     };
   }
 
+  const expectedKey = cacheKey(['12345678901']);
+
   it('reuses cached session eligibility without calling AppealUploadEligibilityService', async () => {
-    appealUploadEligibilityStorage.find.mockResolvedValue(Option.some(eligibleDto));
+    appealUploadEligibilityStorage.find.calledWith(expectedKey).mockResolvedValue(Option.some(eligibleDto));
     const next = vi.fn(async () => await Promise.resolve(new Response(null, { status: 204 })));
 
     await expect(appealUploadEligibilityMiddleware!(createMiddlewareArgs(), next)).resolves.toBeUndefined();
@@ -67,19 +70,19 @@ describe('appealUploadEligibilityMiddleware', () => {
     expect(appealUploadEligibilityStorage.set).not.toHaveBeenCalled();
   });
 
-  it('fetches and caches appeal upload eligibility in session storage on a miss', async () => {
-    appealUploadEligibilityStorage.find.mockResolvedValue(Option.none());
+  it('fetches and caches appeal upload eligibility in session storage under the hashed client number on a miss', async () => {
+    appealUploadEligibilityStorage.find.calledWith(expectedKey).mockResolvedValue(Option.none());
     appealUploadEligibilityService.findAppealUploadEligibility.mockResolvedValue(Option.some(eligibleDto));
     const next = vi.fn(async () => await Promise.resolve(new Response(null, { status: 204 })));
 
     await expect(appealUploadEligibilityMiddleware!(createMiddlewareArgs(), next)).resolves.toBeUndefined();
 
     expect(appealUploadEligibilityService.findAppealUploadEligibility).toHaveBeenCalledExactlyOnceWith('12345678901');
-    expect(appealUploadEligibilityStorage.set).toHaveBeenCalledExactlyOnceWith(eligibleDto);
+    expect(appealUploadEligibilityStorage.set).toHaveBeenCalledExactlyOnceWith(expectedKey, eligibleDto);
   });
 
   it('caches negative lookups as null and redirects cached ineligible sessions without refetching', async () => {
-    appealUploadEligibilityStorage.find.mockResolvedValueOnce(Option.none()).mockResolvedValueOnce(Option.some(null));
+    appealUploadEligibilityStorage.find.calledWith(expectedKey).mockResolvedValueOnce(Option.none()).mockResolvedValueOnce(Option.some(null));
     appealUploadEligibilityService.findAppealUploadEligibility.mockResolvedValue(Option.none());
     const next = vi.fn(async () => await Promise.resolve(new Response(null, { status: 204 })));
 
@@ -87,7 +90,7 @@ describe('appealUploadEligibilityMiddleware', () => {
       status: 302,
       headers: expect.any(Headers),
     });
-    expect(appealUploadEligibilityStorage.set).toHaveBeenCalledExactlyOnceWith(null);
+    expect(appealUploadEligibilityStorage.set).toHaveBeenCalledExactlyOnceWith(expectedKey, null);
 
     await expect(appealUploadEligibilityMiddleware!(createMiddlewareArgs(), next)).rejects.toMatchObject({
       status: 302,

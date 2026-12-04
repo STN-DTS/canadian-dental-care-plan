@@ -2,13 +2,40 @@ import { Outlet, redirect } from 'react-router';
 
 import { Option } from 'effect';
 
+import { cacheKey } from '~/.server/caching/cache';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { getApplicant } from '~/.server/context/applicant-context';
 import { getSessionStorages } from '~/.server/context/session-storages-context';
+import type { AppealUploadEligibilityDto } from '~/.server/domain/dtos';
 import { getPathById } from '~/utils/route-utils';
 
 import type { Route } from './+types/upload-layout';
+
+/**
+ * Loads appeal upload eligibility for a client number, reading from
+ * session-scoped `APPEAL_UPLOAD_ELIGIBILITY` storage first under a hashed key.
+ * On a cache miss, fetches from `AppealUploadEligibilityService` and stores the
+ * result (or `null` when absent) in session storage for the current session.
+ *
+ * @param context - The active React Router request context.
+ * @param clientNumber - The client number to check eligibility for.
+ * @returns `Some` containing the eligibility DTO, or `None` if no matching client exists.
+ */
+async function getAppealUploadEligibility(context: Parameters<Route.MiddlewareFunction>[0]['context'], clientNumber: string): Promise<Option.Option<AppealUploadEligibilityDto>> {
+  const key = cacheKey([clientNumber]);
+  const appealUploadEligibilityStorage = getSessionStorages(context).appealUploadEligibility;
+  const cachedEligibility = await appealUploadEligibilityStorage.find(key);
+
+  if (Option.isSome(cachedEligibility)) {
+    return Option.fromNullOr(cachedEligibility.value);
+  }
+
+  const { appContainer } = context.get(appContext);
+  const appealUploadEligibility = await appContainer.get(TYPES.AppealUploadEligibilityService).findAppealUploadEligibility(clientNumber);
+  await appealUploadEligibilityStorage.set(key, Option.getOrNull(appealUploadEligibility));
+  return appealUploadEligibility;
+}
 
 /**
  * Middleware that permits access to the document upload route only for eligible applicants.
@@ -17,19 +44,8 @@ import type { Route } from './+types/upload-layout';
  * applicants are redirected to the not-required page.
  */
 const appealUploadEligibilityMiddleware: Route.MiddlewareFunction = async ({ context, params }) => {
-  const appealUploadEligibilityStorage = getSessionStorages(context).appealUploadEligibility;
-  const cachedEligibility = await appealUploadEligibilityStorage.find();
-
-  let appealUploadEligibility = Option.isSome(cachedEligibility) ? Option.fromNullOr(cachedEligibility.value) : undefined;
-
-  if (!appealUploadEligibility) {
-    const { appContainer } = context.get(appContext);
-    const applicant = getApplicant(context);
-    const appealUploadEligibilityService = appContainer.get(TYPES.AppealUploadEligibilityService);
-    appealUploadEligibility = await appealUploadEligibilityService.findAppealUploadEligibility(applicant.clientNumber);
-    await appealUploadEligibilityStorage.set(Option.getOrNull(appealUploadEligibility));
-  }
-
+  const applicant = getApplicant(context);
+  const appealUploadEligibility = await getAppealUploadEligibility(context, applicant.clientNumber);
   const canUploadAppealDocuments = Option.match(appealUploadEligibility, {
     onNone: () => false,
     onSome: (eligibility) => eligibility.canUploadAppealDocuments,

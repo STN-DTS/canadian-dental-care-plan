@@ -40,7 +40,7 @@ const DEFAULT_APPLICATION_YEAR_KEY = 'default';
  */
 export function createSessionStorageConfigs(env: Pick<ServerEnv, 'SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS'>): SessionStorageConfigs {
   return {
-    APPEAL_UPLOAD_ELIGIBILITY: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
+    APPEAL_UPLOAD_ELIGIBILITY: { storageType: 'fixed' },
     APPLICANT: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
     CLIENT_APPLICATION: { storageType: 'fixed', ttlSeconds: env.SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS },
     CLIENT_ELIGIBILITY: { storageType: 'fixed', ttlSeconds: env.SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS },
@@ -145,10 +145,10 @@ export type SessionStorages = {
   readonly sessionId: string;
 
   /**
-   * The appeal upload eligibility storage for the current session.
+   * The appeal upload eligibility storage for the current session, keyed per client.
    * Stores `null` when no client record exists so negative lookups remain distinct from cache misses.
    */
-  readonly appealUploadEligibility: SingleEntryStorage<AppealUploadEligibilityDto | null>;
+  readonly appealUploadEligibility: KeyedStorage<AppealUploadEligibilityDto | null>;
 
   /**
    * The applicant storage for the current session.
@@ -377,7 +377,7 @@ export class SessionStorageRegistry {
         return `${session.id}`;
       },
       get appealUploadEligibility() {
-        return new SessionSingleEntryStorage(namespaceStorages.APPEAL_UPLOAD_ELIGIBILITY, session);
+        return new SessionKeyedStorage(namespaceStorages.APPEAL_UPLOAD_ELIGIBILITY, session);
       },
       get applicant() {
         return new SessionSingleEntryStorage(namespaceStorages.APPLICANT, session);

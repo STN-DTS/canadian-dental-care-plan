@@ -45,7 +45,7 @@ describe('SessionStorageRegistry', () => {
     const storages = registry.forSession(mock<Session>({ id: 'sid' }));
     const otherStorages = registry.forSession(mock<Session>({ id: 'other-sid' }));
 
-    await storages.appealUploadEligibility.set({} as AppealUploadEligibilityDto);
+    await storages.appealUploadEligibility.set('client-key', {} as AppealUploadEligibilityDto);
     await storages.applicant.set({} as ApplicantDto);
     await storages.clientApplication.set({} as ClientApplicationDto, 'year');
     await storages.clientEligibility.set('client-key', [] as ClientEligibilityDto[]);
@@ -60,7 +60,7 @@ describe('SessionStorageRegistry', () => {
     await otherStorages.publicApplication.set('flow', {} as PublicApplicationState);
 
     const entries = [
-      ['sid:STATE:APPEAL_UPLOAD_ELIGIBILITY', 'current'],
+      ['sid:STATE:APPEAL_UPLOAD_ELIGIBILITY', 'client-key'],
       ['sid:STATE:APPLICANT', 'current'],
       ['sid:STATE:CLIENT_APPLICATION', 'year'],
       ['sid:STATE:CLIENT_ELIGIBILITY', 'client-key'],
