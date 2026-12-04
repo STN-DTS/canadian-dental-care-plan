@@ -223,6 +223,7 @@ The final image does not depend on the repository's workspace directory layout.
 - [React Router documentation](https://reactrouter.com/)
 - [Application routes reference](other/docs/application-routes-reference.md)
 - [React Router middleware](other/docs/middleware.md)
+- [Dependency injection](other/docs/dependency-injection.md)
 - [Authentication](other/docs/authentication.md)
 - [Member eligibility](other/docs/member-eligibility-feature.md)
 - [Document upload](other/docs/document-upload-feature.md)
