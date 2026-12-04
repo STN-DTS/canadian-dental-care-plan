@@ -1,7 +1,7 @@
 import { Option } from 'effect';
 import { inject, injectable } from 'inversify';
 
-import { cacheKey, getOrSet } from '~/.server/caching/cache';
+import { getOrSet } from '~/.server/caching/cache';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
@@ -112,8 +112,8 @@ export class DefaultProvinceTerritoryStateService implements ProvinceTerritorySt
     const getProvinceTerritoryStateById = this.getProvinceTerritoryStateById.bind(this);
     const getProvinceTerritoryStateByCode = this.getProvinceTerritoryStateByCode.bind(this);
     this.listProvinceTerritoryStates = async () => await getOrSet(allStatesCache, { key: 'ALL', factory: listProvinceTerritoryStates, ttl: allProvinceTerritoryStatesCacheTTL });
-    this.getProvinceTerritoryStateById = async (id) => await getOrSet(stateByIdCache, { key: cacheKey([id]), factory: async () => await getProvinceTerritoryStateById(id), ttl: provinceTerritoryStateCacheTTL });
-    this.getProvinceTerritoryStateByCode = async (code) => await getOrSet(stateByCodeCache, { key: cacheKey([code]), factory: async () => await getProvinceTerritoryStateByCode(code), ttl: provinceTerritoryStateCacheTTL });
+    this.getProvinceTerritoryStateById = async (id) => await getOrSet(stateByIdCache, { key: id, factory: async () => await getProvinceTerritoryStateById(id), ttl: provinceTerritoryStateCacheTTL });
+    this.getProvinceTerritoryStateByCode = async (code) => await getOrSet(stateByCodeCache, { key: code, factory: async () => await getProvinceTerritoryStateByCode(code), ttl: provinceTerritoryStateCacheTTL });
 
     this.log.debug('DefaultProvinceTerritoryStateService initiated.');
   }

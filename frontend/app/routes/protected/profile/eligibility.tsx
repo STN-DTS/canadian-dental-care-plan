@@ -45,8 +45,7 @@ export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMe
  * @returns A readonly map of client eligibility DTOs keyed by client number.
  */
 async function getClientEligibilities(context: Route.LoaderArgs['context'], clientNumbers: string | ReadonlyArray<string>): Promise<ReadonlyMap<string, ClientEligibilityDto>> {
-  const canonicalClientNumbers = [...new Set(typeof clientNumbers === 'string' ? [clientNumbers] : clientNumbers)].toSorted();
-  const key = cacheKey(canonicalClientNumbers);
+  const key = cacheKey(typeof clientNumbers === 'string' ? clientNumbers : new Set(clientNumbers));
   const clientEligibilityStorage = getSessionStorages(context).clientEligibility;
   const cachedEligibilities = await clientEligibilityStorage.find(key);
 
@@ -55,7 +54,7 @@ async function getClientEligibilities(context: Route.LoaderArgs['context'], clie
   }
 
   const { appContainer } = context.get(appContext);
-  const clientEligibilities = await appContainer.get(TYPES.ClientEligibilityService).listClientEligibilitiesByClientNumbers(canonicalClientNumbers);
+  const clientEligibilities = await appContainer.get(TYPES.ClientEligibilityService).listClientEligibilitiesByClientNumbers(typeof clientNumbers === 'string' ? [clientNumbers] : clientNumbers);
   await clientEligibilityStorage.set(key, [...clientEligibilities.values()]);
   return clientEligibilities;
 }

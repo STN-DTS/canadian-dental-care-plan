@@ -58,7 +58,7 @@ describe('appealUploadEligibilityMiddleware', () => {
     };
   }
 
-  const expectedKey = cacheKey(['12345678901']);
+  const expectedKey = cacheKey('12345678901');
 
   it('reuses cached session eligibility without calling AppealUploadEligibilityService', async () => {
     appealUploadEligibilityStorage.find.calledWith(expectedKey).mockResolvedValue(Option.some(eligibleDto));

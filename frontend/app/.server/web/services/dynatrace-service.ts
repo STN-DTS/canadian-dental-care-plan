@@ -2,7 +2,7 @@ import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions';
 import { Redacted } from 'effect';
 import { inject, injectable } from 'inversify';
 
-import { cacheKey, getOrSet } from '~/.server/caching/cache';
+import { getOrSet } from '~/.server/caching/cache';
 import type { GlobalCache } from '~/.server/caching/cache';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ServerConfig } from '~/.server/configs';
@@ -53,7 +53,7 @@ export class DefaultDynatraceService implements DynatraceService {
     this.log.trace('Finding Dynatrace RUM script', userLogAttributes());
 
     return await getOrSet(this.rumScriptCache, {
-      key: cacheKey([this.serverConfig.DYNATRACE_API_RUM_SCRIPT_URI ?? '', this.serverConfig.DYNATRACE_API_RUM_SCRIPT_TOKEN ? Redacted.value(this.serverConfig.DYNATRACE_API_RUM_SCRIPT_TOKEN) : '']),
+      key: [this.serverConfig.DYNATRACE_API_RUM_SCRIPT_URI ?? '', this.serverConfig.DYNATRACE_API_RUM_SCRIPT_TOKEN ? Redacted.value(this.serverConfig.DYNATRACE_API_RUM_SCRIPT_TOKEN) : ''],
       ttl: 1000 * this.serverConfig.DYNATRACE_API_RUM_SCRIPT_URI_CACHE_TTL_SECONDS,
       factory: async () => await this.fetchDynatraceRumScript(),
     });

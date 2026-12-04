@@ -123,7 +123,7 @@ describe('globalCache', () => {
     const logger = mock<Logger>();
     const cache = await createCacheProvider('COUNTRY_SERVICE_ALL', 3, 'TEST', logger);
     const privateKey = 'person@example.test-999999997-token-canary';
-    const derivedKey = cacheKey([privateKey]);
+    const derivedKey = cacheKey(privateKey);
 
     try {
       await Promise.all(
@@ -331,7 +331,19 @@ describe('globalCache', () => {
     ).rejects.toBe(failure);
     expect(await getOrSet(cache, { key: 'failure', factory: () => 'recovered' })).toBe('recovered');
     expect(cacheKey(['a', 'bc'])).not.toBe(cacheKey(['ab', 'c']));
-    expect(cacheKey(['sample-client'])).not.toContain('sample-client');
+    expect(cacheKey('sample-client')).not.toContain('sample-client');
+    expect(cacheKey('sample-client')).toBe(cacheKey(['sample-client']));
+    expect(cacheKey('sample-client')).toBe(cacheKey(new Set(['sample-client'])));
+    expect(cacheKey(new Set(['b', 'a', 'a']))).toBe(cacheKey(new Set(['a', 'b'])));
+    expect(cacheKey(new Set(['b', 'a']))).toBe(cacheKey(['a', 'b']));
+    expect(cacheKey(['b', 'a'])).not.toBe(cacheKey(['a', 'b']));
+    expect(cacheKey(['a', 'a'])).not.toBe(cacheKey(['a']));
+
+    const setFactory = vi.fn(() => 'from-set-key');
+    expect(await getOrSet(cache, { key: new Set(['b', 'a', 'a']), factory: setFactory })).toBe('from-set-key');
+    expect(await getOrSet(cache, { key: new Set(['a', 'b']), factory: setFactory })).toBe('from-set-key');
+    expect(await cache.get({ key: cacheKey(['a', 'b']) })).toBe('from-set-key');
+    expect(setFactory).toHaveBeenCalledOnce();
   });
 
   it('normalizes names and key operations while keeping hashed identifiers distinct', async () => {
@@ -343,10 +355,10 @@ describe('globalCache', () => {
     expect(await cache.pull('SOME_VALUE')).toBe('forever');
     await cache.deleteMany({ keys: ['FIELD2VALUE'] });
     expect(await cache.has({ key: 'field2value' })).toBe(false);
-    await cache.set({ key: cacheKey(['a-b']), value: 'hyphen' });
-    await cache.set({ key: cacheKey(['a_b']), value: 'underscore' });
-    expect(await cache.get({ key: cacheKey(['a-b']) })).toBe('hyphen');
-    expect(await cache.get({ key: cacheKey(['a_b']) })).toBe('underscore');
+    await cache.set({ key: cacheKey('a-b'), value: 'hyphen' });
+    await cache.set({ key: cacheKey('a_b'), value: 'underscore' });
+    expect(await cache.get({ key: cacheKey('a-b') })).toBe('hyphen');
+    expect(await cache.get({ key: cacheKey('a_b') })).toBe('underscore');
   });
 
   it('shares ownership across separately loaded server modules for shutdown', async () => {
@@ -418,7 +430,7 @@ describe('globalCache', () => {
         { hasContext: false, correlationId: '' },
         { hasContext: false, correlationId: '' },
       ]);
-      expect(await cache.get({ key: 'status-list' })).toBe('v2');
+      expect(await cache.get({ key: cacheKey('status-list') })).toBe('v2');
     } finally {
       await cache.disconnect();
       vi.useRealTimers();

@@ -50,11 +50,11 @@ export class DefaultApplicationYearService implements ApplicationYearService {
     this.serverConfig = serverConfig;
     this.intakeCache = cacheFactory.createLocalCache<ApplicationYearResultDto>({
       maxItems: this.serverConfig.LOOKUP_SVC_APPLICATION_YEAR_CACHE_MAX_SIZE,
-      ttlMilliseconds: this.serverConfig.LOOKUP_SVC_APPLICATION_YEAR_CACHE_TTL_SECONDS * 1000,
+      ttl: this.serverConfig.LOOKUP_SVC_APPLICATION_YEAR_CACHE_TTL_SECONDS * 1000,
     });
     this.renewalCache = cacheFactory.createLocalCache<ApplicationYearResultDto>({
       maxItems: this.serverConfig.LOOKUP_SVC_APPLICATION_YEAR_CACHE_MAX_SIZE,
-      ttlMilliseconds: this.serverConfig.LOOKUP_SVC_APPLICATION_YEAR_CACHE_TTL_SECONDS * 1000,
+      ttl: this.serverConfig.LOOKUP_SVC_APPLICATION_YEAR_CACHE_TTL_SECONDS * 1000,
     });
   }
 

@@ -23,7 +23,7 @@ import type { Route } from './+types/upload-layout';
  * @returns `Some` containing the eligibility DTO, or `None` if no matching client exists.
  */
 async function getAppealUploadEligibility(context: Parameters<Route.MiddlewareFunction>[0]['context'], clientNumber: string): Promise<Option.Option<AppealUploadEligibilityDto>> {
-  const key = cacheKey([clientNumber]);
+  const key = cacheKey(clientNumber);
   const appealUploadEligibilityStorage = getSessionStorages(context).appealUploadEligibility;
   const cachedEligibility = await appealUploadEligibilityStorage.find(key);
 

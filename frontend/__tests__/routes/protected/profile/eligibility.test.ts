@@ -108,7 +108,7 @@ describe('protected profile eligibility loader', () => {
   }
 
   it('reuses cached session eligibility for the canonical client number list without calling ClientEligibilityService', async () => {
-    const expectedKey = cacheKey(['11111111111', '22222222222']);
+    const expectedKey = cacheKey(new Set(['22222222222', '11111111111']));
     clientEligibilityStorage.find.calledWith(expectedKey).mockResolvedValue(Option.some(eligibilities));
 
     const result = await loader(createLoaderArgs());
@@ -138,7 +138,7 @@ describe('protected profile eligibility loader', () => {
       applicantInformation: clientApplication.applicantInformation,
       children: [],
     });
-    const expectedKey = cacheKey(['11111111111']);
+    const expectedKey = cacheKey('11111111111');
     const [primaryDto] = eligibilities;
     clientEligibilityStorage.find.calledWith(expectedKey).mockResolvedValue(Option.some([primaryDto!]));
 

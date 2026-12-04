@@ -2,7 +2,7 @@ import { Redacted } from 'effect';
 import { inject, injectable } from 'inversify';
 import { subtle } from 'node:crypto';
 
-import { cacheKey, getOrSet } from '~/.server/caching/cache';
+import { getOrSet } from '~/.server/caching/cache';
 import type { GlobalCache } from '~/.server/caching/cache';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ServerConfig } from '~/.server/configs';
@@ -184,7 +184,7 @@ export class DefaultRaoidcService implements RaoidcService {
 
   private async fetchServerMetadata(authServerUrl: string): ReturnType<typeof raoidcUtils.fetchServerMetadata> {
     return await getOrSet(this.metadataCache, {
-      key: cacheKey([authServerUrl]),
+      key: authServerUrl,
       ttl: 1000 * this.serverConfig.AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS,
       factory: async () => await raoidcUtils.fetchServerMetadata(authServerUrl, this.fetchFn),
     });
