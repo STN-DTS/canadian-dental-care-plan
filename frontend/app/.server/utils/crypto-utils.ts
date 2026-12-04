@@ -1,6 +1,6 @@
 import { Buffer, atob } from 'node:buffer';
 import type { webcrypto } from 'node:crypto';
-import { createHash, subtle } from 'node:crypto';
+import { createHash, randomInt, subtle } from 'node:crypto';
 
 import { createLogger } from '~/.server/logging';
 /**
@@ -9,6 +9,24 @@ import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_CRYPTO_KEY_USAGE } from '~/.server/logging/log-attributes';
 
 type CryptoKeyAlgorithm = 'encrypt' | 'decrypt' | 'sign' | 'verify';
+
+/**
+ * Generate a cryptographically random string using only hex characters.
+ */
+export function randomHexString(len: number): string {
+  return randomString(len, '0123456789abcdef');
+}
+
+/**
+ * Generate a cryptographically random string using the provided characters, or alphanumeric characters if none are provided.
+ */
+export function randomString(length: number, allowedChars = '0123456789abcdefghijklmnopqrstuvwxyz'): string {
+  if (length <= 0 || allowedChars.length === 0) {
+    return '';
+  }
+
+  return Array.from({ length }, () => allowedChars[randomInt(0, allowedChars.length)]).join('');
+}
 
 /**
  * Generate a JWK ID from the modulus of the JWK.

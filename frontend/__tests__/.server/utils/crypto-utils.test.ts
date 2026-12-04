@@ -1,8 +1,39 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { generateCryptoKey, generateJwkId } from '~/.server/utils/crypto-utils';
+import { generateCryptoKey, generateJwkId, randomHexString, randomString } from '~/.server/utils/crypto-utils';
 
 describe('crypto-utils', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe('randomHexString', () => {
+    it('should generate a random hex string of specified length using CSPRNG without Math.random', () => {
+      const mathRandomSpy = vi.spyOn(Math, 'random');
+
+      const str = randomHexString(8192);
+
+      expect(str).toMatch(/^[0-9a-f]{8192}$/);
+      expect(mathRandomSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('randomString', () => {
+    it('should generate a random alphanumeric string of specified length using CSPRNG without Math.random', () => {
+      const mathRandomSpy = vi.spyOn(Math, 'random');
+
+      const str = randomString(8192);
+
+      expect(str).toMatch(/^[0-9a-z]{8192}$/);
+      expect(mathRandomSpy).not.toHaveBeenCalled();
+    });
+
+    it('should support custom alphabets and return empty string for zero length or empty alphabet', () => {
+      expect(randomString(5, '0123456789')).toMatch(/^[0-9]{5}$/);
+      expect(randomString(0)).toBe('');
+      expect(randomString(10, '')).toBe('');
+    });
+  });
   it('should return a JWK ID for an empty JWK', () => {
     expect(generateJwkId({})).toEqual('d41d8cd98f00b204e9800998ecf8427e');
   });

@@ -49,21 +49,6 @@ export function expandTemplate(template: string, variables: Record<string, strin
 }
 
 /**
- * Generate a random string using only hex characters.
- */
-export function randomHexString(len: number) {
-  return randomString(len, '0123456789abcdef');
-}
-
-/**
- * Generate a random string using the provided characters, or alphanumeric characters if none are provided.
- */
-export function randomString(length: number, allowedChars = '0123456789abcdefghijklmnopqrstuvwxyz') {
-  const toRandomChar = () => allowedChars[Math.floor(Math.random() * allowedChars.length)];
-  return Array.from({ length }).map(toRandomChar).join('');
-}
-
-/**
  * Pads a number with zeros to the left to reach the specified length.
  * If the value is not a number or its length is greater than or equal to maxLength, it returns the value as a string.
  * @param value - The number to pad.

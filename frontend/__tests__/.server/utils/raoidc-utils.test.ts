@@ -24,8 +24,13 @@ describe('raoidc-utils', () => {
       expect(generateRandomState().length).toEqual(32);
     });
 
-    it('should generate a random string of specified length', () => {
-      expect(generateRandomString(32).length).toEqual(32);
+    it('should generate a random string of specified length using CSPRNG instead of Math.random', () => {
+      const mathRandomSpy = vi.spyOn(Math, 'random');
+
+      const value = generateRandomString(32);
+
+      expect(value).toMatch(/^[0-9a-z]{32}$/);
+      expect(mathRandomSpy).not.toHaveBeenCalled();
     });
   });
 

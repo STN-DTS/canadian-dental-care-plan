@@ -11,6 +11,7 @@ import { createLogger } from '~/.server/logging';
  * Utility functions to help with RAOIDC requests.
  */
 import { ATTR_CDCP_AUTH_SESSION_VALID } from '~/.server/logging/log-attributes';
+import { randomString } from '~/.server/utils/crypto-utils';
 import { throwAppError } from '~/.server/utils/error-utils';
 import { ErrorCodes } from '~/errors/error-codes';
 
@@ -417,12 +418,10 @@ export function generateRandomState(len = 32) {
 }
 
 /**
- * Generate a random string, duh.
+ * Generate a cryptographically random alphanumeric string.
  */
 export function generateRandomString(length: number) {
-  const allowedChars = '0123456789abcdefghijklmnopqrstuvwxyz';
-  const toRandomChar = () => allowedChars[Math.floor(Math.random() * allowedChars.length)];
-  return Array.from({ length }).map(toRandomChar).join('');
+  return randomString(length);
 }
 
 function validateAuthorizationToken(tokenEndpointResponse: TokenEndpointResponse) {
