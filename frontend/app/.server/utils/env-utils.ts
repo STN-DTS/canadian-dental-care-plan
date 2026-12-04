@@ -213,8 +213,6 @@ const baseServerEnvSchema  = clientEnvSchema.extend({
   MOCK_AUTH_ALLOWED_REDIRECTS: z.string().transform(emptyToUndefined).transform(csvToArray).default(['http://localhost:3000/auth/callback/raoidc']),
 
   // lookup service cache settings (grouped by service)
-  LOOKUP_SVC_APPEAL_UPLOAD_ELIGIBILITY_CACHE_MAX_SIZE: z.coerce.number().int().positive().default(5000),
-  LOOKUP_SVC_APPEAL_UPLOAD_ELIGIBILITY_CACHE_TTL_SECONDS: z.coerce.number().default(10 * 60),
   LOOKUP_SVC_APPLICATION_YEAR_CACHE_MAX_SIZE: z.coerce.number().int().positive().default(10),
   LOOKUP_SVC_APPLICATION_YEAR_CACHE_TTL_SECONDS: z.coerce.number().default(10 * 60),
   LOOKUP_SVC_CLIENT_ELIGIBILITY_CACHE_MAX_SIZE: z.coerce.number().int().positive().default(5000),

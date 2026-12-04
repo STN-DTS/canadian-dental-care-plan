@@ -4,7 +4,7 @@ import { mock } from 'vitest-mock-extended';
 
 import type { JsonValue } from '~/.server/data/store/store';
 import { createStore } from '~/.server/data/store/store-factory';
-import type { ApplicantDto, ClientApplicationDto, EvidentiaryDocumentDto, LetterDto, ProgramApplicantDto } from '~/.server/domain/dtos';
+import type { AppealUploadEligibilityDto, ApplicantDto, ClientApplicationDto, EvidentiaryDocumentDto, LetterDto, ProgramApplicantDto } from '~/.server/domain/dtos';
 import { SessionStorageRegistry, createSessionStorageConfigs } from '~/.server/routes/data/session-storage-registry';
 import type { ProfileEmailAddressFlowState } from '~/.server/routes/data/session-storage-registry';
 import type { DocumentUploadState } from '~/.server/routes/helpers/document-upload-route-helpers';
@@ -45,6 +45,7 @@ describe('SessionStorageRegistry', () => {
     const storages = registry.forSession(mock<Session>({ id: 'sid' }));
     const otherStorages = registry.forSession(mock<Session>({ id: 'other-sid' }));
 
+    await storages.appealUploadEligibility.set({} as AppealUploadEligibilityDto);
     await storages.applicant.set({} as ApplicantDto);
     await storages.clientApplication.set({} as ClientApplicationDto, 'year');
     await storages.documentUpload.set('flow', {} as DocumentUploadState);
@@ -58,6 +59,7 @@ describe('SessionStorageRegistry', () => {
     await otherStorages.publicApplication.set('flow', {} as PublicApplicationState);
 
     const entries = [
+      ['sid:STATE:APPEAL_UPLOAD_ELIGIBILITY', 'current'],
       ['sid:STATE:APPLICANT', 'current'],
       ['sid:STATE:CLIENT_APPLICATION', 'year'],
       ['sid:STATE:DOCUMENT_UPLOAD', 'flow'],

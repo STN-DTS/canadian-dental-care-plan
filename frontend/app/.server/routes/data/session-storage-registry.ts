@@ -5,7 +5,7 @@ import type { ReadonlyDeep } from 'type-fest';
 import { SINGLE_ENTRY_KEY } from '~/.server/data/session-storage';
 import type { SessionStorage, SessionStorageOptions } from '~/.server/data/session-storage';
 import { SessionStorageImpl } from '~/.server/data/session-storage-impl';
-import type { ApplicantDto, ClientApplicationDto, EvidentiaryDocumentDto, LetterDto, ProgramApplicantDto } from '~/.server/domain/dtos';
+import type { AppealUploadEligibilityDto, ApplicantDto, ClientApplicationDto, EvidentiaryDocumentDto, LetterDto, ProgramApplicantDto } from '~/.server/domain/dtos';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import type { DocumentUploadState } from '~/.server/routes/helpers/document-upload-route-helpers';
@@ -40,6 +40,7 @@ const DEFAULT_APPLICATION_YEAR_KEY = 'default';
  */
 export function createSessionStorageConfigs(env: Pick<ServerEnv, 'SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS'>): SessionStorageConfigs {
   return {
+    APPEAL_UPLOAD_ELIGIBILITY: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
     APPLICANT: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
     CLIENT_APPLICATION: { storageType: 'fixed', ttlSeconds: env.SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS },
     DOCUMENT_UPLOAD: { storageType: 'sliding' },
@@ -114,6 +115,7 @@ export type ProfileEmailAddressFlowState = {
 );
 
 type SessionStorageByNamespace = {
+  readonly APPEAL_UPLOAD_ELIGIBILITY: SessionStorage<AppealUploadEligibilityDto | null>;
   readonly APPLICANT: SessionStorage<ApplicantDto>;
   readonly CLIENT_APPLICATION: SessionStorage<ClientApplicationDto>;
   readonly DOCUMENT_UPLOAD: SessionStorage<DocumentUploadState>;
@@ -138,6 +140,12 @@ export type SessionStorages = {
    * The unique identifier for the current session.
    */
   readonly sessionId: string;
+
+  /**
+   * The appeal upload eligibility storage for the current session.
+   * Stores `null` when no client record exists so negative lookups remain distinct from cache misses.
+   */
+  readonly appealUploadEligibility: SingleEntryStorage<AppealUploadEligibilityDto | null>;
 
   /**
    * The applicant storage for the current session.
@@ -301,6 +309,7 @@ export class SessionStorageRegistry {
   constructor(configs: SessionStorageConfigs) {
     this.log = createLogger('express/session/SessionStorageRegistry');
     this.namespaceStorages = {
+      APPEAL_UPLOAD_ELIGIBILITY: new SessionStorageImpl<AppealUploadEligibilityDto | null>('APPEAL_UPLOAD_ELIGIBILITY', configs.APPEAL_UPLOAD_ELIGIBILITY),
       APPLICANT: new SessionStorageImpl<ApplicantDto>('APPLICANT', configs.APPLICANT),
       CLIENT_APPLICATION: new SessionStorageImpl<ClientApplicationDto>('CLIENT_APPLICATION', configs.CLIENT_APPLICATION),
       DOCUMENT_UPLOAD: new SessionStorageImpl<DocumentUploadState>('DOCUMENT_UPLOAD', configs.DOCUMENT_UPLOAD),
@@ -353,6 +362,9 @@ export class SessionStorageRegistry {
     return {
       get sessionId() {
         return `${session.id}`;
+      },
+      get appealUploadEligibility() {
+        return new SessionSingleEntryStorage(namespaceStorages.APPEAL_UPLOAD_ELIGIBILITY, session);
       },
       get applicant() {
         return new SessionSingleEntryStorage(namespaceStorages.APPLICANT, session);
