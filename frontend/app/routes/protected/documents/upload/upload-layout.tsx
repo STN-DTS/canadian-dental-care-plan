@@ -2,7 +2,6 @@ import { Outlet, redirect } from 'react-router';
 
 import { Option } from 'effect';
 
-import { cacheKey } from '~/.server/caching/cache';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { getApplicant } from '~/.server/context/applicant-context';
@@ -14,18 +13,18 @@ import type { Route } from './+types/upload-layout';
 
 /**
  * Loads appeal upload eligibility for a client number, reading from
- * session-scoped `APPEAL_UPLOAD_ELIGIBILITY` storage first under a hashed key.
- * On a cache miss, fetches from `AppealUploadEligibilityService` and stores the
- * result (or `null` when absent) in session storage for the current session.
+ * session-scoped `APPEAL_UPLOAD_ELIGIBILITY` storage first (hashed
+ * automatically by the storage adapter). On a cache miss, fetches from
+ * `AppealUploadEligibilityService` and stores the result (or `null` when
+ * absent) in session storage for the current session.
  *
  * @param context - The active React Router request context.
  * @param clientNumber - The client number to check eligibility for.
  * @returns `Some` containing the eligibility DTO, or `None` if no matching client exists.
  */
 async function getAppealUploadEligibility(context: Parameters<Route.MiddlewareFunction>[0]['context'], clientNumber: string): Promise<Option.Option<AppealUploadEligibilityDto>> {
-  const key = cacheKey(clientNumber);
   const appealUploadEligibilityStorage = getSessionStorages(context).appealUploadEligibility;
-  const cachedEligibility = await appealUploadEligibilityStorage.find(key);
+  const cachedEligibility = await appealUploadEligibilityStorage.find(clientNumber);
 
   if (Option.isSome(cachedEligibility)) {
     return Option.fromNullOr(cachedEligibility.value);
@@ -33,7 +32,7 @@ async function getAppealUploadEligibility(context: Parameters<Route.MiddlewareFu
 
   const { appContainer } = context.get(appContext);
   const appealUploadEligibility = await appContainer.get(TYPES.AppealUploadEligibilityService).findAppealUploadEligibility(clientNumber);
-  await appealUploadEligibilityStorage.set(key, Option.getOrNull(appealUploadEligibility));
+  await appealUploadEligibilityStorage.set(clientNumber, Option.getOrNull(appealUploadEligibility));
   return appealUploadEligibility;
 }
 

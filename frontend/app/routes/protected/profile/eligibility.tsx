@@ -6,7 +6,6 @@ import { Option } from 'effect';
 import { useTranslation } from 'react-i18next';
 
 import { AUDIT_EVENT_PAGE_VIEW_PROFILE_ELIGIBILITY } from '~/.server/audit/audit-event-ids';
-import { cacheKey } from '~/.server/caching/cache';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { getClientApplication } from '~/.server/context/client-application-context';
@@ -35,17 +34,17 @@ export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMe
 
 /**
  * Loads client eligibilities for one or more client numbers, reading from
- * session-scoped `CLIENT_ELIGIBILITY` storage first under a hashed key derived
- * from the sorted, deduplicated client numbers. On a cache miss, fetches fresh
- * records from `ClientEligibilityService` and stores the result in session
- * storage for the current session.
+ * session-scoped `CLIENT_ELIGIBILITY` storage first (hashed automatically by
+ * the storage adapter). On a cache miss, fetches fresh records from
+ * `ClientEligibilityService` and stores the result in session storage for the
+ * current session.
  *
  * @param context - The active React Router request context.
  * @param clientNumbers - One client number or a list of client numbers to look up.
  * @returns A readonly map of client eligibility DTOs keyed by client number.
  */
 async function getClientEligibilities(context: Route.LoaderArgs['context'], clientNumbers: string | ReadonlyArray<string>): Promise<ReadonlyMap<string, ClientEligibilityDto>> {
-  const key = cacheKey(typeof clientNumbers === 'string' ? clientNumbers : new Set(clientNumbers));
+  const key = typeof clientNumbers === 'string' ? clientNumbers : new Set(clientNumbers);
   const clientEligibilityStorage = getSessionStorages(context).clientEligibility;
   const cachedEligibilities = await clientEligibilityStorage.find(key);
 

@@ -2,6 +2,7 @@ import { Option } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
+import { cacheKey } from '~/.server/caching/cache';
 import type { JsonValue } from '~/.server/data/store/store';
 import { createStore } from '~/.server/data/store/store-factory';
 import type { AppealUploadEligibilityDto, ApplicantDto, ClientApplicationDto, ClientEligibilityDto, EvidentiaryDocumentDto, LetterDto, ProgramApplicantDto } from '~/.server/domain/dtos';
@@ -60,10 +61,10 @@ describe('SessionStorageRegistry', () => {
     await otherStorages.publicApplication.set('flow', {} as PublicApplicationState);
 
     const entries = [
-      ['sid:STATE:APPEAL_UPLOAD_ELIGIBILITY', 'client-key'],
+      ['sid:STATE:APPEAL_UPLOAD_ELIGIBILITY', cacheKey('client-key')],
       ['sid:STATE:APPLICANT', 'current'],
       ['sid:STATE:CLIENT_APPLICATION', 'year'],
-      ['sid:STATE:CLIENT_ELIGIBILITY', 'client-key'],
+      ['sid:STATE:CLIENT_ELIGIBILITY', cacheKey('client-key')],
       ['sid:STATE:DOCUMENT_UPLOAD', 'flow'],
       ['sid:STATE:EVIDENTIARY_DOCUMENTS', 'current'],
       ['sid:STATE:LETTERS', 'current'],
@@ -147,5 +148,19 @@ describe('SessionStorageRegistry', () => {
     await expect(storages.clientEligibility.find('client-a')).resolves.toEqual(Option.none());
     await expect(storages.clientEligibility.find('client-b')).resolves.toEqual(Option.none());
     await expect(otherStorages.clientEligibility.find('client-a')).resolves.toEqual(Option.some([]));
+  });
+
+  it('hashes string, tuple, and Set keys via cacheKey for eligibility namespaces', async () => {
+    const registry = new SessionStorageRegistry(createSessionStorageConfigs(env));
+    const store = createStore<JsonValue>('SESSION', { backend: 'memory', ttlSeconds: 73, maxSize: 1000 });
+    const storages = registry.forSession(mock<Session>({ id: 'sid' }));
+
+    await storages.clientEligibility.set(new Set(['222', '111', '222']), [] as ClientEligibilityDto[]);
+
+    await expect(storages.clientEligibility.find(new Set(['111', '222']))).resolves.toEqual(Option.some([]));
+    await expect(storages.clientEligibility.find(['111', '222'])).resolves.toEqual(Option.some([]));
+    await expect(storages.clientEligibility.find(['222', '111'])).resolves.toEqual(Option.none());
+    await expect(store.scope('sid:STATE:CLIENT_ELIGIBILITY').find('111')).resolves.toEqual(Option.none());
+    await expect(store.scope('sid:STATE:CLIENT_ELIGIBILITY').find(cacheKey(['111', '222']))).resolves.toEqual(Option.some([]));
   });
 });

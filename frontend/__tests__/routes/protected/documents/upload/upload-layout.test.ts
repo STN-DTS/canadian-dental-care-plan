@@ -8,7 +8,6 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 
 import type { AppContainerProvider } from '~/.server/app-container-provider';
-import { cacheKey } from '~/.server/caching/cache';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { applicantContext } from '~/.server/context/applicant-context';
@@ -58,7 +57,7 @@ describe('appealUploadEligibilityMiddleware', () => {
     };
   }
 
-  const expectedKey = cacheKey('12345678901');
+  const expectedKey = '12345678901';
 
   it('reuses cached session eligibility without calling AppealUploadEligibilityService', async () => {
     appealUploadEligibilityStorage.find.calledWith(expectedKey).mockResolvedValue(Option.some(eligibleDto));

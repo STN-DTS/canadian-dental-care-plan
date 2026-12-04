@@ -9,7 +9,6 @@ import type { MockProxy } from 'vitest-mock-extended';
 
 import type { AppContainerProvider } from '~/.server/app-container-provider';
 import type { AuditService } from '~/.server/audit/audit-service';
-import { cacheKey } from '~/.server/caching/cache';
 import type { ClientConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
@@ -107,12 +106,13 @@ describe('protected profile eligibility loader', () => {
     };
   }
 
-  it('reuses cached session eligibility for the canonical client number list without calling ClientEligibilityService', async () => {
-    const expectedKey = cacheKey(new Set(['22222222222', '11111111111']));
-    clientEligibilityStorage.find.calledWith(expectedKey).mockResolvedValue(Option.some(eligibilities));
+  it('reuses cached session eligibility for the client number set without calling ClientEligibilityService', async () => {
+    const expectedKey = new Set(['11111111111', '22222222222']);
+    clientEligibilityStorage.find.mockResolvedValue(Option.some(eligibilities));
 
     const result = await loader(createLoaderArgs());
 
+    expect(clientEligibilityStorage.find).toHaveBeenCalledExactlyOnceWith(expectedKey);
     expect(clientEligibilityService.listClientEligibilitiesByClientNumbers).not.toHaveBeenCalled();
     expect(clientEligibilityStorage.set).not.toHaveBeenCalled();
     expect(result.applicants).toHaveLength(2);
@@ -120,8 +120,8 @@ describe('protected profile eligibility loader', () => {
     expect(result.applicants[1]?.eligibilityStatusCode).toBe('ELIGIBLE');
   });
 
-  it('fetches and caches the eligibility list under the hashed canonical client numbers on a miss', async () => {
-    const expectedKey = cacheKey(['11111111111', '22222222222']);
+  it('fetches and caches the eligibility list under the client number set on a miss', async () => {
+    const expectedKey = new Set(['11111111111', '22222222222']);
     clientEligibilityStorage.find.mockResolvedValue(Option.none());
     clientEligibilityService.listClientEligibilitiesByClientNumbers.mockResolvedValue(new Map(eligibilities.map((dto) => [dto.clientNumber, dto])));
 
@@ -138,15 +138,16 @@ describe('protected profile eligibility loader', () => {
       applicantInformation: clientApplication.applicantInformation,
       children: [],
     });
-    const expectedKey = cacheKey('11111111111');
+    const expectedKey = new Set(['11111111111']);
     const [primaryDto] = eligibilities;
-    clientEligibilityStorage.find.calledWith(expectedKey).mockResolvedValue(Option.some([primaryDto!]));
+    clientEligibilityStorage.find.mockResolvedValue(Option.some([primaryDto!]));
 
     const args = createLoaderArgs();
     args.context.set(clientApplicationContext, singleClientApplication);
 
     const result = await loader(args);
 
+    expect(clientEligibilityStorage.find).toHaveBeenCalledExactlyOnceWith(expectedKey);
     expect(clientEligibilityService.listClientEligibilitiesByClientNumbers).not.toHaveBeenCalled();
     expect(result.applicants).toHaveLength(1);
     expect(result.applicants[0]?.eligibilityStatusCode).toBe('ELIGIBLE');
