@@ -16,6 +16,7 @@ import type { Logger } from '~/.server/logging';
 import { ATTR_CDCP_FEATURE_NAME, ATTR_CDCP_HTTP_ALLOWED_METHODS } from '~/.server/logging/log-attributes';
 import { Traced } from '~/.server/observability/decorator';
 import { getSessionStorage } from '~/.server/routes/data/session-storage';
+import { ClientApplicationStorageKey } from '~/.server/routes/data/session-storage-keys';
 import { getClientIpAddress } from '~/.server/utils/ip-address-utils';
 import type { Session } from '~/.server/web/session';
 import type { HCaptchaValidator, RaoidcSessionValidator } from '~/.server/web/validators';
@@ -317,7 +318,8 @@ export class DefaultSecurityHandler implements SecurityHandler {
       throw redirectDocument(`/auth/login?returnto=${returnTo}`);
     }
 
-    const cachedClientApplication = await getSessionStorage(session).clientApplication.find(applicationYearId);
+    const clientApplicationKey = applicationYearId === undefined ? undefined : new ClientApplicationStorageKey({ applicationYearId });
+    const cachedClientApplication = await getSessionStorage(session).clientApplication.find(clientApplicationKey);
 
     if (Option.isSome(cachedClientApplication)) {
       this.log.debug('Client application found in session storage', { [ATTR_SESSION_ID]: session.id });
@@ -336,7 +338,7 @@ export class DefaultSecurityHandler implements SecurityHandler {
     }
 
     const clientApplication = Option.getOrThrow(clientApplicationOption);
-    await getSessionStorage(session).clientApplication.set(clientApplication, applicationYearId);
+    await getSessionStorage(session).clientApplication.set(clientApplication, clientApplicationKey);
 
     this.log.debug('Client application found', { [ATTR_SESSION_ID]: session.id });
     return clientApplication;

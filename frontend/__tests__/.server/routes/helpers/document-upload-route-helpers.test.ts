@@ -6,6 +6,7 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 
 import { getSessionStorages } from '~/.server/context/session-storages-context';
+import { DocumentUploadStorageKey } from '~/.server/routes/data/session-storage-keys';
 import type { SessionStorages } from '~/.server/routes/data/session-storage-registry';
 import { finishDocumentUploadState, loadDocumentUploadState, recordDocumentUploadAttempt, resetDocumentUploadState, startDocumentUploadState, updateDocumentUploadState } from '~/.server/routes/helpers/document-upload-route-helpers';
 import type { DocumentUploadState } from '~/.server/routes/helpers/document-upload-route-helpers';
@@ -20,6 +21,7 @@ beforeEach(() => {
 });
 
 const uploadId = '00000000-0000-0000-0000-000000000000';
+const uploadKey = new DocumentUploadStorageKey({ flowId: uploadId });
 const params = { lang: 'en' };
 const uploadedDocument = { id: 'uploaded', fileName: 'uploaded.txt', fileSize: 8, documentType: 'receipt', status: 'uploaded' as const };
 beforeEach(() => {
@@ -60,7 +62,7 @@ describe('document upload lifecycle', () => {
     const state = await resetDocumentUploadState({ id: uploadId, params });
 
     expect(state).toEqual({ id: uploadId, status: 'initialized', documents: [] });
-    expect(documentUploadStorage.set).toHaveBeenCalledExactlyOnceWith(uploadId, state);
+    expect(documentUploadStorage.set).toHaveBeenCalledExactlyOnceWith(uploadKey, state);
   });
 
   it('does not reset a finished flow', async () => {
@@ -94,7 +96,7 @@ describe('document upload lifecycle', () => {
     const state = await finishDocumentUploadState({ id: uploadId, params });
 
     expect(state.status).toBe('finished');
-    expect(documentUploadStorage.set).toHaveBeenCalledWith(uploadId, expect.objectContaining({ status: 'finished', documents: [uploadedDocument] }));
+    expect(documentUploadStorage.set).toHaveBeenCalledWith(uploadKey, expect.objectContaining({ status: 'finished', documents: [uploadedDocument] }));
   });
 
   it.each<DocumentUploadState>([
@@ -120,7 +122,7 @@ describe('document upload lifecycle', () => {
     documentUploadStorage.find.mockResolvedValue(Option.some({ id: uploadId, status: 'partial-upload', documents: [uploadedDocument], uploadAttemptCount: previous }));
 
     await expect(recordDocumentUploadAttempt({ id: uploadId, params })).resolves.toBe(expected);
-    expect(documentUploadStorage.set).toHaveBeenCalledExactlyOnceWith(uploadId, { id: uploadId, status: 'partial-upload', documents: [uploadedDocument], uploadAttemptCount: expected });
+    expect(documentUploadStorage.set).toHaveBeenCalledExactlyOnceWith(uploadKey, { id: uploadId, status: 'partial-upload', documents: [uploadedDocument], uploadAttemptCount: expected });
   });
 
   it('does not record an attempt on a finished flow', async () => {

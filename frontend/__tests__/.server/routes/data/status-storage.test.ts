@@ -3,6 +3,7 @@ import type { ReadonlyDeep } from 'type-fest';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
+import { StatusStorageKey } from '~/.server/routes/data/session-storage-keys';
 import { SessionStorageRegistry, createSessionStorageConfigs } from '~/.server/routes/data/session-storage-registry';
 import type { StatusState } from '~/.server/routes/helpers/status-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
@@ -39,25 +40,27 @@ describe('status-storage', () => {
   it('stores, reads, and deletes state scoped to the session', async () => {
     const session = mock<Session>({ id: 'session-a' });
     const state: StatusState = { id: 'flow-1', statusCheckResult: { statusId: 'status-1' } };
+    const key = new StatusStorageKey({ flowId: 'flow-1' });
 
-    await createStorage(session).set('flow-1', state);
+    await createStorage(session).set(key, state);
     expect(session.initialize).toHaveBeenCalledOnce();
-    const found = await createStorage(session).find('flow-1');
+    const found = await createStorage(session).find(key);
     expectTypeOf(found).toEqualTypeOf<Option.Option<ReadonlyDeep<StatusState>>>();
     expect(found).toEqual(Option.some(state));
     expect(Reflect.set(Option.getOrThrow(found).statusCheckResult, 'statusId', 'changed')).toBe(false);
 
-    await createStorage(session).delete('flow-1');
-    await expect(createStorage(session).find('flow-1')).resolves.toEqual(Option.none());
+    await createStorage(session).delete(key);
+    await expect(createStorage(session).find(key)).resolves.toEqual(Option.none());
   });
 
   it('cleans up stored entries when session storage is deleted', async () => {
     const session = mock<Session>({ id: 'session-a' });
     const state: StatusState = { id: 'flow-1', statusCheckResult: { statusId: 'status-1' } };
+    const key = new StatusStorageKey({ flowId: 'flow-1' });
 
-    await createStorage(session).set('flow-1', state);
+    await createStorage(session).set(key, state);
     await new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).delete('session-a');
 
-    await expect(createStorage(session).find('flow-1')).resolves.toEqual(Option.none());
+    await expect(createStorage(session).find(key)).resolves.toEqual(Option.none());
   });
 });

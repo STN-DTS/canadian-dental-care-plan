@@ -6,6 +6,15 @@ import { cacheKey } from '~/.server/caching/cache';
 import type { JsonValue } from '~/.server/data/store/store';
 import { createStore } from '~/.server/data/store/store-factory';
 import type { AppealUploadEligibilityDto, ApplicantDto, ClientApplicationDto, ClientEligibilityDto, EvidentiaryDocumentDto, LetterDto, ProgramApplicantDto } from '~/.server/domain/dtos';
+import {
+  AppealUploadEligibilityStorageKey,
+  ClientApplicationStorageKey,
+  ClientEligibilityStorageKey,
+  DocumentUploadStorageKey,
+  ProtectedApplicationStorageKey,
+  PublicApplicationStorageKey,
+  StatusStorageKey,
+} from '~/.server/routes/data/session-storage-keys';
 import { SessionStorageRegistry, createSessionStorageConfigs } from '~/.server/routes/data/session-storage-registry';
 import type { ProfileEmailAddressFlowState } from '~/.server/routes/data/session-storage-registry';
 import type { DocumentUploadState } from '~/.server/routes/helpers/document-upload-route-helpers';
@@ -46,19 +55,19 @@ describe('SessionStorageRegistry', () => {
     const storages = registry.forSession(mock<Session>({ id: 'sid' }));
     const otherStorages = registry.forSession(mock<Session>({ id: 'other-sid' }));
 
-    await storages.appealUploadEligibility.set('client-key', {} as AppealUploadEligibilityDto);
+    await storages.appealUploadEligibility.set(new AppealUploadEligibilityStorageKey({ clientNumber: 'client-key' }), {} as AppealUploadEligibilityDto);
     await storages.applicant.set({} as ApplicantDto);
-    await storages.clientApplication.set({} as ClientApplicationDto, 'year');
-    await storages.clientEligibility.set('client-key', [] as ClientEligibilityDto[]);
-    await storages.documentUpload.set('flow', {} as DocumentUploadState);
+    await storages.clientApplication.set({} as ClientApplicationDto, new ClientApplicationStorageKey({ applicationYearId: 'year' }));
+    await storages.clientEligibility.set(new ClientEligibilityStorageKey({ clientNumbers: 'client-key' }), [] as ClientEligibilityDto[]);
+    await storages.documentUpload.set(new DocumentUploadStorageKey({ flowId: 'flow' }), {} as DocumentUploadState);
     await storages.evidentiaryDocuments.set([] as EvidentiaryDocumentDto[]);
     await storages.letters.set([] as LetterDto[]);
     await storages.profileEmailAddressFlow.set({} as ProfileEmailAddressFlowState);
     await storages.programApplicant.set({} as ProgramApplicantDto);
-    await storages.protectedApplication.set('flow', {} as ProtectedApplicationState);
-    await storages.publicApplication.set('flow', {} as PublicApplicationState);
-    await storages.status.set('flow', {} as StatusState);
-    await otherStorages.publicApplication.set('flow', {} as PublicApplicationState);
+    await storages.protectedApplication.set(new ProtectedApplicationStorageKey({ flowId: 'flow' }), {} as ProtectedApplicationState);
+    await storages.publicApplication.set(new PublicApplicationStorageKey({ flowId: 'flow' }), {} as PublicApplicationState);
+    await storages.status.set(new StatusStorageKey({ flowId: 'flow' }), {} as StatusState);
+    await otherStorages.publicApplication.set(new PublicApplicationStorageKey({ flowId: 'flow' }), {} as PublicApplicationState);
 
     const entries = [
       ['sid:STATE:APPEAL_UPLOAD_ELIGIBILITY', cacheKey('client-key')],
@@ -92,14 +101,16 @@ describe('SessionStorageRegistry', () => {
     });
     const storages = registry.forSession(session);
 
+    const statusKey = new StatusStorageKey({ flowId: 'flow' });
+
     await expect(storages.applicant.set({} as ApplicantDto)).rejects.toThrow('Session initialization failed');
     await expect(storages.clientApplication.set({} as ClientApplicationDto)).rejects.toThrow('Session initialization failed');
-    await expect(storages.status.set('flow', {} as StatusState)).rejects.toThrow('Session initialization failed');
+    await expect(storages.status.set(statusKey, {} as StatusState)).rejects.toThrow('Session initialization failed');
 
     expect(session.initialize).toHaveBeenCalledTimes(3);
     await expect(storages.applicant.find()).resolves.toEqual(Option.none());
     await expect(storages.clientApplication.find()).resolves.toEqual(Option.none());
-    await expect(storages.status.find('flow')).resolves.toEqual(Option.none());
+    await expect(storages.status.find(statusKey)).resolves.toEqual(Option.none());
   });
 
   it('uses the current session ID when a bound store is reused', async () => {
@@ -107,23 +118,25 @@ describe('SessionStorageRegistry', () => {
     const session = mock<Session>({ id: 'first-session' });
     const status = registry.forSession(session).status;
     const state = { id: 'first' } as StatusState;
+    const statusKey = new StatusStorageKey({ flowId: 'flow' });
 
-    await status.set('flow', state);
+    await status.set(statusKey, state);
     session.id = 'second-session';
-    await expect(status.find('flow')).resolves.toEqual(Option.none());
-    await status.set('flow', { id: 'second' } as StatusState);
+    await expect(status.find(statusKey)).resolves.toEqual(Option.none());
+    await status.set(statusKey, { id: 'second' } as StatusState);
     session.id = 'first-session';
-    await expect(status.find('flow')).resolves.toEqual(Option.some(state));
+    await expect(status.find(statusKey)).resolves.toEqual(Option.some(state));
   });
 
   it('extends sliding namespaces on touch while fixed-TTL namespaces keep their expiry', async () => {
     vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z').epochMilliseconds });
     const registry = new SessionStorageRegistry(createSessionStorageConfigs(env));
     const storages = registry.forSession(mock<Session>({ id: 'sid' }));
+    const statusKey = new StatusStorageKey({ flowId: 'flow' });
 
     await storages.applicant.set({} as ApplicantDto);
     await storages.profileEmailAddressFlow.set({} as ProfileEmailAddressFlowState);
-    await storages.status.set('flow', {} as StatusState);
+    await storages.status.set(statusKey, {} as StatusState);
 
     vi.advanceTimersByTime(60_000);
     await registry.touch('sid');
@@ -131,35 +144,36 @@ describe('SessionStorageRegistry', () => {
 
     await expect(storages.applicant.find()).resolves.toEqual(Option.none());
     await expect(storages.profileEmailAddressFlow.find()).resolves.toEqual(Option.some({}));
-    await expect(storages.status.find('flow')).resolves.toEqual(Option.some({}));
+    await expect(storages.status.find(statusKey)).resolves.toEqual(Option.some({}));
   });
 
   it('clears all keys in a keyed namespace for the current session only', async () => {
     const registry = new SessionStorageRegistry(createSessionStorageConfigs(env));
     const storages = registry.forSession(mock<Session>({ id: 'sid' }));
     const otherStorages = registry.forSession(mock<Session>({ id: 'other-sid' }));
+    const keyA = new ClientEligibilityStorageKey({ clientNumbers: 'client-a' });
+    const keyB = new ClientEligibilityStorageKey({ clientNumbers: 'client-b' });
 
-    await storages.clientEligibility.set('client-a', [] as ClientEligibilityDto[]);
-    await storages.clientEligibility.set('client-b', [] as ClientEligibilityDto[]);
-    await otherStorages.clientEligibility.set('client-a', [] as ClientEligibilityDto[]);
+    await storages.clientEligibility.set(keyA, [] as ClientEligibilityDto[]);
+    await storages.clientEligibility.set(keyB, [] as ClientEligibilityDto[]);
+    await otherStorages.clientEligibility.set(keyA, [] as ClientEligibilityDto[]);
 
     await storages.clientEligibility.clear();
 
-    await expect(storages.clientEligibility.find('client-a')).resolves.toEqual(Option.none());
-    await expect(storages.clientEligibility.find('client-b')).resolves.toEqual(Option.none());
-    await expect(otherStorages.clientEligibility.find('client-a')).resolves.toEqual(Option.some([]));
+    await expect(storages.clientEligibility.find(keyA)).resolves.toEqual(Option.none());
+    await expect(storages.clientEligibility.find(keyB)).resolves.toEqual(Option.none());
+    await expect(otherStorages.clientEligibility.find(keyA)).resolves.toEqual(Option.some([]));
   });
 
-  it('hashes string, tuple, and Set keys via cacheKey for eligibility namespaces', async () => {
+  it('hashes normalized client eligibility keys via ClientEligibilityStorageKey', async () => {
     const registry = new SessionStorageRegistry(createSessionStorageConfigs(env));
     const store = createStore<JsonValue>('SESSION', { backend: 'memory', ttlSeconds: 73, maxSize: 1000 });
     const storages = registry.forSession(mock<Session>({ id: 'sid' }));
 
-    await storages.clientEligibility.set(new Set(['222', '111', '222']), [] as ClientEligibilityDto[]);
+    await storages.clientEligibility.set(new ClientEligibilityStorageKey({ clientNumbers: ['222', '111', '222'] }), [] as ClientEligibilityDto[]);
 
-    await expect(storages.clientEligibility.find(new Set(['111', '222']))).resolves.toEqual(Option.some([]));
-    await expect(storages.clientEligibility.find(['111', '222'])).resolves.toEqual(Option.some([]));
-    await expect(storages.clientEligibility.find(['222', '111'])).resolves.toEqual(Option.none());
+    await expect(storages.clientEligibility.find(new ClientEligibilityStorageKey({ clientNumbers: ['111', '222'] }))).resolves.toEqual(Option.some([]));
+    await expect(storages.clientEligibility.find(new ClientEligibilityStorageKey({ clientNumbers: '111' }))).resolves.toEqual(Option.none());
     await expect(store.scope('sid:STATE:CLIENT_ELIGIBILITY').find('111')).resolves.toEqual(Option.none());
     await expect(store.scope('sid:STATE:CLIENT_ELIGIBILITY').find(cacheKey(['111', '222']))).resolves.toEqual(Option.some([]));
   });

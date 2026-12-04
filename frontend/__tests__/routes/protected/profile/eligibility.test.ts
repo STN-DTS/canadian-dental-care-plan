@@ -16,6 +16,7 @@ import { clientApplicationContext } from '~/.server/context/client-application-c
 import type { ClientApplicationDto, ClientEligibilityDto } from '~/.server/domain/dtos';
 import type { ClientEligibilityService, CoverageService } from '~/.server/domain/services';
 import { getSessionStorage } from '~/.server/routes/data/session-storage';
+import { ClientEligibilityStorageKey } from '~/.server/routes/data/session-storage-keys';
 import type { SessionStorages } from '~/.server/routes/data/session-storage-registry';
 import { isWithinRenewalPeriod } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getFixedT } from '~/.server/utils/locale-utils';
@@ -107,7 +108,7 @@ describe('protected profile eligibility loader', () => {
   }
 
   it('reuses cached session eligibility for the client number set without calling ClientEligibilityService', async () => {
-    const expectedKey = new Set(['11111111111', '22222222222']);
+    const expectedKey = new ClientEligibilityStorageKey({ clientNumbers: ['11111111111', '22222222222'] });
     clientEligibilityStorage.find.mockResolvedValue(Option.some(eligibilities));
 
     const result = await loader(createLoaderArgs());
@@ -121,7 +122,7 @@ describe('protected profile eligibility loader', () => {
   });
 
   it('fetches and caches the eligibility list under the client number set on a miss', async () => {
-    const expectedKey = new Set(['11111111111', '22222222222']);
+    const expectedKey = new ClientEligibilityStorageKey({ clientNumbers: ['11111111111', '22222222222'] });
     clientEligibilityStorage.find.mockResolvedValue(Option.none());
     clientEligibilityService.listClientEligibilitiesByClientNumbers.mockResolvedValue(new Map(eligibilities.map((dto) => [dto.clientNumber, dto])));
 
@@ -138,7 +139,7 @@ describe('protected profile eligibility loader', () => {
       applicantInformation: clientApplication.applicantInformation,
       children: [],
     });
-    const expectedKey = new Set(['11111111111']);
+    const expectedKey = new ClientEligibilityStorageKey({ clientNumbers: '11111111111' });
     const [primaryDto] = eligibilities;
     clientEligibilityStorage.find.mockResolvedValue(Option.some([primaryDto!]));
 

@@ -8,6 +8,7 @@ import * as z from 'zod';
 import { getSessionStorages } from '~/.server/context/session-storages-context';
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_REDIRECT_TARGET, ATTR_CDCP_SESSION_KEY } from '~/.server/logging/log-attributes';
+import { DocumentUploadStorageKey } from '~/.server/routes/data/session-storage-keys';
 import { getPathById } from '~/utils/route-utils';
 
 export type DocumentUploadStateSessionKey = `document-upload-flow-${string}`;
@@ -76,7 +77,7 @@ export async function loadDocumentUploadState({ id, params }: LoadStateArgs): Pr
     throw replace(documentsIndexUrl);
   }
 
-  const stateOption = await sessionStore.find(parsedId.data);
+  const stateOption = await sessionStore.find(new DocumentUploadStorageKey({ flowId: parsedId.data }));
 
   if (Option.isNone(stateOption)) {
     log.debug('Document upload session state not found; redirecting to documents index', {
@@ -110,7 +111,7 @@ export async function startDocumentUploadState({ id }: StartStateArgs): Promise<
   };
 
   const sessionStore = getSessionStore();
-  await sessionStore.set(parsedId, initialState);
+  await sessionStore.set(new DocumentUploadStorageKey({ flowId: parsedId }), initialState);
   log.debug('Document upload session state started', { [ATTR_CDCP_SESSION_KEY]: parsedId, [ATTR_SESSION_ID]: sessionStore.sessionId });
   return initialState;
 }
@@ -140,7 +141,7 @@ export async function resetDocumentUploadState({ id, params }: ResetStateArgs): 
   };
 
   const sessionStore = getSessionStore();
-  await sessionStore.set(currentState.id, resettedState);
+  await sessionStore.set(new DocumentUploadStorageKey({ flowId: currentState.id }), resettedState);
   log.debug('Document upload session state reset', { [ATTR_CDCP_SESSION_KEY]: currentState.id, [ATTR_SESSION_ID]: sessionStore.sessionId });
   return resettedState;
 }
@@ -171,7 +172,7 @@ export async function updateDocumentUploadState({ id, state, params }: UpdateSta
   };
 
   const sessionStore = getSessionStore();
-  await sessionStore.set(currentState.id, newState);
+  await sessionStore.set(new DocumentUploadStorageKey({ flowId: currentState.id }), newState);
 
   log.debug('Document upload session state updated', { [ATTR_CDCP_SESSION_KEY]: currentState.id, [ATTR_SESSION_ID]: sessionStore.sessionId });
   return newState;
@@ -196,7 +197,7 @@ export async function recordDocumentUploadAttempt({ id, params }: RecordAttemptA
   }
 
   const uploadAttemptCount = (currentState.uploadAttemptCount ?? 0) + 1;
-  await getSessionStore().set(currentState.id, { ...currentState, uploadAttemptCount } satisfies DocumentUploadState);
+  await getSessionStore().set(new DocumentUploadStorageKey({ flowId: currentState.id }), { ...currentState, uploadAttemptCount } satisfies DocumentUploadState);
   return uploadAttemptCount;
 }
 
@@ -208,7 +209,7 @@ export async function finishDocumentUploadState({ id, params }: LoadStateArgs): 
   }
 
   const finishedState: DocumentUploadState = { ...currentState, status: 'finished' };
-  await getSessionStore().set(currentState.id, finishedState);
+  await getSessionStore().set(new DocumentUploadStorageKey({ flowId: currentState.id }), finishedState);
   return finishedState;
 }
 
@@ -225,7 +226,7 @@ export async function clearDocumentUploadState({ id, params }: ClearStateArgs): 
   const log = createLogger('document-upload-route-helpers/clearDocumentUploadState');
   const state = await loadDocumentUploadState({ id, params });
   const sessionStore = getSessionStore();
-  await sessionStore.delete(state.id);
+  await sessionStore.delete(new DocumentUploadStorageKey({ flowId: state.id }));
   log.debug('Document upload session state cleared', { [ATTR_CDCP_SESSION_KEY]: state.id, [ATTR_SESSION_ID]: sessionStore.sessionId });
 }
 

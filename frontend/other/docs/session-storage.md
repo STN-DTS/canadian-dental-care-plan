@@ -18,15 +18,15 @@ Routes and route helpers read and write session data through [`getSessionStorage
 
 ```ts
 const state = await getSessionStorages().profileEmailAddressFlow.find();
-await getSessionStorages().status.set(id, newState);
-await getSessionStorages().clientApplication.delete(applicationYearId);
+await getSessionStorages().status.set(new StatusStorageKey({ flowId: id }), newState);
+await getSessionStorages().clientApplication.delete(new ClientApplicationStorageKey({ applicationYearId }));
 ```
 
 The accessor caches the bound views in the request's React Router context. Without an explicit context, it requires the request scope established by `contextStorageMiddleware`. Application, document-upload, and status flow-state helpers resolve their session from this scope rather than accepting a separate session argument. Code that works directly with a session outside a request can use `getSessionStorage(session)` instead.
 
-[`SessionStorageRegistry`](../../app/.server/routes/data/session-storage-registry.ts) is created once, on first use, by `getSessionStorageRegistry()` from `createSessionStorageConfigs()`. It owns one namespace-specific view per feature, built with [`SessionStorageImpl`](../../app/.server/data/session-storage-impl.ts); the views share a backing store. [`routes/data/session-storage.ts`](../../app/.server/routes/data/session-storage.ts) exports the entry points `getSessionStorage`, `touchSessionStorage` and `deleteSessionStorage`. `forSession(session)` binds the namespace views to the session. The bound stores:
+[`SessionStorageRegistry`](../../app/.server/routes/data/session-storage-registry.ts) is created once, on first use, by `getSessionStorageRegistry()` from `createSessionStorageConfigs()`. It owns one namespace-specific view per feature, built with [`SessionStorageImpl`](../../app/.server/data/session-storage-impl.ts); the views share a backing store. Keyed namespaces accept typed `Data.TaggedClass` keys from [`session-storage-keys.ts`](../../app/.server/routes/data/session-storage-keys.ts), each implementing `toStorageKey()` (hashing raw client identifiers via `cacheKey` while preserving opaque flow IDs verbatim). [`routes/data/session-storage.ts`](../../app/.server/routes/data/session-storage.ts) exports the entry points `getSessionStorage`, `touchSessionStorage` and `deleteSessionStorage`. `forSession(session)` binds the namespace views to the session. The bound stores:
 
-- expose `find()`, `set(value)` and `delete()`, or `find(id)`, `set(id, state)` and `delete(id)` for flows keyed by id;
+- expose `find()`, `set(value)` and `delete()` for single-entry namespaces, or `find(key)`, `set(key, state)`, `delete(key)` and `clear()` for typed keyed namespaces;
 - call `session.initialize()` in `set()` so Express persists the session and sends a cookie.
 
 In route tests, mock the context accessor and return mocked feature storages:
@@ -41,8 +41,9 @@ vi.mocked(getSessionStorages).mockReturnValue(mock<SessionStorages>({ status: st
 To add a namespace:
 
 1. Add the namespace and its storage type to `SessionStorageByNamespace`, and its config to `createSessionStorageConfigs()`.
-2. Construct its `SessionStorageImpl` in the registry's namespace map; session-wide operations include it automatically.
-3. Add a getter to `forSession()` using the appropriate session-bound adapter and update `SessionStorages`.
+2. If the namespace is keyed at runtime, add a `Data.TaggedClass` key implementing `SessionStorageKey` in [`session-storage-keys.ts`](../../app/.server/routes/data/session-storage-keys.ts).
+3. Construct its `SessionStorageImpl` in the registry's namespace map; session-wide operations include it automatically.
+4. Add a getter to `forSession()` using the appropriate session-bound adapter and update `SessionStorages`.
 
 Choose the namespace options as follows:
 

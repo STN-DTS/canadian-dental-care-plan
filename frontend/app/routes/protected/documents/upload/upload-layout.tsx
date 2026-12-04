@@ -7,6 +7,7 @@ import { appContext } from '~/.server/context/app-context';
 import { getApplicant } from '~/.server/context/applicant-context';
 import { getSessionStorages } from '~/.server/context/session-storages-context';
 import type { AppealUploadEligibilityDto } from '~/.server/domain/dtos';
+import { AppealUploadEligibilityStorageKey } from '~/.server/routes/data/session-storage-keys';
 import { getPathById } from '~/utils/route-utils';
 
 import type { Route } from './+types/upload-layout';
@@ -23,8 +24,9 @@ import type { Route } from './+types/upload-layout';
  * @returns `Some` containing the eligibility DTO, or `None` if no matching client exists.
  */
 async function getAppealUploadEligibility(context: Parameters<Route.MiddlewareFunction>[0]['context'], clientNumber: string): Promise<Option.Option<AppealUploadEligibilityDto>> {
+  const key = new AppealUploadEligibilityStorageKey({ clientNumber });
   const appealUploadEligibilityStorage = getSessionStorages(context).appealUploadEligibility;
-  const cachedEligibility = await appealUploadEligibilityStorage.find(clientNumber);
+  const cachedEligibility = await appealUploadEligibilityStorage.find(key);
 
   if (Option.isSome(cachedEligibility)) {
     return Option.fromNullOr(cachedEligibility.value);
@@ -32,7 +34,7 @@ async function getAppealUploadEligibility(context: Parameters<Route.MiddlewareFu
 
   const { appContainer } = context.get(appContext);
   const appealUploadEligibility = await appContainer.get(TYPES.AppealUploadEligibilityService).findAppealUploadEligibility(clientNumber);
-  await appealUploadEligibilityStorage.set(clientNumber, Option.getOrNull(appealUploadEligibility));
+  await appealUploadEligibilityStorage.set(key, Option.getOrNull(appealUploadEligibility));
   return appealUploadEligibility;
 }
 

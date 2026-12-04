@@ -11,6 +11,7 @@ import { appContext } from '~/.server/context/app-context';
 import { getClientApplication } from '~/.server/context/client-application-context';
 import { getSessionStorages } from '~/.server/context/session-storages-context';
 import type { ClientEligibilityDto } from '~/.server/domain/dtos';
+import { ClientEligibilityStorageKey } from '~/.server/routes/data/session-storage-keys';
 import { isWithinRenewalPeriod } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getFixedT } from '~/.server/utils/locale-utils';
 import { AppPageTitle } from '~/components/app-page-title';
@@ -44,7 +45,7 @@ export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMe
  * @returns A readonly map of client eligibility DTOs keyed by client number.
  */
 async function getClientEligibilities(context: Route.LoaderArgs['context'], clientNumbers: string | ReadonlyArray<string>): Promise<ReadonlyMap<string, ClientEligibilityDto>> {
-  const key = typeof clientNumbers === 'string' ? clientNumbers : new Set(clientNumbers);
+  const key = new ClientEligibilityStorageKey({ clientNumbers });
   const clientEligibilityStorage = getSessionStorages(context).clientEligibility;
   const cachedEligibilities = await clientEligibilityStorage.find(key);
 
@@ -53,7 +54,7 @@ async function getClientEligibilities(context: Route.LoaderArgs['context'], clie
   }
 
   const { appContainer } = context.get(appContext);
-  const clientEligibilities = await appContainer.get(TYPES.ClientEligibilityService).listClientEligibilitiesByClientNumbers(typeof clientNumbers === 'string' ? [clientNumbers] : clientNumbers);
+  const clientEligibilities = await appContainer.get(TYPES.ClientEligibilityService).listClientEligibilitiesByClientNumbers(key.clientNumbers);
   await clientEligibilityStorage.set(key, [...clientEligibilities.values()]);
   return clientEligibilities;
 }

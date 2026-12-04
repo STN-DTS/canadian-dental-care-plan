@@ -12,6 +12,7 @@ import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { ATTR_CDCP_SESSION_KEY } from '~/.server/logging/log-attributes';
 import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
+import { DocumentUploadStorageKey, StatusStorageKey } from '~/.server/routes/data/session-storage-keys';
 import { clearDocumentUploadState, loadDocumentUploadState, startDocumentUploadState, updateDocumentUploadState } from '~/.server/routes/helpers/document-upload-route-helpers';
 import { loadStatusState, saveStatusState, startStatusState } from '~/.server/routes/helpers/status-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
@@ -56,12 +57,13 @@ describe('getSessionStorages', () => {
     const firstStorages = getSessionStorages(first.context);
     const secondStorages = getSessionStorages(second.context);
     const state = { id: 'flow', statusCheckResult: { statusId: 'first' } };
+    const statusKey = new StatusStorageKey({ flowId: 'flow' });
 
     expect(getSessionStorages(first.context)).toBe(firstStorages);
     expect(secondStorages).not.toBe(firstStorages);
-    await firstStorages.status.set('flow', state);
-    await expect(secondStorages.status.find('flow')).resolves.toEqual(Option.none());
-    await expect(firstStorages.status.find('flow')).resolves.toEqual(Option.some(state));
+    await firstStorages.status.set(statusKey, state);
+    await expect(secondStorages.status.find(statusKey)).resolves.toEqual(Option.none());
+    await expect(firstStorages.status.find(statusKey)).resolves.toEqual(Option.some(state));
   });
 
   it('uses the current session ID when cached views survive session regeneration', async () => {
@@ -69,18 +71,19 @@ describe('getSessionStorages', () => {
     const storages = getSessionStorages(context);
     const status = storages.status;
     const state = { id: 'flow', statusCheckResult: { statusId: 'first' } };
+    const statusKey = new StatusStorageKey({ flowId: 'flow' });
 
-    await status.set('flow', state);
+    await status.set(statusKey, state);
     session.id = 'second-session';
 
     expect(getSessionStorages(context)).toBe(storages);
     expect(storages.sessionId).toBe('second-session');
     expect(status.sessionId).toBe('second-session');
-    await expect(status.find('flow')).resolves.toEqual(Option.none());
+    await expect(status.find(statusKey)).resolves.toEqual(Option.none());
 
-    await status.set('flow', { id: 'flow', statusCheckResult: { statusId: 'second' } });
+    await status.set(statusKey, { id: 'flow', statusCheckResult: { statusId: 'second' } });
     session.id = 'first-session';
-    await expect(status.find('flow')).resolves.toEqual(Option.some(state));
+    await expect(status.find(statusKey)).resolves.toEqual(Option.some(state));
   });
 
   it('resolves isolated storage for concurrent requests in route helpers', async () => {
@@ -130,8 +133,8 @@ describe('getSessionStorages', () => {
       return new Response();
     });
 
-    await expect(getSessionStorages(first.context).documentUpload.find(flowId)).resolves.toEqual(Option.none());
-    await expect(getSessionStorages(second.context).documentUpload.find(flowId)).resolves.toMatchObject({
+    await expect(getSessionStorages(first.context).documentUpload.find(new DocumentUploadStorageKey({ flowId }))).resolves.toEqual(Option.none());
+    await expect(getSessionStorages(second.context).documentUpload.find(new DocumentUploadStorageKey({ flowId }))).resolves.toMatchObject({
       _tag: 'Some',
       value: { documents: [{ fileName: 'second-session.pdf' }] },
     });

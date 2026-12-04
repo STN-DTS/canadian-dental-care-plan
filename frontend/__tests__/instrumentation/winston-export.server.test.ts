@@ -365,6 +365,7 @@ test('the application preload preserves event schemas, severity and privacy thro
 
           winston.level = 'trace';
           const { saveProtectedApplicationState } = await import('./app/.server/routes/helpers/protected-application-route-helpers.ts');
+          const { ProtectedApplicationStorageKey } = await import('./app/.server/routes/data/session-storage-keys.ts');
           singleton('serverEnv', () => ({
             CDCP_WEBSITE_APPLY_URL_EN: 'https://example.test/apply',
             CDCP_WEBSITE_APPLY_URL_FR: 'https://example.test/demande',
@@ -391,7 +392,7 @@ test('the application preload preserves event schemas, severity and privacy thro
               });
               await startStatusState({ id: flowId });
               await saveStatusState({ id: flowId, params: { lang: 'en' }, state: { statusCheckResult: { statusId: 'document-token-canary' } } });
-              await getSessionStorages().protectedApplication.set(flowId, {
+              await getSessionStorages().protectedApplication.set(new ProtectedApplicationStorageKey({ flowId }), {
                 id: flowId, channelCode: 'protected', context: 'intake', lastUpdatedOn: '2026-07-01T12:00:00Z',
                 applicationYear: { taxYear: '2025' }, children: [], email: 'document-person@example.invalid',
               });
