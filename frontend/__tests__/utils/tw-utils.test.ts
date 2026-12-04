@@ -13,6 +13,15 @@ describe('cn function tests', () => {
     expect(result).toEqual('hover:bg-dark-red bg-[#B91C1C] p-3');
   });
 
+  it('should preserve leading classes alongside font sizes without modifiers', () => {
+    expect(cn('leading-6 text-lg')).toEqual('leading-6 text-lg');
+    expect(cn('leading-6 text-[1.5rem]')).toEqual('leading-6 text-[1.5rem]');
+  });
+
+  it('should let font sizes with line-height modifiers override leading classes', () => {
+    expect(cn('leading-6 text-lg/7')).toEqual('text-lg/7');
+  });
+
   it('should handle arrays of class names', () => {
     const result = cn(['text-red-500', 'hover:bg-gray-200'], 'py-2');
     expect(result).toEqual('text-red-500 hover:bg-gray-200 py-2');

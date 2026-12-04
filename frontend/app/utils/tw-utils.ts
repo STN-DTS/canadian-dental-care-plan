@@ -1,6 +1,14 @@
 import { clsx } from 'clsx';
 import type { ClassValue } from 'clsx';
-import { twMerge } from 'tailwind-merge';
+import { extendTailwindMerge } from 'tailwind-merge';
+
+const twMerge = extendTailwindMerge({
+  override: {
+    conflictingClassGroups: {
+      'font-size': [],
+    },
+  },
+});
 
 /**
  * A function that allows the conditional classnames from 'clsx' or 'classnames' to be passed into 'tailwind-merge'.
