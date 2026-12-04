@@ -139,13 +139,13 @@ async function handleJwksRequest({ context }: Pick<Route.LoaderArgs, 'context'>)
 //
 async function handleTokenRequest({ context }: Pick<Route.LoaderArgs, 'context'>): Promise<Response> {
   const { appContainer } = context.get(appContext);
-  const { AUTH_JWT_PRIVATE_KEY, AUTH_JWT_PUBLIC_KEY } = appContainer.get(TYPES.ServerConfig);
+  const { AUTH_JWT_PRIVATE_KEY, AUTH_JWT_PUBLIC_KEY, AUTH_RAOIDC_CLIENT_ID } = appContainer.get(TYPES.ServerConfig);
 
   // RAOIDC returns an access token that is encrypted using its private key
   const encryptedAccessToken = await generateAccessToken(AUTH_JWT_PUBLIC_KEY, AUTH_JWT_PRIVATE_KEY);
 
   // RAOIDC returns an id token that is encrypted using the CDCP's public key
-  const encryptedIdToken = await generateIdToken(AUTH_JWT_PUBLIC_KEY, AUTH_JWT_PRIVATE_KEY);
+  const encryptedIdToken = await generateIdToken(AUTH_JWT_PUBLIC_KEY, AUTH_JWT_PRIVATE_KEY, AUTH_RAOIDC_CLIENT_ID);
 
   const token: TokenEndpointResponse = {
     access_token: encryptedAccessToken,
@@ -162,9 +162,9 @@ async function handleTokenRequest({ context }: Pick<Route.LoaderArgs, 'context'>
 //
 async function handleUserInfoRequest({ context }: Pick<Route.LoaderArgs, 'context'>): Promise<Response> {
   const { appContainer } = context.get(appContext);
-  const { AUTH_JWT_PRIVATE_KEY, AUTH_JWT_PUBLIC_KEY } = appContainer.get(TYPES.ServerConfig);
+  const { AUTH_JWT_PRIVATE_KEY, AUTH_JWT_PUBLIC_KEY, AUTH_RAOIDC_CLIENT_ID } = appContainer.get(TYPES.ServerConfig);
 
-  const encryptedUserinfoToken = await generateUserInfoToken(AUTH_JWT_PUBLIC_KEY, AUTH_JWT_PRIVATE_KEY);
+  const encryptedUserinfoToken = await generateUserInfoToken(AUTH_JWT_PUBLIC_KEY, AUTH_JWT_PRIVATE_KEY, AUTH_RAOIDC_CLIENT_ID);
 
   const userInfo: UserinfoResponse = {
     userinfo_token: encryptedUserinfoToken,
@@ -253,9 +253,9 @@ async function generateAccessToken(serverPublicKey: string, serverPrivateKey: Re
 /**
  * Creates an encrypted ID token in JWE format.
  */
-async function generateIdToken(clientPublicKey: string, serverPrivateKey: Redacted.Redacted<string>): Promise<string> {
+async function generateIdToken(clientPublicKey: string, serverPrivateKey: Redacted.Redacted<string>, clientId: string): Promise<string> {
   const idTokenPayload = {
-    aud: 'CDCP',
+    aud: clientId,
     iss: 'GC-ECAS-MOCK',
     sid: '00000000-0000-0000-0000-000000000000',
     //TODO We would need a future PR that would allow a caller to specify this user sub.
@@ -276,9 +276,9 @@ async function generateIdToken(clientPublicKey: string, serverPrivateKey: Redact
 /**
  * Creates an encrypted userinfo token in JWE format.
  */
-async function generateUserInfoToken(clientPublicKey: string, serverPrivateKey: Redacted.Redacted<string>): Promise<string> {
+async function generateUserInfoToken(clientPublicKey: string, serverPrivateKey: Redacted.Redacted<string>, clientId: string): Promise<string> {
   const userinfoTokenPayload = {
-    aud: 'CDCP',
+    aud: clientId,
     birthdate: '2000-01-01',
     iss: 'GC-ECAS-MOCK',
     locale: 'en-CA',

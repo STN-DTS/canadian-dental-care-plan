@@ -174,6 +174,7 @@ describe('DefaultRaoidcService', () => {
 
       const result = await service.handleCallback({ requestUrl: mockRequestUrl, codeVerifier, expectedState, redirectUri });
 
+      expect(fetchUserInfo).toHaveBeenCalledWith(mockServerMetadata, mockJwkSet, mockAccessToken, expect.objectContaining({ clientId: mockServerConfig.AUTH_RAOIDC_CLIENT_ID }), undefined);
       expect(result).toEqual({ accessToken: mockAccessToken, idToken: mockIdToken, userInfoToken: mockUserInfoToken });
     });
 

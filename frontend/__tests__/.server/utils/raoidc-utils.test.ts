@@ -1,7 +1,12 @@
-import { MockAgent, fetch } from 'undici';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CompactEncrypt, SignJWT, errors as joseErrors } from 'jose';
+import type { webcrypto } from 'node:crypto';
+import { subtle } from 'node:crypto';
+import { MockAgent, Response, fetch } from 'undici';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { fetchServerMetadata, generateAuthorizationRequest, generateCallbackUri, generateCodeChallenge, generateRandomNonce, generateRandomState, generateRandomString, validateSession } from '~/.server/utils/raoidc-utils';
+import type { FetchFn } from '~/.server/http/http-client';
+import type { ClientMetadata, JWKSet, ServerMetadata } from '~/.server/utils/raoidc-utils';
+import { fetchAccessToken, fetchServerMetadata, fetchUserInfo, generateAuthorizationRequest, generateCallbackUri, generateCodeChallenge, generateRandomNonce, generateRandomState, generateRandomString, validateSession } from '~/.server/utils/raoidc-utils';
 
 describe('raoidc-utils', () => {
   afterEach(() => {
@@ -106,6 +111,71 @@ describe('raoidc-utils', () => {
       const result = await validateSession('https://auth.example.com', 'client-id', 'session-id', fetchFn);
 
       expect(result).toEqual(true);
+    });
+  });
+
+  describe('JWT issuer and audience verification', () => {
+    const serverMetadata: ServerMetadata = {
+      authorization_endpoint: 'https://auth.example.com/authorize',
+      issuer: 'https://auth.example.com',
+      jwks_uri: 'https://auth.example.com/jwks',
+      token_endpoint: 'https://auth.example.com/token',
+      userinfo_endpoint: 'https://auth.example.com/userinfo',
+    };
+    const serverKid = 'server-key-1';
+
+    let client: ClientMetadata;
+    let clientEncryptKey: webcrypto.CryptoKey;
+    let serverSignKey: webcrypto.CryptoKey;
+    let serverJwks: JWKSet;
+
+    beforeAll(async () => {
+      const rsaEncKeys = await subtle.generateKey({ name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['encrypt', 'decrypt']);
+      const rsaSignKeys = await subtle.generateKey({ name: 'RSA-PSS', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+
+      clientEncryptKey = rsaEncKeys.publicKey;
+      serverSignKey = rsaSignKeys.privateKey;
+      const serverPublicJwk = await subtle.exportKey('jwk', rsaSignKeys.publicKey);
+      serverJwks = { keys: [{ kid: serverKid, ...serverPublicJwk }] };
+      client = {
+        clientId: 'CDCP',
+        privateDecryptionKey: rsaEncKeys.privateKey,
+        privateSigningKey: rsaSignKeys.privateKey,
+        privateKeyId: 'client-key-1',
+      };
+    });
+
+    async function createEncryptedJwt(payload: Record<string, unknown>): Promise<string> {
+      const signed = await new SignJWT(payload).setProtectedHeader({ alg: 'PS256', kid: serverKid }).sign(serverSignKey);
+      return await new CompactEncrypt(new TextEncoder().encode(signed)).setProtectedHeader({ alg: 'RSA-OAEP-256', enc: 'A256GCM' }).encrypt(clientEncryptKey);
+    }
+
+    it('accepts id_token and userinfo_token whose issuer and audience match server metadata and clientId', async () => {
+      const idTokenJwe = await createEncryptedJwt({ iss: serverMetadata.issuer, aud: client.clientId, sub: 'user-1', sid: 'sid-1', nonce: 'nonce-1' });
+      const userInfoJwe = await createEncryptedJwt({ iss: serverMetadata.issuer, aud: client.clientId, sub: 'user-1', sin: '800000002' });
+
+      const tokenFetch: FetchFn = async () => await Promise.resolve(new Response(JSON.stringify({ access_token: 'access-1', id_token: idTokenJwe }), { status: 200 }));
+      const userInfoFetch: FetchFn = async () => await Promise.resolve(new Response(JSON.stringify({ userinfo_token: userInfoJwe }), { status: 200 }));
+
+      const { idToken } = await fetchAccessToken(serverMetadata, serverJwks, 'code-1', client, 'verifier-1', 'https://app.example.test/auth/callback/raoidc', tokenFetch);
+      const userInfoToken = await fetchUserInfo(serverMetadata, serverJwks, 'access-1', client, userInfoFetch);
+
+      expect(idToken.sub).toBe('user-1');
+      expect(userInfoToken.sin).toBe('800000002');
+    });
+
+    it.each([
+      ['wrong issuer', { iss: 'https://wrong-issuer.example.com', aud: 'CDCP', sub: 'user-1' }],
+      ['missing issuer', { aud: 'CDCP', sub: 'user-1' }],
+      ['wrong audience', { iss: 'https://auth.example.com', aud: 'OTHER_CLIENT', sub: 'user-1' }],
+      ['missing audience', { iss: 'https://auth.example.com', sub: 'user-1' }],
+    ])('rejects id_token and userinfo_token with %s', async (_label, payload) => {
+      const jwe = await createEncryptedJwt(payload);
+      const tokenFetch: FetchFn = async () => await Promise.resolve(new Response(JSON.stringify({ access_token: 'access-1', id_token: jwe }), { status: 200 }));
+      const userInfoFetch: FetchFn = async () => await Promise.resolve(new Response(JSON.stringify({ userinfo_token: jwe }), { status: 200 }));
+
+      await expect(fetchAccessToken(serverMetadata, serverJwks, 'code-1', client, 'verifier-1', 'https://app.example.test/auth/callback/raoidc', tokenFetch)).rejects.toBeInstanceOf(joseErrors.JWTClaimValidationFailed);
+      await expect(fetchUserInfo(serverMetadata, serverJwks, 'access-1', client, userInfoFetch)).rejects.toBeInstanceOf(joseErrors.JWTClaimValidationFailed);
     });
   });
 });
