@@ -21,6 +21,7 @@ import { isEmpty } from '~/utils/string-utils';
  */
 type SessionTypeMap = {
   authCodeVerifier: string;
+  authNonce: string;
   authReturnUrl: string;
   authState: string;
   idToken: IdToken;

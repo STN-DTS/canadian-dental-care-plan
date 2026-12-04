@@ -2,7 +2,7 @@
 
 Multi-step flow state and per-session Power Platform caches are stored outside the Express session, in session-scoped storage backed by Redis (production) or memory (local development and tests).
 
-The Express session itself holds only authentication and OIDC handshake values: `idToken`, `userInfoToken`, `authCodeVerifier`, `authReturnUrl`, and `authState`.
+The Express session itself holds only authentication and OIDC handshake values: `idToken`, `userInfoToken`, `authCodeVerifier`, `authNonce`, `authReturnUrl`, and `authState`.
 
 ## Why
 

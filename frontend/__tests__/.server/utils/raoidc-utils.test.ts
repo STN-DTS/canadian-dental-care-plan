@@ -45,8 +45,8 @@ describe('raoidc-utils', () => {
       expect(callbackUri).toEqual('http://localhost:3000/auth/callback/provider-id');
     });
 
-    it('should generate an OIDC authorization request', () => {
-      const authorizationRequest = generateAuthorizationRequest('https://example.com/auth', 'client-id', 'code-challenge', 'http://localhost:3000/auth/callback/provider-id', 'scope', 'state');
+    it('should generate an OIDC authorization request with a supplied nonce', () => {
+      const authorizationRequest = generateAuthorizationRequest('https://example.com/auth', 'client-id', 'code-challenge', 'http://localhost:3000/auth/callback/provider-id', 'scope', 'state', 'expected-nonce');
       const searchParams = authorizationRequest.searchParams;
 
       expect(authorizationRequest.origin).toEqual('https://example.com');
@@ -54,7 +54,7 @@ describe('raoidc-utils', () => {
       expect(searchParams.get('client_id')).toEqual('client-id');
       expect(searchParams.get('code_challenge')).toEqual('code-challenge');
       expect(searchParams.get('code_challenge_method')).toEqual('S256');
-      expect(searchParams.get('nonce')).toBeDefined(); // random so just check if defined
+      expect(searchParams.get('nonce')).toEqual('expected-nonce');
       expect(searchParams.get('redirect_uri')).toEqual('http://localhost:3000/auth/callback/provider-id');
       expect(searchParams.get('response_type')).toEqual('code');
       expect(searchParams.get('scope')).toEqual('scope');

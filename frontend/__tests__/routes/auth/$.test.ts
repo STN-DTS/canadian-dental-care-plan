@@ -67,11 +67,12 @@ function expectSessionAudit(logger: Logger, eventId: string) {
 describe('auth route audit attribution', () => {
   it('attributes the session-created audit to the authenticated user', async () => {
     const session = mock<Session>();
-    session.find.mockImplementation(((key: string) => (key === 'authCodeVerifier' || key === 'authState' ? Option.some('value') : Option.none())) as Session['find']);
-    const { args, logger } = createArgs('callback/raoidc', session);
+    session.find.mockImplementation(((key: string) => (key === 'authCodeVerifier' || key === 'authNonce' || key === 'authState' ? Option.some('value') : Option.none())) as Session['find']);
+    const { args, logger, raoidcService } = createArgs('callback/raoidc', session);
 
     await runLoader(args);
 
+    expect(raoidcService.handleCallback).toHaveBeenCalledWith(expect.objectContaining({ expectedNonce: 'value', expectedState: 'value', codeVerifier: 'value' }));
     expectSessionAudit(logger, 'auth.session-created');
     expect(session.set).toHaveBeenCalledWith('idToken', idToken);
     expect(session.set).toHaveBeenCalledWith('userInfoToken', userInfoToken);
@@ -82,7 +83,7 @@ describe('auth route audit attribution', () => {
     ['mismatched subjects', { sub: 'other-user', sin: '999999998' } as UserinfoToken],
   ])('attributes login to the ID token subject when user information has %s', async (_label, incompleteUserInfo) => {
     const session = mock<Session>();
-    session.find.mockImplementation(((key: string) => (key === 'authCodeVerifier' || key === 'authState' ? Option.some('value') : Option.none())) as Session['find']);
+    session.find.mockImplementation(((key: string) => (key === 'authCodeVerifier' || key === 'authNonce' || key === 'authState' ? Option.some('value') : Option.none())) as Session['find']);
     const { args, logger, raoidcService } = createArgs('callback/raoidc', session);
     raoidcService.handleCallback.mockResolvedValue({ accessToken: 'access-token-canary', idToken, userInfoToken: incompleteUserInfo });
 
@@ -157,10 +158,45 @@ function createCallbackArgs() {
       return Option.some('/en/protected/home?lang=en');
     }
 
-    return key === 'authCodeVerifier' || key === 'authState' ? Option.some('value') : Option.none();
+    return key === 'authCodeVerifier' || key === 'authNonce' || key === 'authState' ? Option.some('value') : Option.none();
   }) as Session['find']);
   return { session, ...createArgs('callback/raoidc', session) };
 }
+
+describe('auth login and callback nonce handling', () => {
+  it('stores authNonce alongside authCodeVerifier and authState during login', async () => {
+    const session = mock<Session>();
+    const { args, raoidcService } = createArgs('login/raoidc', session);
+    raoidcService.generateSigninRequest.mockResolvedValue({
+      authUrl: new URL('https://provider.invalid/authorize'),
+      codeVerifier: 'verifier-1',
+      nonce: 'nonce-1',
+      state: 'state-1',
+    });
+
+    const response = await runLoader(args);
+
+    expect(response).toBeInstanceOf(Response);
+    expect((response as Response).status).toBe(302);
+    expect(session.regenerate).toHaveBeenCalledOnce();
+    expect(session.set).toHaveBeenCalledWith('authCodeVerifier', 'verifier-1');
+    expect(session.set).toHaveBeenCalledWith('authNonce', 'nonce-1');
+    expect(session.set).toHaveBeenCalledWith('authState', 'state-1');
+  });
+
+  it('restarts login when authNonce is missing from the callback session', async () => {
+    const session = mock<Session>();
+    session.find.mockImplementation(((key: string) => (key === 'authCodeVerifier' || key === 'authState' ? Option.some('value') : Option.none())) as Session['find']);
+    const { args, raoidcService } = createArgs('callback/raoidc', session);
+
+    const response = await runLoader(args).catch((error: unknown) => error);
+
+    expect(response).toBeInstanceOf(Response);
+    expect((response as Response).status).toBe(302);
+    expect((response as Response).headers.get('Location')).toBe('/auth/login?returnto=%2F');
+    expect(raoidcService.handleCallback).not.toHaveBeenCalled();
+  });
+});
 
 describe('auth callback state mismatch', () => {
   it('restarts login with the stored return URL instead of failing', async () => {

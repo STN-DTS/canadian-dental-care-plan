@@ -37,7 +37,7 @@ export const ATTR_CDCP_APPLICATION_FLOW = 'cdcp.application.flow';
 /** string: approved opaque local application-flow identifier; not an applicant identifier. */
 export const ATTR_CDCP_APPLICATION_ID = 'cdcp.application.id';
 
-/** string[]: missing `authCodeVerifier` / `authState` session field names; never values. */
+/** string[]: missing `authCodeVerifier` / `authNonce` / `authState` session field names; never values. */
 export const ATTR_CDCP_AUTH_MISSING_SESSION_FIELDS = 'cdcp.auth.missing_session_fields';
 
 /** boolean: result of provider session validation; never a provider session ID or token. */

@@ -140,13 +140,14 @@ async function handleRaoidcLoginRequest({ context, url }: Pick<Route.LoaderArgs,
   const redirectUri = generateCallbackUri(origin, 'raoidc');
 
   const raoidcService = appContainer.get(TYPES.RaoidcService);
-  const { authUrl, codeVerifier, state } = await raoidcService.generateSigninRequest(redirectUri);
+  const { authUrl, codeVerifier, nonce, state } = await raoidcService.generateSigninRequest(redirectUri);
 
   log.debug('Regenerate session to prevent fixation and wipe prior session data');
   await session.regenerate();
 
-  log.debug('Storing [codeVerifier] and [state] in session for future validation');
+  log.debug('Storing [codeVerifier], [nonce], and [state] in session for future validation');
   session.set('authCodeVerifier', codeVerifier);
+  session.set('authNonce', nonce);
   session.set('authReturnUrl', returnUrl ?? defaultReturnUrl);
   session.set('authState', state);
 
@@ -166,15 +167,20 @@ async function handleRaoidcCallbackRequest({ context, url }: Pick<Route.LoaderAr
 
   const raoidcService = appContainer.get(TYPES.RaoidcService);
   const codeVerifier = session.find('authCodeVerifier');
+  const nonce = session.find('authNonce');
   const rawReturnUrl = Option.getOrElse(session.find('authReturnUrl'), () => defaultReturnUrl);
   const returnUrl = isSafeReturnUrl(rawReturnUrl) ? rawReturnUrl : defaultReturnUrl;
   const state = session.find('authState');
 
-  if (Option.isNone(codeVerifier) || Option.isNone(state)) {
+  if (Option.isNone(codeVerifier) || Option.isNone(nonce) || Option.isNone(state)) {
     const missingSessionKeys: string[] = [];
 
     if (Option.isNone(codeVerifier)) {
       missingSessionKeys.push('authCodeVerifier');
+    }
+
+    if (Option.isNone(nonce)) {
+      missingSessionKeys.push('authNonce');
     }
 
     if (Option.isNone(state)) {
@@ -192,20 +198,28 @@ async function handleRaoidcCallbackRequest({ context, url }: Pick<Route.LoaderAr
   }
 
   const redirectUri = generateCallbackUri(url.origin, 'raoidc');
-  const callbackResult = await raoidcService.handleCallback({ requestUrl: url, codeVerifier: Option.getOrThrow(codeVerifier), expectedState: Option.getOrThrow(state), redirectUri }).catch((error: unknown) => {
-    // A newer login in another tab, a back navigation, or a double submit replaces the stored state.
-    // No authorization code has been exchanged yet, so restarting login is safe.
-    if (isAppError(error) && error.errorCode === ErrorCodes.AUTH_OIDC_CALLBACK_STATE_MISMATCH) {
-      log.warn('Authentication callback state does not match; restarting login', {
-        [ATTR_ERROR_TYPE]: 'authentication_callback_state_mismatch',
-        [ATTR_SESSION_ID]: session.id,
-      });
-      instrumentationService.createCounter('auth.callback.raoidc.requests.state-mismatch').add(1);
-      throw redirectDocument(`/auth/login?${new URLSearchParams({ returnto: returnUrl })}`);
-    }
+  const callbackResult = await raoidcService
+    .handleCallback({
+      requestUrl: url,
+      codeVerifier: Option.getOrThrow(codeVerifier),
+      expectedNonce: Option.getOrThrow(nonce),
+      expectedState: Option.getOrThrow(state),
+      redirectUri,
+    })
+    .catch((error: unknown) => {
+      // A newer login in another tab, a back navigation, or a double submit replaces the stored state.
+      // No authorization code has been exchanged yet, so restarting login is safe.
+      if (isAppError(error) && error.errorCode === ErrorCodes.AUTH_OIDC_CALLBACK_STATE_MISMATCH) {
+        log.warn('Authentication callback state does not match; restarting login', {
+          [ATTR_ERROR_TYPE]: 'authentication_callback_state_mismatch',
+          [ATTR_SESSION_ID]: session.id,
+        });
+        instrumentationService.createCounter('auth.callback.raoidc.requests.state-mismatch').add(1);
+        throw redirectDocument(`/auth/login?${new URLSearchParams({ returnto: returnUrl })}`);
+      }
 
-    throw error;
-  });
+      throw error;
+    });
 
   log.debug('Storing auth tokens and userinfo in session');
   const { idToken, userInfoToken } = callbackResult;

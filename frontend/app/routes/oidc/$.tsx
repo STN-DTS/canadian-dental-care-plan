@@ -16,6 +16,36 @@ import { generateRandomString } from '~/.server/utils/raoidc-utils';
 
 import type { Route } from './+types/$';
 
+const MAX_MOCK_AUTH_CODE_NONCES = 100;
+const mockAuthCodeNonces = new Map<string, string>();
+
+function rememberMockAuthCodeNonce(code: string, nonce: string): void {
+  if (mockAuthCodeNonces.size >= MAX_MOCK_AUTH_CODE_NONCES) {
+    const oldestCode = mockAuthCodeNonces.keys().next().value;
+
+    if (oldestCode !== undefined) {
+      mockAuthCodeNonces.delete(oldestCode);
+    }
+  }
+
+  mockAuthCodeNonces.set(code, nonce);
+}
+
+function consumeMockAuthCodeNonce(code: string | null): string {
+  if (!code) {
+    return 'mock-nonce';
+  }
+
+  const nonce = mockAuthCodeNonces.get(code);
+
+  if (nonce !== undefined) {
+    mockAuthCodeNonces.delete(code);
+    return nonce;
+  }
+
+  return 'mock-nonce';
+}
+
 export async function loader({ context, params, url }: Route.LoaderArgs) {
   validateRaoidcMockEnabled({ context });
 
@@ -68,7 +98,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
   switch (slug) {
     case 'token': {
       log.debug('Handling mock OIDC request', { [ATTR_URL_PATH]: url.pathname });
-      return await handleTokenRequest({ context });
+      return await handleTokenRequest({ context, request });
     }
 
     default: {
@@ -137,15 +167,17 @@ async function handleJwksRequest({ context }: Pick<Route.LoaderArgs, 'context'>)
 //
 // OIDC `/token` endpoint mock
 //
-async function handleTokenRequest({ context }: Pick<Route.LoaderArgs, 'context'>): Promise<Response> {
+async function handleTokenRequest({ context, request }: Pick<Route.ActionArgs, 'context' | 'request'>): Promise<Response> {
   const { appContainer } = context.get(appContext);
   const { AUTH_JWT_PRIVATE_KEY, AUTH_JWT_PUBLIC_KEY, AUTH_RAOIDC_CLIENT_ID } = appContainer.get(TYPES.ServerConfig);
+  const bodyParams = new URLSearchParams(await request.text());
+  const nonce = consumeMockAuthCodeNonce(bodyParams.get('code'));
 
   // RAOIDC returns an access token that is encrypted using its private key
   const encryptedAccessToken = await generateAccessToken(AUTH_JWT_PUBLIC_KEY, AUTH_JWT_PRIVATE_KEY);
 
   // RAOIDC returns an id token that is encrypted using the CDCP's public key
-  const encryptedIdToken = await generateIdToken(AUTH_JWT_PUBLIC_KEY, AUTH_JWT_PRIVATE_KEY, AUTH_RAOIDC_CLIENT_ID);
+  const encryptedIdToken = await generateIdToken(AUTH_JWT_PUBLIC_KEY, AUTH_JWT_PRIVATE_KEY, AUTH_RAOIDC_CLIENT_ID, nonce);
 
   const token: TokenEndpointResponse = {
     access_token: encryptedAccessToken,
@@ -225,8 +257,11 @@ function handleMockAuthorizeRequest({ context, url }: Pick<Route.LoaderArgs, 'co
     return Response.json(JSON.stringify(z.flattenError(result.error).fieldErrors), { status: 400 });
   }
 
+  const code = generateRandomString(16);
+  rememberMockAuthCodeNonce(code, result.data.nonce);
+
   const redirectUri = new URL(result.data.redirectUri);
-  redirectUri.searchParams.set('code', generateRandomString(16));
+  redirectUri.searchParams.set('code', code);
   redirectUri.searchParams.set('state', result.data.state);
 
   log.debug('Mock login successful; redirecting to callback', { [ATTR_URL_PATH]: redirectUri.pathname });
@@ -253,10 +288,11 @@ async function generateAccessToken(serverPublicKey: string, serverPrivateKey: Re
 /**
  * Creates an encrypted ID token in JWE format.
  */
-async function generateIdToken(clientPublicKey: string, serverPrivateKey: Redacted.Redacted<string>, clientId: string): Promise<string> {
+async function generateIdToken(clientPublicKey: string, serverPrivateKey: Redacted.Redacted<string>, clientId: string, nonce: string): Promise<string> {
   const idTokenPayload = {
     aud: clientId,
     iss: 'GC-ECAS-MOCK',
+    nonce,
     sid: '00000000-0000-0000-0000-000000000000',
     //TODO We would need a future PR that would allow a caller to specify this user sub.
     sub: '76c48130-e1d4-4c2f-8dd0-1c17f9bbb4f6',

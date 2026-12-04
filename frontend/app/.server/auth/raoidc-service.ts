@@ -62,6 +62,8 @@ interface HandleCallbackArgs {
   requestUrl: URL;
   /** The code verifier used in the initial signin request. */
   codeVerifier: string;
+  /** The expected nonce to validate against the ID token nonce claim. */
+  expectedNonce: string;
   /** The expected state to validate against the callback state parameter. */
   expectedState: string;
   /** The URI to redirect the user to after handling the callback. */
@@ -88,6 +90,8 @@ interface SigninRequest {
   authUrl: URL;
   /** The code verifier for the PKCE flow. */
   codeVerifier: string;
+  /** The nonce bound to the authorization request and expected in the ID token. */
+  nonce: string;
   /** The state to maintain session consistency. */
   state: string;
 }
@@ -128,11 +132,12 @@ export class DefaultRaoidcService implements RaoidcService {
     const { codeChallenge, codeVerifier } = raoidcUtils.generateCodeChallenge();
     const clientId = this.serverConfig.AUTH_RAOIDC_CLIENT_ID;
     const scope = 'openid profile';
+    const nonce = raoidcUtils.generateRandomNonce();
     const state = raoidcUtils.generateRandomState();
     const { serverMetadata } = await this.fetchServerMetadata(AUTH_RAOIDC_BASE_URL);
-    const authUrl = raoidcUtils.generateAuthorizationRequest(serverMetadata.authorization_endpoint, clientId, codeChallenge, redirectUri, scope, state);
+    const authUrl = raoidcUtils.generateAuthorizationRequest(serverMetadata.authorization_endpoint, clientId, codeChallenge, redirectUri, scope, state, nonce);
 
-    return { authUrl, codeVerifier, state };
+    return { authUrl, codeVerifier, nonce, state };
   }
 
   @Traced()
@@ -143,7 +148,7 @@ export class DefaultRaoidcService implements RaoidcService {
   }
 
   @Traced()
-  async handleCallback({ requestUrl, codeVerifier, expectedState, redirectUri }: HandleCallbackArgs): Promise<HandleCallbackResult> {
+  async handleCallback({ requestUrl, codeVerifier, expectedNonce, expectedState, redirectUri }: HandleCallbackArgs): Promise<HandleCallbackResult> {
     this.log.debug('Handling OIDC callback');
     const { AUTH_JWT_PRIVATE_KEY, AUTH_RAOIDC_BASE_URL, AUTH_RAOIDC_CLIENT_ID } = this.serverConfig;
 
@@ -177,6 +182,11 @@ export class DefaultRaoidcService implements RaoidcService {
 
     const { jwkSet, serverMetadata } = await this.fetchServerMetadata(AUTH_RAOIDC_BASE_URL);
     const { accessToken, idToken } = await raoidcUtils.fetchAccessToken(serverMetadata, jwkSet, authCode, client, codeVerifier, redirectUri, this.fetchFn);
+
+    if (idToken.nonce !== expectedNonce) {
+      throwAppError('Callback ID token nonce differs from expected nonce.', ErrorCodes.AUTH_OIDC_CALLBACK_NONCE_MISMATCH);
+    }
+
     const userInfoToken = await raoidcUtils.fetchUserInfo(serverMetadata, jwkSet, accessToken, client, this.fetchFn);
 
     return { accessToken, idToken, userInfoToken };

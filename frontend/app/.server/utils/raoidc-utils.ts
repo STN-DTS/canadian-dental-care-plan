@@ -190,10 +190,9 @@ export async function fetchServerMetadata(authServerUrl: string, fetchFn?: Fetch
  *
  * @see https://datatracker.ietf.org/doc/html/rfc6749#section-4.1.1
  */
-export function generateAuthorizationRequest(authorizationUri: string, clientId: string, codeChallenge: string, redirectUri: string, scope: string, state: string) {
+export function generateAuthorizationRequest(authorizationUri: string, clientId: string, codeChallenge: string, redirectUri: string, scope: string, state: string, nonce = generateRandomNonce()) {
   const log = createLogger('raoidc-utils/generateAuthorizationRequest');
   const codeChallengeMethod = 'S256';
-  const nonce = generateRandomNonce();
   const responseType = 'code';
 
   const authorizationRequest = new URL(authorizationUri);
