@@ -11,16 +11,20 @@ Applies to `frontend/app/.server/`. Follow
 ## Workflow
 
 1. Inject `CacheFactory` from `caching/cache-factory.ts` into injectable
-   classes. Use `getGlobalCache` and `createLocalCache` through that factory;
-   use `getOrSet` from `caching/cache.ts` for async data and the application-owned
-   `GlobalCache` type rather than BentoCache provider types in consumers. Use
-   `createLocalCache` for isolated native memory-only BentoCache stores that
-   preserve class identity with serialization disabled. Cache APIs are async;
-   await their consumers rather than casting drivers to force synchronous access.
-2. Select `mode: 'memory'` for health checks and `mode: 'shared'` for suitable
-   API responses. Shared caches use L1 plus Redis L2 and Pub/Sub when the
-   application Redis singleton already exists, otherwise memory L1 only.
-   Caches never initialize Redis themselves.
+   classes. Use `getGlobalCache` and `createLocalCache` (`{ maxItems, ttl? }`)
+   through that factory; use `getOrSet` from `caching/cache.ts` for async data
+   and the application-owned `GlobalCache` type rather than BentoCache provider
+   types in consumers. Use `createLocalCache` for isolated native memory-only
+   BentoCache stores that preserve class identity with serialization disabled.
+   Cache APIs are async; await their consumers rather than casting drivers to
+   force synchronous access.
+2. Select `mode: 'memory'` for health checks and `mode: 'shared'` for shareable
+   reference/lookup data or public metadata (keep per-user PII and per-client
+   eligibility in session-scoped storage so it clears on logout/regeneration).
+   Shared caches use L1 plus Redis L2 and Pub/Sub when the application Redis
+   singleton already exists, otherwise memory L1 only. Caches never initialize
+   Redis themselves; lazy provider setup runs detached via
+   `runOutsideRequestContext`.
    Prefixes derive from `OTEL_SERVICE_NAME`, `OTEL_ENVIRONMENT` and `BUILD_VERSION`.
    All replicas of a deployment/image must share these values and Redis; never
    use a per-pod instance ID. This version-scoped prefix is only for cache data.
@@ -40,15 +44,28 @@ Applies to `frontend/app/.server/`. Follow
 5. Cache JSON-compatible data. Reconstruct Maps and Effect Options outside the
    cache. Health factories return a success marker, never `undefined`. Preserve
    existing exception contracts with the shared `getOrSet` wrapper.
-6. Normalize every key input that affects the result. Use `cacheKey` to hash
-   original JSON tuples before case normalization, sorting/de-duplicating set-like lists. Include locale
-   or configuration scope when it changes the cached value. Hashing identifiers
-   does not anonymize payloads; do not log request-dependent keys, payloads or
-   raw errors. Cache diagnostics show only explicitly allowlisted static keys
-   in development; all other keys are redacted.
-7. Set TTL per scenario. Grace is opt-in according to freshness requirements;
-   do not serve stale health or eligibility by default. Keep audit and other
-   side effects outside factories so they run on hits.
+6. Pass every input that affects the result in `getOrSet`'s `key`
+   (`CacheKeyInput`); `getOrSet` hashes keys automatically via `cacheKey` (do
+   not pre-wrap keys in `cacheKey(...)` at `getOrSet` call sites):
+   - `string` for a single identifier;
+   - `readonly string[]` for an ordered positional tuple (exact order and
+     duplicates preserved);
+   - `ReadonlySet<string>` for an unordered set of distinct identifiers (sorted
+     before hashing).
+     Include locale or configuration scope when it changes the cached value.
+     Hashing identifiers does not anonymize payloads; do not log
+     request-dependent keys, payloads or raw errors. Cache diagnostics show only
+     explicitly allowlisted static keys in development; all other keys are
+     redacted.
+7. Set `ttl` per scenario (omitting `ttl` translates to no expiry inside
+   `getOrSet`; `0` in `createLocalCache` disables caching). `grace` is opt-in
+   according to freshness requirements; do not serve stale health checks by
+   default. `getOrSet` detaches `grace`-enabled factories via
+   `runOutsideRequestContext` so stale-while-revalidate background refreshes do
+   not retain request `AsyncLocalStorage` or OpenTelemetry context (and
+   re-stamps foreground cold-miss `AppError`s with the caller's
+   `correlationId`) — never read request-scoped ALS inside a `grace` factory.
+   Keep audit and other side effects outside factories so they run on hits.
 8. Test with real caching behavior: equivalent keys hit, different keys miss,
    expiry and factory failures trigger fresh reads, and serialization preserves
    public types. Use the opt-in Redis integration to verify independent pod-like
@@ -74,7 +91,7 @@ class ItemService {
 
   async fetchItem(id: string): Promise<ItemDto> {
     return await getOrSet(this.itemsCache, {
-      key: cacheKey([id]),
+      key: id,
       ttl: secondsToMilliseconds(this.serverConfig.LOOKUP_SVC_ITEM_CACHE_TTL_SECONDS),
       factory: async () => await this.repository.fetchItem(id),
     });
