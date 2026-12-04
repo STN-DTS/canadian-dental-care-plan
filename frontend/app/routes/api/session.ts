@@ -8,11 +8,15 @@ import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_LOCALE } from '~/.server/logging/log-attributes';
+import { csrfMiddleware } from '~/.server/middlewares/csrf';
 import { touchSessionStorage } from '~/.server/routes/data/session-storage';
 import { getApiSessionRedirectToUrl } from '~/.server/utils/api-session-utils';
 import { APP_LOCALES } from '~/utils/locale-utils';
+import { hasMismatchedOrigin, isJsonContentType } from '~/utils/request-utils';
 
 import type { Route } from './+types/session';
+
+export const middleware: Route.MiddlewareFunction[] = [csrfMiddleware];
 
 const API_SESSION_ACTIONS = ['end', 'extend'] as const;
 export type ApiSessionAction = (typeof API_SESSION_ACTIONS)[number];
@@ -29,13 +33,31 @@ export async function action({ context, request, url }: Route.ActionArgs) {
   const sessionId = session.id;
   log.debug('Handling server-side session action', { [ATTR_SESSION_ID]: sessionId });
 
+  if (hasMismatchedOrigin(request, url.origin)) {
+    log.debug('Untrusted session action origin rejected', { [ATTR_SESSION_ID]: sessionId, [ATTR_ERROR_TYPE]: 'untrusted_request_origin' });
+    return new Response('Untrusted request', { status: 403 });
+  }
+
+  if (!isJsonContentType(request)) {
+    log.debug('Invalid session action content type', { [ATTR_SESSION_ID]: sessionId, [ATTR_ERROR_TYPE]: 'invalid_session_action_content_type' });
+    return Response.json({ errors: { body: ['Expected application/json content type.'] } }, { status: 400 });
+  }
+
+  let requestBody: unknown;
+
+  try {
+    requestBody = await request.json();
+  } catch {
+    log.debug('Invalid JSON in session action request', { [ATTR_SESSION_ID]: sessionId, [ATTR_ERROR_TYPE]: 'invalid_session_action_json' });
+    return Response.json({ errors: { body: ['Invalid JSON request body.'] } }, { status: 400 });
+  }
+
   const bodySchema = z.object({
     action: z.enum(API_SESSION_ACTIONS),
     locale: z.enum(APP_LOCALES).optional() satisfies z.ZodType<AppLocale | null | undefined>,
     redirectTo: z.enum(API_SESSION_REDIRECT_TO_OPTIONS).optional(),
   });
 
-  const requestBody = await request.json();
   const parsedBody = bodySchema.safeParse(requestBody);
 
   if (!parsedBody.success) {

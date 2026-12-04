@@ -8,12 +8,13 @@ import { mock } from 'vitest-mock-extended';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import type { AppContext } from '~/.server/context/app-context';
+import { csrfMiddleware } from '~/.server/middlewares/csrf';
 import { touchSessionStorage } from '~/.server/routes/data/session-storage';
 import type { SecurityHandler } from '~/.server/routes/security/security-handler';
 import type { Session } from '~/.server/web/session';
 import type { SessionTimeoutProps } from '~/components/session-timeout';
 import { useClientEnv, useCurrentLanguage } from '~/hooks';
-import { action as apiSessionAction } from '~/routes/api/session';
+import { action as apiSessionAction, middleware as apiSessionMiddleware } from '~/routes/api/session';
 import ProtectedLayoutRoute from '~/routes/protected/layout';
 import PublicLayoutRoute from '~/routes/public/layout';
 import { useApiSession } from '~/utils/api-session-utils';
@@ -99,7 +100,7 @@ describe('layout session timeout dispatch', () => {
   });
 });
 
-describe('/api/session extend action', () => {
+describe('/api/session action and CSRF protection', () => {
   const session = mock<Session>({ id: 'session-a' });
   const securityHandler = mock<SecurityHandler>();
   const appContainer = mock<AppContext['appContainer']>();
@@ -109,15 +110,76 @@ describe('/api/session extend action', () => {
     appContainer.get.calledWith(TYPES.SecurityHandler).mockReturnValue(securityHandler);
   });
 
-  it('touches session storage when extending the session', async () => {
+  it('registers csrfMiddleware on /api/session', () => {
+    expect(apiSessionMiddleware).toEqual([csrfMiddleware]);
+  });
+
+  it('touches session storage when extending the session with matching origin and JSON charset', async () => {
     const context = new RouterContextProvider();
     context.set(appContext, { appContainer, session });
     const url = new URL('https://example.test/api/session');
-    const request = new Request(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'extend' }) });
+    const request = new Request(url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        origin: 'https://example.test',
+      },
+      body: JSON.stringify({ action: 'extend' }),
+    });
 
     const response = await apiSessionAction({ context, request, url, params: {}, pattern: '/api/session' });
 
     expect(response.status).toBe(200);
     expect(touchSessionStorage).toHaveBeenCalledExactlyOnceWith('session-a');
+  });
+
+  it.each(['https://evil.example.test', 'https://sibling.example.test', 'null'])('rejects mismatched Origin %s with 403 before touching or destroying the session', async (origin) => {
+    const context = new RouterContextProvider();
+    context.set(appContext, { appContainer, session });
+    const url = new URL('https://example.test/api/session');
+    const request = new Request(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin },
+      body: JSON.stringify({ action: 'end' }),
+    });
+
+    const response = await apiSessionAction({ context, request, url, params: {}, pattern: '/api/session' });
+
+    expect(response.status).toBe(403);
+    expect(session.destroy).not.toHaveBeenCalled();
+    expect(touchSessionStorage).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, 'text/plain', 'application/x-www-form-urlencoded'])('rejects non-JSON Content-Type %s with 400', async (contentType) => {
+    const context = new RouterContextProvider();
+    context.set(appContext, { appContainer, session });
+    const url = new URL('https://example.test/api/session');
+    const headers = contentType ? { 'content-type': contentType } : undefined;
+    const request = new Request(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ action: 'extend' }),
+    });
+
+    const response = await apiSessionAction({ context, request, url, params: {}, pattern: '/api/session' });
+
+    expect(response.status).toBe(400);
+    expect(touchSessionStorage).not.toHaveBeenCalled();
+  });
+
+  it('rejects malformed JSON bodies with 400 instead of throwing 500', async () => {
+    const context = new RouterContextProvider();
+    context.set(appContext, { appContainer, session });
+    const url = new URL('https://example.test/api/session');
+    const request = new Request(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{invalid-json',
+    });
+
+    const response = await apiSessionAction({ context, request, url, params: {}, pattern: '/api/session' });
+
+    expect(response.status).toBe(400);
+    expect(touchSessionStorage).not.toHaveBeenCalled();
   });
 });
