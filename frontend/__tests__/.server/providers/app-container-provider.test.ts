@@ -6,6 +6,7 @@ import type { MockProxy } from 'vitest-mock-extended';
 import { DefaultAppContainerProvider } from '~/.server/app-container-provider';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
+import { serviceIdentifier } from '~/.server/utils/service-identifier-utils';
 
 describe('DefaultAppContainerProvider', () => {
   let container: Container;
@@ -101,6 +102,23 @@ describe('DefaultAppContainerProvider', () => {
       const result = appContainerProvider.getAll(mockServiceIdentifier);
       expect(result).toHaveLength(0);
       expect(mockLogger.trace).toHaveBeenCalledWith('Getting all required services', { 'cdcp.container.service.name': 'MockService' });
+    });
+  });
+
+  describe('symbol service identifiers', () => {
+    it('logs the symbol description for TYPES-style service identifiers', () => {
+      const symbolId = serviceIdentifier<MockService>('MockSymbolService');
+      container.bind(symbolId).toConstantValue(mockService);
+
+      expect(appContainerProvider.find(symbolId)).toEqual(mockService);
+      expect(appContainerProvider.findAll(symbolId)).toEqual([mockService]);
+      expect(appContainerProvider.get(symbolId)).toEqual(mockService);
+      expect(appContainerProvider.getAll(symbolId)).toEqual([mockService]);
+
+      expect(mockLogger.trace).toHaveBeenNthCalledWith(1, 'Finding optional service', { 'cdcp.container.service.name': 'MockSymbolService' });
+      expect(mockLogger.trace).toHaveBeenNthCalledWith(2, 'Finding all optional services', { 'cdcp.container.service.name': 'MockSymbolService' });
+      expect(mockLogger.trace).toHaveBeenNthCalledWith(3, 'Getting required service', { 'cdcp.container.service.name': 'MockSymbolService' });
+      expect(mockLogger.trace).toHaveBeenNthCalledWith(4, 'Getting all required services', { 'cdcp.container.service.name': 'MockSymbolService' });
     });
   });
 });
