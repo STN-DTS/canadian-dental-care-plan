@@ -10,7 +10,7 @@ import { singleton } from '~/.server/utils/instance-registry';
 import { endpointPathname, stringToRedacted } from '~/.server/utils/zod-utils';
 import { isValidDateTimeString } from '~/utils/date-utils';
 import type { ClientEnv } from '~/utils/env-utils';
-import { clientEnvSchema } from '~/utils/env-utils';
+import { clientEnvSchema, preprocess } from '~/utils/env-utils';
 
 // none, error, warn, info, debug, verbose, all
 const otelLogLevels = new Set(Object.keys(DiagLogLevel).map((key) => key.toLowerCase()));
@@ -376,21 +376,4 @@ export function getClientEnv(): ClientEnv {
 export function mockEnabled(mock: MockName) {
   const { ENABLED_MOCKS } = getEnv();
   return ENABLED_MOCKS.includes(mock);
-}
-
-/**
- * Preprocesses validation input.
- *
- * This function takes a record and returns a new record with empty string
- * values replaced with undefined. This is useful for handling optional
- * environment variables that may not be set.
- *
- * @param data - The record to be preprocessed.
- * @returns A new record with empty string values replaced with undefined.
- */
-export function preprocess<K extends string | number | symbol, T>(data: Record<K, T>): Record<K, T | undefined> {
-  const processedEntries = Object.entries(data) //
-    .map(([key, val]) => [key, val === '' ? undefined : val]);
-
-  return Object.fromEntries(processedEntries);
 }

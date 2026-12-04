@@ -1,9 +1,12 @@
 import { Redacted } from 'effect';
+import { Container } from 'inversify';
 import { generateKeyPairSync } from 'node:crypto';
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getEnv } from '~/.server/utils/env-utils';
-import { deleteSingleton } from '~/.server/utils/instance-registry';
+import { TYPES } from '~/.server/constants';
+import { createConfigsContainerModule } from '~/.server/container-modules/configs-container-module';
+import { getClientEnv, getEnv } from '~/.server/utils/env-utils';
+import { deleteSingleton, hasSingleton } from '~/.server/utils/instance-registry';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -226,6 +229,29 @@ describe('getEnv secret values', () => {
     configureDefault();
     vi.stubEnv('INTEROP_DOCUMENT_UPLOAD_OAUTH_ISSUER', issuer);
     expect(() => getEnv()).toThrow('Invalid application configuration');
+  });
+});
+
+describe('createConfigsContainerModule', () => {
+  beforeEach(() => {
+    deleteSingleton('clientEnv');
+  });
+
+  afterEach(() => {
+    deleteSingleton('clientEnv');
+    vi.unstubAllEnvs();
+  });
+
+  it('resolves ClientConfig through the cached server getClientEnv singleton and ignores blank optional URLs', () => {
+    vi.stubEnv('ADOBE_ANALYTICS_SRC', '');
+    const container = new Container();
+    container.load(createConfigsContainerModule());
+
+    const clientConfig = container.get(TYPES.ClientConfig);
+
+    expect(hasSingleton('clientEnv')).toBe(true);
+    expect(clientConfig).toBe(getClientEnv());
+    expect(clientConfig.ADOBE_ANALYTICS_SRC).toBeUndefined();
   });
 });
 
