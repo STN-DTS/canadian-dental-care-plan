@@ -60,12 +60,8 @@ Applies to `frontend/app/.server/`. Follow
 7. Set `ttl` per scenario (omitting `ttl` translates to no expiry inside
    `getOrSet`; `0` in `createLocalCache` disables caching). `grace` is opt-in
    according to freshness requirements; do not serve stale health checks by
-   default. `getOrSet` detaches `grace`-enabled factories via
-   `runOutsideRequestContext` so stale-while-revalidate background refreshes do
-   not retain request `AsyncLocalStorage` or OpenTelemetry context (and
-   re-stamps foreground cold-miss `AppError`s with the caller's
-   `correlationId`) — never read request-scoped ALS inside a `grace` factory.
-   Keep audit and other side effects outside factories so they run on hits.
+   default. Keep audit and other side effects outside factories so they run on
+   hits.
 8. Test with real caching behavior: equivalent keys hit, different keys miss,
    expiry and factory failures trigger fresh reads, and serialization preserves
    public types. Use the opt-in Redis integration to verify independent pod-like

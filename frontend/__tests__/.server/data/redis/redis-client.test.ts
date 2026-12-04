@@ -1,3 +1,8 @@
+import { RouterContextProvider } from 'react-router';
+
+import { context, propagation, trace } from '@opentelemetry/api';
+import { NodeSDK } from '@opentelemetry/sdk-node';
+import { Option } from 'effect';
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -29,6 +34,7 @@ vi.mock('~/.server/utils/env-utils', () => ({
 }));
 
 import { closeRedisClient, getRedisClient } from '~/.server/data/redis/redis-client';
+import { contextStorageMiddleware, findContext } from '~/.server/middlewares/context-storage';
 import { getEnv } from '~/.server/utils/env-utils';
 import { deleteSingleton, hasSingleton } from '~/.server/utils/instance-registry';
 
@@ -118,5 +124,61 @@ describe('redis-client', () => {
   it('is a no-op when closeRedisClient is called before any client is created', async () => {
     await expect(closeRedisClient()).resolves.toBeUndefined();
     expect(hasSingleton('redisClient')).toBe(false);
+  });
+
+  it('detaches lazy client creation and connect() from the triggering request ALS and active OTel span', async () => {
+    const sdk = new NodeSDK({ autoDetectResources: false, spanProcessors: [], logRecordProcessors: [], metricReaders: [] });
+    sdk.start();
+
+    let createHadContext: boolean | undefined;
+    let createSpan: ReturnType<typeof trace.getActiveSpan>;
+    let connectHadContext: boolean | undefined;
+    let connectSpan: ReturnType<typeof trace.getActiveSpan>;
+
+    const fakeClient = createFakeClient();
+    fakeClient.connect.mockImplementation(async function (this: { isOpen: boolean }) {
+      connectHadContext = Option.isSome(findContext());
+      connectSpan = trace.getActiveSpan();
+      this.isOpen = true;
+      await Promise.resolve();
+    });
+    createClientMock.mockImplementation(() => {
+      createHadContext = Option.isSome(findContext());
+      createSpan = trace.getActiveSpan();
+      return fakeClient;
+    });
+    vi.mocked(getEnv, { partial: true }).mockReturnValue({
+      REDIS_STANDALONE_HOST: 'localhost',
+      REDIS_STANDALONE_PORT: 6379,
+      REDIS_COMMAND_TIMEOUT_SECONDS: 5,
+    });
+
+    const routerContext = new RouterContextProvider();
+    const url = new URL('https://example.test/api/health');
+
+    try {
+      await contextStorageMiddleware({ context: routerContext, request: new Request(url), url, params: {}, pattern: '/api/health' }, async () => {
+        return await trace.getTracer('redis-client-test').startActiveSpan('health.request', async (span) => {
+          try {
+            await getRedisClient();
+            expect(Option.getOrUndefined(findContext())).toBe(routerContext);
+            expect(trace.getActiveSpan()).toBe(span);
+            return new Response(null);
+          } finally {
+            span.end();
+          }
+        });
+      });
+
+      expect(createHadContext).toBe(false);
+      expect(createSpan).toBeUndefined();
+      expect(connectHadContext).toBe(false);
+      expect(connectSpan).toBeUndefined();
+    } finally {
+      await sdk.shutdown();
+      trace.disable();
+      context.disable();
+      propagation.disable();
+    }
   });
 });

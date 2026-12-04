@@ -3,11 +3,6 @@ import type { Brand } from 'effect';
 import { String as Str } from 'effect';
 import { createHash } from 'node:crypto';
 
-import { getCorrelationId } from '~/.server/context/correlation-context';
-import { runOutsideRequestContext } from '~/.server/middlewares/context-storage';
-import { createAppError } from '~/.server/utils/error-utils';
-import { isAppError } from '~/errors/app-error';
-
 /**
  * Supported cache key inputs for {@link cacheKey} and {@link getOrSet}:
  * - `string`: single identifier (hashes identically to a 1-element array or set)
@@ -76,36 +71,17 @@ export function cacheKey(input: CacheKeyInput): string {
  */
 export async function getOrSet<T>(cache: Pick<GlobalCache, 'getOrSet'>, options: CacheGetOrSetOptions<T>): Promise<T> {
   const key = cacheKey(options.key);
-  const hasGrace = options.grace !== undefined && options.grace !== 0;
-  // Detach grace-enabled factories so stale-while-revalidate background refreshes
-  // do not inherit or retain the triggering request's ALS/OTel context.
   const cacheOptions: CacheProviderGetOrSetOptions<T> = {
     ...options,
     key,
     ttl: options.ttl ?? null,
-    ...(hasGrace ? { factory: async () => await runOutsideRequestContext(options.factory) } : {}),
   };
 
   try {
     return await cache.getOrSet(cacheOptions);
   } catch (error) {
     if (error instanceof errors.E_FACTORY_ERROR) {
-      const cause: unknown = error.cause;
-
-      if (hasGrace && isAppError(cause) && cause.correlationId === '') {
-        const correlationId = getCorrelationId();
-
-        if (correlationId) {
-          throw createAppError(cause.message, cause.errorCode, {
-            cause: cause.cause,
-            correlationId,
-            httpStatusCode: cause.httpStatusCode,
-            meta: cause.meta,
-          });
-        }
-      }
-
-      throw cause;
+      throw error.cause;
     }
 
     throw error;

@@ -1,10 +1,7 @@
-import { RouterContextProvider } from 'react-router';
-
 import { SpanKind, SpanStatusCode, context, propagation, trace } from '@opentelemetry/api';
-import { isTracingSuppressed, suppressTracing } from '@opentelemetry/core';
+import { isTracingSuppressed } from '@opentelemetry/core';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
-import { Option } from 'effect';
 import { Container } from 'inversify';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -17,7 +14,6 @@ import { DefaultHttpClient } from '~/.server/http/http-client';
 import { closeProxyAgents } from '~/.server/http/http-proxy';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
-import { contextStorageMiddleware, findContext } from '~/.server/middlewares/context-storage';
 import type { InstrumentationService } from '~/.server/observability';
 import { hasSingleton, singleton } from '~/.server/utils/instance-registry';
 import { AppError } from '~/errors/app-error';
@@ -660,10 +656,7 @@ describe('DefaultHttpClient', () => {
       expect(hasSingleton('httpProxyAgents')).toBe(false);
     });
 
-    it('routes proxy requests through the cached ProxyAgent detached from request ALS and active OTel span', async () => {
-      const sdk = new NodeSDK({ autoDetectResources: false, spanProcessors: [], logRecordProcessors: [], metricReaders: [] });
-      sdk.start();
-
+    it('routes proxy requests through the cached ProxyAgent', async () => {
       const proxiedUrls: string[] = [];
       const proxyServer = createServer((req, res) => {
         proxiedUrls.push(req.url ?? '');
@@ -683,52 +676,19 @@ describe('DefaultHttpClient', () => {
 
         const cachedAgent = [...singleton('httpProxyAgents').values()][0];
         expect(cachedAgent).toBeDefined();
+        const dispatchSpy = vi.spyOn(cachedAgent!, 'dispatch');
 
-        let contextDuringDispatch: Option.Option<Readonly<RouterContextProvider>> | undefined;
-        let suppressedDuringDispatch: boolean | undefined;
-        let spanDuringDispatch: ReturnType<typeof trace.getActiveSpan>;
-        const originalDispatch = cachedAgent!.dispatch.bind(cachedAgent);
-        vi.spyOn(cachedAgent!, 'dispatch').mockImplementation((options, handler) => {
-          contextDuringDispatch = findContext();
-          suppressedDuringDispatch = isTracingSuppressed(context.active());
-          spanDuringDispatch = trace.getActiveSpan();
-          return originalDispatch(options, handler);
-        });
+        const response = await proxyFetch('http://upstream.example.test/resource');
 
-        const routerContext = new RouterContextProvider();
-        const request = new globalThis.Request('https://app.example.test/en');
-        const url = new URL(request.url);
-
-        await contextStorageMiddleware({ context: routerContext, request, url, params: {}, pattern: '/' }, async () => {
-          return await trace.getTracer('http-client-proxy-test').startActiveSpan('inbound.request', async (span) => {
-            try {
-              const response = await context.with(suppressTracing(context.active()), async () => await proxyFetch('http://upstream.example.test/resource'));
-
-              expect(response.status).toBe(200);
-              expect(await response.text()).toBe('proxied-ok');
-              expect(Option.getOrUndefined(findContext())).toBe(routerContext);
-              expect(trace.getActiveSpan()).toBe(span);
-              return new globalThis.Response(null);
-            } finally {
-              span.end();
-            }
-          });
-        });
-
+        expect(response.status).toBe(200);
+        expect(await response.text()).toBe('proxied-ok');
+        expect(dispatchSpy).toHaveBeenCalledOnce();
         expect(proxiedUrls).toEqual(['http://upstream.example.test/resource']);
-        expect(contextDuringDispatch).toBeDefined();
-        expect(Option.isNone(contextDuringDispatch!)).toBe(true);
-        expect(suppressedDuringDispatch).toBe(true);
-        expect(spanDuringDispatch).toBeUndefined();
       } finally {
         await closeProxyAgents();
         await new Promise<void>((resolve) => {
           proxyServer.close(() => resolve());
         });
-        await sdk.shutdown();
-        trace.disable();
-        context.disable();
-        propagation.disable();
       }
     });
   });

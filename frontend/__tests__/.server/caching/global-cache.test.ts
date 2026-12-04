@@ -371,66 +371,55 @@ describe('globalCache', () => {
     expect(hasSingleton('globalCacheRegistry')).toBe(false);
   });
 
-  it('detaches grace background refreshes from request context while preserving foreground AppError correlationId', async () => {
+  it('preserves request context and original AppError on foreground cold misses with grace enabled', async () => {
     vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z') });
     const logger = mock<Logger>();
     const cache = await createCacheProvider('CLIENT_FRIENDLY_STATUS_SERVICE_ALL', 2, 'TEST', logger);
-    const observations: Array<{ hasContext: boolean; correlationId: string }> = [];
     const url = new URL('https://localhost:3000/en/status');
     const context = new RouterContextProvider();
     context.set(correlationIdContext, 'corr-grace-a');
 
     try {
       await contextStorageMiddleware({ context, params: {}, request: new Request(url), url, pattern: '' }, async () => {
+        let thrownError: unknown;
         await expect(
           getOrSet(cache, {
             key: 'cold-failure',
             ttl: 1000,
             grace: '1h',
             factory: () => {
-              throwAppError('Cold failure', ErrorCodes.API_REFDATA_CLIENT_FRIENDLY_STATUS_LIST_FAILED);
+              try {
+                throwAppError('Cold failure', ErrorCodes.API_REFDATA_CLIENT_FRIENDLY_STATUS_LIST_FAILED);
+              } catch (error) {
+                thrownError = error;
+                throw error;
+              }
             },
           }),
-        ).rejects.toMatchObject({
+        ).rejects.toSatisfy((error: unknown) => error === thrownError);
+
+        expect(thrownError).toMatchObject({
           errorCode: ErrorCodes.API_REFDATA_CLIENT_FRIENDLY_STATUS_LIST_FAILED,
           correlationId: 'corr-grace-a',
         });
 
+        let observedContext = false;
+        let observedCorrelationId = '';
         await getOrSet(cache, {
           key: 'status-list',
           ttl: 1000,
           grace: '1h',
           factory: () => {
-            observations.push({ hasContext: Option.isSome(findContext()), correlationId: getCorrelationId() });
+            observedContext = Option.isSome(findContext());
+            observedCorrelationId = getCorrelationId();
             return 'v1';
           },
         });
 
-        await vi.advanceTimersByTimeAsync(1001);
-
-        const stale = await getOrSet(cache, {
-          key: 'status-list',
-          ttl: 1000,
-          grace: '1h',
-          factory: async () => {
-            await Promise.resolve();
-            observations.push({ hasContext: Option.isSome(findContext()), correlationId: getCorrelationId() });
-            return 'v2';
-          },
-        });
-
-        expect(stale).toBe('v1');
+        expect(observedContext).toBe(true);
+        expect(observedCorrelationId).toBe('corr-grace-a');
         return new Response(null, { status: 200 });
       });
-
-      await vi.advanceTimersByTimeAsync(0);
-      await Promise.resolve();
-
-      expect(observations).toEqual([
-        { hasContext: false, correlationId: '' },
-        { hasContext: false, correlationId: '' },
-      ]);
-      expect(await cache.get({ key: cacheKey('status-list') })).toBe('v2');
     } finally {
       await cache.disconnect();
       vi.useRealTimers();

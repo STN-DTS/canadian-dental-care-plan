@@ -51,10 +51,9 @@ Use `runOutsideRequestContext(fn)` from [`context-storage.ts`](../../app/.server
 
 - **Use it for:**
   - Fire-and-forget background refreshes (for example, `AppIdentityTokenCache.refreshInBackground`).
-  - Stale-while-revalidate background cache refreshes (handled automatically by `getOrSet()` in [`cache.ts`](../../app/.server/caching/cache.ts) when `grace` is enabled).
-  - Lazy process-wide resource initialization triggered by the first request (for example, `GlobalCacheRegistry` creating `NodeRedisBus` Pub/Sub sockets and reconnect timers in [`global-cache.ts`](../../app/.server/caching/global-cache.ts)).
+  - Lazy process-lifetime resource initialization triggered by a request (for example, `GlobalCacheRegistry` creating `NodeRedisBus` Pub/Sub sockets and reconnect timers in [`global-cache.ts`](../../app/.server/caching/global-cache.ts), and lazy `getRedisClient()` connection setup in [`redis-client.ts`](../../app/.server/data/redis/redis-client.ts)).
 - **Do not use it for:**
-  - Foreground work awaited by the current request (such as normal loaders, actions, repositories, or cold cache misses without `grace`). Those should stay attached so spans, `correlationId`, audit actors, and user log attributes belong to the active request.
+  - Foreground work awaited by the current request (such as normal loaders, actions, repositories, outbound HTTP requests, or cache cold misses). Those should stay attached so spans, `traceparent`, `correlationId`, audit actors, and user log attributes belong to the active request.
   - Code that reads request-scoped getters (`getContext()`, `getSessionStorages()`, `getUser()`, `getUrl()`) — those throw `PLT-CTX-0001` inside a detached scope, and optional getters (`findContext()`, `findUser()`, `getCorrelationId()`) return empty values.
 
 `runOutsideRequestContext` uses `contextStorage.exit()` and `otelContext.with(ROOT_CONTEXT, fn)` at call time rather than a module-load `AsyncLocalStorage.snapshot()`, because Vite's dev `ssrLoadModule` loads server modules inside the first HTTP request's active OpenTelemetry span.

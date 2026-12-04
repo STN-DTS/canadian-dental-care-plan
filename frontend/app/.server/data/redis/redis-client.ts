@@ -8,6 +8,7 @@ import type { ServerConfig } from '~/.server/configs';
 import { redisErrorType } from '~/.server/data/redis/redis-error-type';
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_ERROR_CODE, ATTR_CDCP_RETRY_COUNT, ATTR_CDCP_RETRY_DELAY_MS } from '~/.server/logging/log-attributes';
+import { runOutsideRequestContext } from '~/.server/middlewares/context-storage';
 import { getEnv } from '~/.server/utils/env-utils';
 import { deleteSingleton, hasSingleton, singleton } from '~/.server/utils/instance-registry';
 import { operationalErrorCode } from '~/instrumentation/operational-error-type';
@@ -16,32 +17,36 @@ export type RedisClient = RedisClientType | RedisSentinelType;
 
 /**
  * Retrieves the singleton Redis client instance.
- * Chooses between standalone or sentinel configuration based on environment variables.
- * Ensures only one Redis client is created and reused throughout the application's lifecycle.
+ * Chooses between standalone or sentinel configuration based on environment variables
+ * and runs lazy client creation and connection detached via {@link runOutsideRequestContext}
+ * so long-lived sockets, event listeners, and Sentinel timers do not capture a request's
+ * `AsyncLocalStorage` or OpenTelemetry context.
  *
  * @returns The connected Redis client instance.
  */
 export async function getRedisClient(): Promise<RedisClient> {
-  const log = createLogger('redis-client/getRedisClient');
-  const client = singleton('redisClient', () => {
-    const serverConfig = getEnv();
+  return await runOutsideRequestContext(async () => {
+    const log = createLogger('redis-client/getRedisClient');
+    const client = singleton('redisClient', () => {
+      const serverConfig = getEnv();
 
-    if (serverConfig.REDIS_SENTINEL_NAME) {
-      log.info('Using Redis Sentinel configuration');
-      return createRedisSentinelClient(serverConfig);
+      if (serverConfig.REDIS_SENTINEL_NAME) {
+        log.info('Using Redis Sentinel configuration');
+        return createRedisSentinelClient(serverConfig);
+      }
+
+      log.info('Using standalone Redis configuration');
+      return createRedisClient(serverConfig);
+    });
+
+    if (!client.isOpen) {
+      log.debug('Connecting to Redis...');
+      await client.connect();
+      log.info('Redis client connected');
     }
 
-    log.info('Using standalone Redis configuration');
-    return createRedisClient(serverConfig);
+    return client;
   });
-
-  if (!client.isOpen) {
-    log.debug('Connecting to Redis...');
-    await client.connect();
-    log.info('Redis client connected');
-  }
-
-  return client;
 }
 
 /**
