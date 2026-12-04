@@ -21,6 +21,8 @@ import { contextStorageMiddleware } from '~/.server/middlewares/context-storage'
 import { AppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
 
+import { createTestCacheFactory } from '../caching/fixtures/test-cache-factory';
+
 const logger = vi.hoisted(() => ({ trace: vi.fn(), debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), fatal: vi.fn() }));
 
 vi.mock(import('~/.server/logging'), async (importOriginal) => ({
@@ -51,6 +53,7 @@ const providerJwk = { ...(await exportJWK(providerKeys.publicKey)), kid: 'provid
 type OidcServerConfig = Pick<ServerConfig, 'HTTP_PROXY_URL'> & {
   AUTH_PROVIDER: 'oidc';
   AUTH_OIDC_ISSUER_URL: string;
+  AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: number;
   AUTH_OIDC_CLIENT_ID: string;
   AUTH_OIDC_REDIRECT_URI: string;
   AUTH_JWT_PRIVATE_KEY: Redacted.Redacted<string>;
@@ -65,6 +68,7 @@ function createConfig(overrides: Partial<OidcServerConfig> = {}): OpenIdServiceC
     HTTP_PROXY_URL: proxyUrl,
     AUTH_PROVIDER: 'oidc',
     AUTH_OIDC_ISSUER_URL: issuer,
+    AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 0,
     AUTH_OIDC_CLIENT_ID: clientId,
     AUTH_OIDC_REDIRECT_URI: redirectUri,
     AUTH_JWT_PRIVATE_KEY: Redacted.make(clientKeys.privateKey),
@@ -207,7 +211,7 @@ describe('DefaultOpenIdService', () => {
   });
 
   function createService(overrides: Partial<OidcServerConfig> = {}) {
-    return new DefaultOpenIdService(createConfig(overrides), httpClient);
+    return new DefaultOpenIdService(createConfig(overrides), httpClient, createTestCacheFactory());
   }
 
   async function startSignin(service: DefaultOpenIdService) {
@@ -247,7 +251,7 @@ describe('DefaultOpenIdService', () => {
     });
 
     it('creates fresh correlation values for each attempt', async () => {
-      const service = createService();
+      const service = createService({ AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 10 });
       const first = await service.generateSigninRequest(redirectUri);
       const second = await service.generateSigninRequest(redirectUri);
 
@@ -277,14 +281,45 @@ describe('DefaultOpenIdService', () => {
       expect(logger.error).not.toHaveBeenCalled();
     });
 
+    it('does not cache discovery by default', async () => {
+      const service = createService();
+      await service.generateSigninRequest(redirectUri);
+      provider.discovery = () => new Response('unavailable', { status: 503 });
+
+      await expect(service.generateSigninRequest(redirectUri)).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED });
+    });
+
+    it('reuses discovery only until the configured TTL and does not cache failures', async () => {
+      vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z') });
+      const service = createService({ AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 10 });
+      const discovery = provider.discovery;
+      await service.generateSigninRequest(redirectUri);
+      provider.discovery = () => new Response('unavailable', { status: 503 });
+
+      await vi.advanceTimersByTimeAsync(9999);
+      await expect(service.generateSigninRequest(redirectUri)).resolves.toMatchObject({ authUrl: expect.any(URL) });
+      expect(httpClient.instrumentedFetch).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(2);
+      await expect(service.generateSigninRequest(redirectUri)).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED });
+
+      provider.discovery = discovery;
+      await expect(service.generateSigninRequest(redirectUri)).resolves.toMatchObject({ authUrl: expect.any(URL) });
+      expect(httpClient.instrumentedFetch).toHaveBeenCalledTimes(3);
+    });
+
     it.each([
       ['is missing', undefined, 'OAUTH_MISSING_SERVER_METADATA'],
       ['is not HTTPS', 'http://isams.example.test/oauth2/authorize', 'OAUTH_HTTP_REQUEST_FORBIDDEN'],
     ])('fails as a discovery error when the authorization endpoint %s', async (_label, endpoint, reason) => {
-      const metadata = (await provider.discovery().json()) as Record<string, unknown>;
+      const discovery = provider.discovery;
+      const metadata = (await discovery().json()) as Record<string, unknown>;
+      const service = createService({ AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 10 });
       provider.discovery = () => Response.json({ ...metadata, authorization_endpoint: endpoint });
 
-      await expect(createService().generateSigninRequest(redirectUri)).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED, httpStatusCode: 502, meta: { reason } });
+      await expect(service.generateSigninRequest(redirectUri)).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED, httpStatusCode: 502, meta: { reason } });
+      provider.discovery = discovery;
+      await expect(service.generateSigninRequest(redirectUri)).resolves.toMatchObject({ authUrl: expect.any(URL) });
     });
 
     it.each([
@@ -308,8 +343,9 @@ describe('DefaultOpenIdService', () => {
 
   describe('handleCallback', () => {
     it('returns a verified connectivity and UserInfo result without tokens or claims', async () => {
-      const service = createService();
+      const service = createService({ AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 10 });
       const request = await startSignin(service);
+      provider.discovery = () => new Response('unavailable', { status: 503 });
 
       const result = await service.handleCallback(callbackArgs(request));
 

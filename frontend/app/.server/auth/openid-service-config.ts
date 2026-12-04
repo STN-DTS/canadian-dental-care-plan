@@ -16,6 +16,7 @@ type OpenIdServiceConfig_ServerConfig = Pick<ServerConfig, 'HTTP_PROXY_URL'> & A
 export class OpenIdServiceConfig {
   readonly clientAssertionAudience: 'token-endpoint' | 'issuer';
   readonly clientId: string;
+  readonly discoveryCacheTtlMs: number;
   readonly encryptionPrivateKey: Redacted.Redacted<string>;
   readonly httpProxyUrl?: string;
   readonly issuer: URL;
@@ -32,6 +33,7 @@ export class OpenIdServiceConfig {
 
     this.clientAssertionAudience = serverConfig.AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE;
     this.clientId = serverConfig.AUTH_OIDC_CLIENT_ID;
+    this.discoveryCacheTtlMs = 1000 * serverConfig.AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS;
     this.encryptionPrivateKey = serverConfig.AUTH_OIDC_ENCRYPTION_PRIVATE_KEY;
     this.httpProxyUrl = serverConfig.HTTP_PROXY_URL;
     this.issuer = new URL(serverConfig.AUTH_OIDC_ISSUER_URL);

@@ -26,6 +26,8 @@ import type { OpenIdServiceConfig } from '~/.server/auth/openid-service-config';
 import { decryptAndParseOpenIdUserInfo } from '~/.server/auth/openid-userinfo';
 import { hasIloa2VerifiedClaims } from '~/.server/auth/openid-userinfo-schema';
 import type { OpenIdUserInfoClaims } from '~/.server/auth/openid-userinfo-schema';
+import type { CacheFactory } from '~/.server/caching/cache-factory';
+import type { LocalCache } from '~/.server/caching/local-cache';
 import { TYPES } from '~/.server/constants';
 import type { HttpClient } from '~/.server/http';
 import { createLogger } from '~/.server/logging';
@@ -67,6 +69,8 @@ const UNDICI_TIMEOUT_CODES = new Set(['UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_CONNEC
 /** Library failures meaning the token response, including the ID token signature and claims, failed validation. */
 const VALIDATION_ERROR_CODES = new Set(['OAUTH_INVALID_RESPONSE', 'OAUTH_JSON_ATTRIBUTE_COMPARISON_FAILED', 'OAUTH_JWT_CLAIM_COMPARISON_FAILED', 'OAUTH_JWT_TIMESTAMP_CHECK_FAILED', 'OAUTH_KEY_SELECTION_FAILED', 'OAUTH_PARSE_ERROR']);
 
+type DiscoveredConfiguration = { configuration: Configuration; userinfoEndpoint: string };
+
 /**
  * iSAMS OIDC connectivity and encrypted UserInfo proof: authorization code flow with PKCE (S256), `private_key_jwt`
  * (RS256) client authentication (`-sig`), and encrypted `/oauth2/userinfo` JWE decryption (`-enc`).
@@ -77,19 +81,21 @@ const VALIDATION_ERROR_CODES = new Set(['OAUTH_INVALID_RESPONSE', 'OAUTH_JSON_AT
 export class DefaultOpenIdService implements AuthService {
   private readonly config: OpenIdServiceConfig;
   private readonly httpClient: HttpClient;
+  private readonly discoveryCache: LocalCache<DiscoveredConfiguration>;
   private signingKey?: Promise<CryptoKey>;
   private encryptionKey?: KeyObject;
 
-  constructor(@inject(TYPES.OpenIdServiceConfig) config: OpenIdServiceConfig, @inject(TYPES.HttpClient) httpClient: HttpClient) {
+  constructor(@inject(TYPES.OpenIdServiceConfig) config: OpenIdServiceConfig, @inject(TYPES.HttpClient) httpClient: HttpClient, @inject(TYPES.CacheFactory) cacheFactory: CacheFactory) {
     this.config = config;
     this.httpClient = httpClient;
+    this.discoveryCache = cacheFactory.createLocalCache({ maxItems: 1, ttlMilliseconds: config.discoveryCacheTtlMs });
   }
 
   @Traced()
   async generateSigninRequest(redirectUri: string): Promise<SigninRequest> {
     log.debug('Generating OIDC connectivity sign-in request');
     this.assertRegisteredRedirectUri(redirectUri);
-    const { configuration } = await this.discover();
+    const { configuration } = await this.getConfiguration();
 
     const state = randomState();
     const nonce = randomNonce();
@@ -108,6 +114,7 @@ export class DefaultOpenIdService implements AuthService {
       });
     } catch (error) {
       // A missing or non-HTTPS authorization_endpoint in the discovered metadata.
+      await this.discoveryCache.clear();
       throw discoveryError(libraryErrorType(error));
     }
 
@@ -148,7 +155,7 @@ export class DefaultOpenIdService implements AuthService {
       throw callbackInvalidError('authorization_code_missing_or_duplicated');
     }
 
-    const { configuration, userinfoEndpoint } = await this.discover();
+    const { configuration, userinfoEndpoint } = await this.getConfiguration();
 
     // Rebuilt from the registered URI so the token request sends exactly the redirect_uri used at authorization.
     const currentUrl = new URL(redirectUri);
@@ -201,11 +208,12 @@ export class DefaultOpenIdService implements AuthService {
     }
   }
 
-  /**
-   * Discovers the issuer's endpoints and binds `private_key_jwt` client authentication, with ID token signature
-   * checks enabled. Not cached, so every attempt proves discovery is reachable.
-   */
-  private async discover(): Promise<{ configuration: Configuration; userinfoEndpoint: string }> {
+  private async getConfiguration(): Promise<DiscoveredConfiguration> {
+    return await this.discoveryCache.getOrSet(this.config.issuer.href, async () => await this.discover());
+  }
+
+  /** Discovers the issuer's endpoints and binds `private_key_jwt`, with ID token signature checks enabled. */
+  private async discover(): Promise<DiscoveredConfiguration> {
     const { clientAssertionAudience, clientId, issuer, privateKeyId } = this.config;
     const key = await this.getSigningKey();
     let audience: string | undefined;

@@ -223,6 +223,7 @@ describe('RaoidcServiceConfig', () => {
         new RaoidcServiceConfig({
           AUTH_PROVIDER: 'oidc',
           AUTH_OIDC_ISSUER_URL: 'https://isams.example.test/oauth2',
+          AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 0,
           AUTH_OIDC_CLIENT_ID: 'client',
           AUTH_OIDC_REDIRECT_URI: 'https://cdcp.example.test/auth/callback/oidc',
           AUTH_JWT_PRIVATE_KEY: Redacted.make('private-key'),

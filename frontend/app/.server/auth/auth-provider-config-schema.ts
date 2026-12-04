@@ -42,6 +42,7 @@ const oidcAuthProviderConfigSchema = z.object({
     .string()
     .trim()
     .refine((val) => Result.isSuccess(validateOAuthIssuer(val)), { error: 'Invalid OIDC issuer URL' }),
+  AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: z.coerce.number().int().nonnegative().max(600).default(0),
   AUTH_OIDC_CLIENT_ID: z.string().trim().nonempty(),
 
   /** The exact redirect URI registered with the provider; sent unchanged at authorization and token exchange. */

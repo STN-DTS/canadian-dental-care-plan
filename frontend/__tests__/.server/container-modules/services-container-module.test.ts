@@ -23,6 +23,7 @@ function createContainer(authProvider: AuthProvider) {
     AUTH_JWT_PRIVATE_KEY: Redacted.make('private-key'),
     AUTH_LOGOUT_REDIRECT_URL: 'https://auth.example.test/logout',
     AUTH_OIDC_ISSUER_URL: 'https://isams.example.test/oauth2',
+    AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 0,
     AUTH_OIDC_CLIENT_ID: 'cdcp-isams-client',
     AUTH_OIDC_REDIRECT_URI: 'https://cdcp.example.test/auth/callback/oidc',
     AUTH_OIDC_PRIVATE_KEY_ID: 'cdcp-isams-test-sig',

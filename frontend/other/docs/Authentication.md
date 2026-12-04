@@ -50,6 +50,10 @@ refresh and logout are follow-up work.
   nonce and PKCE verifier in the server-side session, and redirects with an S256
   challenge, the configured scopes (`AUTH_OIDC_SCOPE`), and the registered
   redirect URI.
+- Discovery runs live on login and callback by default. To reuse discovery
+  between requests in the same process, set a positive
+  `AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS`. The cache holds the provider
+  configuration, not user tokens or claims.
 - `/auth/callback/oidc` checks the state, exchanges the code with the original
   verifier and an RS256 `private_key_jwt` client assertion (signed with
   `AUTH_JWT_PRIVATE_KEY` / `-sig`), validates the ID token's signature, issuer,
@@ -68,16 +72,17 @@ refresh and logout are follow-up work.
 - Failures return the error code and correlation ID only. Logs record a bounded
   reason, never tokens, codes, verifiers, keys, claims or provider text.
 
-| Setting                               | Description                                                                                      |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `AUTH_OIDC_ISSUER_URL`                | HTTPS issuer identifier; endpoints come from its discovery document.                             |
-| `AUTH_OIDC_CLIENT_ID`                 | Client ID from the iSAMS registration.                                                           |
-| `AUTH_OIDC_REDIRECT_URI`              | Exact registered redirect URI ending in `/auth/callback/oidc`; HTTPS except loopback.            |
-| `AUTH_JWT_PRIVATE_KEY`                | RSA (2048-bit or larger) signing key (`-sig`) registered for `private_key_jwt`; from secrets.    |
-| `AUTH_OIDC_PRIVATE_KEY_ID`            | `kid` of the registered signing key (`-sig`).                                                    |
-| `AUTH_OIDC_ENCRYPTION_PRIVATE_KEY`    | Separate RSA (2048-bit or larger) encryption key (`-enc`) for `/oauth2/userinfo` JWE decryption. |
-| `AUTH_OIDC_SCOPE`                     | Space-delimited OAuth scopes including `openid` (default: `openid profile email`).               |
-| `AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE` | `token-endpoint` (default) or `issuer`; confirm against the registration.                        |
+| Setting                                 | Description                                                                                      |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `AUTH_OIDC_ISSUER_URL`                  | HTTPS issuer identifier; endpoints come from its discovery document.                             |
+| `AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS` | Lifetime of cached discovery configuration, from 0 to 600 seconds. Default: 0 (uncached).        |
+| `AUTH_OIDC_CLIENT_ID`                   | Client ID from the iSAMS registration.                                                           |
+| `AUTH_OIDC_REDIRECT_URI`                | Exact registered redirect URI ending in `/auth/callback/oidc`; HTTPS except loopback.            |
+| `AUTH_JWT_PRIVATE_KEY`                  | RSA (2048-bit or larger) signing key (`-sig`) registered for `private_key_jwt`; from secrets.    |
+| `AUTH_OIDC_PRIVATE_KEY_ID`              | `kid` of the registered signing key (`-sig`).                                                    |
+| `AUTH_OIDC_ENCRYPTION_PRIVATE_KEY`      | Separate RSA (2048-bit or larger) encryption key (`-enc`) for `/oauth2/userinfo` JWE decryption. |
+| `AUTH_OIDC_SCOPE`                       | Space-delimited OAuth scopes including `openid` (default: `openid profile email`).               |
+| `AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE`   | `token-endpoint` (default) or `issuer`; confirm against the registration.                        |
 
 ## Authentication routes
 

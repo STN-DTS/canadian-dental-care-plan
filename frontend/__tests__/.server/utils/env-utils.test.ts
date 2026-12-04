@@ -320,6 +320,7 @@ describe('getEnv auth provider', () => {
     expect(env).toMatchObject({
       AUTH_PROVIDER: 'oidc',
       AUTH_OIDC_ISSUER_URL: 'https://isams.example.test/oauth2',
+      AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 0,
       AUTH_OIDC_CLIENT_ID: 'cdcp-isams-client',
       AUTH_OIDC_REDIRECT_URI: 'https://cdcp.example.test/auth/callback/oidc',
       AUTH_OIDC_PRIVATE_KEY_ID: 'cdcp-isams-test-sig',
@@ -342,6 +343,13 @@ describe('getEnv auth provider', () => {
     expect(getEnv()).toMatchObject({ AUTH_OIDC_SCOPE: 'openid profile email verified_claims' });
   });
 
+  it('accepts a positive OIDC discovery cache TTL in seconds', () => {
+    stubOidcEnv();
+    vi.stubEnv('AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS', '600');
+
+    expect(getEnv()).toMatchObject({ AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 600 });
+  });
+
   it('accepts AUTH_PROVIDER=oidc without the RAOIDC settings', () => {
     stubOidcEnv();
     vi.stubEnv('AUTH_LOGOUT_REDIRECT_URL', '');
@@ -362,6 +370,8 @@ describe('getEnv auth provider', () => {
   it.each([
     ['an HTTP issuer', 'AUTH_OIDC_ISSUER_URL', 'http://isams.example.test/oauth2'],
     ['a discovery-document issuer', 'AUTH_OIDC_ISSUER_URL', 'https://isams.example.test/oauth2/.well-known/openid-configuration'],
+    ['a negative discovery cache TTL', 'AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS', '-1'],
+    ['a discovery cache TTL above ten minutes', 'AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS', '601'],
     ['an HTTP redirect URI on a non-loopback host', 'AUTH_OIDC_REDIRECT_URI', 'http://cdcp.example.test/auth/callback/oidc'],
     ['a redirect URI on another path', 'AUTH_OIDC_REDIRECT_URI', 'https://cdcp.example.test/auth/callback/raoidc'],
     ['a redirect URI with a query', 'AUTH_OIDC_REDIRECT_URI', 'https://cdcp.example.test/auth/callback/oidc?x=1'],
