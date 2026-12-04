@@ -19,7 +19,7 @@ If either one bypasses the proxy, sign-in fails. The browser cannot load the
 ECAS pages, or the callback fails when the server exchanges the authorization
 code.
 
-See [Authentication](./Authentication.md) for the login flow itself.
+See [Authentication](./authentication.md) for the login flow itself.
 
 ## Prerequisites
 
