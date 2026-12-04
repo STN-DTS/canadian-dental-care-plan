@@ -5,7 +5,7 @@ import type { ReadonlyDeep } from 'type-fest';
 import { SINGLE_ENTRY_KEY } from '~/.server/data/session-storage';
 import type { SessionStorage, SessionStorageOptions } from '~/.server/data/session-storage';
 import { SessionStorageImpl } from '~/.server/data/session-storage-impl';
-import type { AppealUploadEligibilityDto, ApplicantDto, ClientApplicationDto, EvidentiaryDocumentDto, LetterDto, ProgramApplicantDto } from '~/.server/domain/dtos';
+import type { AppealUploadEligibilityDto, ApplicantDto, ClientApplicationDto, ClientEligibilityDto, EvidentiaryDocumentDto, LetterDto, ProgramApplicantDto } from '~/.server/domain/dtos';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import type { DocumentUploadState } from '~/.server/routes/helpers/document-upload-route-helpers';
@@ -43,6 +43,7 @@ export function createSessionStorageConfigs(env: Pick<ServerEnv, 'SESSION_STORAG
     APPEAL_UPLOAD_ELIGIBILITY: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
     APPLICANT: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
     CLIENT_APPLICATION: { storageType: 'fixed', ttlSeconds: env.SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS },
+    CLIENT_ELIGIBILITY: { storageType: 'fixed', ttlSeconds: env.SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS },
     DOCUMENT_UPLOAD: { storageType: 'sliding' },
     EVIDENTIARY_DOCUMENTS: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
     LETTERS: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
@@ -76,6 +77,7 @@ type KeyedStorage<T> = {
   find(key: string): Promise<Option.Option<ReadonlyDeep<T>>>;
   set(key: string, value: T): Promise<void>;
   delete(key: string): Promise<void>;
+  clear(): Promise<void>;
 };
 
 /** A session-bound view whose omitted key uses a configured default. */
@@ -118,6 +120,7 @@ type SessionStorageByNamespace = {
   readonly APPEAL_UPLOAD_ELIGIBILITY: SessionStorage<AppealUploadEligibilityDto | null>;
   readonly APPLICANT: SessionStorage<ApplicantDto>;
   readonly CLIENT_APPLICATION: SessionStorage<ClientApplicationDto>;
+  readonly CLIENT_ELIGIBILITY: SessionStorage<ReadonlyArray<ClientEligibilityDto>>;
   readonly DOCUMENT_UPLOAD: SessionStorage<DocumentUploadState>;
   readonly EVIDENTIARY_DOCUMENTS: SessionStorage<ReadonlyArray<EvidentiaryDocumentDto>>;
   readonly LETTERS: SessionStorage<ReadonlyArray<LetterDto>>;
@@ -156,6 +159,11 @@ export type SessionStorages = {
    * The client application storage for the current session.
    */
   readonly clientApplication: OptionalKeyStorage<ClientApplicationDto>;
+
+  /**
+   * The client eligibility storage for the current session, keyed by hashed canonical client numbers.
+   */
+  readonly clientEligibility: KeyedStorage<ReadonlyArray<ClientEligibilityDto>>;
 
   /**
    * The document upload storage for the current session.
@@ -229,6 +237,10 @@ class SessionKeyedStorage<T> implements KeyedStorage<T> {
 
   async delete(key: string) {
     await this.storage.delete(this.session.id, key);
+  }
+
+  async clear() {
+    await this.storage.deleteSession(this.session.id);
   }
 }
 
@@ -312,6 +324,7 @@ export class SessionStorageRegistry {
       APPEAL_UPLOAD_ELIGIBILITY: new SessionStorageImpl<AppealUploadEligibilityDto | null>('APPEAL_UPLOAD_ELIGIBILITY', configs.APPEAL_UPLOAD_ELIGIBILITY),
       APPLICANT: new SessionStorageImpl<ApplicantDto>('APPLICANT', configs.APPLICANT),
       CLIENT_APPLICATION: new SessionStorageImpl<ClientApplicationDto>('CLIENT_APPLICATION', configs.CLIENT_APPLICATION),
+      CLIENT_ELIGIBILITY: new SessionStorageImpl<ReadonlyArray<ClientEligibilityDto>>('CLIENT_ELIGIBILITY', configs.CLIENT_ELIGIBILITY),
       DOCUMENT_UPLOAD: new SessionStorageImpl<DocumentUploadState>('DOCUMENT_UPLOAD', configs.DOCUMENT_UPLOAD),
       EVIDENTIARY_DOCUMENTS: new SessionStorageImpl<ReadonlyArray<EvidentiaryDocumentDto>>('EVIDENTIARY_DOCUMENTS', configs.EVIDENTIARY_DOCUMENTS),
       LETTERS: new SessionStorageImpl<ReadonlyArray<LetterDto>>('LETTERS', configs.LETTERS),
@@ -371,6 +384,9 @@ export class SessionStorageRegistry {
       },
       get clientApplication() {
         return new SessionOptionalKeyStorage(namespaceStorages.CLIENT_APPLICATION, session, DEFAULT_APPLICATION_YEAR_KEY);
+      },
+      get clientEligibility() {
+        return new SessionKeyedStorage(namespaceStorages.CLIENT_ELIGIBILITY, session);
       },
       get documentUpload() {
         return new SessionKeyedStorage(namespaceStorages.DOCUMENT_UPLOAD, session);

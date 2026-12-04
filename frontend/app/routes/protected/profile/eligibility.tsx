@@ -2,12 +2,16 @@ import { useParams } from 'react-router';
 
 import { faCheckCircle, faCircleXmark, faExclamationTriangle } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { Option } from 'effect';
 import { useTranslation } from 'react-i18next';
 
 import { AUDIT_EVENT_PAGE_VIEW_PROFILE_ELIGIBILITY } from '~/.server/audit/audit-event-ids';
+import { cacheKey } from '~/.server/caching/cache';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { getClientApplication } from '~/.server/context/client-application-context';
+import { getSessionStorages } from '~/.server/context/session-storages-context';
+import type { ClientEligibilityDto } from '~/.server/domain/dtos';
 import { isWithinRenewalPeriod } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getFixedT } from '~/.server/utils/locale-utils';
 import { AppPageTitle } from '~/components/app-page-title';
@@ -29,6 +33,33 @@ export const handle = {
 
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
+/**
+ * Loads client eligibilities for one or more client numbers, reading from
+ * session-scoped `CLIENT_ELIGIBILITY` storage first under a hashed key derived
+ * from the sorted, deduplicated client numbers. On a cache miss, fetches fresh
+ * records from `ClientEligibilityService` and stores the result in session
+ * storage for the current session.
+ *
+ * @param context - The active React Router request context.
+ * @param clientNumbers - One client number or a list of client numbers to look up.
+ * @returns A readonly map of client eligibility DTOs keyed by client number.
+ */
+async function getClientEligibilities(context: Route.LoaderArgs['context'], clientNumbers: string | ReadonlyArray<string>): Promise<ReadonlyMap<string, ClientEligibilityDto>> {
+  const canonicalClientNumbers = [...new Set(typeof clientNumbers === 'string' ? [clientNumbers] : clientNumbers)].toSorted();
+  const key = cacheKey(canonicalClientNumbers);
+  const clientEligibilityStorage = getSessionStorages(context).clientEligibility;
+  const cachedEligibilities = await clientEligibilityStorage.find(key);
+
+  if (Option.isSome(cachedEligibilities)) {
+    return new Map(cachedEligibilities.value.map((dto) => [dto.clientNumber, dto]));
+  }
+
+  const { appContainer } = context.get(appContext);
+  const clientEligibilities = await appContainer.get(TYPES.ClientEligibilityService).listClientEligibilitiesByClientNumbers(canonicalClientNumbers);
+  await clientEligibilityStorage.set(key, [...clientEligibilities.values()]);
+  return clientEligibilities;
+}
+
 export async function loader({ context, url }: Route.LoaderArgs) {
   const { appContainer } = context.get(appContext);
   const clientApplication = getClientApplication(context);
@@ -37,7 +68,7 @@ export async function loader({ context, url }: Route.LoaderArgs) {
   const dependentClientNumbers = clientApplication.children.map((child) => child.information.clientNumber);
   const clientNumbers = [clientNumber, ...dependentClientNumbers];
 
-  const clientEligibilityResponse = await appContainer.get(TYPES.ClientEligibilityService).listClientEligibilitiesByClientNumbers(clientNumbers);
+  const clientEligibilityResponse = await getClientEligibilities(context, clientNumbers);
 
   const primaryApplicantEligibility = clientEligibilityResponse.get(clientApplication.applicantInformation.clientNumber);
   const primaryApplicant = {

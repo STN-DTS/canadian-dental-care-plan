@@ -122,14 +122,14 @@ Redis failures reject; they never look like a missing key. Failed initialization
 
 ## Configuration
 
-| Variable                                         | Default    | Purpose                                           |
-| ------------------------------------------------ | ---------- | ------------------------------------------------- |
-| `SESSION_STORAGE_TYPE`                           | `memory`   | Backend: `memory` or `redis`                      |
-| `SESSION_KEY_PREFIX`                             | `SESSION:` | Base key prefix, shared with `connect-redis`      |
-| `SESSION_EXPIRES_SECONDS`                        | `1200`     | Express session lifetime                          |
-| `SESSION_STORAGE_TTL_OFFSET_SECONDS`             | `60`       | Added to the session lifetime for the default TTL |
-| `SESSION_STORAGE_MEMORY_MAX_SIZE`                | `1000`     | Memory backend entry limit                        |
-| `SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS` | `300`      | TTL for `CLIENT_APPLICATION`                      |
+| Variable                                         | Default    | Purpose                                               |
+| ------------------------------------------------ | ---------- | ----------------------------------------------------- |
+| `SESSION_STORAGE_TYPE`                           | `memory`   | Backend: `memory` or `redis`                          |
+| `SESSION_KEY_PREFIX`                             | `SESSION:` | Base key prefix, shared with `connect-redis`          |
+| `SESSION_EXPIRES_SECONDS`                        | `1200`     | Express session lifetime                              |
+| `SESSION_STORAGE_TTL_OFFSET_SECONDS`             | `60`       | Added to the session lifetime for the default TTL     |
+| `SESSION_STORAGE_MEMORY_MAX_SIZE`                | `1000`     | Memory backend entry limit                            |
+| `SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS` | `300`      | TTL for `CLIENT_APPLICATION` and `CLIENT_ELIGIBILITY` |
 
 Settings are read on the first storage operation, not when a module is imported.
 

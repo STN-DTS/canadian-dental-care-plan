@@ -113,8 +113,9 @@ export const action = withActionAppError(async ({ context, params, request, url 
   const benefitApplicationDto = appContainer.get(TYPES.BenefitApplicationStateMapper).mapApplicationFamilyStateToBenefitApplicationDto(state);
   const confirmationCode = await appContainer.get(TYPES.BenefitApplicationService).createProtectedBenefitApplication(benefitApplicationDto);
   const submissionInfo = { confirmationCode, submittedOn: Temporal.Now.instant().toString() };
+  await saveProtectedApplicationState({ params, state: { submitTerms: parsedDataResult.data, submissionInfo } });
   const sessionStorages = getSessionStorages(context);
-  await Promise.all([saveProtectedApplicationState({ params, state: { submitTerms: parsedDataResult.data, submissionInfo } }), sessionStorages.applicant.delete(), sessionStorages.clientApplication.delete()]);
+  await Promise.all([sessionStorages.applicant.delete(), sessionStorages.clientApplication.delete(), sessionStorages.clientEligibility.clear()]);
 
   return redirect(getPathById('protected/application/$id/intake-family/confirmation', params));
 });

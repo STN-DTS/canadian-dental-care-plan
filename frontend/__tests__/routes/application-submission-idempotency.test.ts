@@ -30,6 +30,7 @@ import { loadProtectedApplicationIntakeFamilyStateForReview } from '~/.server/ro
 import { loadProtectedApplicationRenewalAdultStateForReview } from '~/.server/routes/helpers/protected-application-renewal-adult-route-helpers';
 import { loadProtectedApplicationRenewalChildStateForReview } from '~/.server/routes/helpers/protected-application-renewal-child-route-helpers';
 import { loadProtectedApplicationRenewalFamilyStateForReview } from '~/.server/routes/helpers/protected-application-renewal-family-route-helpers';
+import { saveProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { loadPublicApplicationFullAdultStateForReview } from '~/.server/routes/helpers/public-application-full-adult-route-helpers';
 import { loadPublicApplicationFullChildStateForReview } from '~/.server/routes/helpers/public-application-full-child-route-helpers';
 import { loadPublicApplicationFullFamilyStateForReview } from '~/.server/routes/helpers/public-application-full-family-route-helpers';
@@ -189,9 +190,12 @@ function createSubmissionHarness(channel: 'public' | 'protected', fetchFn: Fetch
   applicantStorage.delete.mockResolvedValue();
   const clientApplicationStorage = mock<SessionStorages['clientApplication']>();
   clientApplicationStorage.delete.mockResolvedValue();
+  const clientEligibilityStorage = mock<SessionStorages['clientEligibility']>();
+  clientEligibilityStorage.clear.mockResolvedValue();
   const sessionStorages = mock<SessionStorages>({
     applicant: applicantStorage,
     clientApplication: clientApplicationStorage,
+    clientEligibility: clientEligibilityStorage,
   });
   const context = new RouterContextProvider();
   context.set(appContext, { appContainer, session });
@@ -207,7 +211,7 @@ function createSubmissionHarness(channel: 'public' | 'protected', fetchFn: Fetch
     return { context, params: { id, lang: 'en' }, request, url, pattern: '/:lang/application/:id/submit' };
   };
 
-  return { createActionArgs, sessionStorages };
+  return { applicantStorage, clientApplicationStorage, clientEligibilityStorage, createActionArgs, sessionStorages };
 }
 
 describe.each(cases)('$name', ({ action, channel, context: applicationContext }) => {
@@ -266,21 +270,44 @@ describe.each(cases)('$name', ({ action, channel, context: applicationContext })
       ),
     );
     expect(sessionStorages.clientApplication.delete).not.toHaveBeenCalled();
+    expect(sessionStorages.clientEligibility.clear).not.toHaveBeenCalled();
     expect(sessionStorages.applicant.delete).not.toHaveBeenCalled();
   });
 });
 
 describe.each(cases.filter((entry) => entry.channel === 'protected'))('$name session cache invalidation', ({ action, channel, context: applicationContext }) => {
-  it('invalidates cached session profile state after a successful protected submission', async () => {
+  it('saves submission state before invalidating cached session profile state', async () => {
     setReviewState(applicationId, applicationContext);
     const fetchFn = vi.fn<FetchFn>().mockResolvedValue(new Response('{}'));
-    const { createActionArgs, sessionStorages } = createSubmissionHarness(channel, fetchFn);
+    const { applicantStorage, clientApplicationStorage, clientEligibilityStorage, createActionArgs } = createSubmissionHarness(channel, fetchFn);
     const expectedApplicantDeleteCalls = applicationContext === 'intake' ? 1 : 0;
+    const events: string[] = [];
+
+    vi.mocked(saveProtectedApplicationState).mockImplementation(async () => {
+      events.push('save:start');
+      await Promise.resolve();
+      events.push('save:end');
+      return {} as Awaited<ReturnType<typeof saveProtectedApplicationState>>;
+    });
+    applicantStorage.delete.mockImplementation(async () => {
+      events.push('delete:applicant');
+      await Promise.resolve();
+    });
+    clientApplicationStorage.delete.mockImplementation(async () => {
+      events.push('delete:clientApplication');
+      await Promise.resolve();
+    });
+    clientEligibilityStorage.clear.mockImplementation(async () => {
+      events.push('clear:clientEligibility');
+      await Promise.resolve();
+    });
 
     const result = await action(createActionArgs(applicationId));
 
     expect(result).toMatchObject({ status: 302 });
-    expect(sessionStorages.clientApplication.delete).toHaveBeenCalledOnce();
-    expect(sessionStorages.applicant.delete).toHaveBeenCalledTimes(expectedApplicantDeleteCalls);
+    expect(events.slice(0, 2)).toEqual(['save:start', 'save:end']);
+    expect(clientApplicationStorage.delete).toHaveBeenCalledOnce();
+    expect(clientEligibilityStorage.clear).toHaveBeenCalledOnce();
+    expect(applicantStorage.delete).toHaveBeenCalledTimes(expectedApplicantDeleteCalls);
   });
 });

@@ -108,7 +108,9 @@ export const action = withActionAppError(async ({ context, params, request, url 
   const benefitApplicationDto = appContainer.get(TYPES.BenefitRenewalStateMapper).mapBenefitRenewalAdultStateToBenefitRenewalDto(state);
   const confirmationCode = await appContainer.get(TYPES.BenefitRenewalService).createProtectedBenefitRenewal(benefitApplicationDto);
   const submissionInfo = { confirmationCode, submittedOn: Temporal.Now.instant().toString() };
-  await Promise.all([saveProtectedApplicationState({ params, state: { submitTerms: parsedDataResult.data, submissionInfo } }), getSessionStorages(context).clientApplication.delete()]);
+  await saveProtectedApplicationState({ params, state: { submitTerms: parsedDataResult.data, submissionInfo } });
+  const sessionStorages = getSessionStorages(context);
+  await Promise.all([sessionStorages.clientApplication.delete(), sessionStorages.clientEligibility.clear()]);
 
   return redirect(getPathById('protected/application/$id/renewal-adult/confirmation', params));
 });

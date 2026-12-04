@@ -215,8 +215,6 @@ const baseServerEnvSchema  = clientEnvSchema.extend({
   // lookup service cache settings (grouped by service)
   LOOKUP_SVC_APPLICATION_YEAR_CACHE_MAX_SIZE: z.coerce.number().int().positive().default(10),
   LOOKUP_SVC_APPLICATION_YEAR_CACHE_TTL_SECONDS: z.coerce.number().default(10 * 60),
-  LOOKUP_SVC_CLIENT_ELIGIBILITY_CACHE_MAX_SIZE: z.coerce.number().int().positive().default(5000),
-  LOOKUP_SVC_CLIENT_ELIGIBILITY_CACHE_TTL_SECONDS: z.coerce.number().default(10 * 60),
   LOOKUP_SVC_CLIENT_FRIENDLY_STATUS_CACHE_TTL_SECONDS: z.coerce.number().default(10 * 60),
   LOOKUP_SVC_COUNTRY_CACHE_MAX_SIZE: z.coerce.number().int().positive().default(500),
   LOOKUP_SVC_COUNTRY_CACHE_TTL_SECONDS: z.coerce.number().default(10 * 60),

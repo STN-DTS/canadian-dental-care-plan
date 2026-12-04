@@ -67,7 +67,6 @@ describe('getEnv secret values', () => {
   it('uses bounded defaults for lookup cache sizes', () => {
     const cacheSizes = {
       LOOKUP_SVC_APPLICATION_YEAR_CACHE_MAX_SIZE: 10,
-      LOOKUP_SVC_CLIENT_ELIGIBILITY_CACHE_MAX_SIZE: 5000,
       LOOKUP_SVC_COUNTRY_CACHE_MAX_SIZE: 500,
       LOOKUP_SVC_DOCUMENT_UPLOAD_REASON_CACHE_MAX_SIZE: 500,
       LOOKUP_SVC_EVIDENTIARY_DOCUMENT_TYPE_CACHE_MAX_SIZE: 500,

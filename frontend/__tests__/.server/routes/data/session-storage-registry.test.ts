@@ -4,7 +4,7 @@ import { mock } from 'vitest-mock-extended';
 
 import type { JsonValue } from '~/.server/data/store/store';
 import { createStore } from '~/.server/data/store/store-factory';
-import type { AppealUploadEligibilityDto, ApplicantDto, ClientApplicationDto, EvidentiaryDocumentDto, LetterDto, ProgramApplicantDto } from '~/.server/domain/dtos';
+import type { AppealUploadEligibilityDto, ApplicantDto, ClientApplicationDto, ClientEligibilityDto, EvidentiaryDocumentDto, LetterDto, ProgramApplicantDto } from '~/.server/domain/dtos';
 import { SessionStorageRegistry, createSessionStorageConfigs } from '~/.server/routes/data/session-storage-registry';
 import type { ProfileEmailAddressFlowState } from '~/.server/routes/data/session-storage-registry';
 import type { DocumentUploadState } from '~/.server/routes/helpers/document-upload-route-helpers';
@@ -48,6 +48,7 @@ describe('SessionStorageRegistry', () => {
     await storages.appealUploadEligibility.set({} as AppealUploadEligibilityDto);
     await storages.applicant.set({} as ApplicantDto);
     await storages.clientApplication.set({} as ClientApplicationDto, 'year');
+    await storages.clientEligibility.set('client-key', [] as ClientEligibilityDto[]);
     await storages.documentUpload.set('flow', {} as DocumentUploadState);
     await storages.evidentiaryDocuments.set([] as EvidentiaryDocumentDto[]);
     await storages.letters.set([] as LetterDto[]);
@@ -62,6 +63,7 @@ describe('SessionStorageRegistry', () => {
       ['sid:STATE:APPEAL_UPLOAD_ELIGIBILITY', 'current'],
       ['sid:STATE:APPLICANT', 'current'],
       ['sid:STATE:CLIENT_APPLICATION', 'year'],
+      ['sid:STATE:CLIENT_ELIGIBILITY', 'client-key'],
       ['sid:STATE:DOCUMENT_UPLOAD', 'flow'],
       ['sid:STATE:EVIDENTIARY_DOCUMENTS', 'current'],
       ['sid:STATE:LETTERS', 'current'],
@@ -129,5 +131,21 @@ describe('SessionStorageRegistry', () => {
     await expect(storages.applicant.find()).resolves.toEqual(Option.none());
     await expect(storages.profileEmailAddressFlow.find()).resolves.toEqual(Option.some({}));
     await expect(storages.status.find('flow')).resolves.toEqual(Option.some({}));
+  });
+
+  it('clears all keys in a keyed namespace for the current session only', async () => {
+    const registry = new SessionStorageRegistry(createSessionStorageConfigs(env));
+    const storages = registry.forSession(mock<Session>({ id: 'sid' }));
+    const otherStorages = registry.forSession(mock<Session>({ id: 'other-sid' }));
+
+    await storages.clientEligibility.set('client-a', [] as ClientEligibilityDto[]);
+    await storages.clientEligibility.set('client-b', [] as ClientEligibilityDto[]);
+    await otherStorages.clientEligibility.set('client-a', [] as ClientEligibilityDto[]);
+
+    await storages.clientEligibility.clear();
+
+    await expect(storages.clientEligibility.find('client-a')).resolves.toEqual(Option.none());
+    await expect(storages.clientEligibility.find('client-b')).resolves.toEqual(Option.none());
+    await expect(otherStorages.clientEligibility.find('client-a')).resolves.toEqual(Option.some([]));
   });
 });
