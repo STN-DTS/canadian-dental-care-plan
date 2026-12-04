@@ -20,7 +20,7 @@ import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { createServicesContainerModule } from '~/.server/container-modules/services-container-module';
 import { correlationIdContext } from '~/.server/context/correlation-context';
-import type { HttpClient } from '~/.server/http';
+import type { HttpClient } from '~/.server/http/http-client';
 import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
 import { AppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';

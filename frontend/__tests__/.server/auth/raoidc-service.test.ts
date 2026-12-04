@@ -10,7 +10,7 @@ import type { MockProxy } from 'vitest-mock-extended';
 import { DefaultRaoidcService } from '~/.server/auth/raoidc-service';
 import type { RaoidcService } from '~/.server/auth/raoidc-service';
 import type { ServerConfig } from '~/.server/configs';
-import type { HttpClient } from '~/.server/http';
+import type { HttpClient } from '~/.server/http/http-client';
 import { generateCryptoKey, generateJwkId } from '~/.server/utils/crypto-utils';
 import type { IdToken, JWKSet, ServerMetadata, UserinfoToken } from '~/.server/utils/raoidc-utils';
 import { fetchAccessToken, fetchServerMetadata, fetchUserInfo, generateAuthorizationRequest, generateCodeChallenge, generateRandomState } from '~/.server/utils/raoidc-utils';

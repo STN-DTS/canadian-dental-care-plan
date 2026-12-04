@@ -13,7 +13,7 @@ import type { DocumentScanRequestEntity, DocumentUploadRequestEntity } from '~/.
 import { DefaultDocumentUploadRepository, MockDocumentUploadRepository } from '~/.server/domain/repositories';
 import type { DocumentUploadRepositoryConfig } from '~/.server/domain/repositories/configs/document-upload-repository-config-schema';
 import { DocumentUploadRepositoryDefaultConfig } from '~/.server/domain/repositories/configs/document-upload-repository-default-config';
-import type { HttpClient } from '~/.server/http';
+import type { HttpClient } from '~/.server/http/http-client';
 import { DefaultHttpClient } from '~/.server/http/http-client';
 import type { InstrumentationService } from '~/.server/observability';
 import { AppError } from '~/errors/app-error';

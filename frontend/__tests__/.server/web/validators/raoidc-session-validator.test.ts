@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockProxy } from 'vitest-mock-extended';
 import { mock } from 'vitest-mock-extended';
 
-import type { HttpClient } from '~/.server/http';
+import type { HttpClient } from '~/.server/http/http-client';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import type { IdToken, UserinfoToken } from '~/.server/utils/raoidc-utils';

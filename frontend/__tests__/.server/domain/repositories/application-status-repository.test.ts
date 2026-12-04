@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import { DefaultApplicationStatusRepository, MOCK_TOO_MANY_REQUESTS_APPLICATION_CODE, MockApplicationStatusRepository } from '~/.server/domain/repositories/application-status-repository';
-import type { HttpClient } from '~/.server/http';
+import type { HttpClient } from '~/.server/http/http-client';
 import { AppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
 

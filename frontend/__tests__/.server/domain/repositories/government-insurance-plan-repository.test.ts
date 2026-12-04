@@ -5,7 +5,7 @@ import { mock } from 'vitest-mock-extended';
 
 import { DefaultGovernmentInsurancePlanRepository, MockGovernmentInsurancePlanRepository } from '~/.server/domain/repositories';
 import type { DefaultGovernmentInsurancePlanRepositoryServerConfig } from '~/.server/domain/repositories';
-import type { HttpClient } from '~/.server/http';
+import type { HttpClient } from '~/.server/http/http-client';
 
 const dataSource = vi.hoisted(() => ({
   '@odata.context': 'https://api.example.com/api/data/v9.2/$metadata#esdc_governmentinsuranceplans',

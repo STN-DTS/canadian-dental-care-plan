@@ -8,8 +8,8 @@ import { DefaultBenefitApplicationRepository } from '~/.server/domain/repositori
 import { DefaultBenefitRenewalRepository } from '~/.server/domain/repositories/benefit-renewal-repository';
 import { DefaultEvidentiaryDocumentRepository } from '~/.server/domain/repositories/evidentiary-document-repository';
 import { DefaultProfileRepository } from '~/.server/domain/repositories/profile-repository';
-import { DefaultHttpClient } from '~/.server/http';
-import type { FetchFn } from '~/.server/http';
+import { DefaultHttpClient } from '~/.server/http/http-client';
+import type { FetchFn } from '~/.server/http/http-client';
 import type { InstrumentationService } from '~/.server/observability';
 import { ErrorCodes } from '~/errors/error-codes';
 

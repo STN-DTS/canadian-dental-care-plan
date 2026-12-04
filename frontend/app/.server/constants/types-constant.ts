@@ -99,7 +99,7 @@ import type {
   VerificationCodeService,
 } from '~/.server/domain/services';
 import type { EvidentiaryDocumentTypeService } from '~/.server/domain/services/evidentiary-document-type-service';
-import type { HttpClient } from '~/.server/http';
+import type { HttpClient } from '~/.server/http/http-client';
 import type { InstrumentationService } from '~/.server/observability';
 import type { BenefitApplicationStateMapper, BenefitRenewalStateMapper } from '~/.server/routes/mappers';
 import type { ProtectedApplicationStateResolver, PublicApplicationStateResolver } from '~/.server/routes/resolvers';

@@ -20,8 +20,8 @@ import { DefaultBenefitApplicationRepository } from '~/.server/domain/repositori
 import { DefaultBenefitRenewalRepository } from '~/.server/domain/repositories/benefit-renewal-repository';
 import { DefaultBenefitApplicationService } from '~/.server/domain/services/benefit-application-service';
 import { DefaultBenefitRenewalService } from '~/.server/domain/services/benefit-renewal-service';
-import { DefaultHttpClient } from '~/.server/http';
-import type { FetchFn } from '~/.server/http';
+import { DefaultHttpClient } from '~/.server/http/http-client';
+import type { FetchFn } from '~/.server/http/http-client';
 import type { InstrumentationService } from '~/.server/observability';
 import type { SessionStorages } from '~/.server/routes/data/session-storage-registry';
 import { loadProtectedApplicationIntakeAdultStateForReview } from '~/.server/routes/helpers/protected-application-intake-adult-route-helpers';

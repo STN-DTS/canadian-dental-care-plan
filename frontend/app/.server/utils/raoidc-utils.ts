@@ -5,7 +5,7 @@ import type { webcrypto } from 'node:crypto';
 import { createHash, subtle } from 'node:crypto';
 import { fetch } from 'undici';
 
-import type { FetchFn } from '~/.server/http';
+import type { FetchFn } from '~/.server/http/http-client';
 import { createLogger } from '~/.server/logging';
 /**
  * Utility functions to help with RAOIDC requests.

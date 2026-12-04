@@ -5,7 +5,7 @@ import { mock } from 'vitest-mock-extended';
 
 import type { DefaultClientFriendlyStatusRepositoryServerConfig } from '~/.server/domain/repositories';
 import { DefaultClientFriendlyStatusRepository, MockClientFriendlyStatusRepository } from '~/.server/domain/repositories';
-import type { HttpClient } from '~/.server/http';
+import type { HttpClient } from '~/.server/http/http-client';
 
 const dataSource = vi.hoisted(() => ({
   '@odata.context': 'https://canadadental-uat.crm3.dynamics.com/api/data/v9.2/$metadata#esdc_clientfriendlystatuses(esdc_clientfriendlystatusid,esdc_descriptionenglish,esdc_descriptionfrench)',

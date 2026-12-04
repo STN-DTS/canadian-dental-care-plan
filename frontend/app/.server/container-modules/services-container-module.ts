@@ -44,7 +44,7 @@ import {
   DefaultVerificationCodeService,
   StubVerificationCodeService,
 } from '~/.server/domain/services';
-import { DefaultHttpClient } from '~/.server/http';
+import { DefaultHttpClient } from '~/.server/http/http-client';
 import { DefaultInstrumentationService } from '~/.server/observability';
 import type { MockName } from '~/.server/utils/env-utils';
 import { DefaultDynatraceService, DefaultHCaptchaService } from '~/.server/web/services';

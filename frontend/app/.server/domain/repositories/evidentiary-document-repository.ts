@@ -5,7 +5,7 @@ import { URL } from 'node:url';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import type { CreateEvidentiaryDocumentMetadataRepositoryRequest, CreateEvidentiaryDocumentMetadataResponseEntity, EvidentiaryDocumentEntity, EvidentiaryDocumentResponseEntity, FindEvidentiaryDocumentsRequest } from '~/.server/domain/entities';
-import type { HttpClient } from '~/.server/http';
+import type { HttpClient } from '~/.server/http/http-client';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { userLogAttributes } from '~/.server/logging/user-log-attributes';

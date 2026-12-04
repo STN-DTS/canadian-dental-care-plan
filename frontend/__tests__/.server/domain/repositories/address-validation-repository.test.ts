@@ -6,7 +6,7 @@ import { mock } from 'vitest-mock-extended';
 import type { AddressCorrectionRequestEntity } from '~/.server/domain/entities';
 import { DefaultAddressValidationRepository, MockAddressValidationRepository } from '~/.server/domain/repositories';
 import type { DefaultAddressValidationRepositoryServerConfig } from '~/.server/domain/repositories';
-import type { HttpClient } from '~/.server/http';
+import type { HttpClient } from '~/.server/http/http-client';
 
 describe('DefaultAddressValidationRepository', () => {
   let serverConfigMock: DefaultAddressValidationRepositoryServerConfig;

@@ -5,7 +5,7 @@ import { mock } from 'vitest-mock-extended';
 
 import type { DefaultCountryRepositoryServerConfig } from '~/.server/domain/repositories';
 import { DefaultCountryRepository, MockCountryRepository } from '~/.server/domain/repositories';
-import type { HttpClient } from '~/.server/http';
+import type { HttpClient } from '~/.server/http/http-client';
 
 const dataSource = vi.hoisted(() => ({
   '@odata.context': 'https://api.example.com/api/data/v9.2/$metadata#esdc_countries',
