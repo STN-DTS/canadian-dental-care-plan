@@ -2,6 +2,7 @@ import { ContainerModule } from 'inversify';
 import type { BindingConstraints } from 'inversify';
 
 import { DefaultAuditService } from '~/.server/audit/audit-service';
+import { DefaultAccountMapperService } from '~/.server/auth/account-mapper-service';
 import { AppIdentityDiscoveryCacheConfig } from '~/.server/auth/app-identity-discovery-cache-config';
 import { AppIdentityTokenCache } from '~/.server/auth/app-identity-token-cache';
 import { AppIdentityTokenCacheConfig } from '~/.server/auth/app-identity-token-cache-config';
@@ -76,6 +77,7 @@ function sessionTypeIs(serverConfig: Pick<ServerConfig, 'SESSION_STORAGE_TYPE'>,
 export function createServicesContainerModule(serverConfig: Pick<ServerConfig, 'AUTH_PROVIDER' | 'ENABLED_MOCKS' | 'SESSION_STORAGE_TYPE'>): ContainerModule {
   // oxfmt-ignore
   return new ContainerModule((options) => {
+    options.bind(TYPES.AccountMapperService).to(DefaultAccountMapperService).inSingletonScope().when(authProviderIs(serverConfig, 'oidc'));
     options.bind(TYPES.AddressValidationService).to(DefaultAddressValidationService);
     options.bind(TYPES.AppealUploadEligibilityService).to(DefaultAppealUploadEligibilityService);
     options.bind(TYPES.AppIdentityClient).to(OpenIdAppIdentityClient).inSingletonScope();

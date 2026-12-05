@@ -66,6 +66,9 @@ const oidcAuthProviderConfigSchema = z.object({
 
   /** Client assertion `aud`: the discovered token endpoint, or the issuer identifier. Confirm against the registration. */
   AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: z.enum(['token-endpoint', 'issuer']).default('token-endpoint'),
+
+  /** AccountMapper repository implementation: `default` calls iSAMS; `mock` returns a synthetic identity. */
+  INTEROP_ACCOUNT_MAPPER_PROVIDER: z.enum(['default', 'mock']).default('default'),
 });
 
 /**

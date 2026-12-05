@@ -542,7 +542,7 @@ describe('document upload repository bindings', () => {
 
   it('resolves the default repository with its configuration', () => {
     const container = new Container();
-    container.load(createRepositoriesContainerModule({ ENABLED_MOCKS: [], INTEROP_DOCUMENT_UPLOAD_PROVIDER: 'default' }));
+    container.load(createRepositoriesContainerModule({ AUTH_PROVIDER: 'raoidc', ENABLED_MOCKS: [], INTEROP_DOCUMENT_UPLOAD_PROVIDER: 'default' }));
     container.bind(TYPES.ServerConfig).toConstantValue(
       mock<ServerConfig>({
         ...serverConfig,
@@ -563,7 +563,7 @@ describe('document upload repository bindings', () => {
 
   it('resolves the mock without default repository credentials', () => {
     const container = new Container();
-    container.load(createRepositoriesContainerModule({ ENABLED_MOCKS: [], INTEROP_DOCUMENT_UPLOAD_PROVIDER: 'mock' }));
+    container.load(createRepositoriesContainerModule({ AUTH_PROVIDER: 'raoidc', ENABLED_MOCKS: [], INTEROP_DOCUMENT_UPLOAD_PROVIDER: 'mock' }));
 
     expect(container.get(TYPES.DocumentUploadRepository)).toBeInstanceOf(MockDocumentUploadRepository);
   });

@@ -1,3 +1,6 @@
+import type { Option } from 'effect';
+
+import type { AccountMapperIdentityDto } from '~/.server/auth/account-mapper-service';
 import type { AuthIdToken, AuthUserInfo } from '~/.server/auth/auth-contracts';
 
 /**
@@ -72,18 +75,26 @@ export interface AuthenticatedCallbackResult {
 
 /**
  * The provider completed a verified code exchange and UserInfo decryption, but no CDCP user was authenticated
- * (iSAMS connectivity proof). It carries no tokens, subject or claims, and `authenticated: false` keeps it from
- * being treated as a signed-in user.
+ * (iSAMS connectivity proof). The optional AccountMapper identity is server-only; `authenticated: false`
+ * keeps it from being treated as a signed-in user.
  */
 export interface ConnectivityVerifiedCallbackResult {
+  /** Identifies a successful connectivity check, not an authenticated CDCP session. */
   readonly outcome: 'connectivity-verified';
+  /** Always false: this outcome must not grant access to protected routes or create an authenticated session. */
   readonly authenticated: false;
-  /** The discovered issuer identifier. */
+  /** The provider issuer identifier from the validated OIDC discovery metadata. */
   readonly issuer: string;
   /** True when the encrypted UserInfo response was fetched, decrypted, and matched to the ID token subject. */
   readonly userInfoVerified: boolean;
-  /** True when ILoA2-proofed `verified_claims` were present in the decrypted UserInfo payload. */
+  /** Whether UserInfo contained ILoA2-proofed claims; self-asserted profile claims do not satisfy this check. */
   readonly hasVerifiedClaims: boolean;
+  /**
+   * Server-only AccountMapper identity containing the stable app GUID and redacted SIN.
+   * `Option.none()` means AccountMapper was not requested; request or validation failures throw instead.
+   * Never include this field in the browser response or treat its presence as authentication.
+   */
+  readonly account: Option.Option<AccountMapperIdentityDto>;
 }
 
 /**

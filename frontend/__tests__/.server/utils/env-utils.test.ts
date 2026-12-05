@@ -272,6 +272,7 @@ describe('getEnv auth provider', () => {
     vi.stubEnv('INTEROP_DOCUMENT_UPLOAD_PROVIDER', 'mock');
     vi.stubEnv('ENABLED_MOCKS', '');
     vi.stubEnv('AUTH_PROVIDER', '');
+    vi.stubEnv('INTEROP_ACCOUNT_MAPPER_PROVIDER', undefined);
   });
 
   afterEach(() => {
@@ -326,6 +327,7 @@ describe('getEnv auth provider', () => {
       AUTH_OIDC_PRIVATE_KEY_ID: 'cdcp-isams-test-sig',
       AUTH_OIDC_SCOPE: 'openid profile email',
       AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
+      INTEROP_ACCOUNT_MAPPER_PROVIDER: 'default',
     });
     assert(env.AUTH_PROVIDER === 'oidc');
     expect(Redacted.isRedacted(env.AUTH_JWT_PRIVATE_KEY)).toBe(true);
@@ -348,6 +350,34 @@ describe('getEnv auth provider', () => {
     vi.stubEnv('AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS', '600');
 
     expect(getEnv()).toMatchObject({ AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 600 });
+  });
+
+  it('accepts the AccountMapper mock independently of ENABLED_MOCKS', () => {
+    stubOidcEnv();
+    vi.stubEnv('INTEROP_ACCOUNT_MAPPER_PROVIDER', 'mock');
+    vi.stubEnv('ENABLED_MOCKS', 'cct');
+
+    expect(getEnv()).toMatchObject({ INTEROP_ACCOUNT_MAPPER_PROVIDER: 'mock', ENABLED_MOCKS: ['cct'] });
+  });
+
+  it('rejects an unsupported AccountMapper provider for iSAMS', () => {
+    stubOidcEnv();
+    vi.stubEnv('INTEROP_ACCOUNT_MAPPER_PROVIDER', 'fake');
+
+    expect(() => getEnv()).toThrow('INTEROP_ACCOUNT_MAPPER_PROVIDER');
+  });
+
+  it('rejects account-mapper in ENABLED_MOCKS', () => {
+    stubOidcEnv();
+    vi.stubEnv('ENABLED_MOCKS', 'account-mapper');
+
+    expect(() => getEnv()).toThrow('ENABLED_MOCKS');
+  });
+
+  it('ignores the iSAMS AccountMapper setting for RAOIDC', () => {
+    vi.stubEnv('INTEROP_ACCOUNT_MAPPER_PROVIDER', 'mock');
+
+    expect(getEnv()).not.toHaveProperty('INTEROP_ACCOUNT_MAPPER_PROVIDER');
   });
 
   it('accepts AUTH_PROVIDER=oidc without the RAOIDC settings', () => {

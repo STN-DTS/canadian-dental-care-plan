@@ -3,18 +3,22 @@ import { Container } from 'inversify';
 import { describe, expect, it } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
+import { DefaultAccountMapperRepository, MockAccountMapperRepository } from '~/.server/auth/account-mapper-repository';
 import type { AuthProvider } from '~/.server/auth/auth-provider-config-schema';
 import { DefaultOpenIdService } from '~/.server/auth/openid-service';
 import { DefaultRaoidcService } from '~/.server/auth/raoidc-service';
 import { RaoidcServiceConfig } from '~/.server/auth/raoidc-service-config';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
+import { createRepositoriesContainerModule } from '~/.server/container-modules/repositories-container-module';
 import { createServicesContainerModule } from '~/.server/container-modules/services-container-module';
 import type { HttpClient } from '~/.server/http';
 
 import { createTestCacheFactory } from '../caching/fixtures/test-cache-factory';
 
-function createContainer(authProvider: AuthProvider) {
+type AccountMapperProvider = Extract<ServerConfig, { AUTH_PROVIDER: 'oidc' }>['INTEROP_ACCOUNT_MAPPER_PROVIDER'];
+
+function createContainer(authProvider: AuthProvider, accountMapperProvider: AccountMapperProvider = 'default') {
   const serverConfig = {
     AUTH_PROVIDER: authProvider,
     AUTH_RAOIDC_BASE_URL: 'https://auth.example.test',
@@ -31,11 +35,13 @@ function createContainer(authProvider: AuthProvider) {
     AUTH_OIDC_SCOPE: 'openid profile email',
     AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
     ENABLED_MOCKS: [],
+    INTEROP_ACCOUNT_MAPPER_PROVIDER: accountMapperProvider,
+    INTEROP_DOCUMENT_UPLOAD_PROVIDER: 'default',
     SESSION_STORAGE_TYPE: 'memory',
   } as unknown as ServerConfig;
 
   const container = new Container();
-  container.load(createServicesContainerModule(serverConfig));
+  container.load(createRepositoriesContainerModule(serverConfig), createServicesContainerModule(serverConfig));
   container.bind(TYPES.ServerConfig).toConstantValue(serverConfig);
   container.bind(TYPES.CacheFactory).toConstantValue(createTestCacheFactory());
   container.rebind(TYPES.HttpClient).toConstantValue(mock<HttpClient>());
@@ -44,13 +50,15 @@ function createContainer(authProvider: AuthProvider) {
 
 describe('services container module auth provider bindings', () => {
   it('binds the RAOIDC service and its config, not OpenID, for AUTH_PROVIDER=raoidc', () => {
-    const container = createContainer('raoidc');
+    const container = createContainer('raoidc', 'mock');
 
     expect(container.get(TYPES.AuthService)).toBeInstanceOf(DefaultRaoidcService);
     expect(container.get(TYPES.AuthService)).toBe(container.get(TYPES.AuthService));
     expect(container.get(TYPES.RaoidcServiceConfig)).toBeInstanceOf(RaoidcServiceConfig);
     expect(container.get(TYPES.RaoidcServiceConfig)).toBe(container.get(TYPES.RaoidcServiceConfig));
     expect(container.isBound(TYPES.OpenIdServiceConfig)).toBe(false);
+    expect(container.isBound(TYPES.AccountMapperService)).toBe(false);
+    expect(container.isBound(TYPES.AccountMapperRepository)).toBe(false);
   });
 
   it('binds the OpenID service and its config, not RAOIDC, for AUTH_PROVIDER=oidc', () => {
@@ -60,5 +68,18 @@ describe('services container module auth provider bindings', () => {
     expect(container.get(TYPES.AuthService)).toBe(container.get(TYPES.AuthService));
     expect(container.isBound(TYPES.OpenIdServiceConfig)).toBe(true);
     expect(container.isBound(TYPES.RaoidcServiceConfig)).toBe(false);
+    expect(container.get(TYPES.AccountMapperService)).toBe(container.get(TYPES.AccountMapperService));
+    expect(container.get(TYPES.AccountMapperRepository)).toBeInstanceOf(DefaultAccountMapperRepository);
+  });
+
+  it('uses the synthetic repository for iSAMS when the AccountMapper mock is enabled', async () => {
+    const container = createContainer('oidc', 'mock');
+
+    expect(container.get(TYPES.AccountMapperRepository)).toBeInstanceOf(MockAccountMapperRepository);
+    await expect(container.get(TYPES.AccountMapperService).getIdentity({ accessToken: Redacted.make('synthetic-token') })).resolves.toEqual({
+      appGuid: 'synthetic-account-mapper-identity',
+      sin: Redacted.make('900000001'),
+    });
+    expect(container.get(TYPES.HttpClient).instrumentedFetch).not.toHaveBeenCalled();
   });
 });

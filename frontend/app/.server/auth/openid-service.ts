@@ -1,5 +1,5 @@
 import { ATTR_ERROR_TYPE, ERROR_TYPE_VALUE_OTHER } from '@opentelemetry/semantic-conventions';
-import { Redacted } from 'effect';
+import { Option, Redacted } from 'effect';
 import { inject, injectable } from 'inversify';
 import type { JSONWebKeySet } from 'jose';
 import type { KeyObject } from 'node:crypto';
@@ -21,6 +21,7 @@ import {
 } from 'openid-client';
 import type { Configuration, CustomFetch } from 'openid-client';
 
+import type { AccountMapperService } from '~/.server/auth/account-mapper-service';
 import type { AuthService, ConnectivityVerifiedCallbackResult, HandleCallbackArgs, SigninRequest } from '~/.server/auth/auth-service';
 import type { OpenIdServiceConfig } from '~/.server/auth/openid-service-config';
 import { decryptAndParseOpenIdUserInfo } from '~/.server/auth/openid-userinfo';
@@ -43,6 +44,7 @@ import type { ErrorCode } from '~/errors/error-codes';
 const log = createLogger('DefaultOpenIdService');
 
 const REQUEST_TIMEOUT_MS = 10_000;
+const ACCOUNT_MAPPER_SCOPE = 'account-mapper:read';
 
 /** Error codes the provider can return at the callback or token endpoint (RFC 6749 sections 4.1.2.1 and 5.2, OIDC Core 3.1.2.6). */
 const OAUTH_ERROR_CODES = new Set([
@@ -75,20 +77,28 @@ type DiscoveredConfiguration = { configuration: Configuration; userinfoEndpoint:
  * iSAMS OIDC connectivity and encrypted UserInfo proof: authorization code flow with PKCE (S256), `private_key_jwt`
  * (RS256) client authentication (`-sig`), and encrypted `/oauth2/userinfo` JWE decryption (`-enc`).
  *
- * Tokens and claims are discarded; no CDCP session is created. AccountMapper, sessions, refresh and logout are follow-up work (8845).
+ * AccountMapper is checked only when requested by scope and returned server-side only. Tokens and UserInfo claims are
+ * discarded; no CDCP session is created. Sessions, refresh and logout are follow-up work (8845).
  */
 @injectable()
 export class DefaultOpenIdService implements AuthService {
   private readonly config: OpenIdServiceConfig;
   private readonly httpClient: HttpClient;
   private readonly discoveryCache: LocalCache<DiscoveredConfiguration>;
+  private readonly accountMapperService: AccountMapperService;
   private signingKey?: Promise<CryptoKey>;
   private encryptionKey?: KeyObject;
 
-  constructor(@inject(TYPES.OpenIdServiceConfig) config: OpenIdServiceConfig, @inject(TYPES.HttpClient) httpClient: HttpClient, @inject(TYPES.CacheFactory) cacheFactory: CacheFactory) {
+  constructor(
+    @inject(TYPES.OpenIdServiceConfig) config: OpenIdServiceConfig,
+    @inject(TYPES.HttpClient) httpClient: HttpClient,
+    @inject(TYPES.CacheFactory) cacheFactory: CacheFactory,
+    @inject(TYPES.AccountMapperService) accountMapperService: AccountMapperService,
+  ) {
     this.config = config;
     this.httpClient = httpClient;
     this.discoveryCache = cacheFactory.createLocalCache({ maxItems: 1, ttlMilliseconds: config.discoveryCacheTtlMs });
+    this.accountMapperService = accountMapperService;
   }
 
   @Traced()
@@ -191,6 +201,9 @@ export class DefaultOpenIdService implements AuthService {
     const metadata = configuration.serverMetadata();
     const userInfoClaims = await this.fetchAndDecryptUserInfo(userinfoEndpoint, metadata, tokens.access_token, idTokenClaims.sub);
 
+    const shouldFetchAccount = this.config.scope.split(' ').includes(ACCOUNT_MAPPER_SCOPE);
+    const account = shouldFetchAccount ? Option.some(await this.accountMapperService.getIdentity({ accessToken: Redacted.make(tokens.access_token) })) : Option.none();
+
     log.info('OIDC connectivity and UserInfo decryption verified');
     return {
       outcome: 'connectivity-verified',
@@ -198,6 +211,7 @@ export class DefaultOpenIdService implements AuthService {
       issuer: metadata.issuer,
       userInfoVerified: true,
       hasVerifiedClaims: hasIloa2VerifiedClaims(userInfoClaims),
+      account,
     };
   }
 

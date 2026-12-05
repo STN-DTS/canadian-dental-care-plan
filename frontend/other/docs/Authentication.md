@@ -43,8 +43,8 @@ so there is no fallback between providers.
 
 `AUTH_PROVIDER=oidc` proves that the frontend can complete an iSAMS
 authorization code exchange and decrypt the encrypted `/oauth2/userinfo` JWE
-response. It is not a complete iSAMS sign-in: AccountMapper, CDCP sessions,
-refresh and logout are follow-up work.
+response. It is not a complete iSAMS sign-in: CDCP sessions, refresh and logout
+are follow-up work.
 
 - `/auth/login/oidc` discovers the issuer's endpoints, stores a fresh state,
   nonce and PKCE verifier in the server-side session, and redirects with an S256
@@ -66,6 +66,24 @@ refresh and logout are follow-up work.
   The decrypted `sub` must match the ID token's `sub`, and self-asserted
   `profile` claims are parsed separately from ILoA2-proofed `verified_claims`
   (`ca_gc_tf` / `ILoA2`), whose absence is handled gracefully.
+- For an authorized iSAMS Test check, add `account-mapper:read` to
+  `AUTH_OIDC_SCOPE`. After validating UserInfo, the callback uses the same
+  Bearer access token to call `GET /api/v1/account-mapper/identity` on the
+  configured issuer's HTTPS origin. It refuses redirects and does not retry.
+  Until the API spec is available, the assumed response is `application/json`
+  with top-level `app_guid` (a nonblank opaque string of up to 256 characters
+  with no whitespace) and `sin` (a nine-digit string with a valid checksum).
+  The repository exposes `app_guid` in its response entity; the service maps it
+  to `appGuid` in its response DTO. The SIN stays redacted across both layers.
+  The server-side callback result includes `account: Option<AccountMapperIdentityDto>`,
+  holding `appGuid` and the redacted SIN when AccountMapper was requested,
+  or `Option.none()` otherwise. An HTTP or validation failure fails the check.
+  Neither value is logged, sent to the browser, saved in the session, or used
+  to make an identity decision yet.
+  For local development, set `INTEROP_ACCOUNT_MAPPER_PROVIDER=mock` to use
+  the in-process repository, which returns a synthetic identity without making
+  an AccountMapper request. The default repository calls iSAMS. This setting applies
+  only to `AUTH_PROVIDER=oidc`; do not add `account-mapper` to `ENABLED_MOCKS`.
 - It clears the temporary values and returns only
   `{ outcome: 'connectivity-verified', authenticated: false, issuer, userInfoVerified, hasVerifiedClaims, verifiedAt }`.
   Tokens and claims are discarded, so protected routes stay inaccessible.
@@ -83,6 +101,7 @@ refresh and logout are follow-up work.
 | `AUTH_OIDC_ENCRYPTION_PRIVATE_KEY`      | Separate RSA (2048-bit or larger) encryption key (`-enc`) for `/oauth2/userinfo` JWE decryption. |
 | `AUTH_OIDC_SCOPE`                       | Space-delimited OAuth scopes including `openid` (default: `openid profile email`).               |
 | `AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE`   | `token-endpoint` (default) or `issuer`; confirm against the registration.                        |
+| `INTEROP_ACCOUNT_MAPPER_PROVIDER`       | AccountMapper repository: `default` (calls iSAMS) or `mock` (synthetic identity).                |
 
 ## Authentication routes
 

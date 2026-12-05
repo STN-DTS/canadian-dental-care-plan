@@ -231,6 +231,7 @@ describe('RaoidcServiceConfig', () => {
           AUTH_OIDC_ENCRYPTION_PRIVATE_KEY: Redacted.make('encryption-private-key'),
           AUTH_OIDC_SCOPE: 'openid profile email',
           AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
+          INTEROP_ACCOUNT_MAPPER_PROVIDER: 'default',
           HTTP_PROXY_URL: undefined,
         }),
     ).toThrow(expect.objectContaining({ errorCode: ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID }));

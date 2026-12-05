@@ -3,6 +3,8 @@ import type { Newable } from 'inversify';
 
 import type { AuditService } from '~/.server/audit/audit-service';
 import type { BearerTokenResolver, TokenRolesExtractor } from '~/.server/auth';
+import type { AccountMapperRepository } from '~/.server/auth/account-mapper-repository';
+import type { AccountMapperService } from '~/.server/auth/account-mapper-service';
 import type { AppIdentityClient } from '~/.server/auth/app-identity-client';
 import type { AppIdentityDiscoveryCacheConfig } from '~/.server/auth/app-identity-discovery-cache-config';
 import type { AppIdentityTokenCache } from '~/.server/auth/app-identity-token-cache';
@@ -164,6 +166,8 @@ export type ServiceTypesMap<T = unknown> = Readonly<ServiceIdentifier<T>>;
  * @see assignServiceIdentifiers - Helper function that applies identifiers.
  */
 export const TYPES = assignServiceIdentifiers({
+  AccountMapperRepository: serviceId<AccountMapperRepository>(),
+  AccountMapperService: serviceId<AccountMapperService>(),
   AddressValidationDtoMapper: serviceId<AddressValidationDtoMapper>(),
   AddressValidationRepository: serviceId<AddressValidationRepository>(),
   AddressValidationService: serviceId<AddressValidationService>(),

@@ -1,6 +1,6 @@
 import { RouterContextProvider } from 'react-router';
 
-import { Redacted } from 'effect';
+import { Option, Redacted } from 'effect';
 import { CompactEncrypt, SignJWT, decodeProtectedHeader, exportJWK, generateKeyPair, jwtVerify } from 'jose';
 import type { JWTPayload } from 'jose';
 import { createHash, createPublicKey, generateKeyPairSync } from 'node:crypto';
@@ -9,6 +9,8 @@ import { Headers, Response } from 'undici';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
+import { DefaultAccountMapperRepository } from '~/.server/auth/account-mapper-repository';
+import { DefaultAccountMapperService } from '~/.server/auth/account-mapper-service';
 import { DEFAULT_OIDC_SCOPE } from '~/.server/auth/auth-provider-config-schema';
 import type { HandleCallbackArgs, SigninRequest } from '~/.server/auth/auth-service';
 import { DefaultOpenIdService } from '~/.server/auth/openid-service';
@@ -38,6 +40,9 @@ const proxyUrl = 'http://proxy.example.test:3128';
 const authorizationEndpoint = `${issuer}/authorize`;
 const tokenEndpoint = `${issuer}/token`;
 const userinfoEndpoint = `${issuer}/userinfo`;
+const accountMapperEndpoint = 'https://isams.example.test/api/v1/account-mapper/identity';
+const accountMapperScope = `${DEFAULT_OIDC_SCOPE} account-mapper:read`;
+const syntheticAccountIdentity = { app_guid: 'synthetic-app-guid', sin: '900000001' };
 const jwksUri = `${issuer}/jwks`;
 const authCode = 'synthetic-authorization-code';
 const accessToken = 'synthetic-access-token';
@@ -76,6 +81,7 @@ function createConfig(overrides: Partial<OidcServerConfig> = {}): OpenIdServiceC
     AUTH_OIDC_ENCRYPTION_PRIVATE_KEY: Redacted.make(clientEncryptionKeys.privateKey),
     AUTH_OIDC_SCOPE: DEFAULT_OIDC_SCOPE,
     AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
+    INTEROP_ACCOUNT_MAPPER_PROVIDER: 'default',
     ...overrides,
   });
 }
@@ -132,6 +138,7 @@ class FakeProvider {
     });
   tokenResponse = async (nonce: string): Promise<Response> => Response.json({ access_token: accessToken, token_type: 'Bearer', expires_in: 300, id_token: await createIdToken(nonce) });
   userinfoResponse = async (): Promise<Response> => new Response(await createEncryptedUserInfo(), { status: 200, headers: { 'content-type': 'application/jwt' } });
+  accountMapperResponse = (): Response => Response.json(syntheticAccountIdentity);
   jwksResponse = async (): Promise<Response> => await Promise.resolve(Response.json({ keys: [providerJwk] }));
   nonce?: string;
 
@@ -162,6 +169,10 @@ class FakeProvider {
       const headers = new Headers(options.headers);
       this.userinfoAuthorizationHeaders.push(headers.get('authorization') ?? '');
       return await this.userinfoResponse();
+    }
+
+    if (url === accountMapperEndpoint && options?.method === 'GET') {
+      return this.accountMapperResponse();
     }
 
     return new Response('not found', { status: 404 });
@@ -211,7 +222,9 @@ describe('DefaultOpenIdService', () => {
   });
 
   function createService(overrides: Partial<OidcServerConfig> = {}) {
-    return new DefaultOpenIdService(createConfig(overrides), httpClient, createTestCacheFactory());
+    const config = createConfig(overrides);
+    const accountMapper = new DefaultAccountMapperService(new DefaultAccountMapperRepository(config, httpClient));
+    return new DefaultOpenIdService(config, httpClient, createTestCacheFactory(), accountMapper);
   }
 
   async function startSignin(service: DefaultOpenIdService) {
@@ -349,10 +362,55 @@ describe('DefaultOpenIdService', () => {
 
       const result = await service.handleCallback(callbackArgs(request));
 
-      expect(result).toEqual({ outcome: 'connectivity-verified', authenticated: false, issuer, userInfoVerified: true, hasVerifiedClaims: false });
+      expect(result).toEqual({ outcome: 'connectivity-verified', authenticated: false, issuer, userInfoVerified: true, hasVerifiedClaims: false, account: Option.none() });
       expect(provider.userinfoAuthorizationHeaders).toEqual([`Bearer ${accessToken}`]);
+      expect(httpClient.instrumentedFetch).not.toHaveBeenCalledWith('http.client.account-mapper.gets', expect.anything(), expect.anything());
       expect(JSON.stringify(result)).not.toContain(accessToken);
       expect(JSON.stringify(result)).not.toContain(syntheticGivenName);
+    });
+
+    it('returns the AccountMapper identity server-side only after UserInfo validation', async () => {
+      const service = createService({ AUTH_OIDC_SCOPE: accountMapperScope });
+      const request = await startSignin(service);
+      const result = await service.handleCallback(callbackArgs(request));
+
+      expect(httpClient.instrumentedFetch.mock.calls.slice(-2)).toEqual([
+        ['http.client.oidc-connectivity.gets', userinfoEndpoint, expect.anything()],
+        [
+          'http.client.account-mapper.gets',
+          new URL(accountMapperEndpoint),
+          expect.objectContaining({ method: 'GET', headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` }, redirect: 'error', retryOptions: { retries: 0, retryConditions: {} } }),
+        ],
+      ]);
+      expect(result).toEqual({
+        outcome: 'connectivity-verified',
+        authenticated: false,
+        issuer,
+        userInfoVerified: true,
+        hasVerifiedClaims: false,
+        account: Option.some({ appGuid: syntheticAccountIdentity.app_guid, sin: Redacted.make(syntheticAccountIdentity.sin) }),
+      });
+      expect(Redacted.value(Option.getOrThrow(result.account).sin)).toBe(syntheticAccountIdentity.sin);
+      const logged = inspect(Object.values(logger).map((fn) => fn.mock.calls));
+      expect(logged).not.toContain(syntheticAccountIdentity.app_guid);
+      expect(logged).not.toContain(syntheticAccountIdentity.sin);
+    });
+
+    it.each([
+      ['rejected token', () => Response.json(syntheticAccountIdentity, { status: 403 }), ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_FETCH_FAILED, 'account_mapper_http_403'],
+      ['malformed JSON', () => new Response(syntheticAccountIdentity.app_guid, { headers: { 'content-type': 'application/json' } }), ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_INVALID, 'account_mapper_invalid_json'],
+      ['missing app_guid', () => Response.json({ sin: syntheticAccountIdentity.sin }), ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_INVALID, 'account_mapper_identity_invalid'],
+      ['invalid SIN checksum', () => Response.json({ ...syntheticAccountIdentity, sin: '900000002' }), ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_INVALID, 'account_mapper_identity_invalid'],
+    ])('fails the AccountMapper check for %s without exposing the response', async (_label, respond, errorCode, reason) => {
+      const service = createService({ AUTH_OIDC_SCOPE: accountMapperScope });
+      const request = await startSignin(service);
+      provider.accountMapperResponse = respond;
+
+      const callback = service.handleCallback(callbackArgs(request));
+      await expect(callback).rejects.toMatchObject({ errorCode, httpStatusCode: 502, meta: { reason } });
+      const serialized = await callback.catch((error: unknown) => inspect([error, Object.values(logger).map((fn) => fn.mock.calls)]));
+      expect(serialized).not.toContain(syntheticAccountIdentity.app_guid);
+      expect(serialized).not.toContain(syntheticAccountIdentity.sin);
     });
 
     it('reports hasVerifiedClaims when ILoA2 verified_claims are present without leaking claims', async () => {
@@ -369,7 +427,7 @@ describe('DefaultOpenIdService', () => {
 
       const result = await service.handleCallback(callbackArgs(request));
 
-      expect(result).toEqual({ outcome: 'connectivity-verified', authenticated: false, issuer, userInfoVerified: true, hasVerifiedClaims: true });
+      expect(result).toEqual({ outcome: 'connectivity-verified', authenticated: false, issuer, userInfoVerified: true, hasVerifiedClaims: true, account: Option.none() });
       const serialized = `${JSON.stringify(result)} ${JSON.stringify(Object.values(logger).map((fn) => fn.mock.calls))}`;
       expect(serialized).not.toContain(syntheticGivenName);
       expect(serialized).not.toContain(syntheticBirthdate);
@@ -424,7 +482,7 @@ describe('DefaultOpenIdService', () => {
 
       const result = await service.handleCallback(callbackArgs(request));
 
-      expect(result).toEqual({ outcome: 'connectivity-verified', authenticated: false, issuer, userInfoVerified: true, hasVerifiedClaims: true });
+      expect(result).toEqual({ outcome: 'connectivity-verified', authenticated: false, issuer, userInfoVerified: true, hasVerifiedClaims: true, account: Option.none() });
       expect(httpClient.instrumentedFetch).toHaveBeenCalledWith('http.client.oidc-connectivity.gets', jwksUri, expect.objectContaining({ method: 'GET', proxyUrl, redirect: 'error', retryOptions: { retries: 0, retryConditions: {} } }));
     });
 

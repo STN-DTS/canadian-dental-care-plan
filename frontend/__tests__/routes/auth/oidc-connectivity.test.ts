@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { RouterContextProvider } from 'react-router';
 
-import { Option } from 'effect';
+import { Option, Redacted } from 'effect';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
@@ -98,7 +98,7 @@ describe('auth loader', () => {
   it('does not create a session when the RAOIDC callback returns a connectivity result', async () => {
     const { args, authService, session } = createArgs('raoidc', 'callback/raoidc', '?code=synthetic-code&state=synthetic-state');
     withSigninValues(session);
-    authService.handleCallback.mockResolvedValue({ outcome: 'connectivity-verified', authenticated: false, issuer: 'https://isams.example.test/oauth2', userInfoVerified: true, hasVerifiedClaims: false });
+    authService.handleCallback.mockResolvedValue({ outcome: 'connectivity-verified', authenticated: false, issuer: 'https://isams.example.test/oauth2', userInfoVerified: true, hasVerifiedClaims: false, account: Option.none() });
 
     await expect(loader(args)).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CALLBACK_UNEXPECTED_OUTCOME });
     expect(session.set).not.toHaveBeenCalled();
@@ -135,7 +135,14 @@ describe('auth loader', () => {
     it('returns the diagnostic result without creating an authenticated session', async () => {
       const { args, authService, session } = createArgs('oidc', 'callback/oidc', '?code=synthetic-code&state=synthetic-state');
       withSigninValues(session);
-      authService.handleCallback.mockResolvedValue({ outcome: 'connectivity-verified', authenticated: false, issuer: 'https://isams.example.test/oauth2', userInfoVerified: true, hasVerifiedClaims: true });
+      authService.handleCallback.mockResolvedValue({
+        outcome: 'connectivity-verified',
+        authenticated: false,
+        issuer: 'https://isams.example.test/oauth2',
+        userInfoVerified: true,
+        hasVerifiedClaims: true,
+        account: Option.some({ appGuid: 'synthetic-app-guid', sin: Redacted.make('900000001') }),
+      });
 
       const response = (await loader(args)) as Response;
 
