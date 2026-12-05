@@ -377,8 +377,8 @@ catalogs:
       specifier: 3.1.0
       version: 3.1.0
     effect:
-      specifier: 4.1.7
-      version: 4.1.7
+      specifier: 4.2.0
+      version: 4.2.0
     express:
       specifier: 5.3.0
       version: 5.3.0
@@ -692,7 +692,7 @@ importers:
         version: 3.1.0
       effect:
         specifier: 'catalog:'
-        version: 4.1.7
+        version: 4.2.0
       express:
         specifier: 'catalog:'
         version: 5.3.0
@@ -3756,8 +3756,8 @@ packages:
   ee-first@1.1.1:
     resolution: {integrity: sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==}
 
-  effect@4.1.7:
-    resolution: {integrity: sha512-8QUe2XO3auHF5r7+bfIDWxyXlLA0sso4Sia1QYP+vrYA7qb3sq1u2eJmhyXGmKc8yZ+TY2SNxPozeMdyKmWing==}
+  effect@4.2.0:
+    resolution: {integrity: sha512-F5lnrhVrAME4UWzeguo4Wi7PEKzWB9hLWa23FU1ZN5j3mY0EgJkLw0Oi+7Xu06IS+ek6Lyhop1lT3mN0+f6yvQ==}
 
   electron-to-chromium@1.5.495:
     resolution: {integrity: sha512-dZcmtNbDI5oeT9uP9Z+D7h/H5C1mvBewDTLgZgo9WgyPmqOXSt2cmoCK99evPygUOn9lyXZ4w0Eb8APrkBjqBA==}
@@ -8616,7 +8616,7 @@ snapshots:
 
   ee-first@1.1.1: {}
 
-  effect@4.1.7: {}
+  effect@4.2.0: {}
 
   electron-to-chromium@1.5.495: {}
 
