@@ -40,6 +40,7 @@ The [migration plan](../.github/plans/gitops-nonprod-prod-split.md) describes th
 | [Dev](nonprod/overlays/dev/README.md)           | np   | ✅       | ✅    | ✅          | ❌              | ❌                 | ❌                | ❌               | ❌       | ❌          |
 | [Int1](nonprod/overlays/int1/README.md)         | np   | ✅       | ✅    | ✅          | ❌              | ❌                 | ❌                | ❌               | ❌       | ❌          |
 | [Int2](nonprod/overlays/int2/README.md)         | np   | ✅       | ✅    | ✅          | ❌              | ❌                 | ❌                | ❌               | ❌       | ❌          |
+| [iSAMS](nonprod/overlays/isams/README.md)       | np   | ✅       | ✅    | ✅          | ❌              | ❌                 | ❌                | ❌               | ❌       | ❌          |
 | [Otto](nonprod/overlays/otto/README.md)         | np   | ✅       | ✅    | ❌          | ❌              | ❌                 | ❌                | ❌               | ❌       | ❌          |
 | [Perf](nonprod/overlays/perf/README.md)         | np   | ✅       | ✅    | ✅          | ✅              | ✅                 | ❌                | ❌               | ❌       | ❌          |
 | [Prod](prod/README.md)                          | prod | ✅       | ✅    | ✅          | ✅              | ✅                 | ✅                | ✅               | ✅       | ❌          |
