@@ -85,7 +85,7 @@ catalog:
   compression: 1.8.2
   connect-redis: 11.0.0
   content-disposition: 3.1.0
-  effect: 4.1.7
+  effect: 4.2.0
   express-session: 1.19.0
   express: 5.3.0
   fast-xml-parser: 5.12.1
