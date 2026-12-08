@@ -396,19 +396,24 @@ exporter with real React Router instrumentation. Live collector/store
 verification requires the existing observability environment and is not
 established by these tests.
 
-The `dev`, `dbg`, `preview`, and `start` scripts load the official OpenTelemetry
-ESM hook with
-`--experimental-loader=@opentelemetry/instrumentation/hook.mjs` and preload
-the SDK configuration in `app/instrumentation/telemetry.server.ts` with
-`--import`. The server build emits
-`build/server/telemetry.js`, which the production container preloads
-with the same hook.
-Do not start the server entry point directly: ESM auto-instrumentation requires
-the hook, and the SDK must start before application dependencies are imported.
+The `dev` and `dbg` scripts preload `app/instrumentation/telemetry.server.ts`
+with `--import`. The server build emits `build/server/telemetry.js`, which the
+`preview` and `start` scripts and the production container preload with
+`--import`. `app/instrumentation/telemetry.server.ts` registers the official
+OpenTelemetry ESM loader hook (`@opentelemetry/instrumentation/hook.mjs`) using
+`module.register()` from `node:module` with `import.meta.url` (rather than
+passing `--experimental-loader` on the command line), and then dynamically
+imports `app/instrumentation/telemetry-sdk.server.ts` with top-level
+`await import(...)` so static ESM import hoisting cannot load modules before the
+hook is active. Do not add static imports of instrumented libraries to
+`telemetry.server.ts`, and do not start the server entry point directly: ESM
+auto-instrumentation requires the hook to be registered and the SDK to start
+before application dependencies are imported.
 
-The loader uses Node's asynchronous ESM loader mechanism. Node may print an
-`ExperimentalWarning` about `--experimental-loader`; this is expected with the
-currently documented OpenTelemetry entry point, not an SDK initialization failure.
+The loader uses Node's asynchronous ESM loader mechanism via `module.register()`,
+which avoids the `--experimental-loader` `ExperimentalWarning`. Although Node.js
+deprecates `module.register()` in favor of `module.registerHooks()`,
+`@opentelemetry/instrumentation/hook.mjs` still requires `module.register()`.
 
 See [Express conventions](express.md) for middleware naming rules that preserve
 meaningful telemetry metadata and span names.
