@@ -92,7 +92,7 @@ catalog:
   file-type: 22.3.0
   filesize: 11.0.35
   i18next-http-backend: 4.1.2
-  i18next: 27.2.10
+  i18next: 27.2.11
   inversify: 8.3.0
   isbot: 5.2.5
   jose: 6.2.19
