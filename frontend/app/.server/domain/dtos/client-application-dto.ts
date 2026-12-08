@@ -12,6 +12,9 @@ export type ClientApplicationDto = ReadonlyDeep<{
   communicationPreferences: ClientCommunicationPreferencesDto;
   contactInformation: ClientContactInformationDto;
 
+  /** Valid co-pay tier (1, 2 or 3) code for the earning taxation year */
+  coverageCopayTierCode?: string;
+
   dateOfBirth: string;
   dentalBenefits?: Array<string>;
 
@@ -29,6 +32,7 @@ export type ClientApplicationDto = ReadonlyDeep<{
    */
   previousApplication?: boolean;
 
+  privateDentalInsurance?: boolean;
   typeOfApplication: 'adult' | 'children' | 'family';
 }>;
 
@@ -50,6 +54,7 @@ export type ClientApplicantInformationDto = Readonly<{
 
 export type ClientChildDto = ReadonlyDeep<{
   dentalBenefits: Array<string>;
+  privateDentalInsurance: boolean;
   information: {
     firstName: string;
     lastName: string;

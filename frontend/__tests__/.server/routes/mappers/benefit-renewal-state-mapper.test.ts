@@ -18,6 +18,7 @@ const state = {
       {
         information: { ...childInformation, clientId: 'child-client', clientNumber: 'child-number' },
         dentalBenefits: [],
+        privateDentalInsurance: false,
       },
     ],
     communicationPreferences: { preferredLanguage: 'en', preferredMethodSunLife: 'mail', preferredMethodGovernmentOfCanada: 'mail' },

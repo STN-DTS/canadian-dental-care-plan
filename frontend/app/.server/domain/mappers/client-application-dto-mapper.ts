@@ -7,6 +7,7 @@ import type { ClientApplicationBasicInfoRequestDto, ClientApplicationDto, Client
 import type { ClientApplicationBasicInfoRequestEntity, ClientApplicationEntity, ClientApplicationSinRequestEntity } from '~/.server/domain/entities';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
+import { isValidCoverageCopayTierCode } from '~/.server/utils/coverage-utils';
 import { throwAppError } from '~/.server/utils/error-utils';
 import { ErrorCodes } from '~/errors/error-codes';
 import { expectDefined } from '~/utils/assert-utils';
@@ -27,6 +28,7 @@ export type DefaultClientApplicationDtoMapper_ServerConfig = Pick<
   ServerConfig,
   | 'APPLICANT_CATEGORY_CODE_DEPENDENT_ONLY' //
   | 'APPLICANT_CATEGORY_CODE_INDIVIDUAL'
+  | 'COVERAGE_CATEGORY_CODE_COPAY_TIER'
 >;
 
 @injectable()
@@ -130,6 +132,7 @@ export class DefaultClientApplicationDtoMapper implements ClientApplicationDtoMa
     const children =
       applicant.RelatedPerson?.filter((person) => person.PersonRelationshipCode.ReferenceDataName === 'Dependant').map((child) => ({
         dentalBenefits: child.ApplicantDetail.InsurancePlan?.[0]?.InsurancePlanIdentification.map((insurancePlan) => insurancePlan.IdentificationID) ?? [],
+        privateDentalInsurance: expectDefined(child.ApplicantDetail.PrivateDentalInsuranceIndicator, 'Expected child.ApplicantDetail.PrivateDentalInsuranceIndicator to be defined'),
         information: {
           firstName: expectDefined(child.PersonName[0]?.PersonGivenName[0], 'Expected child.PersonName[0].PersonGivenName[0] to be defined'),
           lastName: expectDefined(child.PersonName[0]?.PersonSurName, 'Expected child.PersonName[0].PersonSurName to be defined'),
@@ -219,6 +222,12 @@ export class DefaultClientApplicationDtoMapper implements ClientApplicationDtoMa
     invariant(applicationYearId, 'Expected applicationYearId to be defined');
 
     const applicantEarning = applicant.ApplicantEarning[0];
+    const coverageCategoryCode = applicantEarning?.Coverage.find((coverage) => coverage.CoverageCategoryCode.ReferenceDataName === this.serverConfig.COVERAGE_CATEGORY_CODE_COPAY_TIER);
+    const coverageTierCode = coverageCategoryCode?.CoverageTierCode.ReferenceDataID;
+    const coverageCopayTierCode =
+      typeof coverageTierCode === 'string' && isValidCoverageCopayTierCode(coverageTierCode) //
+        ? coverageTierCode
+        : undefined;
 
     return {
       applicationYearId,
@@ -226,12 +235,14 @@ export class DefaultClientApplicationDtoMapper implements ClientApplicationDtoMa
       children,
       communicationPreferences,
       contactInformation,
+      coverageCopayTierCode,
       dateOfBirth: applicant.PersonBirthDate.date,
       dentalBenefits: applicant.ApplicantDetail.InsurancePlan?.[0]?.InsurancePlanIdentification.map((insurancePlan) => insurancePlan.IdentificationID) ?? [],
       eligibilityStatusCode: applicantEarning?.BenefitEligibilityStatus.StatusCode.ReferenceDataID,
       livingIndependently: applicant.ApplicantDetail.LivingIndependentlyIndicator,
       partnerInformation,
       previousApplication: applicant.ApplicantDetail.PreviousApplicationIndicator,
+      privateDentalInsurance: applicantEarning?.PrivateDentalInsuranceIndicator,
       typeOfApplication: this.toBenefitApplicationCategoryCode(clientApplicationEntity.BenefitApplication.BenefitApplicationCategoryCode.ReferenceDataID),
     };
   }
