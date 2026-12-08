@@ -1,9 +1,12 @@
 import type { LiteralToPrimitiveDeep } from 'type-fest';
 
 import applicationEn from '~/.server/locales/en/application';
-import applicationFullAdultEn from '~/.server/locales/en/application-full-adult';
-import applicationFullChildEn from '~/.server/locales/en/application-full-child';
-import applicationFullFamilyEn from '~/.server/locales/en/application-full-family';
+import applicationIntakeAdultEn from '~/.server/locales/en/application-intake-adult';
+import applicationIntakeChildEn from '~/.server/locales/en/application-intake-child';
+import applicationIntakeFamilyEn from '~/.server/locales/en/application-intake-family';
+import applicationRenewalAdultEn from '~/.server/locales/en/application-renewal-adult';
+import applicationRenewalChildEn from '~/.server/locales/en/application-renewal-child';
+import applicationRenewalFamilyEn from '~/.server/locales/en/application-renewal-family';
 import applicationSpokesEn from '~/.server/locales/en/application-spokes';
 import commonEn from '~/.server/locales/en/common';
 import dataUnavailableEn from '~/.server/locales/en/data-unavailable';
@@ -23,9 +26,12 @@ import statusEn from '~/.server/locales/en/status';
 import stubLoginEn from '~/.server/locales/en/stub-login';
 import unableToProcessRequestEn from '~/.server/locales/en/unable-to-process-request';
 import applicationFr from '~/.server/locales/fr/application';
-import applicationFullAdultFr from '~/.server/locales/fr/application-full-adult';
-import applicationFullChildFr from '~/.server/locales/fr/application-full-child';
-import applicationFullFamilyFr from '~/.server/locales/fr/application-full-family';
+import applicationIntakeAdultFr from '~/.server/locales/fr/application-intake-adult';
+import applicationIntakeChildFr from '~/.server/locales/fr/application-intake-child';
+import applicationIntakeFamilyFr from '~/.server/locales/fr/application-intake-family';
+import applicationRenewalAdultFr from '~/.server/locales/fr/application-renewal-adult';
+import applicationRenewalChildFr from '~/.server/locales/fr/application-renewal-child';
+import applicationRenewalFamilyFr from '~/.server/locales/fr/application-renewal-family';
 import applicationSpokesFr from '~/.server/locales/fr/application-spokes';
 import commonFr from '~/.server/locales/fr/common';
 import dataUnavailableFr from '~/.server/locales/fr/data-unavailable';
@@ -48,9 +54,12 @@ import unableToProcessRequestFr from '~/.server/locales/fr/unable-to-process-req
 const i18nResourcesEn = {
   application: applicationEn,
   applicationSpokes: applicationSpokesEn,
-  applicationFullAdult: applicationFullAdultEn,
-  applicationFullChild: applicationFullChildEn,
-  applicationFullFamily: applicationFullFamilyEn,
+  applicationIntakeAdult: applicationIntakeAdultEn,
+  applicationIntakeChild: applicationIntakeChildEn,
+  applicationIntakeFamily: applicationIntakeFamilyEn,
+  applicationRenewalAdult: applicationRenewalAdultEn,
+  applicationRenewalChild: applicationRenewalChildEn,
+  applicationRenewalFamily: applicationRenewalFamilyEn,
   common: commonEn,
   dataUnavailable: dataUnavailableEn,
   documents: documentsEn,
@@ -72,9 +81,12 @@ const i18nResourcesEn = {
 
 const i18nResourcesFr = {
   application: applicationFr,
-  applicationFullAdult: applicationFullAdultFr,
-  applicationFullChild: applicationFullChildFr,
-  applicationFullFamily: applicationFullFamilyFr,
+  applicationIntakeAdult: applicationIntakeAdultFr,
+  applicationIntakeChild: applicationIntakeChildFr,
+  applicationIntakeFamily: applicationIntakeFamilyFr,
+  applicationRenewalAdult: applicationRenewalAdultFr,
+  applicationRenewalChild: applicationRenewalChildFr,
+  applicationRenewalFamily: applicationRenewalFamilyFr,
   applicationSpokes: applicationSpokesFr,
   common: commonFr,
   dataUnavailable: dataUnavailableFr,

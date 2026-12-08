@@ -19,7 +19,7 @@ vi.mock(import('~/.server/utils/server-build-utils'), () => ({ matchRouteId: vi.
 vi.mock(import('~/.server/middlewares/context-storage'), () => ({ findContext: vi.fn(), getContext: vi.fn(), getUrl: vi.fn() }));
 
 describe('countApplicationStateOutcome', () => {
-  const routeId = 'public/application/$id/full-adult/marital-status';
+  const routeId = 'public/application/$id/intake-adult/marital-status';
   const counterAdd = vi.fn();
   const instrumentationService = mock<InstrumentationService>();
   const appContainer = mock<AppContainerProvider>();
@@ -32,7 +32,7 @@ describe('countApplicationStateOutcome', () => {
     appContainer.get.calledWith(TYPES.InstrumentationService).mockReturnValue(instrumentationService);
     context.set(appContext, { appContainer, session: mock<Session>() });
     vi.mocked(findContext).mockReturnValue(Option.some(context));
-    vi.mocked(getUrl).mockReturnValue(new URL('https://example.test/en/application/opaque-id/full/adult/marital-status'));
+    vi.mocked(getUrl).mockReturnValue(new URL('https://example.test/en/application/opaque-id/intake/adult/marital-status'));
   });
 
   it('records only the bounded route, channel, and outcome attributes', () => {

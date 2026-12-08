@@ -28,7 +28,8 @@ import type { Route } from './+types/phone-number';
 
 function getRouteFromApplicationFlow(applicationFlow: ApplicationFlow) {
   switch (applicationFlow) {
-    case 'full-children': {
+    case 'intake-children':
+    case 'renewal-children': {
       return `public/application/$id/${applicationFlow}/parent-or-guardian`;
     }
 
@@ -46,7 +47,7 @@ export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMe
 
 export async function loader({ params, url }: Route.LoaderArgs) {
   const state = await getPublicApplicationState({ params });
-  validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family']);
+  validateApplicationFlow(state, params, ['intake-adult', 'intake-children', 'intake-family', 'renewal-adult', 'renewal-children', 'renewal-family']);
 
   const t = await getFixedT(url, ['applicationSpokes', 'gcweb']);
 
@@ -58,20 +59,20 @@ export async function loader({ params, url }: Route.LoaderArgs) {
       phoneNumber: state.phoneNumber?.value?.primary,
       phoneNumberAlt: state.phoneNumber?.value?.alternate,
     },
-    applicationFlow: `full-${state.typeOfApplication}` as const,
+    applicationFlow: `${state.context}-${state.typeOfApplication}` as const,
     meta,
   };
 }
 
 export async function action({ params, request, url }: Route.ActionArgs) {
   const state = await getPublicApplicationState({ params });
-  validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family']);
+  validateApplicationFlow(state, params, ['intake-adult', 'intake-children', 'intake-family', 'renewal-adult', 'renewal-children', 'renewal-family']);
 
   const formData = await request.formData();
 
   const t = await getFixedT(url, 'applicationSpokes');
 
-  const applicationFlow: ApplicationFlow = `full-${state.typeOfApplication}`;
+  const applicationFlow: ApplicationFlow = `${state.context}-${state.typeOfApplication}`;
 
   const phoneNumberSchema = z.object({
     phoneNumber: phoneSchema({

@@ -1,0 +1,83 @@
+import { redirect, useFetcher } from 'react-router';
+
+import { faChevronLeft } from '@fortawesome/free-solid-svg-icons';
+import { useTranslation } from 'react-i18next';
+
+import { loadPublicApplicationIntakeChildState } from '~/.server/routes/helpers/public-application-intake-child-route-helpers';
+import { clearPublicApplicationState, validateApplicationFlow } from '~/.server/routes/helpers/public-application-route-helpers';
+import { getFixedT } from '~/.server/utils/locale-utils';
+import { AppPageTitle } from '~/components/app-page-title';
+import { ButtonLink } from '~/components/buttons';
+import { CsrfTokenInput } from '~/components/csrf-token-input';
+import { LoadingButton } from '~/components/loading-button';
+import { useFetcherSubmissionState } from '~/hooks';
+import { pageIds } from '~/page-ids';
+import { mergeMeta } from '~/utils/meta-utils';
+import type { RouteHandleData } from '~/utils/route-utils';
+import { getTitleMetaTags } from '~/utils/seo-utils';
+
+import type { Route } from './+types/exit-application';
+
+export const handle = {
+  pageIdentifier: pageIds.public.application.intakeChild.exitApplication,
+} as const satisfies RouteHandleData;
+
+export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
+
+export async function loader({ params, url }: Route.LoaderArgs) {
+  const state = await loadPublicApplicationIntakeChildState({ params, requestUrl: url });
+  validateApplicationFlow(state, params, ['intake-children']);
+
+  const t = await getFixedT(url, ['applicationIntakeChild', 'gcweb']);
+  const meta = {
+    title: t(($) => $.meta.title.template, { ns: 'gcweb', title: t(($) => $.exitApplication.pageTitle) }),
+  };
+  return { meta };
+}
+
+export async function action({ params, url }: Route.ActionArgs) {
+  const state = await loadPublicApplicationIntakeChildState({ params, requestUrl: url });
+  validateApplicationFlow(state, params, ['intake-children']);
+
+  const t = await getFixedT(url, 'applicationIntakeChild');
+
+  await clearPublicApplicationState({ params });
+
+  return redirect(t(($) => $.exitApplication.exitLink));
+}
+
+export default function NewChildrenExitApplication({ loaderData, params }: Route.ComponentProps) {
+  const { t } = useTranslation('applicationIntakeChild');
+
+  const fetcher = useFetcher<typeof action>();
+  const { isSubmitting } = useFetcherSubmissionState(fetcher);
+
+  return (
+    <>
+      <AppPageTitle>{t(($) => $.exitApplication.pageTitle)}</AppPageTitle>
+      <div className="max-w-prose">
+        <div className="mb-8 space-y-4">
+          <p>{t(($) => $.exitApplication.areYouSure)}</p>
+          <p>{t(($) => $.exitApplication.clickBack)}</p>
+        </div>
+        <fetcher.Form method="post" noValidate className="flex flex-wrap items-center gap-3">
+          <CsrfTokenInput />
+          <ButtonLink
+            id="back-button"
+            variant="secondary"
+            routeId="public/application/$id/intake-children/submit"
+            params={params}
+            disabled={isSubmitting}
+            startIcon={faChevronLeft}
+            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Intake_Child:Back - Exiting the application click"
+          >
+            {t(($) => $.exitApplication.backBtn)}
+          </ButtonLink>
+          <LoadingButton variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Intake_Child:Exit - Exiting the application click">
+            {t(($) => $.exitApplication.exitBtn)}
+          </LoadingButton>
+        </fetcher.Form>
+      </div>
+    </>
+  );
+}

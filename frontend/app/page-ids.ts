@@ -119,7 +119,7 @@ export const pageIds = {
       index: 'CDCP-APPL-0001',
       eligibilityRequirements: 'CDCP-APPL-0002',
       typeOfApplication: 'CDCP-APPL-0003',
-      fullAdult: {
+      intakeAdult: {
         maritalStatus: 'CDCP-APPL-FAD-0001',
         dentalInsurance: 'CDCP-APPL-FAD-0002',
         contactInformation: 'CDCP-APPL-FAD-0003',
@@ -127,14 +127,14 @@ export const pageIds = {
         confirmation: 'CDCP-APPL-FAD-0005',
         exitApplication: 'CDCP-APPL-FAD-0006',
       },
-      fullChild: {
+      intakeChild: {
         parentOrGuardian: 'CDCP-APPL-FCH-0001',
         submit: 'CDCP-APPL-FCH-0003',
         exitApplication: 'CDCP-APPL-FCH-0004',
         confirmation: 'CDCP-APPL-FCH-0005',
         childApplication: 'CDCP-APPL-FCH-0006',
       },
-      fullFamily: {
+      intakeFamily: {
         maritalStatus: 'CDCP-APPL-FFAM-0001',
         contactInformation: 'CDCP-APPL-FFAM-0002',
         dentalInsurance: 'CDCP-APPL-FFAM-0003',
@@ -142,6 +142,30 @@ export const pageIds = {
         confirmation: 'CDCP-APPL-FFAM-0005',
         childApplication: 'CDCP-APPL-FFAM-0006',
         exitApplication: 'CDCP-APPL-FFAM-0007',
+      },
+      renewalAdult: {
+        maritalStatus: 'CDCP-APPL-SAD-0001',
+        dentalInsurance: 'CDCP-APPL-SAD-0002',
+        contactInformation: 'CDCP-APPL-SAD-0003',
+        submit: 'CDCP-APPL-SAD-0004',
+        confirmation: 'CDCP-APPL-SAD-0005',
+        exitApplication: 'CDCP-APPL-SAD-0006',
+      },
+      renewalChild: {
+        parentOrGuardian: 'CDCP-APPL-SCH-0001',
+        submit: 'CDCP-APPL-SCH-0002',
+        exitApplication: 'CDCP-APPL-SCH-0003',
+        childApplication: 'CDCP-APPL-SCH-0004',
+        confirmation: 'CDCP-APPL-SCH-0005',
+      },
+      renewalFamily: {
+        maritalStatus: 'CDCP-APPL-SFAM-0001',
+        contactInformation: 'CDCP-APPL-SFAM-0002',
+        dentalInsurance: 'CDCP-APPL-SFAM-0003',
+        childApplication: 'CDCP-APPL-SFAM-0004',
+        submit: 'CDCP-APPL-SFAM-0005',
+        confirmation: 'CDCP-APPL-SFAM-0006',
+        exitApplication: 'CDCP-APPL-SFAM-0007',
       },
       spokes: {
         taxFiling: 'CDCP-APPL-SPK-0001',
