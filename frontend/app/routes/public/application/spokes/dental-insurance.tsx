@@ -44,7 +44,7 @@ export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMe
 
 export async function loader({ params, url }: Route.LoaderArgs) {
   const state = await getPublicApplicationState({ params });
-  validateApplicationFlow(state, params, ['simplified-adult', 'full-adult', 'full-children', 'full-family', 'simplified-family']);
+  validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family']);
 
   const t = await getFixedT(url, ['applicationSpokes', 'gcweb']);
 
@@ -60,14 +60,14 @@ export async function loader({ params, url }: Route.LoaderArgs) {
           dentalInsuranceEligibilityConfirmationNo: state.dentalInsurance.hasDentalInsurance === false ? state.dentalInsurance.dentalInsuranceEligibilityConfirmation : undefined,
         }
       : undefined,
-    applicationFlow: `${state.inputModel}-${state.typeOfApplication}` as const,
+    applicationFlow: `full-${state.typeOfApplication}` as const,
     meta,
   };
 }
 
 export async function action({ params, request, url }: Route.ActionArgs) {
   const state = await getPublicApplicationState({ params });
-  validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family', 'simplified-adult', 'simplified-family']);
+  validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family']);
 
   const formData = await request.formData();
 
@@ -119,7 +119,7 @@ export async function action({ params, request, url }: Route.ActionArgs) {
     return redirect(getPathById('public/application/$id/dental-insurance-exit-application', params));
   }
 
-  return redirect(getPathById(`public/application/$id/${state.inputModel}-${state.typeOfApplication}/dental-insurance`, params));
+  return redirect(getPathById(`public/application/$id/full-${state.typeOfApplication}/dental-insurance`, params));
 }
 
 export default function ApplicationSpokeDentalInsurance({ loaderData, params }: Route.ComponentProps) {

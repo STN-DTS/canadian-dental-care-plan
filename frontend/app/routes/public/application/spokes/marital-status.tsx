@@ -64,7 +64,7 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   const maritalStatuses = appContainer.get(TYPES.MaritalStatusService).listLocalizedMaritalStatuses(locale);
   return {
     defaultState: { maritalStatus: state.maritalStatus, ...state.partnerInformation },
-    applicationFlow: `${state.inputModel}-${state.typeOfApplication}` as const,
+    applicationFlow: `full-${state.typeOfApplication}` as const,
     meta,
     maritalStatuses,
   };
@@ -78,7 +78,7 @@ export async function action({ params, request, url }: Route.ActionArgs) {
 
   const t = await getFixedT(url, 'applicationSpokes');
 
-  const applicationFlow: ApplicationFlow = `${state.inputModel}-${state.typeOfApplication}`;
+  const applicationFlow: ApplicationFlow = `full-${state.typeOfApplication}`;
 
   // state validation schema
   const maritalStatusSchema = z.object({

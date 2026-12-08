@@ -13,25 +13,19 @@ type ProgressStepperProps = OmitStrict<ComponentProps<typeof ReusableProgressSte
    * The active step of the application.
    */
   activeStep: ApplicationRenewalAdultSteps;
-  /**
-   * Indicates whether the marital status step should be excluded.
-   */
-  excludeMaritalStatus?: boolean;
 };
 
-export function ProgressStepper({ activeStep, excludeMaritalStatus, ...props }: ProgressStepperProps): JSX.Element {
+export function ProgressStepper({ activeStep, ...props }: ProgressStepperProps): JSX.Element {
   const { t } = useTranslation('protectedApplicationRenewalAdult');
 
   const steps = useMemo(
     function () {
-      return applicationRenewalAdultSteps
-        .filter((step) => !excludeMaritalStatus || step !== 'maritalStatus')
-        .map((step) => ({
-          id: step,
-          label: t(($) => $.progressStepper[step]),
-        }));
+      return applicationRenewalAdultSteps.map((step) => ({
+        id: step,
+        label: t(($) => $.progressStepper[step]),
+      }));
     },
-    [excludeMaritalStatus, t],
+    [t],
   );
 
   return <ReusableProgressStepper steps={steps} activeStep={activeStep} {...props} />;

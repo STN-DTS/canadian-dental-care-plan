@@ -7,7 +7,7 @@ import * as z from 'zod';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { loadProtectedApplicationRenewalAdultStateForReview } from '~/.server/routes/helpers/protected-application-renewal-adult-route-helpers';
-import { clearProtectedApplicationState, saveProtectedApplicationState, shouldSkipMaritalStatus, validateApplicationFlow } from '~/.server/routes/helpers/protected-application-route-helpers';
+import { clearProtectedApplicationState, saveProtectedApplicationState, validateApplicationFlow } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { withActionAppError } from '~/.server/utils/action-app-error';
 import { getFixedT } from '~/.server/utils/locale-utils';
 import { transformFlattenedError } from '~/.server/utils/zod-utils';
@@ -65,7 +65,6 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
     state: {
       applicantName: `${state.clientApplication.applicantInformation.firstName} ${state.clientApplication.applicantInformation.lastName}`,
     },
-    shouldSkipMaritalStatusStep: shouldSkipMaritalStatus(state),
     meta,
     payload,
   };
@@ -113,7 +112,7 @@ export const action = withActionAppError(async ({ context, params, request, url 
 });
 
 export default function ProtectedNewAdultSubmit({ loaderData, params }: Route.ComponentProps) {
-  const { state, payload, shouldSkipMaritalStatusStep } = loaderData;
+  const { state, payload } = loaderData;
   const { t } = useTranslation('protectedApplicationRenewalAdult');
   const fetcher = useFetcher<typeof action>();
   const errors = fetcher.data && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
@@ -126,7 +125,7 @@ export default function ProtectedNewAdultSubmit({ loaderData, params }: Route.Co
     <>
       <AppPageTitle>{t(($) => $.submit.pageHeading)}</AppPageTitle>
       <ErrorSummaryProvider actionData={fetcher.data}>
-        <ProgressStepper activeStep="submit" excludeMaritalStatus={shouldSkipMaritalStatusStep} className="mb-8" />
+        <ProgressStepper activeStep="submit" className="mb-8" />
         <div className="max-w-prose space-y-8">
           <AppErrorAlert actionData={fetcher.data} isSubmitting={isSubmitting} />
           <ErrorSummary />

@@ -83,7 +83,6 @@ export type ClientApplicationRenewalEligibleDto = ClientApplicationDto & {
    * the application, and is used to determine which client numbers should be included in the renewal application.
    */
   eligibleClientNumbers: ReadonlyArray<string>;
-  inputModel: 'full' | 'simplified';
   applicationCategoryCodeName: 'New' | 'Renewal';
 };
 

@@ -142,6 +142,10 @@ export function validateProtectedApplicationFamilyStateForReview({ params, state
     throw redirect(getPathById('protected/application/$id/renew', params));
   }
 
+  if (maritalStatus === undefined) {
+    throw redirect(getPathById('protected/application/$id/renewal-family/marital-status', params));
+  }
+
   if (maritalStatusHasPartner(maritalStatus) && !partnerInformation) {
     throw redirect(getPathById('protected/application/$id/renewal-family/marital-status', params));
   }

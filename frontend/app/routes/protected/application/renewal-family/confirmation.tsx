@@ -5,7 +5,6 @@ import { Trans, useTranslation } from 'react-i18next';
 
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
-import { getEligibilityStatus } from '~/.server/routes/helpers/base-application-route-helpers';
 import { loadProtectedApplicationRenewalFamilyState } from '~/.server/routes/helpers/protected-application-renewal-family-route-helpers';
 import { clearProtectedApplicationState, validateApplicationFlow } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
@@ -16,7 +15,6 @@ import { ContextualAlert } from '~/components/contextual-alert';
 import { CsrfTokenInput } from '~/components/csrf-token-input';
 import { DefinitionList, DefinitionListItem } from '~/components/definition-list';
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '~/components/dialog';
-import { Eligibility } from '~/components/eligibility';
 import { InlineLink } from '~/components/inline-link';
 import { PrintButton } from '~/components/print-button';
 import { AppError } from '~/errors/app-error';
@@ -101,10 +99,6 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
       invariant(childApplication?.dentalBenefits, `Expected dental benefits for child with memberId ${childState.information.memberId}`);
 
       const childDentalBenefits = await stateResolver.resolveChildDentalBenefitsValue({ dentalBenefits: childState.dentalBenefits }, childApplication, locale);
-      const eligibility = getEligibilityStatus({
-        hasPrivateDentalInsurance: childState.dentalInsurance.hasDentalInsurance,
-        privateDentalInsuranceOnRecord: childApplication.privateDentalInsurance,
-      });
 
       return {
         id: childState.id,
@@ -116,7 +110,6 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
         dateOfBirth: toLocaleDateString(parseDateString(childState.information.dateOfBirth), locale),
         dentalBenefits: childDentalBenefits,
         hasDentalInsurance: childState.dentalInsurance.hasDentalInsurance,
-        eligibility,
       };
     }),
   );
@@ -124,11 +117,6 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   const meta = {
     title: t(($) => $.meta.title.template, { ns: 'gcweb', title: t(($) => $.confirm.pageTitle) }),
   };
-
-  const eligibility = getEligibilityStatus({
-    hasPrivateDentalInsurance: state.dentalInsurance.hasDentalInsurance,
-    privateDentalInsuranceOnRecord: state.clientApplication.privateDentalInsurance,
-  });
 
   return {
     dentalBenefits,
@@ -141,8 +129,6 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
     surveyLink,
     userInfo,
     children,
-    eligibility,
-    isSimplifiedRenewal: state.clientApplication.inputModel === 'simplified',
   };
 }
 
@@ -160,33 +146,15 @@ export async function action({ params, request, url }: Route.ActionArgs) {
 export default function ProtectedRenewalFamilyConfirmation({ loaderData, params }: Route.ComponentProps) {
   const { t } = useTranslation('protectedApplicationRenewalFamily');
   const fetcher = useFetcher<typeof action>();
-  const { userInfo, spouseInfo, homeAddress, mailingAddress, dentalInsurance, dentalBenefits, submissionInfo, surveyLink, children, eligibility, isSimplifiedRenewal } = loaderData;
+  const { userInfo, spouseInfo, homeAddress, mailingAddress, dentalInsurance, dentalBenefits, submissionInfo, surveyLink, children } = loaderData;
   const { remove: removeApplicationFlowStorageValue } = useApplicationFlowStorage(params.id);
 
-  const mscaLinkAccount = <InlineLink to={t(($) => $.confirm.mscaLinkAccount)} className="external-link" newTabIndicator target="_blank" />;
   const cdcpLink = <InlineLink to={t(($) => $.confirm.mscaLinkChecker)} className="external-link" newTabIndicator target="_blank" />;
 
   return (
     <>
       <AppPageTitle>{t(($) => $.confirm.pageTitle)}</AppPageTitle>
       <div className="max-w-prose space-y-10">
-        {isSimplifiedRenewal && (
-          <section className="space-y-6">
-            <h3 className="font-lato text-2xl font-bold">{t(($) => $.confirm.yourEligibility)}</h3>
-            <DefinitionList border>
-              <DefinitionListItem term={`${userInfo.firstName} ${userInfo.lastName}`}>
-                <Eligibility type={eligibility} />
-              </DefinitionListItem>
-            </DefinitionList>
-            {children.map((child) => (
-              <DefinitionList key={child.id}>
-                <DefinitionListItem term={`${child.firstName} ${child.lastName}`}>
-                  <Eligibility type={child.eligibility} />
-                </DefinitionListItem>
-              </DefinitionList>
-            ))}
-          </section>
-        )}
         <div className="space-y-4">
           <p>{t(($) => $.confirm.makeNote)}</p>
           <h2 className="text-3xl">
@@ -222,30 +190,18 @@ export default function ProtectedRenewalFamilyConfirmation({ loaderData, params 
             </ButtonLink>
           </div>
         </ContextualAlert>
-        {!isSimplifiedRenewal && (
-          <>
-            <section>
-              <h2 className="font-lato text-3xl font-bold">{t(($) => $.confirm.fullWhatsNext)}</h2>
-              <p className="mt-4">{t(($) => $.confirm.fullBeginProcess)}</p>
-            </section>
+        <section>
+          <h2 className="font-lato text-3xl font-bold">{t(($) => $.confirm.fullWhatsNext)}</h2>
+          <p className="mt-4">{t(($) => $.confirm.fullBeginProcess)}</p>
+        </section>
 
-            <section>
-              <h2 className="font-lato text-3xl font-bold">{t(($) => $.confirm.checkStatus)}</h2>
-              <p className="mt-4">
-                <Trans ns="protectedApplicationRenewalFamily" i18nKey={($) => $.confirm.cdcpChecker} components={{ cdcpLink }} />
-              </p>
-              <p className="mt-4">{t(($) => $.confirm.useCode)}</p>
-            </section>
-          </>
-        )}
-        {isSimplifiedRenewal && (
-          <section>
-            <h2 className="font-lato text-3xl font-bold">{t(($) => $.confirm.simplifiedWhatsNext)}</h2>
-            <p className="mt-4">
-              <Trans ns="protectedApplicationRenewalFamily" i18nKey={($) => $.confirm.simplifiedBeginProcess} components={{ cdcpLink, mscaLinkAccount }} />
-            </p>
-          </section>
-        )}
+        <section>
+          <h2 className="font-lato text-3xl font-bold">{t(($) => $.confirm.checkStatus)}</h2>
+          <p className="mt-4">
+            <Trans ns="protectedApplicationRenewalFamily" i18nKey={($) => $.confirm.cdcpChecker} components={{ cdcpLink }} />
+          </p>
+          <p className="mt-4">{t(($) => $.confirm.useCode)}</p>
+        </section>
         <section className="space-y-8">
           <div className="space-y-6">
             <h2 className="font-lato text-3xl font-bold">{t(($) => $.confirm.applicationSumm)}</h2>

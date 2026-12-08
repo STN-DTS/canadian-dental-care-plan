@@ -46,10 +46,6 @@ function getRouteFromApplicationFlow(applicationFlow: ApplicationFlow) {
       return `public/application/$id/${applicationFlow}/parent-or-guardian`;
     }
 
-    case 'simplified-children': {
-      return `public/application/$id/${applicationFlow}/parent-or-guardian`;
-    }
-
     default: {
       return `public/application/$id/${applicationFlow}/contact-information`;
     }
@@ -65,7 +61,7 @@ export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMe
 export async function loader({ context, params, url }: Route.LoaderArgs) {
   const { appContainer } = context.get(appContext);
   const state = await getPublicApplicationState({ params });
-  validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family', 'simplified-adult', 'simplified-family', 'simplified-children']);
+  validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family']);
 
   const t = await getFixedT(url, ['applicationSpokes', 'gcweb']);
   const locale = getLocale(url);
@@ -85,7 +81,7 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
       country: state.mailingAddress?.value?.country,
       isHomeAddressSameAsMailingAddress: state.isHomeAddressSameAsMailingAddress,
     },
-    applicationFlow: `${state.inputModel}-${state.typeOfApplication}` as const,
+    applicationFlow: `full-${state.typeOfApplication}` as const,
     countryList,
     regionList,
     meta,
@@ -95,7 +91,7 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
 export async function action({ context, params, request, url }: Route.ActionArgs) {
   const { appContainer } = context.get(appContext);
   const state = await getPublicApplicationState({ params });
-  validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family', 'simplified-adult', 'simplified-family', 'simplified-children']);
+  validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family']);
 
   const formData = await request.formData();
   const locale = getLocale(url);
@@ -108,7 +104,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
   const formAction = z.enum(FORM_ACTION).parse(formData.get('_action'));
   const isCopyMailingToHome = formData.get('syncAddresses') === 'true';
 
-  const applicationFlow: ApplicationFlow = `${state.inputModel}-${state.typeOfApplication}`;
+  const applicationFlow: ApplicationFlow = `full-${state.typeOfApplication}`;
 
   const mailingAddressValidator = await appContainer.get(TYPES.MailingAddressValidatorFactory).createMailingAddressValidator(locale);
   const parsedDataResult = await mailingAddressValidator.validateMailingAddress({

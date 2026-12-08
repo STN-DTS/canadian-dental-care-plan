@@ -143,28 +143,6 @@ export const pageIds = {
         childApplication: 'CDCP-APPL-FFAM-0006',
         exitApplication: 'CDCP-APPL-FFAM-0007',
       },
-      simplifiedAdult: {
-        contactInformation: 'CDCP-APPL-SAD-0001',
-        dentalInsurance: 'CDCP-APPL-SAD-0002',
-        submit: 'CDCP-APPL-SAD-0003',
-        confirmation: 'CDCP-APPL-SAD-0004',
-        exitApplication: 'CDCP-APPL-SAD-0005',
-      },
-      simplifiedChild: {
-        parentOrGuardian: 'CDCP-APPL-SCH-0001',
-        submit: 'CDCP-APPL-SCH-0002',
-        exitApplication: 'CDCP-APPL-SCH-0003',
-        childApplication: 'CDCP-APPL-SCH-0004',
-        confirmation: 'CDCP-APPL-SCH-0005',
-      },
-      simplifiedFamily: {
-        contactInformation: 'CDCP-APPL-SFAM-0001',
-        dentalInsurance: 'CDCP-APPL-SFAM-0002',
-        childApplication: 'CDCP-APPL-SFAM-0003',
-        submit: 'CDCP-APPL-SFAM-0004',
-        confirmation: 'CDCP-APPL-SFAM-0005',
-        exitApplication: 'CDCP-APPL-SFAM-0006',
-      },
       spokes: {
         taxFiling: 'CDCP-APPL-SPK-0001',
         fileYourTaxes: 'CDCP-APPL-SPK-0002',

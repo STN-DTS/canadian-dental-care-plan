@@ -280,7 +280,7 @@ export function getChildrenState<TState extends Pick<ProtectedApplicationState, 
 }
 
 /**
- * Extracts the input model and type of application from a combined string.
+ * Extracts the context and type of application from a combined string.
  *
  * @template S - A string in the format `${ContextState}-${TypeOfApplicationState}`
  *
@@ -303,13 +303,13 @@ type ExtractStateFromApplicationFlow<S extends string> = S extends `${infer I}-$
 /**
  * Validates the application flow based on the provided state and allowed flows.
  *
- * @template TAllowedFlows - A readonly array of allowed flow combinations in the format `${InputModelState}-${TypeOfApplicationState}`.
+ * @template TAllowedFlows - A readonly array of allowed flow combinations in the format `${ContextState}-${TypeOfApplicationState}`.
  *
  * @param state - The current protected application state to validate.
  * @param params - The route parameters used for redirection if validation fails.
  * @param allowedFlows - An array of allowed flow combinations.
  *
- * @throws {RedirectDocument} If the input model or flow is not defined, or if the combination is not allowed.
+ * @throws {RedirectDocument} If the type of application is not defined, or if the combination is not allowed.
  *
  * @example
  * ```typescript
@@ -562,27 +562,6 @@ export function validateProtectedApplicationContext<TState extends ProtectedAppl
     });
     throw redirectDocument(redirectUrl);
   }
-}
-
-/**
- * Determines whether the marital status state should be skipped in the application flow based on the
- * application input model and client application data.
- *
- * @param state - The protected application state containing the application input model and client application data.
- * @returns A boolean value indicating whether to skip the marital status state (true) or not (false). The marital
- * status state should be skipped if the application context is 'renewal' and the client application has a simplified
- * input model; otherwise, it should not be skipped.
- */
-export function shouldSkipMaritalStatus(state: PickDeep<ProtectedApplicationState, 'context' | 'clientApplication.inputModel'>): boolean {
-  if (state.context !== 'renewal') {
-    return false;
-  }
-
-  if (state.clientApplication === undefined) {
-    return false;
-  }
-
-  return state.clientApplication.inputModel === 'simplified';
 }
 
 /**

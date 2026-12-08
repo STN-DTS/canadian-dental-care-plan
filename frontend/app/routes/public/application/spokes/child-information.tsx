@@ -53,7 +53,7 @@ export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => {
 
 export async function loader({ context, params, url }: Route.LoaderArgs) {
   const state = await getPublicApplicationState({ params });
-  validateApplicationFlow(state, params, ['full-children', 'full-family', 'simplified-children', 'simplified-family']);
+  validateApplicationFlow(state, params, ['full-children', 'full-family']);
   const childState = await getSingleChildState({ params });
 
   const t = await getFixedT(url, ['applicationSpokes', 'gcweb']);
@@ -85,14 +85,14 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
     defaultState: childState.information,
     childName,
     isNew: childState.isNew,
-    applicationFlow: `${state.inputModel}-${state.typeOfApplication}` as const,
+    applicationFlow: `full-${state.typeOfApplication}` as const,
     isRenewalContext: state.context === 'renewal',
   };
 }
 
 export async function action({ context, params, request, url }: Route.ActionArgs) {
   const state = await getPublicApplicationState({ params });
-  validateApplicationFlow(state, params, ['full-children', 'full-family', 'simplified-children', 'simplified-family']);
+  validateApplicationFlow(state, params, ['full-children', 'full-family']);
 
   const formData = await request.formData();
 
@@ -311,7 +311,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
     return redirect(getPathById('public/application/$id/children/$childId/cannot-apply-child', params));
   }
 
-  return redirect(getPathById(`public/application/$id/${state.inputModel}-${state.typeOfApplication}/childrens-application`, params));
+  return redirect(getPathById(`public/application/$id/full-${state.typeOfApplication}/childrens-application`, params));
 }
 
 export default function ApplyFlowChildInformation({ loaderData, params }: Route.ComponentProps) {
