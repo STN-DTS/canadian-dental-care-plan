@@ -34,7 +34,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: renovate
-              image: ghcr.io/renovatebot/renovate:45.9.1@sha256:059ac44a64afaa8a31e686f444842453412c7176b06367eff0989adfcc1f4496
+              image: ghcr.io/renovatebot/renovate:45.23.0@sha256:834338c499d2fa2d9a67e94a69c201e613a5d785a164ac58cf3277f2fdd4dd66
               args: [renovate]
               env:
                 - name: RENOVATE_CONFIG_FILE
