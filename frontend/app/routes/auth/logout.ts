@@ -32,7 +32,7 @@ export async function loader({ context, url }: Route.LoaderArgs) {
   const locale: AppLocale = detectedLocale === 'fr' ? 'fr' : 'en';
 
   const authClient = appContainer.get(TYPES.AuthClient);
-  const signoutUrl = authClient.generateSignoutRequest({ sessionId: idToken.sid, locale });
+  const signoutUrl = authClient.generateSignoutRequest({ sessionId: idToken.sid ?? '', locale });
 
   log.debug('Destroying application session before provider logout', { [ATTR_SESSION_ID]: session.id });
   const auditService = appContainer.get(TYPES.AuditService);

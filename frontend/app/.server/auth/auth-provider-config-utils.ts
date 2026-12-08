@@ -1,4 +1,6 @@
-import { isPrivateKey } from '~/.server/utils/crypto-utils';
+import { createPublicKey } from 'node:crypto';
+
+import { isPrivateKey, parsePrivateKey } from '~/.server/utils/crypto-utils';
 
 /** The provider-agnostic callback path the auth loader serves for AUTH_PROVIDER=isams. */
 export const ISAMS_CALLBACK_PATHNAME = '/auth/callback';
@@ -48,6 +50,17 @@ export function isValidRaoidcPrivateKey(value: string): boolean {
 /** iSAMS accepts 2048- or 4096-bit RSA keys for signing (`private_key_jwt`) and UserInfo JWE encryption. */
 export function isValidIsamsRsaPrivateKey(value: string): boolean {
   return isPrivateKey(value, { asymmetricKeyType: 'rsa', minModulusLength: 2048 });
+}
+
+/** Returns true when two valid private keys derive the same public key (regardless of PEM vs. base64 DER encoding). */
+export function areSamePrivateKey(first: string, second: string): boolean {
+  try {
+    const firstSpki = createPublicKey(parsePrivateKey(first)).export({ type: 'spki', format: 'der' });
+    const secondSpki = createPublicKey(parsePrivateKey(second)).export({ type: 'spki', format: 'der' });
+    return firstSpki.equals(secondSpki);
+  } catch {
+    return false;
+  }
 }
 
 /** Normalizes space-delimited OAuth scopes. */

@@ -51,8 +51,30 @@ const userInfoResponseSchema = z.object({
     .string()
     .regex(/^\d{9}$/)
     .refine(isValidSin),
-  uid: z.string().min(1).max(256).regex(/^\S+$/).nullable().optional().default(null),
+  uid: z
+    .preprocess((val) => (typeof val === 'string' && val.trim() === '' ? null : val), z.string().nullable())
+    .optional()
+    .default(null),
 });
+
+function classifyUserInfoValidationError(payload: unknown, issues: z.core.$ZodIssue[]): string {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+    return 'account_mapper_userinfo_invalid';
+  }
+
+  const record = payload as Record<string, unknown>;
+  const failedFields = new Set(issues.map((issue) => issue.path[0]));
+
+  if (failedFields.has('applicationGuid')) {
+    return record.applicationGuid === null || record.applicationGuid === undefined ? 'account_mapper_application_guid_missing' : 'account_mapper_application_guid_invalid';
+  }
+
+  if (failedFields.has('sin')) {
+    return record.sin === null || record.sin === undefined ? 'account_mapper_sin_missing' : 'account_mapper_sin_invalid';
+  }
+
+  return 'account_mapper_userinfo_invalid';
+}
 
 @injectable()
 export class DefaultAccountMapperRepository implements AccountMapperRepository {
@@ -112,7 +134,7 @@ export class DefaultAccountMapperRepository implements AccountMapperRepository {
     const result = userInfoResponseSchema.safeParse(payload);
 
     if (!result.success) {
-      throw invalidResponseError('account_mapper_userinfo_invalid');
+      throw invalidResponseError(classifyUserInfoValidationError(payload, result.error.issues));
     }
 
     return { applicationGuid: result.data.applicationGuid, sin: Redacted.make(result.data.sin), uid: result.data.uid };
@@ -186,6 +208,6 @@ function fetchError(reason: string) {
 }
 
 function invalidResponseError(reason: string) {
-  log.debug('iSAMS AccountMapper response is invalid', { [ATTR_ERROR_TYPE]: reason });
+  log.warn('iSAMS AccountMapper response is invalid', { [ATTR_ERROR_TYPE]: reason });
   return createAppError('iSAMS AccountMapper response is invalid.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_INVALID, { httpStatusCode: HttpStatusCodes.BAD_GATEWAY, meta: { reason } });
 }

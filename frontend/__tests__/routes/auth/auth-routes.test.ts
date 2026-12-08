@@ -80,6 +80,7 @@ describe('auth route audit attribution', () => {
     await runLoader(args);
 
     expectSessionAudit(logger, 'auth.session-created');
+    expect(session.regenerate).toHaveBeenCalledBefore(session.set);
     expect(session.set).toHaveBeenCalledWith('idToken', idToken);
     expect(session.set).toHaveBeenCalledWith('userInfoToken', userInfoToken);
   });
@@ -190,5 +191,32 @@ describe('auth callback state mismatch', () => {
     raoidcService.handleCallback.mockRejectedValue(providerError);
 
     await expect(runLoader(args)).rejects.toBe(providerError);
+  });
+
+  it('preserves originalId when the same RAOIDC user re-authenticates', async () => {
+    const session = mock<Session>();
+    session.find.mockImplementation(((key: string) => {
+      if (key === 'idToken') {
+        return Option.some({ sid: 'old-sid', sub: 'same-sub' } as IdToken);
+      }
+
+      if (key === 'authReturnUrl') {
+        return Option.some('/en/protected/home');
+      }
+
+      return key === 'authCodeVerifier' || key === 'authNonce' || key === 'authState' ? Option.some('value') : Option.none();
+    }) as Session['find']);
+    const { args, raoidcService } = createArgs('callback/raoidc', session);
+    raoidcService.handleCallback.mockResolvedValue({
+      outcome: 'authenticated',
+      provider: 'raoidc',
+      accessToken: 'access-token',
+      idToken: { sid: 'new-sid', sub: 'same-sub' } as IdToken,
+      userInfoToken: { sub: 'same-sub', sin: '800000002' } as UserinfoToken,
+    });
+
+    await runLoader(args);
+
+    expect(session.regenerate).toHaveBeenCalledExactlyOnceWith({ preserveOriginalId: true });
   });
 });

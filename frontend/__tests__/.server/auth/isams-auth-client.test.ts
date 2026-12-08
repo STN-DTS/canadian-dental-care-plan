@@ -346,7 +346,7 @@ describe('IsamsAuthClient', () => {
   });
 
   describe('handleCallback', () => {
-    it('returns a provider-tagged connectivity result with the access token and no UserInfo claims', async () => {
+    it('returns an authenticated iSAMS result with session claims, raw ID token, and access token expiry', async () => {
       const service = createService({ AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 10 });
       const request = await startSignin(service);
       provider.discovery = () => new Response('unavailable', { status: 503 });
@@ -360,13 +360,17 @@ describe('IsamsAuthClient', () => {
         userInfoVerified: true,
         hasVerifiedClaims: false,
         accessToken,
+        accessTokenExpiresAt: expect.any(Number),
+        idToken: { sub: 'synthetic-subject', locale: 'en-CA' },
+        idTokenRaw: expect.any(String),
+        userInfo: { sub: 'synthetic-subject', profile: { givenName: syntheticGivenName, locale: 'en-CA' } },
       });
       expect(provider.userinfoAuthorizationHeaders).toEqual([`Bearer ${accessToken}`]);
       expect(httpClient.instrumentedFetch).not.toHaveBeenCalledWith('http.client.account-mapper.gets', expect.anything(), expect.anything());
-      expect(JSON.stringify(result)).not.toContain(syntheticGivenName);
+      expect(JSON.stringify(Object.values(logger).map((fn) => fn.mock.calls))).not.toContain(syntheticGivenName);
     });
 
-    it('reports hasVerifiedClaims when ILoA2 verified_claims are present without leaking claims', async () => {
+    it('reports hasVerifiedClaims when ILoA2 verified_claims are present without logging claims', async () => {
       const service = createService({ AUTH_ISAMS_SCOPE: 'openid profile email verified_claims' });
       const request = await startSignin(service);
       provider.userinfoResponse = async () =>
@@ -387,10 +391,18 @@ describe('IsamsAuthClient', () => {
         userInfoVerified: true,
         hasVerifiedClaims: true,
         accessToken,
+        accessTokenExpiresAt: expect.any(Number),
+        idToken: { sub: 'synthetic-subject' },
+        idTokenRaw: expect.any(String),
+        userInfo: {
+          sub: 'synthetic-subject',
+          profile: { givenName: 'Chris' },
+          verifiedClaims: { trustFramework: 'ca_gc_tf', assuranceLevel: 'ILoA2', givenName: syntheticGivenName, birthdate: syntheticBirthdate },
+        },
       });
-      const serialized = `${JSON.stringify(result)} ${JSON.stringify(Object.values(logger).map((fn) => fn.mock.calls))}`;
-      expect(serialized).not.toContain(syntheticGivenName);
-      expect(serialized).not.toContain(syntheticBirthdate);
+      const logged = JSON.stringify(Object.values(logger).map((fn) => fn.mock.calls));
+      expect(logged).not.toContain(syntheticGivenName);
+      expect(logged).not.toContain(syntheticBirthdate);
     });
 
     it.each([
@@ -449,6 +461,14 @@ describe('IsamsAuthClient', () => {
         userInfoVerified: true,
         hasVerifiedClaims: true,
         accessToken,
+        accessTokenExpiresAt: expect.any(Number),
+        idToken: { sub: 'synthetic-subject' },
+        idTokenRaw: expect.any(String),
+        userInfo: {
+          sub: 'synthetic-subject',
+          profile: { givenName: syntheticGivenName },
+          verifiedClaims: { trustFramework: 'ca_gc_tf', assuranceLevel: 'ILoA2', birthdate: syntheticBirthdate },
+        },
       });
       expect(httpClient.instrumentedFetch).toHaveBeenCalledWith('http.client.oidc-connectivity.gets', jwksUri, expect.objectContaining({ method: 'GET', proxyUrl, redirect: 'error', retryOptions: { retries: 0, retryConditions: {} } }));
     });
@@ -531,7 +551,7 @@ describe('IsamsAuthClient', () => {
       const error = await rejectionOf(service.handleCallback(callbackArgs(request, { requestUrl: callbackUrl('forged-state') })));
 
       expect(error).toBeInstanceOf(AppError);
-      expect(error).toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_CALLBACK_INVALID });
+      expect(error).toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CALLBACK_STATE_MISMATCH });
 
       expect(httpClient.instrumentedFetch).not.toHaveBeenCalled();
       expectNoSensitiveValues(error, request);
@@ -550,7 +570,7 @@ describe('IsamsAuthClient', () => {
         return new globalThis.Response(null, { status: 204 });
       });
 
-      expect(error).toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_CALLBACK_INVALID, correlationId: 'request-correlation-id' });
+      expect(error).toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CALLBACK_STATE_MISMATCH, correlationId: 'request-correlation-id' });
     });
 
     it('rejects a duplicated state parameter', async () => {
@@ -559,7 +579,35 @@ describe('IsamsAuthClient', () => {
       const url = callbackUrl(request.state);
       url.searchParams.append('state', request.state);
 
-      await expect(service.handleCallback(callbackArgs(request, { requestUrl: url }))).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_CALLBACK_INVALID, meta: { reason: 'state_missing_mismatched_or_duplicated' } });
+      await expect(service.handleCallback(callbackArgs(request, { requestUrl: url }))).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_CALLBACK_INVALID, meta: { reason: 'state_missing_or_duplicated' } });
+    });
+
+    it('treats expires_in: 0 as immediately expired and anchors expiry before UserInfo fetch', async () => {
+      vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z') });
+      const service = createService();
+      const request = await startSignin(service);
+      const tokenIssuedAt = Temporal.Now.instant().epochMilliseconds;
+
+      provider.tokenResponse = async (nonce) => Response.json({ access_token: accessToken, token_type: 'Bearer', expires_in: 0, id_token: await createIdToken(nonce) });
+
+      provider.userinfoResponse = async () => {
+        await vi.advanceTimersByTimeAsync(2500);
+        return new Response(await createEncryptedUserInfo(), { status: 200, headers: { 'content-type': 'application/jwt' } });
+      };
+
+      const result = await service.handleCallback(callbackArgs(request));
+
+      expect(result.accessTokenExpiresAt).toBe(tokenIssuedAt);
+    });
+
+    it('preserves the ID token sid claim when present', async () => {
+      const service = createService();
+      const request = await startSignin(service);
+      provider.tokenResponse = async (nonce) => Response.json({ access_token: accessToken, token_type: 'Bearer', expires_in: 300, id_token: await createIdToken(nonce, { claims: { sid: 'isams-session-123' } }) });
+
+      const result = await service.handleCallback(callbackArgs(request));
+
+      expect(result.idToken).toEqual({ sid: 'isams-session-123', sub: 'synthetic-subject', locale: 'en-CA' });
     });
 
     it('rejects a callback without a saved nonce before contacting the provider', async () => {

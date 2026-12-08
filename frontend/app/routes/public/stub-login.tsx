@@ -53,7 +53,7 @@ export async function loader({ context, url }: Route.LoaderArgs) {
     }),
     sid: Option.match(idTokenOption, {
       onNone: () => '00000000-0000-0000-0000-000000000000',
-      onSome: (idToken) => idToken.sid,
+      onSome: (idToken) => idToken.sid ?? '00000000-0000-0000-0000-000000000000',
     }),
     sub: Option.match(idTokenOption, {
       onNone: () => '00000000-0000-0000-0000-000000000000',
@@ -141,8 +141,17 @@ export async function action({ context, params, request, url }: Route.ActionArgs
     mocked: true,
   };
 
-  // Regenerate the session like real login so the session ID rotates and all prior session storage is cleared.
-  await session.regenerate();
+  const previousIdToken = session.find('idToken');
+  const previousUserInfoToken = session.find('userInfoToken');
+  const preserveOriginalId =
+    Option.isSome(previousIdToken) && //
+    Option.isSome(previousUserInfoToken) &&
+    previousUserInfoToken.value.mocked === true &&
+    previousIdToken.value.sub === sub &&
+    previousUserInfoToken.value.sin === sin;
+
+  // Regenerate the session like real login so the session ID rotates, preserving storage only when re-authenticating the same mocked identity.
+  await session.regenerate({ preserveOriginalId });
   session.set('idToken', idToken);
   session.set('userInfoToken', userInfoTokenPayload);
 

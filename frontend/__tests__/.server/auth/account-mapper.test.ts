@@ -136,8 +136,12 @@ describe('DefaultAccountMapperRepository', () => {
     expect(result).toEqual({ applicationGuid: syntheticUserInfo.applicationGuid, sin: Redacted.make(syntheticUserInfo.sin), uid: null });
   });
 
-  it('defaults an absent uid field to null', async () => {
-    httpClient.instrumentedFetch.mockResolvedValue(Response.json({ applicationGuid: syntheticUserInfo.applicationGuid, sin: syntheticUserInfo.sin }));
+  it.each([
+    ['absent uid', { applicationGuid: syntheticUserInfo.applicationGuid, sin: syntheticUserInfo.sin }],
+    ['empty uid', { applicationGuid: syntheticUserInfo.applicationGuid, sin: syntheticUserInfo.sin, uid: '' }],
+    ['whitespace uid', { applicationGuid: syntheticUserInfo.applicationGuid, sin: syntheticUserInfo.sin, uid: '   ' }],
+  ])('normalizes %s to null', async (_label, payload) => {
+    httpClient.instrumentedFetch.mockResolvedValue(Response.json(payload));
 
     const result = await repository.getUserInfo({ accessToken });
 
@@ -185,18 +189,18 @@ describe('DefaultAccountMapperRepository', () => {
   });
 
   it.each([
-    ['null applicationGuid', { applicationGuid: null, sin: syntheticUserInfo.sin, uid: syntheticUserInfo.uid }],
-    ['whitespace in applicationGuid', { applicationGuid: 'has space', sin: syntheticUserInfo.sin, uid: syntheticUserInfo.uid }],
-    ['blank applicationGuid', { applicationGuid: '', sin: syntheticUserInfo.sin, uid: syntheticUserInfo.uid }],
-    ['null sin', { applicationGuid: syntheticUserInfo.applicationGuid, sin: null, uid: syntheticUserInfo.uid }],
-    ['formatted SIN with hyphens', { applicationGuid: syntheticUserInfo.applicationGuid, sin: '900-000-001', uid: syntheticUserInfo.uid }],
-    ['invalid SIN checksum', { applicationGuid: syntheticUserInfo.applicationGuid, sin: '900000002', uid: syntheticUserInfo.uid }],
-    ['blank uid', { applicationGuid: syntheticUserInfo.applicationGuid, sin: syntheticUserInfo.sin, uid: ' ' }],
-  ])('rejects %s without leaking payload values', async (_label, payload) => {
+    ['null applicationGuid', { applicationGuid: null, sin: syntheticUserInfo.sin, uid: syntheticUserInfo.uid }, 'account_mapper_application_guid_missing'],
+    ['whitespace in applicationGuid', { applicationGuid: 'has space', sin: syntheticUserInfo.sin, uid: syntheticUserInfo.uid }, 'account_mapper_application_guid_invalid'],
+    ['blank applicationGuid', { applicationGuid: '', sin: syntheticUserInfo.sin, uid: syntheticUserInfo.uid }, 'account_mapper_application_guid_invalid'],
+    ['null sin', { applicationGuid: syntheticUserInfo.applicationGuid, sin: null, uid: syntheticUserInfo.uid }, 'account_mapper_sin_missing'],
+    ['formatted SIN with hyphens', { applicationGuid: syntheticUserInfo.applicationGuid, sin: '900-000-001', uid: syntheticUserInfo.uid }, 'account_mapper_sin_invalid'],
+    ['invalid SIN checksum', { applicationGuid: syntheticUserInfo.applicationGuid, sin: '900000002', uid: syntheticUserInfo.uid }, 'account_mapper_sin_invalid'],
+  ])('rejects %s with safe WARN diagnostics and without leaking payload values', async (_label, payload, expectedReason) => {
     httpClient.instrumentedFetch.mockResolvedValue(Response.json(payload));
 
     const call = repository.getUserInfo({ accessToken });
-    await expect(call).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_INVALID, httpStatusCode: 502, meta: { reason: 'account_mapper_userinfo_invalid' } });
+    await expect(call).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_INVALID, httpStatusCode: 502, meta: { reason: expectedReason } });
+    expect(logger.warn).toHaveBeenCalledWith('iSAMS AccountMapper response is invalid', { 'error.type': expectedReason });
     const serialized = await call.catch((error: unknown) => inspect([error, Object.values(logger).map((fn) => fn.mock.calls)]));
     expect(serialized).not.toContain(payload.sin ?? syntheticUserInfo.sin);
     expect(serialized).not.toContain(syntheticUserInfo.applicationGuid);

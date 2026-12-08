@@ -4,11 +4,12 @@ import type { Request } from 'express';
 import assert from 'node:assert';
 
 import type { AuthIdToken, AuthUserInfo } from '~/.server/auth/auth-contracts';
+import { getSessionStorageId } from '~/.server/data/session-storage';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { ATTR_CDCP_SESSION_KEY, ATTR_CDCP_SESSION_KEY_EXISTS } from '~/.server/logging/log-attributes';
 import { Traced } from '~/.server/observability/decorator';
-import { deleteSessionStorage } from '~/.server/routes/data/session-storage';
+import { deleteSessionStorage, touchSessionStorage } from '~/.server/routes/data/session-storage';
 import { throwAppError } from '~/.server/utils/error-utils';
 import { ErrorCodes } from '~/errors/error-codes';
 import { isEmpty } from '~/utils/string-utils';
@@ -20,13 +21,31 @@ import { isEmpty } from '~/utils/string-utils';
  * Extend this interface to add more session keys and their types as needed.
  */
 type SessionTypeMap = {
+  accessToken: string;
+  accessTokenExpiresAt: number;
+  applicationGuid: string;
   authCodeVerifier: string;
-  /** The nonce for an AUTH_PROVIDER=isams sign-in attempt; removed at the callback. */
+  /** The nonce for an authentication sign-in attempt; removed at the callback. */
   authNonce: string;
   authReturnUrl: string;
   authState: string;
   idToken: AuthIdToken;
+  idTokenRaw: string;
+  originalId: string;
+  refreshToken: string;
   userInfoToken: AuthUserInfo;
+};
+
+/**
+ * Options for regenerating an Express session.
+ */
+export type SessionRegenerateOptions = {
+  /**
+   * Keeps the existing session-scoped storage intact across the session ID rotation
+   * by recording the original session ID as `originalId` on the regenerated session.
+   * Only set this when re-authenticating the same verified user (`sub`).
+   */
+  readonly preserveOriginalId?: boolean;
 };
 
 /**
@@ -140,10 +159,11 @@ export interface Session {
    *
    * This is useful to avoid session fixation attacks.
    *
+   * @param options - Optional regeneration settings; defaults to deleting prior session storage.
    * @returns A promise that resolves once the session has been regenerated. The promise will reject if
    * the underlying store regenerate operation fails.
    */
-  regenerate(): Promise<void>;
+  regenerate(options?: SessionRegenerateOptions): Promise<void>;
 }
 
 /**
@@ -243,11 +263,12 @@ export class ExpressSession implements Session {
 
   @Traced()
   async destroy(): Promise<void> {
-    const id = this.id; // Capture ID before destruction for logging
+    const id = this.id; // Capture IDs before destruction for logging and storage cleanup
+    const storageId = getSessionStorageId(this);
     this.log.debug('Destroying session', { [ATTR_SESSION_ID]: id });
     const expressSession = this.session;
     await Promise.all([
-      deleteSessionStorage(id),
+      deleteSessionStorage(storageId),
       new Promise<void>((resolve, reject) => {
         expressSession.destroy((err) => {
           if (err) {
@@ -277,23 +298,37 @@ export class ExpressSession implements Session {
   }
 
   @Traced()
-  async regenerate(): Promise<void> {
-    const originalId = this.id;
-    this.log.debug('Regenerating session', { [ATTR_SESSION_ID]: originalId });
+  async regenerate(options?: SessionRegenerateOptions): Promise<void> {
+    const previousId = this.id;
+    const originalId = getSessionStorageId(this);
+    this.log.debug('Regenerating session', { [ATTR_SESSION_ID]: previousId });
     const expressSession = this.session;
-    await Promise.all([
-      deleteSessionStorage(originalId),
-      new Promise<void>((resolve, reject) => {
+
+    const regenerateExpressSession = async () =>
+      await new Promise<void>((resolve, reject) => {
         expressSession.regenerate((err) => {
           if (err) {
             return reject(err);
           }
 
-          this.log.debug('Session regenerated successfully', { [ATTR_SESSION_ID]: this.id, [ATTR_SESSION_PREVIOUS_ID]: originalId });
+          if (options?.preserveOriginalId) {
+            this.set('originalId', originalId);
+          }
+
+          this.log.debug('Session regenerated successfully', { [ATTR_SESSION_ID]: this.id, [ATTR_SESSION_PREVIOUS_ID]: previousId });
           resolve();
         });
-      }),
-    ]);
+      });
+
+    if (options?.preserveOriginalId) {
+      // Extend sliding storage before rotating Express's session so a failed touch never
+      // leaves a rotated unauthenticated session pointing at `originalId`.
+      await touchSessionStorage(originalId);
+      await regenerateExpressSession();
+      return;
+    }
+
+    await Promise.all([deleteSessionStorage(originalId), regenerateExpressSession()]);
   }
 
   protected sanitizeKey(key: string): string {
@@ -369,7 +404,7 @@ export class NoopSession implements Session {
   }
 
   @Traced()
-  async regenerate(): Promise<void> {
+  async regenerate(_options?: SessionRegenerateOptions): Promise<void> {
     this.log.warn('Called "regenerate" on NoopSession. No operation is performed.');
     // No operation; no session to regenerate in a stateless context.
     return await Promise.resolve();

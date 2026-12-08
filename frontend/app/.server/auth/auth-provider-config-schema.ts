@@ -1,7 +1,7 @@
-import { Result } from 'effect';
+import { Redacted, Result } from 'effect';
 import * as z from 'zod';
 
-import { isValidIsamsRsaPrivateKey, isValidIsamsScope, isValidRaoidcPrivateKey, normalizeIsamsScope } from '~/.server/auth/auth-provider-config-utils';
+import { areSamePrivateKey, isValidIsamsRsaPrivateKey, isValidIsamsScope, isValidRaoidcPrivateKey, normalizeIsamsScope } from '~/.server/auth/auth-provider-config-utils';
 import { validateOAuthIssuer } from '~/.server/utils/url-utils';
 import { endpointPathname, stringToRedacted } from '~/.server/utils/zod-utils';
 
@@ -36,10 +36,9 @@ const raoidcAuthProviderConfigSchema = z.object({
 });
 
 /**
- * iSAMS OpenID Connect connectivity & encrypted UserInfo proof: authorization code flow with PKCE (S256),
+ * iSAMS OpenID Connect sign-in: authorization code flow with PKCE (S256),
  * `private_key_jwt` (RS256) client authentication, and UserInfo JWE/CEK decryption using a separate encryption key.
- * Endpoints come from the issuer's discovery document. The callback reports verified connectivity and never signs a
- * CDCP user in.
+ * Endpoints come from the issuer's discovery document.
  */
 const isamsAuthProviderConfigSchema = z.object({
   // Common AUTH_* settings (validated for iSAMS)
@@ -77,7 +76,10 @@ const isamsAuthProviderConfigSchema = z.object({
   INTEROP_ACCOUNT_MAPPER_PROVIDER: z.enum(['default', 'mock']).default('default'),
 
   /** HTTPS base URI for the AccountMapper API (required when `INTEROP_ACCOUNT_MAPPER_PROVIDER=default`). */
-  INTEROP_ACCOUNT_MAPPER_BASE_URI: z.string().trim().refine(isHttpsBaseUri, { error: 'AccountMapper base URI must be an HTTPS URL without credentials, query, or fragment' }).optional(),
+  INTEROP_ACCOUNT_MAPPER_BASE_URI: z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+    z.string().trim().refine(isHttpsBaseUri, { error: 'AccountMapper base URI must be an HTTPS URL without credentials, query, or fragment' }).optional(),
+  ),
 
   /** Pathname appended to `INTEROP_ACCOUNT_MAPPER_BASE_URI` for Service Provider userinfo lookup. */
   INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME: endpointPathname(DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME),
@@ -98,7 +100,19 @@ const isamsAuthProviderConfigSchema = z.object({
  * Selects the interactive user sign-in provider and validates only that provider's settings.
  */
 export const authProviderConfigSchema = z.discriminatedUnion('AUTH_PROVIDER', [raoidcAuthProviderConfigSchema, isamsAuthProviderConfigSchema]).superRefine((config, ctx) => {
-  if (config.AUTH_PROVIDER === 'isams' && config.INTEROP_ACCOUNT_MAPPER_PROVIDER === 'default') {
+  if (config.AUTH_PROVIDER !== 'isams') {
+    return;
+  }
+
+  if (Redacted.isRedacted(config.AUTH_JWT_PRIVATE_KEY) && Redacted.isRedacted(config.AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY) && areSamePrivateKey(Redacted.value(config.AUTH_JWT_PRIVATE_KEY), Redacted.value(config.AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY))) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY'],
+      message: 'AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY must be distinct from AUTH_JWT_PRIVATE_KEY',
+    });
+  }
+
+  if (config.INTEROP_ACCOUNT_MAPPER_PROVIDER === 'default') {
     if (!config.INTEROP_ACCOUNT_MAPPER_BASE_URI) {
       ctx.addIssue({
         code: 'custom',

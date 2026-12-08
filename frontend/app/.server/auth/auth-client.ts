@@ -1,4 +1,5 @@
 import type { AuthIdToken, AuthUserInfo } from '~/.server/auth/auth-contracts';
+import type { IsamsUserInfoClaims } from '~/.server/auth/isams-userinfo-schema';
 
 /**
  * Interactive user sign-in provider used by the `/auth/*` routes, selected by `AUTH_PROVIDER`.
@@ -83,12 +84,22 @@ export interface IsamsAuthenticatedCallbackResult {
   readonly provider: 'isams';
   /** The access token issued by iSAMS. Keep server-side only; never expose in browser responses or logs. */
   readonly accessToken: string;
+  /** Epoch timestamp in milliseconds when `accessToken` expires, when `expires_in` was returned. */
+  readonly accessTokenExpiresAt?: number;
   /** Whether UserInfo contained ILoA2-proofed claims; self-asserted profile claims do not satisfy this check. */
   readonly hasVerifiedClaims: boolean;
+  /** Provider-neutral ID token claims (`sub`, `sid`, optional `locale`) for session storage. */
+  readonly idToken: AuthIdToken;
+  /** Raw signed ID token JWT (for `id_token_hint` during RP-initiated logout). */
+  readonly idTokenRaw: string;
   /** The provider issuer identifier from the validated OIDC discovery metadata. */
   readonly issuer: string;
   /** Indicates the provider authenticated the user. */
   readonly outcome: 'authenticated';
+  /** Optional refresh token issued by iSAMS, when enabled on the client registration. */
+  readonly refreshToken?: string;
+  /** Decrypted and validated iSAMS UserInfo claims (separating `profile` from `verifiedClaims`). */
+  readonly userInfo: IsamsUserInfoClaims;
   /** True when the encrypted UserInfo response was fetched, decrypted, and matched to the ID token subject. */
   readonly userInfoVerified: boolean;
 }

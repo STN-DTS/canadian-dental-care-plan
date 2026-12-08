@@ -11,17 +11,17 @@ import type { Logger } from '~/.server/logging';
 import type { IdToken, UserinfoToken } from '~/.server/utils/raoidc-utils';
 import { validateSession } from '~/.server/utils/raoidc-utils';
 import type { Session } from '~/.server/web/session';
-import { DefaultRaoidcSessionValidator } from '~/.server/web/validators';
+import { RaoidcSessionValidator } from '~/.server/web/validators';
 
 vi.mock(import('~/.server/utils/raoidc-utils'));
 
-describe('DefaultRaoidcSessionValidator', () => {
+describe('RaoidcSessionValidator', () => {
   let mockHttpClient: MockProxy<HttpClient>;
 
   let mockLogger: MockProxy<Logger>;
   let mockSession: MockProxy<Session>;
-  let mockServerConfig: ConstructorParameters<typeof DefaultRaoidcSessionValidator>[0];
-  let validator: DefaultRaoidcSessionValidator;
+  let mockServerConfig: ConstructorParameters<typeof RaoidcSessionValidator>[0];
+  let validator: RaoidcSessionValidator;
 
   beforeEach(() => {
     mockHttpClient = mock<HttpClient>();
@@ -40,7 +40,7 @@ describe('DefaultRaoidcSessionValidator', () => {
 
     mockSession = mock<Session>({ id: 'test-session-id' });
 
-    validator = new DefaultRaoidcSessionValidator(mockServerConfig, mockHttpClient);
+    validator = new RaoidcSessionValidator(mockServerConfig, mockHttpClient);
   });
 
   describe('validateAuthSession', () => {
@@ -116,12 +116,12 @@ describe('DefaultRaoidcSessionValidator', () => {
     });
 
     it('treats the session as invalid without contacting RAOIDC when the auth provider does not use RAOIDC', async () => {
-      const oidcValidator = new DefaultRaoidcSessionValidator({ AUTH_PROVIDER: 'oidc', HTTP_PROXY_URL: undefined } as unknown as ConstructorParameters<typeof DefaultRaoidcSessionValidator>[0], mockHttpClient);
+      const isamsValidator = new RaoidcSessionValidator({ AUTH_PROVIDER: 'isams', HTTP_PROXY_URL: undefined } as unknown as ConstructorParameters<typeof RaoidcSessionValidator>[0], mockHttpClient);
       vi.mocked(validateSession).mockClear();
       mockSession.find.calledWith('idToken').mockReturnValue(Option.some({ sid: 'session-id' } as IdToken));
       mockSession.find.calledWith('userInfoToken').mockReturnValue(Option.some({ mocked: true } as UserinfoToken));
 
-      const result = await oidcValidator.validateAuthSession({ session: mockSession });
+      const result = await isamsValidator.validateAuthSession({ session: mockSession });
 
       expect(result).toEqual({ isValid: false, errorMessage: 'RAOIDC session validation failed; RAOIDC is not the configured auth provider' });
       expect(validateSession).not.toHaveBeenCalled();

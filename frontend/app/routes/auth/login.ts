@@ -39,9 +39,6 @@ export async function loader({ url }: Route.LoaderArgs) {
   const redirectUri = buildCallbackUri(url.origin, AUTH_PROVIDER);
   const { authUrl, codeVerifier, nonce, state } = await authClient.generateSigninRequest(redirectUri);
 
-  log.debug('Regenerate session to prevent fixation and wipe prior session data');
-  await session.regenerate();
-
   log.debug('Storing pending sign-in values in session for callback validation');
   session.set('authCodeVerifier', codeVerifier);
   session.set('authNonce', nonce);

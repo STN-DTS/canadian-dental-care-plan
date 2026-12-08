@@ -18,13 +18,13 @@ const VALIDATE_SESSION_MAX_RETRIES = 2;
 const VALIDATE_SESSION_BACKOFF_MS = 100;
 
 @injectable()
-export class DefaultRaoidcSessionValidator implements AuthSessionValidator {
+export class RaoidcSessionValidator implements AuthSessionValidator {
   private readonly log: Logger;
   private readonly serverConfig: Pick<ServerConfig, 'HTTP_PROXY_URL'> & AuthProviderConfig;
   private readonly fetchFn: FetchFn;
 
   constructor(@inject(TYPES.ServerConfig) serverConfig: Pick<ServerConfig, 'HTTP_PROXY_URL'> & AuthProviderConfig, @inject(TYPES.HttpClient) httpClient: HttpClient) {
-    this.log = createLogger('DefaultRaoidcSessionValidator');
+    this.log = createLogger('RaoidcSessionValidator');
     this.serverConfig = serverConfig;
     // validatesession is an idempotent GET, so brief RAOIDC outages and dropped connections are safe to retry.
     this.fetchFn = async (input, init) =>
@@ -76,6 +76,11 @@ export class DefaultRaoidcSessionValidator implements AuthSessionValidator {
     if (userInfoToken.mocked) {
       this.log.debug('Mocked user; skipping RAOIDC session validation', { [ATTR_SESSION_ID]: session.id });
       return { isValid: true };
+    }
+
+    if (!idToken.sid) {
+      this.log.debug('RAOIDC session ID not found in ID token', { [ATTR_SESSION_ID]: session.id });
+      return { isValid: false, errorMessage: `RAOIDC session validation failed; idToken.sid not found in session [${session.id}]` };
     }
 
     // idToken.sid is the RAOIDC session id

@@ -2,7 +2,7 @@
  * Provider-neutral claims required by authenticated application sessions.
  */
 export interface AuthIdToken extends Record<string, unknown> {
-  sid: string;
+  sid?: string;
   sub: string;
   locale?: string;
 }

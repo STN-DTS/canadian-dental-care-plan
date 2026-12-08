@@ -123,8 +123,7 @@ export class IsamsAuthClient implements AuthClient {
   }
 
   /**
-   * RP-initiated logout is follow-up work (8845). The connectivity proof never stores an ID token, so the logout route
-   * never asks for one.
+   * RP-initiated logout is follow-up work (8845).
    */
   generateSignoutRequest(): string {
     throwAppError('RP-initiated logout is not implemented for AUTH_PROVIDER=isams.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_NOT_IMPLEMENTED);
@@ -144,8 +143,16 @@ export class IsamsAuthClient implements AuthClient {
       throw callbackInvalidError('unexpected_callback_path');
     }
 
-    if (searchParams.getAll('state').length !== 1 || searchParams.get('state') !== expectedState) {
-      throw callbackInvalidError('state_missing_mismatched_or_duplicated');
+    const states = searchParams.getAll('state');
+
+    if (states.length !== 1 || !states[0]) {
+      throw callbackInvalidError('state_missing_or_duplicated');
+    }
+
+    if (states[0] !== expectedState) {
+      throwAppError('Authentication callback state does not match expected state', ErrorCodes.AUTH_OIDC_CALLBACK_STATE_MISMATCH, {
+        httpStatusCode: HttpStatusCodes.BAD_REQUEST,
+      });
     }
 
     if (searchParams.has('error')) {
@@ -175,9 +182,11 @@ export class IsamsAuthClient implements AuthClient {
       throw tokenRequestError(error);
     }
 
+    const tokenReceivedAt = Temporal.Now.instant().epochMilliseconds;
     const idTokenClaims = tokens.claims();
+    const idTokenRaw = tokens.id_token;
 
-    if (idTokenClaims === undefined) {
+    if (idTokenClaims === undefined || !idTokenRaw) {
       throw tokenResponseInvalidError('id_token_missing');
     }
 
@@ -191,15 +200,26 @@ export class IsamsAuthClient implements AuthClient {
 
     const metadata = configuration.serverMetadata();
     const userInfoClaims = await this.fetchAndDecryptUserInfo(userinfoEndpoint, metadata, tokens.access_token, idTokenClaims.sub);
+    const sid = typeof idTokenClaims.sid === 'string' && idTokenClaims.sid ? idTokenClaims.sid : undefined;
+    const accessTokenExpiresAt = typeof tokens.expires_in === 'number' && Number.isFinite(tokens.expires_in) && tokens.expires_in >= 0 ? tokenReceivedAt + tokens.expires_in * 1000 : undefined;
 
-    log.info('OIDC connectivity and UserInfo decryption verified');
+    log.info('iSAMS authentication and UserInfo decryption verified');
     return {
-      outcome: 'authenticated',
       provider: 'isams',
-      issuer: metadata.issuer,
-      userInfoVerified: true,
-      hasVerifiedClaims: hasIloa2VerifiedClaims(userInfoClaims),
       accessToken: tokens.access_token,
+      ...(accessTokenExpiresAt !== undefined && { accessTokenExpiresAt }),
+      hasVerifiedClaims: hasIloa2VerifiedClaims(userInfoClaims),
+      idToken: {
+        ...(sid ? { sid } : {}),
+        sub: idTokenClaims.sub,
+        ...(userInfoClaims.profile.locale ? { locale: userInfoClaims.profile.locale } : {}),
+      },
+      idTokenRaw,
+      issuer: metadata.issuer,
+      outcome: 'authenticated',
+      ...(tokens.refresh_token ? { refreshToken: tokens.refresh_token } : {}),
+      userInfo: userInfoClaims,
+      userInfoVerified: true,
     };
   }
 

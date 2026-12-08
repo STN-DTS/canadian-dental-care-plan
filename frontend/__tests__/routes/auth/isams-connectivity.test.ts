@@ -6,8 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import type { AppContainerProvider } from '~/.server/app-container-provider';
+import { AUDIT_EVENT_AUTH_SESSION_CREATED } from '~/.server/audit/audit-event-ids';
+import type { AuditService } from '~/.server/audit/audit-service';
 import type { AccountMapperService } from '~/.server/auth/account-mapper-service';
-import type { AuthClient } from '~/.server/auth/auth-client';
+import type { AuthClient, IsamsAuthenticatedCallbackResult } from '~/.server/auth/auth-client';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
@@ -25,8 +27,26 @@ const signinValues = { state: 'synthetic-state', nonce: 'synthetic-nonce', codeV
 const redirectUri = 'https://cdcp.example.test/auth/callback';
 const authUrl = new URL('https://isams.example.test/oauth2/authorize?client_id=cdcp');
 
+const isamsCallbackResult: IsamsAuthenticatedCallbackResult = {
+  provider: 'isams',
+  accessToken: 'synthetic-access-token',
+  accessTokenExpiresAt: 1_900_000_000_000,
+  hasVerifiedClaims: true,
+  idToken: { sid: 'synthetic-sid', sub: 'synthetic-sub', locale: 'en-CA' },
+  idTokenRaw: 'synthetic-id-token-jwt',
+  issuer: 'https://isams.example.test/oauth2',
+  outcome: 'authenticated',
+  userInfo: {
+    sub: 'synthetic-sub',
+    profile: { locale: 'en-CA' },
+    verifiedClaims: { trustFramework: 'ca_gc_tf', assuranceLevel: 'ILoA2', birthdate: '1996-12-19' },
+  },
+  userInfoVerified: true,
+};
+
 function createArgs(provider: 'raoidc' | 'isams', path: string, search = '') {
   const serverConfig = { AUTH_PROVIDER: provider } as unknown as ServerConfig;
+  const auditService = mock<AuditService>();
   const authClient = mock<AuthClient>();
   const accountMapperService = mock<AccountMapperService>();
   accountMapperService.getUserInfo.mockResolvedValue({
@@ -38,6 +58,7 @@ function createArgs(provider: 'raoidc' | 'isams', path: string, search = '') {
   instrumentationService.createCounter.mockReturnValue({ add: vi.fn() } as unknown as ReturnType<InstrumentationService['createCounter']>);
 
   const services = new Map<unknown, unknown>([
+    [TYPES.AuditService, auditService],
     [TYPES.ServerConfig, serverConfig],
     [TYPES.AuthClient, authClient],
     [TYPES.AccountMapperService, accountMapperService],
@@ -55,11 +76,15 @@ function createArgs(provider: 'raoidc' | 'isams', path: string, search = '') {
   const url = new URL(`https://cdcp.example.test/auth/${path}${search}`);
   const args = { context, params: {}, request: new Request(url), url, pattern: `/auth/${path}` };
 
-  return { args, authClient, accountMapperService, session };
+  return { args, auditService, authClient, accountMapperService, session };
 }
 
 async function runLoginLoader(args: ReturnType<typeof createArgs>['args']) {
   return await contextStorageMiddleware(args, async () => await loginLoader(args));
+}
+
+async function runCallbackLoader(args: ReturnType<typeof createArgs>['args']) {
+  return await contextStorageMiddleware(args, async () => await callbackLoader(args));
 }
 
 const sessionValues: Record<string, string> = { authCodeVerifier: signinValues.codeVerifier, authNonce: signinValues.nonce, authState: signinValues.state };
@@ -105,21 +130,14 @@ describe('auth loader', () => {
   it('does not create a session when the RAOIDC callback returns an iSAMS result', async () => {
     const { args, authClient, session } = createArgs('raoidc', 'callback/raoidc', '?code=synthetic-code&state=synthetic-state');
     withSigninValues(session);
-    authClient.handleCallback.mockResolvedValue({
-      outcome: 'authenticated',
-      provider: 'isams',
-      issuer: 'https://isams.example.test/oauth2',
-      userInfoVerified: true,
-      hasVerifiedClaims: false,
-      accessToken: 'synthetic-access-token',
-    });
+    authClient.handleCallback.mockResolvedValue(isamsCallbackResult);
 
-    await expect(callbackLoader(args)).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CALLBACK_UNEXPECTED_OUTCOME });
+    await expect(runCallbackLoader(args)).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CALLBACK_UNEXPECTED_OUTCOME });
     expect(session.set).not.toHaveBeenCalled();
   });
 
   describe('login (isams)', () => {
-    it('uses the registered redirect URI, regenerates the session, stores the sign-in values and redirects to the provider', async () => {
+    it('uses the registered redirect URI, stores the sign-in values without rotating the session early, and redirects to the provider', async () => {
       const { args, authClient, session } = createArgs('isams', 'login', '?returnto=/en/protected');
       authClient.generateSigninRequest.mockResolvedValue({ authUrl, ...signinValues });
 
@@ -127,7 +145,7 @@ describe('auth loader', () => {
 
       expect(authClient.generateSigninRequest).toHaveBeenCalledExactlyOnceWith(redirectUri);
       expect(response.headers.get('Location')).toBe(authUrl.href);
-      expect(session.regenerate).toHaveBeenCalledBefore(session.set);
+      expect(session.regenerate).not.toHaveBeenCalled();
       expect(session.set).toHaveBeenCalledTimes(4);
       expect(session.set).toHaveBeenCalledWith('authCodeVerifier', signinValues.codeVerifier);
       expect(session.set).toHaveBeenCalledWith('authReturnUrl', '/en/protected');
@@ -152,50 +170,122 @@ describe('auth loader', () => {
       const { args, authClient, session } = createArgs('isams', 'callback/raoidc', '?code=synthetic-code&state=synthetic-state');
       withSigninValues(session);
 
-      const response = (await callbackLoader(args)) as Response;
+      const response = (await runCallbackLoader(args)) as Response;
 
       expect(response.status).toBe(404);
       expect(authClient.handleCallback).not.toHaveBeenCalled();
       expect(session.unset).not.toHaveBeenCalled();
     });
 
-    it('queries AccountMapper on iSAMS callback and returns the diagnostic result without leaking token or SIN', async () => {
-      const { args, authClient, accountMapperService, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
-      withSigninValues(session);
-      authClient.handleCallback.mockResolvedValue({
-        outcome: 'authenticated',
-        provider: 'isams',
-        issuer: 'https://isams.example.test/oauth2',
-        userInfoVerified: true,
-        hasVerifiedClaims: true,
-        accessToken: 'synthetic-access-token',
-      });
+    it('queries AccountMapper, persists iSAMS session data, audits login, and redirects to returnUrl', async () => {
+      const { args, auditService, authClient, accountMapperService, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
+      vi.mocked(session.find).mockImplementation(((key: string) => {
+        if (key === 'authReturnUrl') {
+          return Option.some('/en/protected');
+        }
 
-      const response = (await callbackLoader(args)) as Response;
-      const body = await response.text();
+        return key in sessionValues ? Option.some(sessionValues[key]) : Option.none();
+      }) as Session['find']);
+      authClient.handleCallback.mockResolvedValue(isamsCallbackResult);
+
+      const response = (await runCallbackLoader(args)) as Response;
 
       expect(authClient.handleCallback).toHaveBeenCalledWith({ requestUrl: args.url, codeVerifier: signinValues.codeVerifier, expectedNonce: signinValues.nonce, expectedState: signinValues.state, redirectUri });
       expect(accountMapperService.getUserInfo).toHaveBeenCalledExactlyOnceWith({ accessToken: Redacted.make('synthetic-access-token') });
-      expect(response.headers.get('Cache-Control')).toBe('no-store');
-      expect(JSON.parse(body)).toEqual({ outcome: 'authenticated', authenticated: false, issuer: 'https://isams.example.test/oauth2', userInfoVerified: true, hasVerifiedClaims: true, verifiedAt: expect.any(String) });
-      expect(body).not.toContain('synthetic-access-token');
-      expect(body).not.toContain('synthetic-app-guid');
-      expect(body).not.toContain('900000001');
+      expect(response.status).toBe(302);
+      expect(response.headers.get('Location')).toBe('/en/protected');
       expectSigninValuesCleared(session);
+      expect(session.unset).toHaveBeenCalledWith('authReturnUrl');
+      expect(session.regenerate).toHaveBeenCalledExactlyOnceWith({ preserveOriginalId: false });
+      expect(session.regenerate).toHaveBeenCalledBefore(session.set);
+      expect(session.set).toHaveBeenCalledWith('idToken', isamsCallbackResult.idToken);
+      expect(session.set).toHaveBeenCalledWith('idTokenRaw', isamsCallbackResult.idTokenRaw);
+      expect(session.set).toHaveBeenCalledWith('userInfoToken', { sub: 'synthetic-sub', sin: '900000001', locale: 'en-CA', birthdate: '1996-12-19' });
+      expect(session.set).toHaveBeenCalledWith('accessToken', 'synthetic-access-token');
+      expect(session.set).toHaveBeenCalledWith('accessTokenExpiresAt', isamsCallbackResult.accessTokenExpiresAt);
+      expect(session.set).toHaveBeenCalledWith('applicationGuid', 'synthetic-app-guid');
+      expect(auditService.createAudit).toHaveBeenCalledExactlyOnceWith(AUDIT_EVENT_AUTH_SESSION_CREATED, { userId: 'synthetic-sub' });
+    });
+
+    it('preserves originalId when the same iSAMS user re-authenticates and clears it for a different user', async () => {
+      const sameUser = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
+      vi.mocked(sameUser.session.find).mockImplementation(((key: string) => {
+        if (key === 'idToken') {
+          return Option.some({ sid: 'old-sid', sub: 'synthetic-sub' });
+        }
+
+        return key in sessionValues ? Option.some(sessionValues[key]) : Option.none();
+      }) as Session['find']);
+      sameUser.authClient.handleCallback.mockResolvedValue(isamsCallbackResult);
+
+      await runCallbackLoader(sameUser.args);
+
+      expect(sameUser.session.regenerate).toHaveBeenCalledExactlyOnceWith({ preserveOriginalId: true });
+
+      const differentUser = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
+      vi.mocked(differentUser.session.find).mockImplementation(((key: string) => {
+        if (key === 'idToken') {
+          return Option.some({ sid: 'old-sid', sub: 'other-sub' });
+        }
+
+        return key in sessionValues ? Option.some(sessionValues[key]) : Option.none();
+      }) as Session['find']);
+      differentUser.authClient.handleCallback.mockResolvedValue(isamsCallbackResult);
+
+      await runCallbackLoader(differentUser.args);
+
+      expect(differentUser.session.regenerate).toHaveBeenCalledExactlyOnceWith({ preserveOriginalId: false });
+    });
+
+    it('omits birthdate from userInfoToken when hasVerifiedClaims is false', async () => {
+      const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
+      withSigninValues(session);
+      authClient.handleCallback.mockResolvedValue({
+        ...isamsCallbackResult,
+        hasVerifiedClaims: false,
+        userInfo: { sub: 'synthetic-sub', profile: { locale: 'en-CA' }, verifiedClaims: { trustFramework: 'ca_gc_tf', assuranceLevel: 'ILoA1', birthdate: '1996-12-19' } },
+      });
+
+      await runCallbackLoader(args);
+
+      expect(session.set).toHaveBeenCalledWith('userInfoToken', { sub: 'synthetic-sub', sin: '900000001', locale: 'en-CA' });
+    });
+
+    it('does not write tokens when session.regenerate fails', async () => {
+      const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
+      withSigninValues(session);
+      authClient.handleCallback.mockResolvedValue(isamsCallbackResult);
+      const regenerateError = new Error('session store unavailable');
+      vi.mocked(session.regenerate).mockRejectedValueOnce(regenerateError);
+
+      await expect(runCallbackLoader(args)).rejects.toBe(regenerateError);
       expect(session.set).not.toHaveBeenCalled();
     });
 
-    it('clears sign-in values and propagates AccountMapper AppErrors', async () => {
+    it('restarts login when iSAMS callback state does not match without clearing the active handshake', async () => {
+      const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=forged');
+      vi.mocked(session.find).mockImplementation(((key: string) => {
+        if (key === 'authReturnUrl') {
+          return Option.some('/en/protected');
+        }
+
+        return key in sessionValues ? Option.some(sessionValues[key]) : Option.none();
+      }) as Session['find']);
+      authClient.handleCallback.mockRejectedValue(new AppError('Authentication callback state does not match expected state', ErrorCodes.AUTH_OIDC_CALLBACK_STATE_MISMATCH, { httpStatusCode: HttpStatusCodes.BAD_REQUEST }));
+
+      const response = await runCallbackLoader(args).catch((error: unknown) => error);
+
+      expect(response).toBeInstanceOf(Response);
+      expect((response as Response).status).toBe(302);
+      expect((response as Response).headers.get('Location')).toBe('/auth/login?returnto=%2Fen%2Fprotected');
+      expect(session.unset).not.toHaveBeenCalled();
+      expect(session.set).not.toHaveBeenCalled();
+    });
+
+    it('clears sign-in values and propagates AccountMapper AppErrors without creating a session', async () => {
       const { args, authClient, accountMapperService, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
       withSigninValues(session);
-      authClient.handleCallback.mockResolvedValue({
-        outcome: 'authenticated',
-        provider: 'isams',
-        issuer: 'https://isams.example.test/oauth2',
-        userInfoVerified: true,
-        hasVerifiedClaims: true,
-        accessToken: 'synthetic-access-token',
-      });
+      authClient.handleCallback.mockResolvedValue(isamsCallbackResult);
       accountMapperService.getUserInfo.mockRejectedValue(
         new AppError('iSAMS AccountMapper request failed.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_FETCH_FAILED, {
           httpStatusCode: HttpStatusCodes.BAD_GATEWAY,
@@ -204,7 +294,7 @@ describe('auth loader', () => {
         }),
       );
 
-      await expect(callbackLoader(args)).rejects.toMatchObject({
+      await expect(runCallbackLoader(args)).rejects.toMatchObject({
         errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_FETCH_FAILED,
         httpStatusCode: HttpStatusCodes.BAD_GATEWAY,
         meta: { reason: 'account_mapper_http_503' },
@@ -213,49 +303,49 @@ describe('auth loader', () => {
       expect(session.set).not.toHaveBeenCalled();
     });
 
-    it('rejects an authenticated RAOIDC outcome instead of treating it as iSAMS connectivity', async () => {
+    it('rejects an authenticated RAOIDC outcome instead of treating it as iSAMS', async () => {
       const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
       withSigninValues(session);
       authClient.handleCallback.mockResolvedValue({ outcome: 'authenticated', provider: 'raoidc', accessToken: 'access-token', idToken: {} as never, userInfoToken: {} as never });
 
-      await expect(callbackLoader(args)).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CALLBACK_UNEXPECTED_OUTCOME });
+      await expect(runCallbackLoader(args)).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CALLBACK_UNEXPECTED_OUTCOME });
       expect(session.set).not.toHaveBeenCalled();
     });
 
-    it.each(['authCodeVerifier', 'authNonce', 'authState'])('rejects a callback when %s is missing from the session', async (missingKey) => {
+    it.each(['authCodeVerifier', 'authNonce', 'authState'])('restarts login when %s is missing from the session', async (missingKey) => {
       const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
       withSigninValues(
         session,
         Object.keys(sessionValues).filter((key) => key !== missingKey),
       );
 
-      await expect(callbackLoader(args)).rejects.toMatchObject({
-        errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_CALLBACK_INVALID,
-        httpStatusCode: HttpStatusCodes.BAD_REQUEST,
-        meta: { reason: 'authentication_callback_session_missing' },
-      });
+      const response = await runCallbackLoader(args).catch((error: unknown) => error);
+
+      expect(response).toBeInstanceOf(Response);
+      expect((response as Response).status).toBe(302);
+      expect((response as Response).headers.get('Location')).toBe('/auth/login?returnto=%2F');
       expect(authClient.handleCallback).not.toHaveBeenCalled();
       expectSigninValuesCleared(session);
     });
 
-    it('rejects a callback without a sign-in attempt in the session', async () => {
+    it('restarts login when there is no sign-in attempt in the session', async () => {
       const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
 
-      await expect(callbackLoader(args)).rejects.toMatchObject({
-        errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_CALLBACK_INVALID,
-        httpStatusCode: HttpStatusCodes.BAD_REQUEST,
-      });
+      const response = await runCallbackLoader(args).catch((error: unknown) => error);
 
+      expect(response).toBeInstanceOf(Response);
+      expect((response as Response).status).toBe(302);
+      expect((response as Response).headers.get('Location')).toBe('/auth/login?returnto=%2F');
       expect(authClient.handleCallback).not.toHaveBeenCalled();
       expect(session.set).not.toHaveBeenCalled();
     });
 
-    it('clears the sign-in values when validation fails', async () => {
-      const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=forged');
+    it('clears the sign-in values when a matched-state callback fails validation', async () => {
+      const { args, authClient, session } = createArgs('isams', 'callback', '?state=synthetic-state');
       withSigninValues(session);
       authClient.handleCallback.mockRejectedValue(new AppError('OIDC callback is invalid.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_CALLBACK_INVALID, { httpStatusCode: HttpStatusCodes.BAD_REQUEST }));
 
-      await expect(callbackLoader(args)).rejects.toMatchObject({
+      await expect(runCallbackLoader(args)).rejects.toMatchObject({
         errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_CALLBACK_INVALID,
         httpStatusCode: HttpStatusCodes.BAD_REQUEST,
       });

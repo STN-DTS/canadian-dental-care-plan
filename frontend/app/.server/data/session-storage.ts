@@ -1,5 +1,7 @@
-import type { Option } from 'effect';
+import { Option } from 'effect';
 import type { ReadonlyDeep } from 'type-fest';
+
+import type { Session } from '~/.server/web/session';
 
 /**
  * Namespaced key-value view scoped to one session. Values must be JSON-compatible;
@@ -79,4 +81,16 @@ export function calculateSessionTtlSeconds(expiresSeconds: number, offsetSeconds
   }
 
   return ttl;
+}
+
+/**
+ * Returns the storage namespace owner ID for `session`.
+ *
+ * Uses `originalId` after same-user re-authentication; otherwise uses `session.id`
+ * directly so unauthenticated and first-login sessions stay 1-to-1 with their
+ * Express session ID.
+ */
+export function getSessionStorageId(session: Session): string {
+  const originalId = session.find('originalId');
+  return Option.isOption(originalId) ? Option.getOrElse(originalId, () => session.id) : session.id;
 }

@@ -2,7 +2,7 @@ import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating'
 import type { Option } from 'effect';
 import type { ReadonlyDeep } from 'type-fest';
 
-import { SINGLE_ENTRY_KEY } from '~/.server/data/session-storage';
+import { SINGLE_ENTRY_KEY, getSessionStorageId } from '~/.server/data/session-storage';
 import type { SessionStorage, SessionStorageOptions } from '~/.server/data/session-storage';
 import { SessionStorageImpl } from '~/.server/data/session-storage-impl';
 import type { ApplicantDto, ClientApplicationDto, EvidentiaryDocumentDto, LetterDto, ProgramApplicantDto } from '~/.server/domain/dtos';
@@ -53,37 +53,37 @@ export function createSessionStorageConfigs(env: Pick<ServerEnv, 'SESSION_STORAG
   };
 }
 
-/** A session-bound view of a namespace's `current` entry. */
-type SingleEntryStorage<T> = {
+/**
+ * Common identifiers exposed by session-bound storage views.
+ */
+type SessionStorageIdentity = {
   /**
    * The unique identifier for the current session.
    */
   readonly sessionId: string;
 
+  /**
+   * The unique identifier for the backing session storage.
+   */
+  readonly storageId: string;
+};
+
+/** A session-bound view of a namespace's `current` entry. */
+type SingleEntryStorage<T> = SessionStorageIdentity & {
   find(): Promise<Option.Option<ReadonlyDeep<T>>>;
   set(value: T): Promise<void>;
   delete(): Promise<void>;
 };
 
 /** A session-bound view keyed by a required runtime identifier. */
-type KeyedStorage<T> = {
-  /**
-   * The unique identifier for the current session.
-   */
-  readonly sessionId: string;
-
+type KeyedStorage<T> = SessionStorageIdentity & {
   find(key: string): Promise<Option.Option<ReadonlyDeep<T>>>;
   set(key: string, value: T): Promise<void>;
   delete(key: string): Promise<void>;
 };
 
 /** A session-bound view whose omitted key uses a configured default. */
-type OptionalKeyStorage<T> = {
-  /**
-   * The unique identifier for the current session.
-   */
-  readonly sessionId: string;
-
+type OptionalKeyStorage<T> = SessionStorageIdentity & {
   find(key?: string): Promise<Option.Option<ReadonlyDeep<T>>>;
   set(value: T, key?: string): Promise<void>;
   delete(key?: string): Promise<void>;
@@ -133,12 +133,7 @@ type SessionStorageByNamespace = {
  * Single-entry stores omit the key, flow stores require one, and client application
  * storage accepts an optional application year that defaults to `default`.
  */
-export type SessionStorages = {
-  /**
-   * The unique identifier for the current session.
-   */
-  readonly sessionId: string;
-
+export type SessionStorages = SessionStorageIdentity & {
   /**
    * The applicant storage for the current session.
    */
@@ -191,7 +186,7 @@ export type SessionStorages = {
 };
 
 /**
- * Binds a namespace view to a session, reading its current ID for each operation.
+ * Binds a namespace view to a session, reading its current storage ID for each operation.
  * Writes initialize the session so Express can persist it.
  */
 class SessionKeyedStorage<T> implements KeyedStorage<T> {
@@ -207,20 +202,27 @@ class SessionKeyedStorage<T> implements KeyedStorage<T> {
    * The unique identifier for the current session.
    */
   get sessionId(): string {
-    return `${this.session.id}`;
+    return this.session.id;
+  }
+
+  /**
+   * The unique identifier for the backing session storage.
+   */
+  get storageId(): string {
+    return getSessionStorageId(this.session);
   }
 
   async find(key: string) {
-    return await this.storage.find(this.session.id, key);
+    return await this.storage.find(this.storageId, key);
   }
 
   async set(key: string, value: T) {
     this.session.initialize();
-    await this.storage.set(this.session.id, key, value);
+    await this.storage.set(this.storageId, key, value);
   }
 
   async delete(key: string) {
-    await this.storage.delete(this.session.id, key);
+    await this.storage.delete(this.storageId, key);
   }
 }
 
@@ -236,7 +238,14 @@ class SessionSingleEntryStorage<T> implements SingleEntryStorage<T> {
    * The unique identifier for the current session.
    */
   get sessionId(): string {
-    return `${this.storage.sessionId}`;
+    return this.storage.sessionId;
+  }
+
+  /**
+   * The unique identifier for the backing session storage.
+   */
+  get storageId(): string {
+    return this.storage.storageId;
   }
 
   async find() {
@@ -269,7 +278,14 @@ class SessionOptionalKeyStorage<T> implements OptionalKeyStorage<T> {
    * The unique identifier for the current session.
    */
   get sessionId(): string {
-    return `${this.storage.sessionId}`;
+    return this.storage.sessionId;
+  }
+
+  /**
+   * The unique identifier for the backing session storage.
+   */
+  get storageId(): string {
+    return this.storage.storageId;
   }
 
   async find(key?: string) {
@@ -352,7 +368,10 @@ export class SessionStorageRegistry {
     const { namespaceStorages } = this;
     return {
       get sessionId() {
-        return `${session.id}`;
+        return session.id;
+      },
+      get storageId() {
+        return getSessionStorageId(session);
       },
       get applicant() {
         return new SessionSingleEntryStorage(namespaceStorages.APPLICANT, session);

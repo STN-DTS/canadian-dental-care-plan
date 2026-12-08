@@ -23,28 +23,31 @@ To sign in to a local frontend with the real nonprod RAOIDC service, see
 `AUTH_PROVIDER` selects the sign-in provider. The `/auth/*` routes use it
 through the shared `AuthClient` contract in
 [`auth-client.ts`](../../app/.server/auth/auth-client.ts).
-Protected routes use the provider-neutral `AuthSessionValidator` contract; the
-current implementation validates RAOIDC sessions, while iSAMS session support
-remains follow-up work.
+Protected routes use the provider-neutral `AuthSessionValidator` contract,
+bound to `RaoidcSessionValidator` for `raoidc` and `IsamsSessionValidator` for
+`isams`.
 
 | Value              | Sign-in                                                                                                                          |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
 | `raoidc` (default) | The RAOIDC service at `AUTH_RAOIDC_BASE_URL`. Environments that also set `raoidc` in `ENABLED_MOCKS` point it at the local mock. |
-| `isams`            | iSAMS OpenID Connect **connectivity proof only**. It never signs a CDCP user in; see below.                                      |
+| `isams`            | iSAMS OpenID Connect sign-in with encrypted UserInfo, AccountMapper SIN resolution, and server-side CDCP sessions.               |
 
 `AUTH_LOGOUT_REDIRECT_URL`, `AUTH_RAOIDC_BASE_URL`, `AUTH_RAOIDC_CLIENT_ID`, and
 `AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS` are validated only for `raoidc`.
 `AUTH_JWT_PRIVATE_KEY` is required by both providers, each with its own key
-validation. Each provider's `/auth/login/<provider>` and
-`/auth/callback/<provider>` routes return 404 unless that provider is selected,
-so there is no fallback between providers.
+validation; for `isams`, `AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY` must be a distinct
+RSA key pair from `AUTH_JWT_PRIVATE_KEY`. Callback routes are gated by
+`AUTH_PROVIDER` (`/auth/callback` for `isams`, `/auth/callback/raoidc` for
+`raoidc`) and return `404` for the inactive provider, so there is no fallback
+between providers.
 
-### iSAMS OIDC connectivity and encrypted UserInfo proof
+### iSAMS OIDC sign-in, encrypted UserInfo, and AccountMapper
 
-`AUTH_PROVIDER=isams` proves that the frontend can complete an iSAMS
-authorization code exchange and decrypt the encrypted `/oauth2/userinfo` JWE
-response. It is not a complete iSAMS sign-in: CDCP sessions, refresh and logout
-are follow-up work.
+`AUTH_PROVIDER=isams` completes an iSAMS authorization code exchange, decrypts
+the encrypted `/oauth2/userinfo` JWE response, resolves the user's SIN and
+`applicationGuid` from AccountMapper, stores the authenticated session
+server-side, and redirects back to the validated `returnto` URL. Token refresh,
+RP-initiated logout, and back-channel logout remain follow-up work.
 
 - `/auth/login` discovers the issuer's endpoints, stores a fresh state,
   nonce and PKCE verifier in the server-side session, and redirects with an S256
@@ -81,16 +84,21 @@ are follow-up work.
   and the service maps it via `AccountMapperDtoMapper` to
   `AccountMapperUserInfoResponseDto` (`applicationGuid`, redacted `sin`, and
   `uid: Option<string>`). The SIN stays redacted across both layers.
-  An HTTP or validation failure fails the check. Neither value is logged, sent
-  to the browser, saved in the session, or used to make an identity decision yet.
+  An HTTP or validation failure fails the callback before any session is created.
   For local development, set `INTEROP_ACCOUNT_MAPPER_PROVIDER=mock` to use
   the in-process repository, which returns a synthetic identity without making
   an AccountMapper request or requiring `INTEROP_ACCOUNT_MAPPER_BASE_URI`.
   This setting applies only to `AUTH_PROVIDER=isams`; do not add `account-mapper`
   to `ENABLED_MOCKS`.
-- It clears the temporary values and returns only
-  `{ outcome: 'authenticated', authenticated: false, issuer, userInfoVerified, hasVerifiedClaims, verifiedAt }`.
-  Tokens and claims are discarded, so protected routes stay inaccessible.
+- On success, `/auth/callback` rotates the session via
+  `session.regenerate({ preserveOriginalId })` (preserving session-scoped
+  storage only when the same `sub` re-authenticates), stores `idToken` (with
+  optional `sid` when emitted by iSAMS), `idTokenRaw`, `userInfoToken` (with
+  AccountMapper's SIN and ILoA2-verified `birthdate` when present),
+  `accessToken`, `accessTokenExpiresAt`, `refreshToken` (if issued), and
+  `applicationGuid` in server-side session storage, emits
+  `auth.session-created`, and redirects to `returnUrl`.
+  Protected routes validate iSAMS sessions via `IsamsSessionValidator`.
 - Failures propagate as `AppError`s to the standard React Router error handler.
   Logs record a bounded reason, never tokens, codes, verifiers, keys, claims or
   provider text.
@@ -112,67 +120,70 @@ are follow-up work.
 
 ## Authentication routes
 
-The CDCP frontend provides the following routes/endpoints to handle the
+The CDCP frontend provides the following dedicated non-localized routes
+([`app/routes/auth/routes.ts`](../../app/routes/auth/routes.ts)) to handle the
 authentication process:
 
-- `/auth/login/{provider-id}`: initiates the login process
-- `/auth/callback/{provider-id}`: handles the response from the RAOIDC service
-- `/auth/logout{?locale=(en|fr)}`: initiates the logout process
+- `/auth/login{?returnto=...}` (and legacy `/auth/login/raoidc`): initiates the login process for the configured `AUTH_PROVIDER`
+- `/auth/callback`: handles the OAuth 2.0 / OIDC callback when `AUTH_PROVIDER=isams`
+- `/auth/callback/raoidc`: handles the OAuth 2.0 / OIDC callback when `AUTH_PROVIDER=raoidc`
+- `/auth/logout{?locale=(en|fr)}`: destroys the application session (and its session-scoped storage) and initiates provider logout
 
 ## Login Process
 
-The login process consists of three main steps:
+The login process consists of four main steps:
 
-1. CDCP initiates the login process by sending a GET request to
-   `/auth/login/{provider-id}`, which redirects the user to the authorization
-   endpoint RAOIDC. The authorization request includes the following parameters:
+1. CDCP initiates the login process via a GET request to `/auth/login` (or
+   `/auth/login/raoidc`), rejecting unsafe `returnto` values with `400`. It
+   stores `authCodeVerifier`, `authNonce`, `authReturnUrl`, and `authState` in
+   the Express session and redirects the user to the provider's authorization
+   endpoint with:
    - `response_type=code`: indicates that CDCP expects an _authorization code_ as the response
-   - `client_id`: the unique identifier of CDCP registered with RAOIDC
-   - `redirect_uri`: the CDCP URL where the user will be redirected after authorization
-   - `scope`: the requested permissions, such as `openid`, `profile`, or `email`
+   - `client_id`: the unique identifier of CDCP registered with the provider
+   - `redirect_uri`: the CDCP callback URL derived from the active request origin (`/auth/callback` for `isams`, `/auth/callback/raoidc` for `raoidc`)
+   - `scope`: the requested OIDC scopes (`openid profile` for RAOIDC; `AUTH_ISAMS_SCOPE` for iSAMS)
    - `state`: a random string used to prevent CSRF attacks
-   - `code_challenge`: a hashed and base64url-encoded version of a randomly generated string,
-     called the `code_verifier`, which will be used later to verify the authorization code
-   - `code_challenge_method`: the method used to generate the code challenge, such as `S256` for SHA-256
+   - `nonce`: a random string bound to the session and verified in the returned ID token
+   - `code_challenge`: a SHA-256 base64url-encoded hash of `code_verifier`
+   - `code_challenge_method`: `S256`
 
-1. RAOIDC authenticates the user and (optionally) obtains their consent for the
-   requested scope. If successful, RAOIDC redirects the user back to the
-   `redirect_uri` with the following parameters:
-   - `code`: the authorization code that can be exchanged for an access token and an ID token
-   - `state`: the same value that was sent in the previous request, this is used to ensure
-     that the response being handled is for the same authentication request
+2. The provider authenticates the user and (optionally) obtains their consent
+   for the requested scope. If successful, it redirects the user back to
+   `redirect_uri` with:
+   - `code`: the single-use authorization code that can be exchanged for tokens
+   - `state`: the same value sent in the authorization request
 
-1. In `/auth/callback/{provider-id}`, CDCP verifies that the `state` parameter
-   matches the one stored in the session, and sends a POST request to RAOIDC's
-   token endpoint to exchange the authorization code for a token response. The
-   token exchange request includes the following parameters:
-   - `grant_type=authorization_code`: indicates that CDCP is using the authorization code grant type
-   - `client_id`: the same value that was sent in the first request
-   - `code`: the authorization code received in the previous step
-   - `redirect_uri`: the same value that was sent in the first request
-   - `code_verifier`: the original random string that was used to generate the code challenge in the first request
+3. In `/auth/callback` (or `/auth/callback/raoidc`), CDCP checks that
+   `authCodeVerifier`, `authNonce`, and `authState` exist in the session
+   (restarting `/auth/login` if handshake state is missing or stale). Once the
+   callback `state` matches `authState`, it immediately consumes the handshake
+   keys before exchanging the authorization code at the provider's token
+   endpoint using a signed JWT client assertion (`PS256` for RAOIDC, `RS256`
+   for iSAMS) and PKCE `code_verifier`:
+   - On `state` mismatch, no code is exchanged, active handshake keys are left
+     intact, and the user is redirected to `/auth/login?returnto=...` to recover
+     from stale tabs or double submits.
+   - For RAOIDC, the `id_token` is JWE-decrypted and verified (including
+     `nonce`), and RAOIDC's userinfo endpoint is called with `access_token`
+     (the RAOIDC `access_token` is not stored in the CDCP session).
+   - For iSAMS, the `id_token` is verified (including `iss`, `aud`, `exp`, and
+     `nonce`), the encrypted `/oauth2/userinfo` JWE is decrypted (and nested
+     JWS verified when `cty: "JWT"`), and `AccountMapperService.getUserInfo`
+     resolves `sin` and `applicationGuid`.
 
-   During the token exchange, RAOIDC verifies that the `code_verifier` matches
-   the `code_challenge` that was sent in the first request, and returns a token
-   response that contains the following:
-   - `access_token`: a JSON Web Token (JWT) that can be used to access protected
-     resources, such as the userinfo endpoint. The access token is encrypted by
-     RAOIDC and **cannot** be decrypted by CDCP.
-   - `id_token`: a JWT that contains information about the user's identity, such
-     as their name, email, or sub (subject) identifier. The ID token is encrypted
-     by RAOIDC using CDCP's public RSA keys, and **can** be decrypted by CDCP.
-   - `token_type`: the type of the token, usually `Bearer`
-   - `expires_in`: the number of seconds until the access token expires
-
-   The `/auth/callback/{provider-id}` endpoint decrypts the ID token using
-   CDCP's private RSA key, and stores it in the session along with the encrypted
-   access token. It also calls RAOIDC's userinfo endpoint with the access token
-   as the authorization header, and receives a JSON object that contains
-   additional information about the user, such as their date of birth or social
-   insurance number.
-
-   After fetching the user info, the `/auth/callback/{provider-id}` route
-   redirects the user to the home page of CDCP.
+4. **Session rotation and storage continuity:** Once authentication (and
+   AccountMapper resolution for iSAMS) succeeds, the callback rotates the
+   Express session ID via `session.regenerate({ preserveOriginalId })` to
+   defend against session fixation and clear prior session data before storing
+   the authenticated session fields and redirecting to `authReturnUrl`:
+   - On first login or when a different user (`sub`) signs in,
+     `preserveOriginalId` is `false`, so prior session-scoped storage is
+     deleted.
+   - When the same authenticated user (`previousIdToken.sub === idToken.sub`)
+     re-authenticates while their Express session is still active,
+     `preserveOriginalId` is `true`, extending sliding session-scoped storage
+     and recording `originalId` on the rotated session so active multi-step
+     flows continue seamlessly. See [Session storage](./session-storage.md).
 
 ## JWE Decryption
 

@@ -1,5 +1,5 @@
 import { Redacted } from 'effect';
-import { generateKeyPairSync } from 'node:crypto';
+import { createPrivateKey, generateKeyPairSync } from 'node:crypto';
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getEnv } from '~/.server/utils/env-utils';
@@ -371,13 +371,21 @@ describe('getEnv auth provider', () => {
     expect(getEnv()).toMatchObject({ AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 600 });
   });
 
-  it('accepts the AccountMapper mock without a base URI and independently of ENABLED_MOCKS', () => {
+  it.each(['', '   '])('accepts the AccountMapper mock with blank base URI %j and independently of ENABLED_MOCKS', (value) => {
     stubOidcEnv();
     vi.stubEnv('INTEROP_ACCOUNT_MAPPER_PROVIDER', 'mock');
-    vi.stubEnv('INTEROP_ACCOUNT_MAPPER_BASE_URI', '');
+    vi.stubEnv('INTEROP_ACCOUNT_MAPPER_BASE_URI', value);
     vi.stubEnv('ENABLED_MOCKS', 'cct');
 
     expect(getEnv()).toMatchObject({ INTEROP_ACCOUNT_MAPPER_PROVIDER: 'mock', ENABLED_MOCKS: ['cct'] });
+  });
+
+  it('rejects reusing the same RSA key for signing and UserInfo encryption even across PEM and base64 DER encodings', () => {
+    stubOidcEnv();
+    const signingKeyPem = createPrivateKey({ key: privateKey, format: 'der', type: 'pkcs8' }).export({ type: 'pkcs8', format: 'pem' }).toString();
+    vi.stubEnv('AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY', signingKeyPem);
+
+    expect(() => getEnv()).toThrow('AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY');
   });
 
   it('requires INTEROP_ACCOUNT_MAPPER_BASE_URI when INTEROP_ACCOUNT_MAPPER_PROVIDER=default', () => {

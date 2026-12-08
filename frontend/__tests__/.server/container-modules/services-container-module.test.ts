@@ -15,8 +15,10 @@ import { createHealthContainerModule } from '~/.server/container-modules/health-
 import { createMappersContainerModule } from '~/.server/container-modules/mappers-container-module';
 import { createRepositoriesContainerModule } from '~/.server/container-modules/repositories-container-module';
 import { createServicesContainerModule } from '~/.server/container-modules/services-container-module';
+import { createWebContainerModule } from '~/.server/container-modules/web-container-module';
 import { AccountMapperHealthCheck } from '~/.server/health';
 import type { HttpClient } from '~/.server/http';
+import { IsamsSessionValidator, RaoidcSessionValidator } from '~/.server/web/validators';
 
 import { createTestCacheFactory } from '../caching/fixtures/test-cache-factory';
 
@@ -48,7 +50,7 @@ function createContainer(authProvider: AuthProvider, accountMapperProvider: Acco
   } as unknown as ServerConfig;
 
   const container = new Container();
-  container.load(createHealthContainerModule(serverConfig), createMappersContainerModule(), createRepositoriesContainerModule(serverConfig), createServicesContainerModule(serverConfig));
+  container.load(createHealthContainerModule(serverConfig), createMappersContainerModule(), createRepositoriesContainerModule(serverConfig), createServicesContainerModule(serverConfig), createWebContainerModule(serverConfig));
   container.bind(TYPES.ServerConfig).toConstantValue(serverConfig);
   container.bind(TYPES.CacheFactory).toConstantValue(createTestCacheFactory());
   container.rebind(TYPES.HttpClient).toConstantValue(mock<HttpClient>());
@@ -61,6 +63,7 @@ describe('services container module auth provider bindings', () => {
 
     expect(container.get(TYPES.AuthClient)).toBeInstanceOf(RaoidcAuthClient);
     expect(container.get(TYPES.AuthClient)).toBe(container.get(TYPES.AuthClient));
+    expect(container.get(TYPES.AuthSessionValidator)).toBeInstanceOf(RaoidcSessionValidator);
     expect(container.get(TYPES.RaoidcAuthClientConfig)).toBeInstanceOf(RaoidcAuthClientConfig);
     expect(container.get(TYPES.RaoidcAuthClientConfig)).toBe(container.get(TYPES.RaoidcAuthClientConfig));
     expect(container.isBound(TYPES.IsamsAuthClientConfig)).toBe(false);
@@ -75,6 +78,7 @@ describe('services container module auth provider bindings', () => {
 
     expect(container.get(TYPES.AuthClient)).toBeInstanceOf(IsamsAuthClient);
     expect(container.get(TYPES.AuthClient)).toBe(container.get(TYPES.AuthClient));
+    expect(container.get(TYPES.AuthSessionValidator)).toBeInstanceOf(IsamsSessionValidator);
     expect(container.isBound(TYPES.IsamsAuthClientConfig)).toBe(true);
     expect(container.isBound(TYPES.RaoidcAuthClientConfig)).toBe(false);
     expect(container.get(TYPES.AccountMapperService)).toBe(container.get(TYPES.AccountMapperService));

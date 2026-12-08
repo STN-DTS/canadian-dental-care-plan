@@ -63,7 +63,7 @@ function createContainer() {
     createRoutesContainerModule(),
     createRoutesValidatorsContainerModule(),
     createServicesContainerModule(serverConfig),
-    createWebContainerModule(),
+    createWebContainerModule(serverConfig),
   );
 
   log.info('IoC container created successfully');
