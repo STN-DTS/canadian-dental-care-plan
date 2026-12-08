@@ -6,9 +6,9 @@ import { mock } from 'vitest-mock-extended';
 import { DefaultAccountMapperRepository, MockAccountMapperRepository } from '~/.server/auth/account-mapper-repository';
 import { AccountMapperRepositoryDefaultConfig } from '~/.server/auth/account-mapper-repository-default-config';
 import type { AuthProvider } from '~/.server/auth/auth-provider-config-schema';
-import { IsamsAuthService } from '~/.server/auth/isams-auth-service';
-import { DefaultRaoidcService } from '~/.server/auth/raoidc-service';
-import { RaoidcServiceConfig } from '~/.server/auth/raoidc-service-config';
+import { IsamsAuthClient } from '~/.server/auth/isams-auth-client';
+import { RaoidcAuthClient } from '~/.server/auth/raoidc-auth-client';
+import { RaoidcAuthClientConfig } from '~/.server/auth/raoidc-auth-client-config';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { createHealthContainerModule } from '~/.server/container-modules/health-container-module';
@@ -60,11 +60,11 @@ describe('services container module auth provider bindings', () => {
   it('binds the RAOIDC service and its config, not OpenID, for AUTH_PROVIDER=raoidc', () => {
     const container = createContainer('raoidc', 'mock');
 
-    expect(container.get(TYPES.AuthService)).toBeInstanceOf(DefaultRaoidcService);
-    expect(container.get(TYPES.AuthService)).toBe(container.get(TYPES.AuthService));
-    expect(container.get(TYPES.RaoidcServiceConfig)).toBeInstanceOf(RaoidcServiceConfig);
-    expect(container.get(TYPES.RaoidcServiceConfig)).toBe(container.get(TYPES.RaoidcServiceConfig));
-    expect(container.isBound(TYPES.IsamsAuthServiceConfig)).toBe(false);
+    expect(container.get(TYPES.AuthClient)).toBeInstanceOf(RaoidcAuthClient);
+    expect(container.get(TYPES.AuthClient)).toBe(container.get(TYPES.AuthClient));
+    expect(container.get(TYPES.RaoidcAuthClientConfig)).toBeInstanceOf(RaoidcAuthClientConfig);
+    expect(container.get(TYPES.RaoidcAuthClientConfig)).toBe(container.get(TYPES.RaoidcAuthClientConfig));
+    expect(container.isBound(TYPES.IsamsAuthClientConfig)).toBe(false);
     expect(container.isBound(TYPES.AccountMapperService)).toBe(false);
     expect(container.isBound(TYPES.AccountMapperRepository)).toBe(false);
     expect(container.isBound(TYPES.AccountMapperRepositoryDefaultConfig)).toBe(false);
@@ -74,10 +74,10 @@ describe('services container module auth provider bindings', () => {
   it('binds the OpenID service and its config, not RAOIDC, for AUTH_PROVIDER=isams', () => {
     const container = createContainer('isams');
 
-    expect(container.get(TYPES.AuthService)).toBeInstanceOf(IsamsAuthService);
-    expect(container.get(TYPES.AuthService)).toBe(container.get(TYPES.AuthService));
-    expect(container.isBound(TYPES.IsamsAuthServiceConfig)).toBe(true);
-    expect(container.isBound(TYPES.RaoidcServiceConfig)).toBe(false);
+    expect(container.get(TYPES.AuthClient)).toBeInstanceOf(IsamsAuthClient);
+    expect(container.get(TYPES.AuthClient)).toBe(container.get(TYPES.AuthClient));
+    expect(container.isBound(TYPES.IsamsAuthClientConfig)).toBe(true);
+    expect(container.isBound(TYPES.RaoidcAuthClientConfig)).toBe(false);
     expect(container.get(TYPES.AccountMapperService)).toBe(container.get(TYPES.AccountMapperService));
     expect(container.get(TYPES.AccountMapperRepositoryDefaultConfig)).toBeInstanceOf(AccountMapperRepositoryDefaultConfig);
     expect(container.get(TYPES.AccountMapperRepositoryDefaultConfig)).toBe(container.get(TYPES.AccountMapperRepositoryDefaultConfig));

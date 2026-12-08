@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import type { AppContainerProvider } from '~/.server/app-container-provider';
-import type { AuthService } from '~/.server/auth/auth-service';
+import type { AuthClient } from '~/.server/auth/auth-client';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
@@ -27,13 +27,13 @@ const authUrl = new URL('https://isams.example.test/oauth2/authorize?client_id=c
 
 function createArgs(provider: 'raoidc' | 'isams', slug: string, search = '') {
   const serverConfig = { AUTH_PROVIDER: provider, AUTH_ISAMS_REDIRECT_URI: redirectUri } as unknown as ServerConfig;
-  const authService = mock<AuthService>();
+  const authClient = mock<AuthClient>();
   const instrumentationService = mock<InstrumentationService>();
   instrumentationService.createCounter.mockReturnValue({ add: vi.fn() } as unknown as ReturnType<InstrumentationService['createCounter']>);
 
   const services = new Map<unknown, unknown>([
     [TYPES.ServerConfig, serverConfig],
-    [TYPES.AuthService, authService],
+    [TYPES.AuthClient, authClient],
     [TYPES.InstrumentationService, instrumentationService],
   ]);
   const appContainer = mock<AppContainerProvider>();
@@ -48,7 +48,7 @@ function createArgs(provider: 'raoidc' | 'isams', slug: string, search = '') {
   const url = new URL(`https://cdcp.example.test/auth/${slug}${search}`);
   const args = { context, params: { '*': slug }, request: new Request(url), url, pattern: '/auth/*' } as Parameters<typeof loader>[0];
 
-  return { args, authService, session };
+  return { args, authClient, session };
 }
 
 const sessionValues: Record<string, string> = { authCodeVerifier: signinValues.codeVerifier, authNonce: signinValues.nonce, authState: signinValues.state };
@@ -90,19 +90,19 @@ describe('auth loader', () => {
     ['raoidc', 'login/isams'],
     ['raoidc', 'callback/isams'],
   ] as const)('with AUTH_PROVIDER=%s returns 404 for %s without calling the provider', async (provider, slug) => {
-    const { args, authService } = createArgs(provider, slug);
+    const { args, authClient } = createArgs(provider, slug);
 
     const response = (await loader(args)) as Response;
 
     expect(response.status).toBe(404);
-    expect(authService.generateSigninRequest).not.toHaveBeenCalled();
-    expect(authService.handleCallback).not.toHaveBeenCalled();
+    expect(authClient.generateSigninRequest).not.toHaveBeenCalled();
+    expect(authClient.handleCallback).not.toHaveBeenCalled();
   });
 
   it('does not create a session when the RAOIDC callback returns a connectivity result', async () => {
-    const { args, authService, session } = createArgs('raoidc', 'callback/raoidc', '?code=synthetic-code&state=synthetic-state');
+    const { args, authClient, session } = createArgs('raoidc', 'callback/raoidc', '?code=synthetic-code&state=synthetic-state');
     withSigninValues(session);
-    authService.handleCallback.mockResolvedValue({ outcome: 'connectivity-verified', authenticated: false, issuer: 'https://isams.example.test/oauth2', userInfoVerified: true, hasVerifiedClaims: false, account: Option.none() });
+    authClient.handleCallback.mockResolvedValue({ outcome: 'connectivity-verified', authenticated: false, issuer: 'https://isams.example.test/oauth2', userInfoVerified: true, hasVerifiedClaims: false, account: Option.none() });
 
     await expect(loader(args)).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CALLBACK_UNEXPECTED_OUTCOME });
     expect(session.set).not.toHaveBeenCalled();
@@ -110,12 +110,12 @@ describe('auth loader', () => {
 
   describe('login (isams)', () => {
     it('uses the registered redirect URI, regenerates the session, stores the sign-in values and redirects to the provider', async () => {
-      const { args, authService, session } = createArgs('isams', 'login', '?returnto=/en/protected');
-      authService.generateSigninRequest.mockResolvedValue({ authUrl, ...signinValues });
+      const { args, authClient, session } = createArgs('isams', 'login', '?returnto=/en/protected');
+      authClient.generateSigninRequest.mockResolvedValue({ authUrl, ...signinValues });
 
       const response = (await loader(args)) as Response;
 
-      expect(authService.generateSigninRequest).toHaveBeenCalledExactlyOnceWith(redirectUri);
+      expect(authClient.generateSigninRequest).toHaveBeenCalledExactlyOnceWith(redirectUri);
       expect(response.headers.get('Location')).toBe(authUrl.href);
       expect(session.regenerate).toHaveBeenCalledBefore(session.set);
       expect(session.set).toHaveBeenCalledTimes(3);
@@ -125,8 +125,8 @@ describe('auth loader', () => {
     });
 
     it('fails without storing anything when the provider returns no nonce', async () => {
-      const { args, authService, session } = createArgs('isams', 'login');
-      authService.generateSigninRequest.mockResolvedValue({ authUrl, codeVerifier: signinValues.codeVerifier, state: signinValues.state });
+      const { args, authClient, session } = createArgs('isams', 'login');
+      authClient.generateSigninRequest.mockResolvedValue({ authUrl, codeVerifier: signinValues.codeVerifier, state: signinValues.state });
 
       const response = (await loader(args)) as Response;
 
@@ -137,9 +137,9 @@ describe('auth loader', () => {
 
   describe('callback (isams)', () => {
     it('returns the diagnostic result without creating an authenticated session', async () => {
-      const { args, authService, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
+      const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
       withSigninValues(session);
-      authService.handleCallback.mockResolvedValue({
+      authClient.handleCallback.mockResolvedValue({
         outcome: 'connectivity-verified',
         authenticated: false,
         issuer: 'https://isams.example.test/oauth2',
@@ -150,7 +150,7 @@ describe('auth loader', () => {
 
       const response = (await loader(args)) as Response;
 
-      expect(authService.handleCallback).toHaveBeenCalledWith({ requestUrl: args.url, codeVerifier: signinValues.codeVerifier, expectedNonce: signinValues.nonce, expectedState: signinValues.state, redirectUri });
+      expect(authClient.handleCallback).toHaveBeenCalledWith({ requestUrl: args.url, codeVerifier: signinValues.codeVerifier, expectedNonce: signinValues.nonce, expectedState: signinValues.state, redirectUri });
       expect(response.headers.get('Cache-Control')).toBe('no-store');
       expect(await response.json()).toEqual({ outcome: 'connectivity-verified', authenticated: false, issuer: 'https://isams.example.test/oauth2', userInfoVerified: true, hasVerifiedClaims: true, verifiedAt: expect.any(String) });
       expectSigninValuesCleared(session);
@@ -158,9 +158,9 @@ describe('auth loader', () => {
     });
 
     it('rejects an authenticated outcome instead of treating it as connectivity', async () => {
-      const { args, authService, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
+      const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
       withSigninValues(session);
-      authService.handleCallback.mockResolvedValue({ outcome: 'authenticated', accessToken: 'access-token', idToken: {} as never, userInfoToken: {} as never });
+      authClient.handleCallback.mockResolvedValue({ outcome: 'authenticated', accessToken: 'access-token', idToken: {} as never, userInfoToken: {} as never });
 
       const response = (await loader(args)) as Response;
 
@@ -170,7 +170,7 @@ describe('auth loader', () => {
     });
 
     it.each(['authCodeVerifier', 'authNonce', 'authState'])('rejects a callback when %s is missing from the session', async (missingKey) => {
-      const { args, authService, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
+      const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
       withSigninValues(
         session,
         Object.keys(sessionValues).filter((key) => key !== missingKey),
@@ -179,26 +179,26 @@ describe('auth loader', () => {
       const response = (await loader(args)) as Response;
 
       expect(response.status).toBe(400);
-      expect(authService.handleCallback).not.toHaveBeenCalled();
+      expect(authClient.handleCallback).not.toHaveBeenCalled();
       expectSigninValuesCleared(session);
     });
 
     it('rejects a callback without a sign-in attempt in the session', async () => {
-      const { args, authService, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
+      const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
 
       const response = (await loader(args)) as Response;
 
       expect(response.status).toBe(400);
       expect(await response.json()).toEqual({ name: 'AppError', errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_CALLBACK_INVALID, correlationId: '' });
 
-      expect(authService.handleCallback).not.toHaveBeenCalled();
+      expect(authClient.handleCallback).not.toHaveBeenCalled();
       expect(session.set).not.toHaveBeenCalled();
     });
 
     it('clears the sign-in values when validation fails', async () => {
-      const { args, authService, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=forged');
+      const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=forged');
       withSigninValues(session);
-      authService.handleCallback.mockRejectedValue(new AppError('OIDC callback is invalid.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_CALLBACK_INVALID, { httpStatusCode: HttpStatusCodes.BAD_REQUEST }));
+      authClient.handleCallback.mockRejectedValue(new AppError('OIDC callback is invalid.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_CALLBACK_INVALID, { httpStatusCode: HttpStatusCodes.BAD_REQUEST }));
 
       const response = (await loader(args)) as Response;
 
@@ -216,8 +216,8 @@ describe('auth loader', () => {
     ] as const)('logs a %i iSAMS failure at %s level', async (status, expectedLevel, otherLevel) => {
       const logger = mock<Logger>();
       vi.spyOn(logging, 'createLogger').mockReturnValue(logger);
-      const { args, authService } = createArgs('isams', 'login');
-      authService.generateSigninRequest.mockRejectedValue(new AppError('OIDC request failed.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED, { httpStatusCode: status, correlationId: 'correlation-id' }));
+      const { args, authClient } = createArgs('isams', 'login');
+      authClient.generateSigninRequest.mockRejectedValue(new AppError('OIDC request failed.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED, { httpStatusCode: status, correlationId: 'correlation-id' }));
 
       await loader(args);
 
@@ -229,11 +229,11 @@ describe('auth loader', () => {
       ['login', ''],
       ['callback', '?code=synthetic-code&state=synthetic-state'],
     ])('returns the configured status and only public details for an AppError from %s', async (slug, search) => {
-      const { args, authService, session } = createArgs('isams', slug, search);
+      const { args, authClient, session } = createArgs('isams', slug, search);
       withSigninValues(session);
       const failure = new AppError('OIDC token exchange failed.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_TOKEN_EXCHANGE_FAILED, { httpStatusCode: HttpStatusCodes.BAD_GATEWAY, correlationId: 'correlation-id' });
-      authService.generateSigninRequest.mockRejectedValue(failure);
-      authService.handleCallback.mockRejectedValue(failure);
+      authClient.generateSigninRequest.mockRejectedValue(failure);
+      authClient.handleCallback.mockRejectedValue(failure);
 
       const response = (await loader(args)) as Response;
       const body = await response.text();
@@ -247,8 +247,8 @@ describe('auth loader', () => {
     it('logs the service failure reason once as the error type', async () => {
       const logger = mock<Logger>();
       vi.spyOn(logging, 'createLogger').mockReturnValue(logger);
-      const { args, authService } = createArgs('isams', 'login');
-      authService.generateSigninRequest.mockRejectedValue(new AppError('OIDC discovery failed.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED, { httpStatusCode: HttpStatusCodes.BAD_GATEWAY, meta: { reason: 'OAUTH_RESPONSE_IS_NOT_CONFORM' } }));
+      const { args, authClient } = createArgs('isams', 'login');
+      authClient.generateSigninRequest.mockRejectedValue(new AppError('OIDC discovery failed.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED, { httpStatusCode: HttpStatusCodes.BAD_GATEWAY, meta: { reason: 'OAUTH_RESPONSE_IS_NOT_CONFORM' } }));
 
       await loader(args);
 
@@ -270,9 +270,9 @@ describe('auth loader', () => {
     });
 
     it('rethrows errors that are not AppErrors', async () => {
-      const { args, authService } = createArgs('isams', 'login');
+      const { args, authClient } = createArgs('isams', 'login');
       const failure = new Error('unexpected');
-      authService.generateSigninRequest.mockRejectedValue(failure);
+      authClient.generateSigninRequest.mockRejectedValue(failure);
 
       await expect(loader(args)).rejects.toBe(failure);
     });

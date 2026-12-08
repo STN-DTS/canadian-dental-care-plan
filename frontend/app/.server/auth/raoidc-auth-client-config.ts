@@ -7,13 +7,13 @@ import { TYPES } from '~/.server/constants/types-constant';
 import { throwAppError } from '~/.server/utils/error-utils';
 import { ErrorCodes } from '~/errors/error-codes';
 
-type RaoidcServiceConfig_ServerConfig = Pick<ServerConfig, 'HTTP_PROXY_URL'> & AuthProviderConfig;
+type RaoidcAuthClientConfig_ServerConfig = Pick<ServerConfig, 'HTTP_PROXY_URL'> & AuthProviderConfig;
 
 /**
  * Settings for the RAOIDC sign-in service, read from the validated server config.
  */
 @injectable()
-export class RaoidcServiceConfig {
+export class RaoidcAuthClientConfig {
   readonly baseUrl: string;
   readonly clientId: string;
   readonly httpProxyUrl?: string;
@@ -21,7 +21,7 @@ export class RaoidcServiceConfig {
   readonly metadataCacheTtlMs: number;
   readonly privateKey: Redacted.Redacted<string>;
 
-  constructor(@inject(TYPES.ServerConfig) serverConfig: RaoidcServiceConfig_ServerConfig) {
+  constructor(@inject(TYPES.ServerConfig) serverConfig: RaoidcAuthClientConfig_ServerConfig) {
     if (serverConfig.AUTH_PROVIDER !== 'raoidc') {
       throwAppError('RAOIDC service requires AUTH_PROVIDER=raoidc.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID);
     }

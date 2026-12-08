@@ -155,7 +155,7 @@ userinfo. It also validates the RAOIDC session on protected requests. These
 requests fail unless the server also uses the proxy.
 
 The server does not read the standard `HTTP_PROXY` or `HTTPS_PROXY`
-environment variables. [`DefaultRaoidcService`](../../app/.server/auth/raoidc-service.ts)
+environment variables. [`RaoidcAuthClient`](../../app/.server/auth/raoidc-auth-client.ts)
 routes all RAOIDC calls through an undici `ProxyAgent` when `HTTP_PROXY_URL` is
 set.
 

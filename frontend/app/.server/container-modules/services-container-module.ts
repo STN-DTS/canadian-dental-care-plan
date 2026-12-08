@@ -7,11 +7,11 @@ import { AppIdentityDiscoveryCacheConfig } from '~/.server/auth/app-identity-dis
 import { AppIdentityTokenCache } from '~/.server/auth/app-identity-token-cache';
 import { AppIdentityTokenCacheConfig } from '~/.server/auth/app-identity-token-cache-config';
 import type { AuthProvider } from '~/.server/auth/auth-provider-config-schema';
-import { IsamsAuthService } from '~/.server/auth/isams-auth-service';
-import { IsamsAuthServiceConfig } from '~/.server/auth/isams-auth-service-config';
+import { IsamsAuthClient } from '~/.server/auth/isams-auth-client';
+import { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
 import { OpenIdAppIdentityClient } from '~/.server/auth/openid-app-identity-client';
-import { DefaultRaoidcService } from '~/.server/auth/raoidc-service';
-import { RaoidcServiceConfig } from '~/.server/auth/raoidc-service-config';
+import { RaoidcAuthClient } from '~/.server/auth/raoidc-auth-client';
+import { RaoidcAuthClientConfig } from '~/.server/auth/raoidc-auth-client-config';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { DefaultBuildInfoService } from '~/.server/core';
@@ -88,9 +88,9 @@ export function createServicesContainerModule(serverConfig: Pick<ServerConfig, '
     options.bind(TYPES.ApplicationStatusService).to(DefaultApplicationStatusService);
     options.bind(TYPES.ApplicationYearService).to(DefaultApplicationYearService);
     options.bind(TYPES.AuditService).to(DefaultAuditService);
-    // AuthService bindings depend on the AUTH_PROVIDER configuration string
-    options.bind(TYPES.AuthService).to(DefaultRaoidcService).inSingletonScope().when(authProviderIs(serverConfig, 'raoidc'));
-    options.bind(TYPES.AuthService).to(IsamsAuthService).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
+    // AuthClient bindings depend on the AUTH_PROVIDER configuration string
+    options.bind(TYPES.AuthClient).to(RaoidcAuthClient).inSingletonScope().when(authProviderIs(serverConfig, 'raoidc'));
+    options.bind(TYPES.AuthClient).to(IsamsAuthClient).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
     options.bind(TYPES.BenefitApplicationService).to(DefaultBenefitApplicationService);
     options.bind(TYPES.BenefitRenewalService).to(DefaultBenefitRenewalService);
     options.bind(TYPES.BuildInfoService).to(DefaultBuildInfoService);
@@ -110,7 +110,7 @@ export function createServicesContainerModule(serverConfig: Pick<ServerConfig, '
     options.bind(TYPES.HCaptchaService).to(DefaultHCaptchaService);
     options.bind(TYPES.HttpClient).to(DefaultHttpClient);
     options.bind(TYPES.InstrumentationService).to(DefaultInstrumentationService);
-    options.bind(TYPES.IsamsAuthServiceConfig).to(IsamsAuthServiceConfig).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
+    options.bind(TYPES.IsamsAuthClientConfig).to(IsamsAuthClientConfig).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
     options.bind(TYPES.LanguageService).to(DefaultLanguageService);
     options.bind(TYPES.LetterService).to(DefaultLetterService);
     options.bind(TYPES.LetterTypeService).to(DefaultLetterTypeService);
@@ -119,7 +119,7 @@ export function createServicesContainerModule(serverConfig: Pick<ServerConfig, '
     options.bind(TYPES.ProgramApplicantService).to(DefaultProgramApplicantService);
     options.bind(TYPES.ProvinceTerritoryStateService).to(DefaultProvinceTerritoryStateService);
     options.bind(TYPES.ProvincialGovernmentInsurancePlanService).to(DefaultProvincialGovernmentInsurancePlanService);
-    options.bind(TYPES.RaoidcServiceConfig).to(RaoidcServiceConfig).inSingletonScope().when(authProviderIs(serverConfig, 'raoidc'));
+    options.bind(TYPES.RaoidcAuthClientConfig).to(RaoidcAuthClientConfig).inSingletonScope().when(authProviderIs(serverConfig, 'raoidc'));
     options.bind(TYPES.RecordSourceService).to(DefaultRecordSourceService);
     // RedisService bindings depend on the SESSION_STORAGE_TYPE configuration string
     options.bind(TYPES.RedisService).to(DefaultRedisService).when(sessionTypeIs(serverConfig, 'redis'));

@@ -2,8 +2,8 @@ import { Redacted } from 'effect';
 import { inject, injectable } from 'inversify';
 import { subtle } from 'node:crypto';
 
-import type { AuthService, GenerateSignoutRequestArgs, HandleCallbackArgs, HandleCallbackResult, SigninRequest } from '~/.server/auth/auth-service';
-import type { RaoidcServiceConfig } from '~/.server/auth/raoidc-service-config';
+import type { AuthClient, GenerateSignoutRequestArgs, HandleCallbackArgs, HandleCallbackResult, SigninRequest } from '~/.server/auth/auth-client';
+import type { RaoidcAuthClientConfig } from '~/.server/auth/raoidc-auth-client-config';
 import { cacheKey, getOrSet } from '~/.server/caching/cache';
 import type { GlobalCache } from '~/.server/caching/cache';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
@@ -30,14 +30,14 @@ import { expandTemplate } from '~/utils/string-utils';
  * the ESDC network.
  */
 @injectable()
-export class DefaultRaoidcService implements AuthService {
+export class RaoidcAuthClient implements AuthClient {
   private readonly log: Logger;
-  private readonly config: RaoidcServiceConfig;
+  private readonly config: RaoidcAuthClientConfig;
   private readonly fetchFn: FetchFn;
   private readonly metadataCache: GlobalCache;
 
-  constructor(@inject(TYPES.RaoidcServiceConfig) config: RaoidcServiceConfig, @inject(TYPES.HttpClient) httpClient: HttpClient, @inject(TYPES.CacheFactory) cacheFactory: CacheFactory) {
-    this.log = createLogger('DefaultRaoidcService');
+  constructor(@inject(TYPES.RaoidcAuthClientConfig) config: RaoidcAuthClientConfig, @inject(TYPES.HttpClient) httpClient: HttpClient, @inject(TYPES.CacheFactory) cacheFactory: CacheFactory) {
+    this.log = createLogger('RaoidcAuthClient');
     this.metadataCache = cacheFactory.getGlobalCache('RAOIDC_SERVER_METADATA', { maxItems: 1, mode: 'shared' });
     this.config = config;
     this.fetchFn = httpClient.getFetchFn({ proxyUrl: config.httpProxyUrl });

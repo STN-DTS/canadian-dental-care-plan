@@ -9,7 +9,7 @@ import { mock } from 'vitest-mock-extended';
 
 import type { AppContainerProvider } from '~/.server/app-container-provider';
 import { DefaultAuditService } from '~/.server/audit/audit-service';
-import type { AuthService } from '~/.server/auth/auth-service';
+import type { AuthClient } from '~/.server/auth/auth-client';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
@@ -33,14 +33,14 @@ function createArgs(slug: string, session: Session) {
   const auditService = new DefaultAuditService();
   const instrumentationService = mock<InstrumentationService>();
   instrumentationService.createCounter.mockReturnValue({ add: vi.fn() } as unknown as ReturnType<InstrumentationService['createCounter']>);
-  const raoidcService = mock<AuthService>();
+  const raoidcService = mock<AuthClient>();
   raoidcService.generateSignoutRequest.mockReturnValue('https://provider.invalid/logout');
   raoidcService.handleCallback.mockResolvedValue({ outcome: 'authenticated', accessToken: 'access-token-canary', idToken, userInfoToken });
 
   const services = new Map<unknown, unknown>([
     [TYPES.AuditService, auditService],
     [TYPES.InstrumentationService, instrumentationService],
-    [TYPES.AuthService, raoidcService],
+    [TYPES.AuthClient, raoidcService],
     [TYPES.ServerConfig, { AUTH_PROVIDER: 'raoidc', AUTH_RASCL_LOGOUT_URL: 'https://rascl.invalid/logout' } as ServerConfig],
   ]);
   const appContainer = mock<AppContainerProvider>();

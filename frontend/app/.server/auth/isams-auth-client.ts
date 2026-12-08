@@ -22,8 +22,8 @@ import {
 import type { Configuration, CustomFetch } from 'openid-client';
 
 import type { AccountMapperService } from '~/.server/auth/account-mapper-service';
-import type { AuthService, ConnectivityVerifiedCallbackResult, HandleCallbackArgs, SigninRequest } from '~/.server/auth/auth-service';
-import type { IsamsAuthServiceConfig } from '~/.server/auth/isams-auth-service-config';
+import type { AuthClient, ConnectivityVerifiedCallbackResult, HandleCallbackArgs, SigninRequest } from '~/.server/auth/auth-client';
+import type { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
 import { decryptAndParseIsamsUserInfo } from '~/.server/auth/isams-userinfo';
 import { hasIloa2VerifiedClaims } from '~/.server/auth/isams-userinfo-schema';
 import type { IsamsUserInfoClaims } from '~/.server/auth/isams-userinfo-schema';
@@ -41,7 +41,7 @@ import type { AppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
 import type { ErrorCode } from '~/errors/error-codes';
 
-const log = createLogger('IsamsAuthService');
+const log = createLogger('IsamsAuthClient');
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const ACCOUNT_MAPPER_SCOPE = 'account-mapper:read';
@@ -81,8 +81,8 @@ type DiscoveredConfiguration = { configuration: Configuration; userinfoEndpoint:
  * discarded; no CDCP session is created. Sessions, refresh and logout are follow-up work (8845).
  */
 @injectable()
-export class IsamsAuthService implements AuthService {
-  private readonly config: IsamsAuthServiceConfig;
+export class IsamsAuthClient implements AuthClient {
+  private readonly config: IsamsAuthClientConfig;
   private readonly httpClient: HttpClient;
   private readonly discoveryCache: LocalCache<DiscoveredConfiguration>;
   private readonly accountMapperService: AccountMapperService;
@@ -90,7 +90,7 @@ export class IsamsAuthService implements AuthService {
   private encryptionKey?: KeyObject;
 
   constructor(
-    @inject(TYPES.IsamsAuthServiceConfig) config: IsamsAuthServiceConfig,
+    @inject(TYPES.IsamsAuthClientConfig) config: IsamsAuthClientConfig,
     @inject(TYPES.HttpClient) httpClient: HttpClient,
     @inject(TYPES.CacheFactory) cacheFactory: CacheFactory,
     @inject(TYPES.AccountMapperService) accountMapperService: AccountMapperService,

@@ -10,9 +10,9 @@ import type { AppIdentityClient } from '~/.server/auth/app-identity-client';
 import type { AppIdentityDiscoveryCacheConfig } from '~/.server/auth/app-identity-discovery-cache-config';
 import type { AppIdentityTokenCache } from '~/.server/auth/app-identity-token-cache';
 import type { AppIdentityTokenCacheConfig } from '~/.server/auth/app-identity-token-cache-config';
-import type { AuthService } from '~/.server/auth/auth-service';
-import type { IsamsAuthServiceConfig } from '~/.server/auth/isams-auth-service-config';
-import type { RaoidcServiceConfig } from '~/.server/auth/raoidc-service-config';
+import type { AuthClient } from '~/.server/auth/auth-client';
+import type { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
+import type { RaoidcAuthClientConfig } from '~/.server/auth/raoidc-auth-client-config';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ClientConfig, ServerConfig } from '~/.server/configs';
 import type { BuildInfoService } from '~/.server/core';
@@ -193,7 +193,7 @@ export const TYPES = assignServiceIdentifiers({
   ApplicationYearRepository: serviceId<ApplicationYearRepository>(),
   ApplicationYearService: serviceId<ApplicationYearService>(),
   AuditService: serviceId<AuditService>(),
-  AuthService: serviceId<AuthService>(),
+  AuthClient: serviceId<AuthClient>(),
   AuthSessionValidator: serviceId<AuthSessionValidator>(),
   BearerTokenResolver: serviceId<BearerTokenResolver>(),
   BenefitApplicationDtoMapper: serviceId<BenefitApplicationDtoMapper>(),
@@ -252,7 +252,7 @@ export const TYPES = assignServiceIdentifiers({
   HomeAddressValidatorFactory: serviceId<HomeAddressValidatorFactory>(),
   HttpClient: serviceId<HttpClient>(),
   InstrumentationService: serviceId<InstrumentationService>(),
-  IsamsAuthServiceConfig: serviceId<IsamsAuthServiceConfig>(),
+  IsamsAuthClientConfig: serviceId<IsamsAuthClientConfig>(),
   LanguageDtoMapper: serviceId<LanguageDtoMapper>(),
   LanguageService: serviceId<LanguageService>(),
   LetterDtoMapper: serviceId<LetterDtoMapper>(),
@@ -278,7 +278,7 @@ export const TYPES = assignServiceIdentifiers({
   ProvincialGovernmentInsurancePlanService: serviceId<ProvincialGovernmentInsurancePlanService>(),
   RecordSourceDtoMapper: serviceId<RecordSourceDtoMapper>(),
   RecordSourceService: serviceId<RecordSourceService>(),
-  RaoidcServiceConfig: serviceId<RaoidcServiceConfig>(),
+  RaoidcAuthClientConfig: serviceId<RaoidcAuthClientConfig>(),
   RedisService: serviceId<RedisService>(),
   SecurityHandler: serviceId<SecurityHandler>(),
   ServerConfig: serviceId<ServerConfig>(),

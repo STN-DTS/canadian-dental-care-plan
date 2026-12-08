@@ -7,9 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 
-import type { AuthService } from '~/.server/auth/auth-service';
-import { DefaultRaoidcService } from '~/.server/auth/raoidc-service';
-import { RaoidcServiceConfig } from '~/.server/auth/raoidc-service-config';
+import type { AuthClient } from '~/.server/auth/auth-client';
+import { RaoidcAuthClient } from '~/.server/auth/raoidc-auth-client';
+import { RaoidcAuthClientConfig } from '~/.server/auth/raoidc-auth-client-config';
 import type { HttpClient } from '~/.server/http';
 import { generateCryptoKey, generateJwkId } from '~/.server/utils/crypto-utils';
 import type { IdToken, JWKSet, ServerMetadata, UserinfoToken } from '~/.server/utils/raoidc-utils';
@@ -38,8 +38,8 @@ vi.mock(import('~/.server/utils/crypto-utils'));
 vi.mock(import('~/.server/utils/raoidc-utils'));
 vi.mock(import('~/utils/string-utils'));
 
-describe('DefaultRaoidcService', () => {
-  const mockServerConfig: ConstructorParameters<typeof RaoidcServiceConfig>[0] = {
+describe('RaoidcAuthClient', () => {
+  const mockServerConfig: ConstructorParameters<typeof RaoidcAuthClientConfig>[0] = {
     AUTH_PROVIDER: 'raoidc',
     AUTH_RAOIDC_BASE_URL: 'https://example.com/auth',
     AUTH_RAOIDC_CLIENT_ID: 'mock_client_id',
@@ -50,13 +50,13 @@ describe('DefaultRaoidcService', () => {
   };
 
   let mockHttpClient: MockProxy<HttpClient>;
-  let service: AuthService;
+  let service: AuthClient;
   let cacheFactory: TestCacheFactory;
 
   beforeEach(() => {
     cacheFactory = createTestCacheFactory();
     mockHttpClient = mock<HttpClient>();
-    service = new DefaultRaoidcService(new RaoidcServiceConfig(mockServerConfig), mockHttpClient, cacheFactory);
+    service = new RaoidcAuthClient(new RaoidcAuthClientConfig(mockServerConfig), mockHttpClient, cacheFactory);
   });
 
   afterEach(async () => {
@@ -103,7 +103,7 @@ describe('DefaultRaoidcService', () => {
 
     it('keys metadata by the authorization server URL', async () => {
       await service.generateSigninRequest('https://example.com/callback');
-      const otherService = new DefaultRaoidcService(new RaoidcServiceConfig({ ...mockServerConfig, AUTH_RAOIDC_BASE_URL: 'https://example.com/other-auth' }), mockHttpClient, cacheFactory);
+      const otherService = new RaoidcAuthClient(new RaoidcAuthClientConfig({ ...mockServerConfig, AUTH_RAOIDC_BASE_URL: 'https://example.com/other-auth' }), mockHttpClient, cacheFactory);
       await otherService.generateSigninRequest('https://example.com/callback');
       expect(fetchServerMetadata).toHaveBeenCalledTimes(2);
     });
@@ -216,11 +216,11 @@ describe('DefaultRaoidcService', () => {
   });
 });
 
-describe('RaoidcServiceConfig', () => {
+describe('RaoidcAuthClientConfig', () => {
   it('requires the raoidc provider', () => {
     expect(
       () =>
-        new RaoidcServiceConfig({
+        new RaoidcAuthClientConfig({
           AUTH_PROVIDER: 'isams',
           AUTH_ISAMS_ISSUER_URL: 'https://isams.example.test/oauth2',
           AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 0,

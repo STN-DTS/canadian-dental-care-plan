@@ -123,8 +123,8 @@ async function handleLogoutRequest({ context, url }: Pick<Route.LoaderArgs, 'con
   const detectedLocale = url.searchParams.get('locale');
   const locale: AppLocale = detectedLocale === 'fr' ? 'fr' : 'en';
 
-  const authService = appContainer.get(TYPES.AuthService);
-  const signoutUrl = authService.generateSignoutRequest({ sessionId: idToken.sid, locale });
+  const authClient = appContainer.get(TYPES.AuthClient);
+  const signoutUrl = authClient.generateSignoutRequest({ sessionId: idToken.sid, locale });
 
   log.debug('Destroying application session before provider logout', { [ATTR_SESSION_ID]: session.id });
   const auditService = appContainer.get(TYPES.AuditService);
@@ -156,8 +156,8 @@ async function handleRaoidcLoginRequest({ context, url }: Pick<Route.LoaderArgs,
 
   const redirectUri = generateCallbackUri(origin, 'raoidc');
 
-  const authService = appContainer.get(TYPES.AuthService);
-  const { authUrl, codeVerifier, state } = await authService.generateSigninRequest(redirectUri);
+  const authClient = appContainer.get(TYPES.AuthClient);
+  const { authUrl, codeVerifier, state } = await authClient.generateSigninRequest(redirectUri);
 
   log.debug('Regenerate session to prevent fixation and wipe prior session data');
   await session.regenerate();
@@ -181,7 +181,7 @@ async function handleRaoidcCallbackRequest({ context, url }: Pick<Route.LoaderAr
   const instrumentationService = appContainer.get(TYPES.InstrumentationService);
   instrumentationService.createCounter('auth.callback.raoidc.requests').add(1);
 
-  const authService = appContainer.get(TYPES.AuthService);
+  const authClient = appContainer.get(TYPES.AuthClient);
   const codeVerifier = session.find('authCodeVerifier');
   const rawReturnUrl = Option.getOrElse(session.find('authReturnUrl'), () => defaultReturnUrl);
   const returnUrl = isSafeReturnUrl(rawReturnUrl) ? rawReturnUrl : defaultReturnUrl;
@@ -209,7 +209,7 @@ async function handleRaoidcCallbackRequest({ context, url }: Pick<Route.LoaderAr
   }
 
   const redirectUri = generateCallbackUri(url.origin, 'raoidc');
-  const callbackResult = await authService.handleCallback({ requestUrl: url, codeVerifier: Option.getOrThrow(codeVerifier), expectedState: Option.getOrThrow(state), redirectUri }).catch((error: unknown) => {
+  const callbackResult = await authClient.handleCallback({ requestUrl: url, codeVerifier: Option.getOrThrow(codeVerifier), expectedState: Option.getOrThrow(state), redirectUri }).catch((error: unknown) => {
     // A newer login in another tab, a back navigation, or a double submit replaces the stored state.
     // No authorization code has been exchanged yet, so restarting login is safe.
     if (isAppError(error) && error.errorCode === ErrorCodes.AUTH_OIDC_CALLBACK_STATE_MISMATCH) {
@@ -258,8 +258,8 @@ async function handleIsamsLoginRequest({ context }: Pick<Route.LoaderArgs, 'cont
   }
 
   // The registered redirect URI, not one derived from the request origin, so it matches the provider registration.
-  const authService = appContainer.get(TYPES.AuthService);
-  const { authUrl, codeVerifier, nonce, state } = await authService.generateSigninRequest(serverConfig.AUTH_ISAMS_REDIRECT_URI);
+  const authClient = appContainer.get(TYPES.AuthClient);
+  const { authUrl, codeVerifier, nonce, state } = await authClient.generateSigninRequest(serverConfig.AUTH_ISAMS_REDIRECT_URI);
 
   if (nonce === undefined) {
     throwAppError('iSAMS sign-in request has no nonce.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID);
@@ -312,8 +312,8 @@ async function handleIsamsCallbackRequest({ context, url }: Pick<Route.LoaderArg
     throwAppError('iSAMS callback has no matching sign-in attempt.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_CALLBACK_INVALID, { httpStatusCode: HttpStatusCodes.BAD_REQUEST, meta: { reason: 'authentication_callback_session_missing' } });
   }
 
-  const authService = appContainer.get(TYPES.AuthService);
-  const result = await authService.handleCallback({
+  const authClient = appContainer.get(TYPES.AuthClient);
+  const result = await authClient.handleCallback({
     requestUrl: url,
     codeVerifier: codeVerifier.value,
     expectedNonce: nonce.value,

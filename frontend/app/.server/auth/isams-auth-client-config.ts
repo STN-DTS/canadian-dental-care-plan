@@ -7,13 +7,13 @@ import { TYPES } from '~/.server/constants/types-constant';
 import { throwAppError } from '~/.server/utils/error-utils';
 import { ErrorCodes } from '~/errors/error-codes';
 
-type IsamsAuthServiceConfig_ServerConfig = Pick<ServerConfig, 'HTTP_PROXY_URL'> & AuthProviderConfig;
+type IsamsAuthClientConfig_ServerConfig = Pick<ServerConfig, 'HTTP_PROXY_URL'> & AuthProviderConfig;
 
 /**
  * Settings for the iSAMS authentication service, read from the validated server config.
  */
 @injectable()
-export class IsamsAuthServiceConfig {
+export class IsamsAuthClientConfig {
   readonly clientAssertionAudience: 'token-endpoint' | 'issuer';
   readonly clientId: string;
   readonly discoveryCacheTtlMs: number;
@@ -26,7 +26,7 @@ export class IsamsAuthServiceConfig {
   readonly redirectUri: string;
   readonly scope: string;
 
-  constructor(@inject(TYPES.ServerConfig) serverConfig: IsamsAuthServiceConfig_ServerConfig) {
+  constructor(@inject(TYPES.ServerConfig) serverConfig: IsamsAuthClientConfig_ServerConfig) {
     if (serverConfig.AUTH_PROVIDER !== 'isams') {
       throwAppError('iSAMS auth service requires AUTH_PROVIDER=isams.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID);
     }

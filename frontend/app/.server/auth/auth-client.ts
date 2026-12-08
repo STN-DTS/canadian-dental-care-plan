@@ -8,7 +8,7 @@ import type { AccountMapperUserInfoResponseDto } from '~/.server/domain/dtos';
  *
  * Distinct from the app-to-app identity client, which acquires service tokens rather than signing in users.
  */
-export interface AuthService {
+export interface AuthClient {
   /**
    * Generates a sign-in request with a fresh state and PKCE code verifier (and nonce, when the provider returns one).
    *

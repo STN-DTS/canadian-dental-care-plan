@@ -21,8 +21,8 @@ To sign in to a local frontend with the real nonprod RAOIDC service, see
 ## Authentication provider
 
 `AUTH_PROVIDER` selects the sign-in provider. The `/auth/*` routes use it
-through the shared `AuthService` contract in
-[`auth-service.ts`](../../app/.server/auth/auth-service.ts).
+through the shared `AuthClient` contract in
+[`auth-client.ts`](../../app/.server/auth/auth-client.ts).
 Protected routes use the provider-neutral `AuthSessionValidator` contract; the
 current implementation validates RAOIDC sessions, while iSAMS session support
 remains follow-up work.

@@ -12,10 +12,10 @@ import { mock } from 'vitest-mock-extended';
 import { DefaultAccountMapperRepository } from '~/.server/auth/account-mapper-repository';
 import { AccountMapperRepositoryDefaultConfig } from '~/.server/auth/account-mapper-repository-default-config';
 import { DefaultAccountMapperService } from '~/.server/auth/account-mapper-service';
+import type { HandleCallbackArgs, SigninRequest } from '~/.server/auth/auth-client';
 import { DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME, DEFAULT_ISAMS_SCOPE } from '~/.server/auth/auth-provider-config-schema';
-import type { HandleCallbackArgs, SigninRequest } from '~/.server/auth/auth-service';
-import { IsamsAuthService } from '~/.server/auth/isams-auth-service';
-import { IsamsAuthServiceConfig } from '~/.server/auth/isams-auth-service-config';
+import { IsamsAuthClient } from '~/.server/auth/isams-auth-client';
+import { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
 import type { ServerConfig } from '~/.server/configs';
 import { correlationIdContext } from '~/.server/context/correlation-context';
 import { DefaultAccountMapperDtoMapper } from '~/.server/domain/mappers';
@@ -212,7 +212,7 @@ function expectNoSensitiveValues(error: unknown, request: Pick<SigninRequest, 'c
   }
 }
 
-describe('IsamsAuthService', () => {
+describe('IsamsAuthClient', () => {
   let provider: FakeProvider;
   let httpClient: ReturnType<typeof mock<HttpClient>>;
 
@@ -228,12 +228,12 @@ describe('IsamsAuthService', () => {
 
   function createService(overrides: Partial<OidcServerConfig> = {}) {
     const serverConfig = createServerConfig(overrides);
-    const config = new IsamsAuthServiceConfig(serverConfig);
+    const config = new IsamsAuthClientConfig(serverConfig);
     const accountMapper = new DefaultAccountMapperService(new DefaultAccountMapperDtoMapper(), new DefaultAccountMapperRepository(new AccountMapperRepositoryDefaultConfig(serverConfig), httpClient));
-    return new IsamsAuthService(config, httpClient, createTestCacheFactory(), accountMapper);
+    return new IsamsAuthClient(config, httpClient, createTestCacheFactory(), accountMapper);
   }
 
-  async function startSignin(service: IsamsAuthService) {
+  async function startSignin(service: IsamsAuthClient) {
     const request = await service.generateSigninRequest(redirectUri);
     provider.codeChallenge = request.authUrl.searchParams.get('code_challenge') ?? undefined;
     provider.nonce = request.nonce;
@@ -722,11 +722,11 @@ describe('IsamsAuthService', () => {
   });
 });
 
-describe('IsamsAuthServiceConfig', () => {
+describe('IsamsAuthClientConfig', () => {
   it('requires the oidc provider', () => {
     expect(
       () =>
-        new IsamsAuthServiceConfig({
+        new IsamsAuthClientConfig({
           HTTP_PROXY_URL: undefined,
           AUTH_PROVIDER: 'raoidc',
           AUTH_JWT_PRIVATE_KEY: Redacted.make(clientKeys.privateKey),
