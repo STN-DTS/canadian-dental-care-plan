@@ -18,9 +18,12 @@ import {
   saveProtectedApplicationState,
 } from '~/.server/routes/helpers/protected-application-route-helpers';
 import type { ProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
-import { loadPublicApplicationFullAdultState, loadPublicApplicationFullAdultStateForReview } from '~/.server/routes/helpers/public-application-full-adult-route-helpers';
-import { loadPublicApplicationFullChildState, loadPublicApplicationFullChildStateForReview } from '~/.server/routes/helpers/public-application-full-child-route-helpers';
-import { loadPublicApplicationFullFamilyState, loadPublicApplicationFullFamilyStateForReview } from '~/.server/routes/helpers/public-application-full-family-route-helpers';
+import { loadPublicApplicationIntakeAdultState, loadPublicApplicationIntakeAdultStateForReview } from '~/.server/routes/helpers/public-application-intake-adult-route-helpers';
+import { loadPublicApplicationIntakeChildState, loadPublicApplicationIntakeChildStateForReview } from '~/.server/routes/helpers/public-application-intake-child-route-helpers';
+import { loadPublicApplicationIntakeFamilyState, loadPublicApplicationIntakeFamilyStateForReview } from '~/.server/routes/helpers/public-application-intake-family-route-helpers';
+import { loadPublicApplicationRenewalAdultState, loadPublicApplicationRenewalAdultStateForReview } from '~/.server/routes/helpers/public-application-renewal-adult-route-helpers';
+import { loadPublicApplicationRenewalChildState, loadPublicApplicationRenewalChildStateForReview } from '~/.server/routes/helpers/public-application-renewal-child-route-helpers';
+import { loadPublicApplicationRenewalFamilyState, loadPublicApplicationRenewalFamilyStateForReview } from '~/.server/routes/helpers/public-application-renewal-family-route-helpers';
 import { clearPublicApplicationState, getPublicApplicationState, getSingleChildState, isWithinRenewalPeriod as isPublicRenewalPeriod, removeChildState, savePublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import type { PublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
@@ -161,12 +164,12 @@ describe('public application time boundaries', () => {
   });
 
   it.each([
-    { context: 'intake', typeOfApplication: 'adult', load: loadPublicApplicationFullAdultState, review: loadPublicApplicationFullAdultStateForReview },
-    { context: 'intake', typeOfApplication: 'children', load: loadPublicApplicationFullChildState, review: loadPublicApplicationFullChildStateForReview },
-    { context: 'intake', typeOfApplication: 'family', load: loadPublicApplicationFullFamilyState, review: loadPublicApplicationFullFamilyStateForReview },
-    { context: 'renewal', typeOfApplication: 'adult', load: loadPublicApplicationFullAdultState, review: loadPublicApplicationFullAdultStateForReview },
-    { context: 'renewal', typeOfApplication: 'children', load: loadPublicApplicationFullChildState, review: loadPublicApplicationFullChildStateForReview },
-    { context: 'renewal', typeOfApplication: 'family', load: loadPublicApplicationFullFamilyState, review: loadPublicApplicationFullFamilyStateForReview },
+    { context: 'intake', typeOfApplication: 'adult', load: loadPublicApplicationIntakeAdultState, review: loadPublicApplicationIntakeAdultStateForReview },
+    { context: 'intake', typeOfApplication: 'children', load: loadPublicApplicationIntakeChildState, review: loadPublicApplicationIntakeChildStateForReview },
+    { context: 'intake', typeOfApplication: 'family', load: loadPublicApplicationIntakeFamilyState, review: loadPublicApplicationIntakeFamilyStateForReview },
+    { context: 'renewal', typeOfApplication: 'adult', load: loadPublicApplicationRenewalAdultState, review: loadPublicApplicationRenewalAdultStateForReview },
+    { context: 'renewal', typeOfApplication: 'children', load: loadPublicApplicationRenewalChildState, review: loadPublicApplicationRenewalChildStateForReview },
+    { context: 'renewal', typeOfApplication: 'family', load: loadPublicApplicationRenewalFamilyState, review: loadPublicApplicationRenewalFamilyStateForReview },
   ] as const)('loads $context $typeOfApplication flow state from the active request', async ({ context, typeOfApplication, load, review }) => {
     const firstSession = mock<Session>({ id: 'first-session' });
     const secondSession = mock<Session>({ id: 'second-session' });

@@ -7,10 +7,14 @@
   - [Public Application](#public-application)
     - [Public Entry Points](#public-entry-points)
     - [Public Spokes](#public-spokes)
-    - [Full Model](#full-model)
-      - [Full Model - Adult](#full-model---adult)
-      - [Full Model - Children](#full-model---children)
-      - [Full Model - Family](#full-model---family)
+    - [Public Intake](#public-intake)
+      - [Public Intake - Adult](#public-intake---adult)
+      - [Public Intake - Children](#public-intake---children)
+      - [Public Intake - Family](#public-intake---family)
+    - [Public Renewal](#public-renewal)
+      - [Public Renewal - Adult](#public-renewal---adult)
+      - [Public Renewal - Children](#public-renewal---children)
+      - [Public Renewal - Family](#public-renewal---family)
   - [Status Checker](#status-checker)
 - [MSCA - PROTECTED](#msca---protected)
   - [Protected Application](#protected-application)
@@ -60,11 +64,11 @@ Public-facing application portal available to all users without authentication. 
 
 ### Public Application
 
-> **Hub & Spoke Architecture:** The application uses a hub-and-spoke model where "spokes" (individual question pages) are shared across all flows and intelligently route to the appropriate "hub" (flow-specific coordinator page) based on the user's context (applicant type).
+> **Hub & Spoke Architecture:** The application uses a hub-and-spoke model where "spokes" (individual question pages) are shared across all flows and intelligently route to the appropriate "hub" (flow-specific coordinator page) based on the user's context (intake or renewal + applicant type).
 
 #### Public Entry Points
 
-These are the main entry points that all users encounter regardless of which application model or applicant type they select. They serve as the foundation for the application journey.
+These are the main entry points that all users encounter regardless of their application context or applicant type. They serve as the foundation for the application journey.
 
 | English URL                                    | English Title            | French URL                               | French Title             |
 | ---------------------------------------------- | ------------------------ | ---------------------------------------- | ------------------------ |
@@ -76,7 +80,7 @@ These are the main entry points that all users encounter regardless of which app
 
 #### Public Spokes
 
-Shared question pages reused across all application models and applicant types. These handle common information collection like personal details, contact information, and dental insurance status. Spokes intelligently route back to the appropriate flow hub based on context.
+Shared question pages reused across intake and renewal flows and all applicant types. These handle common information collection like personal details, contact information, and dental insurance status. Spokes intelligently route back to the appropriate flow hub based on context.
 
 | English URL                                                                     | English Title                                                          | French URL                                                                                   | French Title                                                                                     |
 | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
@@ -104,52 +108,101 @@ Shared question pages reused across all application models and applicant types. 
 
 ---
 
-#### Full Model
+#### Public Intake
 
-The **Full Model** captures comprehensive application information. It asks all eligibility questions including marital status, dental insurance access, and government benefits. This model is typically used for new applicants or when a complete application review is needed.
+**Public Intake journeys** are for new applicants outside the renewal period. Applicants enter all information manually; no on-file information is displayed.
 
-##### Full Model - Adult
+##### Public Intake - Adult
 
 Hub and spoke journey for individual adults applying for themselves.
 
-| English URL                                          | English Title                      | French URL                                           | French Title                         |
-| ---------------------------------------------------- | ---------------------------------- | ---------------------------------------------------- | ------------------------------------ |
-| `/en/application/:id/full/adult/marital-status`      | Your marital status                | `/fr/demande/:id/complete/adulte/etat-civil`         | Votre état civil                     |
-| `/en/application/:id/full/adult/dental-insurance`    | Your access to dental insurance    | `/fr/demande/:id/complete/adulte/assurance-dentaire` | Votre accès à une assurance dentaire |
-| `/en/application/:id/full/adult/contact-information` | Your contact information           | `/fr/demande/:id/complete/adulte/coordonnees`        | Vos coordonnées                      |
-| `/en/application/:id/full/adult/submit`              | Submit your application            | `/fr/demande/:id/complete/adulte/soumettre`          | Soumettre votre demande              |
-| `/en/application/:id/full/adult/exit-application`    | Exiting the application            | `/fr/demande/:id/complete/adulte/quitter-demande`    | Quitter la demande                   |
-| `/en/application/:id/full/adult/confirmation`        | Application successfully submitted | `/fr/demande/:id/complete/adulte/confirmation`       | Demande soumise avec succès          |
+| English URL                                            | English Title                      | French URL                                            | French Title                         |
+| ------------------------------------------------------ | ---------------------------------- | ----------------------------------------------------- | ------------------------------------ |
+| `/en/application/:id/intake/adult/marital-status`      | Your marital status                | `/fr/demande/:id/admission/adulte/etat-civil`         | Votre état civil                     |
+| `/en/application/:id/intake/adult/dental-insurance`    | Your access to dental insurance    | `/fr/demande/:id/admission/adulte/assurance-dentaire` | Votre accès à une assurance dentaire |
+| `/en/application/:id/intake/adult/contact-information` | Your contact information           | `/fr/demande/:id/admission/adulte/coordonnees`        | Vos coordonnées                      |
+| `/en/application/:id/intake/adult/submit`              | Submit your application            | `/fr/demande/:id/admission/adulte/soumettre`          | Soumettre votre demande              |
+| `/en/application/:id/intake/adult/exit-application`    | Exiting the application            | `/fr/demande/:id/admission/adulte/quitter-demande`    | Quitter la demande                   |
+| `/en/application/:id/intake/adult/confirmation`        | Application successfully submitted | `/fr/demande/:id/admission/adulte/confirmation`       | Demande soumise avec succès          |
 
 ---
 
-##### Full Model - Children
+##### Public Intake - Children
 
 Hub and spoke journey for parents/guardians applying for their children only.
 
-| English URL                                               | English Title                           | French URL                                          | French Title                                           |
-| --------------------------------------------------------- | --------------------------------------- | --------------------------------------------------- | ------------------------------------------------------ |
-| `/en/application/:id/full/children/parent-or-guardian`    | Parent or legal guardian needs to apply | `/fr/demande/:id/complete/enfants/parent-ou-tuteur` | Le parent ou le tuteur légal doit présenter la demande |
-| `/en/application/:id/full/children/childrens-application` | Children's application                  | `/fr/demande/:id/complete/enfants/demande-enfants`  | Demande des enfants                                    |
-| `/en/application/:id/full/children/submit`                | Submit your application                 | `/fr/demande/:id/complete/enfants/soumettre`        | Soumettre votre demande                                |
-| `/en/application/:id/full/children/exit-application`      | Exiting the application                 | `/fr/demande/:id/complete/enfants/quitter-demande`  | Quitter la demande                                     |
-| `/en/application/:id/full/children/confirmation`          | Application successfully submitted      | `/fr/demande/:id/complete/enfants/confirmation`     | Demande soumise avec succès                            |
+| English URL                                                 | English Title                           | French URL                                           | French Title                                           |
+| ----------------------------------------------------------- | --------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------ |
+| `/en/application/:id/intake/children/parent-or-guardian`    | Parent or legal guardian needs to apply | `/fr/demande/:id/admission/enfants/parent-ou-tuteur` | Le parent ou le tuteur légal doit présenter la demande |
+| `/en/application/:id/intake/children/childrens-application` | Children's application                  | `/fr/demande/:id/admission/enfants/demande-enfants`  | Demande des enfants                                    |
+| `/en/application/:id/intake/children/submit`                | Submit your application                 | `/fr/demande/:id/admission/enfants/soumettre`        | Soumettre votre demande                                |
+| `/en/application/:id/intake/children/exit-application`      | Exiting the application                 | `/fr/demande/:id/admission/enfants/quitter-demande`  | Quitter la demande                                     |
+| `/en/application/:id/intake/children/confirmation`          | Application successfully submitted      | `/fr/demande/:id/admission/enfants/confirmation`     | Demande soumise avec succès                            |
 
 ---
 
-##### Full Model - Family
+##### Public Intake - Family
 
 Hub and spoke journey for parents/guardians applying for themselves and their children.
 
-| English URL                                             | English Title                      | French URL                                            | French Title                         |
-| ------------------------------------------------------- | ---------------------------------- | ----------------------------------------------------- | ------------------------------------ |
-| `/en/application/:id/full/family/marital-status`        | Your marital status                | `/fr/demande/:id/complete/famille/etat-civil`         | Votre état civil                     |
-| `/en/application/:id/full/family/contact-information`   | Your contact information           | `/fr/demande/:id/complete/famille/coordonnees`        | Vos coordonnées                      |
-| `/en/application/:id/full/family/dental-insurance`      | Your access to dental insurance    | `/fr/demande/:id/complete/famille/assurance-dentaire` | Votre accès à une assurance dentaire |
-| `/en/application/:id/full/family/childrens-application` | Children's application             | `/fr/demande/:id/complete/famille/demande-enfants`    | Demande des enfants                  |
-| `/en/application/:id/full/family/confirmation`          | Application successfully submitted | `/fr/demande/:id/complete/famille/confirmation`       | Demande soumise avec succès          |
-| `/en/application/:id/full/family/submit`                | Submit your application            | `/fr/demande/:id/complete/famille/soumettre`          | Soumettre votre demande              |
-| `/en/application/:id/full/family/exit-application`      | Exiting the application            | `/fr/demande/:id/complete/famille/quitter-demande`    | Quitter la demande                   |
+| English URL                                               | English Title                      | French URL                                             | French Title                         |
+| --------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------ | ------------------------------------ |
+| `/en/application/:id/intake/family/marital-status`        | Your marital status                | `/fr/demande/:id/admission/famille/etat-civil`         | Votre état civil                     |
+| `/en/application/:id/intake/family/contact-information`   | Your contact information           | `/fr/demande/:id/admission/famille/coordonnees`        | Vos coordonnées                      |
+| `/en/application/:id/intake/family/dental-insurance`      | Your access to dental insurance    | `/fr/demande/:id/admission/famille/assurance-dentaire` | Votre accès à une assurance dentaire |
+| `/en/application/:id/intake/family/childrens-application` | Children's application             | `/fr/demande/:id/admission/famille/demande-enfants`    | Demande des enfants                  |
+| `/en/application/:id/intake/family/submit`                | Submit your application            | `/fr/demande/:id/admission/famille/soumettre`          | Soumettre votre demande              |
+| `/en/application/:id/intake/family/exit-application`      | Exiting the application            | `/fr/demande/:id/admission/famille/quitter-demande`    | Quitter la demande                   |
+| `/en/application/:id/intake/family/confirmation`          | Application successfully submitted | `/fr/demande/:id/admission/famille/confirmation`       | Demande soumise avec succès          |
+
+---
+
+#### Public Renewal
+
+**Public Renewal journeys** are available during the renewal period for current members who renew without signing in. Applicants enter all information manually, including Member IDs and marital status; no on-file information is displayed.
+
+##### Public Renewal - Adult
+
+Hub and spoke renewal journey for individual adult members.
+
+| English URL                                             | English Title                      | French URL                                                 | French Title                         |
+| ------------------------------------------------------- | ---------------------------------- | ---------------------------------------------------------- | ------------------------------------ |
+| `/en/application/:id/renewal/adult/marital-status`      | Your marital status                | `/fr/demande/:id/renouvellement/adulte/etat-civil`         | Votre état civil                     |
+| `/en/application/:id/renewal/adult/dental-insurance`    | Your access to dental insurance    | `/fr/demande/:id/renouvellement/adulte/assurance-dentaire` | Votre accès à une assurance dentaire |
+| `/en/application/:id/renewal/adult/contact-information` | Your contact information           | `/fr/demande/:id/renouvellement/adulte/coordonnees`        | Vos coordonnées                      |
+| `/en/application/:id/renewal/adult/submit`              | Submit your application            | `/fr/demande/:id/renouvellement/adulte/soumettre`          | Soumettre votre demande              |
+| `/en/application/:id/renewal/adult/exit-application`    | Exiting the application            | `/fr/demande/:id/renouvellement/adulte/quitter-demande`    | Quitter la demande                   |
+| `/en/application/:id/renewal/adult/confirmation`        | Application successfully submitted | `/fr/demande/:id/renouvellement/adulte/confirmation`       | Demande soumise avec succès          |
+
+---
+
+##### Public Renewal - Children
+
+Hub and spoke renewal journey for members renewing coverage for their children.
+
+| English URL                                                  | English Title                           | French URL                                                | French Title                                           |
+| ------------------------------------------------------------ | --------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------ |
+| `/en/application/:id/renewal/children/parent-or-guardian`    | Parent or legal guardian needs to apply | `/fr/demande/:id/renouvellement/enfants/parent-ou-tuteur` | Le parent ou le tuteur légal doit présenter la demande |
+| `/en/application/:id/renewal/children/childrens-application` | Children's application                  | `/fr/demande/:id/renouvellement/enfants/demande-enfants`  | Demande des enfants                                    |
+| `/en/application/:id/renewal/children/submit`                | Submit your application                 | `/fr/demande/:id/renouvellement/enfants/soumettre`        | Soumettre votre demande                                |
+| `/en/application/:id/renewal/children/exit-application`      | Exiting the application                 | `/fr/demande/:id/renouvellement/enfants/quitter-demande`  | Quitter la demande                                     |
+| `/en/application/:id/renewal/children/confirmation`          | Application successfully submitted      | `/fr/demande/:id/renouvellement/enfants/confirmation`     | Demande soumise avec succès                            |
+
+---
+
+##### Public Renewal - Family
+
+Hub and spoke renewal journey for members renewing coverage for themselves and their children.
+
+| English URL                                                | English Title                      | French URL                                                  | French Title                         |
+| ---------------------------------------------------------- | ---------------------------------- | ----------------------------------------------------------- | ------------------------------------ |
+| `/en/application/:id/renewal/family/marital-status`        | Your marital status                | `/fr/demande/:id/renouvellement/famille/etat-civil`         | Votre état civil                     |
+| `/en/application/:id/renewal/family/contact-information`   | Your contact information           | `/fr/demande/:id/renouvellement/famille/coordonnees`        | Vos coordonnées                      |
+| `/en/application/:id/renewal/family/dental-insurance`      | Your access to dental insurance    | `/fr/demande/:id/renouvellement/famille/assurance-dentaire` | Votre accès à une assurance dentaire |
+| `/en/application/:id/renewal/family/childrens-application` | Children's application             | `/fr/demande/:id/renouvellement/famille/demande-enfants`    | Demande des enfants                  |
+| `/en/application/:id/renewal/family/submit`                | Submit your application            | `/fr/demande/:id/renouvellement/famille/soumettre`          | Soumettre votre demande              |
+| `/en/application/:id/renewal/family/exit-application`      | Exiting the application            | `/fr/demande/:id/renouvellement/famille/quitter-demande`    | Quitter la demande                   |
+| `/en/application/:id/renewal/family/confirmation`          | Application successfully submitted | `/fr/demande/:id/renouvellement/famille/confirmation`       | Demande soumise avec succès          |
 
 ---
 
@@ -222,7 +275,7 @@ Reusable question pages available across intake and renewal journeys. These hand
 
 #### Intake
 
-**Intake journeys** are for new authenticated applicants. These collect comprehensive information similar to the public Full Model but within a secure, personalized environment.
+**Intake journeys** are for new authenticated applicants. These collect comprehensive information similar to Public Intake but within a secure, personalized environment.
 
 ##### Intake - Adult
 

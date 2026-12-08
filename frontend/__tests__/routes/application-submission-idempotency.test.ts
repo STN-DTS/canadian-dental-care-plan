@@ -28,9 +28,12 @@ import { loadProtectedApplicationIntakeFamilyStateForReview } from '~/.server/ro
 import { loadProtectedApplicationRenewalAdultStateForReview } from '~/.server/routes/helpers/protected-application-renewal-adult-route-helpers';
 import { loadProtectedApplicationRenewalChildStateForReview } from '~/.server/routes/helpers/protected-application-renewal-child-route-helpers';
 import { loadProtectedApplicationRenewalFamilyStateForReview } from '~/.server/routes/helpers/protected-application-renewal-family-route-helpers';
-import { loadPublicApplicationFullAdultStateForReview } from '~/.server/routes/helpers/public-application-full-adult-route-helpers';
-import { loadPublicApplicationFullChildStateForReview } from '~/.server/routes/helpers/public-application-full-child-route-helpers';
-import { loadPublicApplicationFullFamilyStateForReview } from '~/.server/routes/helpers/public-application-full-family-route-helpers';
+import { loadPublicApplicationIntakeAdultStateForReview } from '~/.server/routes/helpers/public-application-intake-adult-route-helpers';
+import { loadPublicApplicationIntakeChildStateForReview } from '~/.server/routes/helpers/public-application-intake-child-route-helpers';
+import { loadPublicApplicationIntakeFamilyStateForReview } from '~/.server/routes/helpers/public-application-intake-family-route-helpers';
+import { loadPublicApplicationRenewalAdultStateForReview } from '~/.server/routes/helpers/public-application-renewal-adult-route-helpers';
+import { loadPublicApplicationRenewalChildStateForReview } from '~/.server/routes/helpers/public-application-renewal-child-route-helpers';
+import { loadPublicApplicationRenewalFamilyStateForReview } from '~/.server/routes/helpers/public-application-renewal-family-route-helpers';
 import type { BenefitApplicationStateMapper } from '~/.server/routes/mappers/benefit-application-state-mapper';
 import type { BenefitRenewalStateMapper } from '~/.server/routes/mappers/benefit-renewal-state-mapper';
 import type { SecurityHandler } from '~/.server/routes/security/security-handler';
@@ -44,9 +47,12 @@ import { action as protectedIntakeFamily } from '~/routes/protected/application/
 import { action as protectedRenewalAdult } from '~/routes/protected/application/renewal-adult/submit';
 import { action as protectedRenewalChildren } from '~/routes/protected/application/renewal-children/submit';
 import { action as protectedRenewalFamily } from '~/routes/protected/application/renewal-family/submit';
-import { action as publicFullAdult } from '~/routes/public/application/full-adult/submit';
-import { action as publicFullChildren } from '~/routes/public/application/full-children/submit';
-import { action as publicFullFamily } from '~/routes/public/application/full-family/submit';
+import { action as publicIntakeAdult } from '~/routes/public/application/intake-adult/submit';
+import { action as publicIntakeChildren } from '~/routes/public/application/intake-children/submit';
+import { action as publicIntakeFamily } from '~/routes/public/application/intake-family/submit';
+import { action as publicRenewalAdult } from '~/routes/public/application/renewal-adult/submit';
+import { action as publicRenewalChildren } from '~/routes/public/application/renewal-children/submit';
+import { action as publicRenewalFamily } from '~/routes/public/application/renewal-family/submit';
 
 vi.mock(import('~/.server/logging'), async () => ({
   ...(await import('~/.server/logging/__mocks__/index')),
@@ -59,9 +65,12 @@ vi.mock(import('~/.server/routes/helpers/protected-application-renewal-adult-rou
 vi.mock(import('~/.server/routes/helpers/protected-application-renewal-child-route-helpers'));
 vi.mock(import('~/.server/routes/helpers/protected-application-renewal-family-route-helpers'));
 vi.mock(import('~/.server/routes/helpers/protected-application-route-helpers'));
-vi.mock(import('~/.server/routes/helpers/public-application-full-adult-route-helpers'));
-vi.mock(import('~/.server/routes/helpers/public-application-full-child-route-helpers'));
-vi.mock(import('~/.server/routes/helpers/public-application-full-family-route-helpers'));
+vi.mock(import('~/.server/routes/helpers/public-application-intake-adult-route-helpers'));
+vi.mock(import('~/.server/routes/helpers/public-application-intake-child-route-helpers'));
+vi.mock(import('~/.server/routes/helpers/public-application-intake-family-route-helpers'));
+vi.mock(import('~/.server/routes/helpers/public-application-renewal-adult-route-helpers'));
+vi.mock(import('~/.server/routes/helpers/public-application-renewal-child-route-helpers'));
+vi.mock(import('~/.server/routes/helpers/public-application-renewal-family-route-helpers'));
 vi.mock(import('~/.server/routes/helpers/public-application-route-helpers'));
 vi.mock(import('~/.server/utils/locale-utils'));
 
@@ -105,10 +114,13 @@ const benefitRequest = {
   },
 } as const satisfies BenefitApplicationRequestEntity & BenefitRenewalRequestEntity;
 
-function setReviewState(id: string, context: 'intake' | 'renewal') {
-  vi.mocked(loadPublicApplicationFullAdultStateForReview).mockResolvedValue(mock<Awaited<ReturnType<typeof loadPublicApplicationFullAdultStateForReview>>>({ id, context }));
-  vi.mocked(loadPublicApplicationFullChildStateForReview).mockResolvedValue(mock<Awaited<ReturnType<typeof loadPublicApplicationFullChildStateForReview>>>({ id, context }));
-  vi.mocked(loadPublicApplicationFullFamilyStateForReview).mockResolvedValue(mock<Awaited<ReturnType<typeof loadPublicApplicationFullFamilyStateForReview>>>({ id, context }));
+function setReviewState(id: string) {
+  vi.mocked(loadPublicApplicationIntakeAdultStateForReview).mockResolvedValue(mock<Awaited<ReturnType<typeof loadPublicApplicationIntakeAdultStateForReview>>>({ id, context: 'intake' }));
+  vi.mocked(loadPublicApplicationIntakeChildStateForReview).mockResolvedValue(mock<Awaited<ReturnType<typeof loadPublicApplicationIntakeChildStateForReview>>>({ id, context: 'intake' }));
+  vi.mocked(loadPublicApplicationIntakeFamilyStateForReview).mockResolvedValue(mock<Awaited<ReturnType<typeof loadPublicApplicationIntakeFamilyStateForReview>>>({ id, context: 'intake' }));
+  vi.mocked(loadPublicApplicationRenewalAdultStateForReview).mockResolvedValue(mock<Awaited<ReturnType<typeof loadPublicApplicationRenewalAdultStateForReview>>>({ id, context: 'renewal' }));
+  vi.mocked(loadPublicApplicationRenewalChildStateForReview).mockResolvedValue(mock<Awaited<ReturnType<typeof loadPublicApplicationRenewalChildStateForReview>>>({ id, context: 'renewal' }));
+  vi.mocked(loadPublicApplicationRenewalFamilyStateForReview).mockResolvedValue(mock<Awaited<ReturnType<typeof loadPublicApplicationRenewalFamilyStateForReview>>>({ id, context: 'renewal' }));
   vi.mocked(loadProtectedApplicationIntakeAdultStateForReview).mockResolvedValue(mock<Awaited<ReturnType<typeof loadProtectedApplicationIntakeAdultStateForReview>>>({ id, context: 'intake' }));
   vi.mocked(loadProtectedApplicationIntakeChildStateForReview).mockResolvedValue(mock<Awaited<ReturnType<typeof loadProtectedApplicationIntakeChildStateForReview>>>({ id, context: 'intake' }));
   vi.mocked(loadProtectedApplicationIntakeFamilyStateForReview).mockResolvedValue(mock<Awaited<ReturnType<typeof loadProtectedApplicationIntakeFamilyStateForReview>>>({ id, context: 'intake' }));
@@ -118,12 +130,12 @@ function setReviewState(id: string, context: 'intake' | 'renewal') {
 }
 
 const cases = [
-  { name: 'public full adult intake', action: publicFullAdult, channel: 'public', context: 'intake' },
-  { name: 'public full children intake', action: publicFullChildren, channel: 'public', context: 'intake' },
-  { name: 'public full family intake', action: publicFullFamily, channel: 'public', context: 'intake' },
-  { name: 'public full adult renewal', action: publicFullAdult, channel: 'public', context: 'renewal' },
-  { name: 'public full children renewal', action: publicFullChildren, channel: 'public', context: 'renewal' },
-  { name: 'public full family renewal', action: publicFullFamily, channel: 'public', context: 'renewal' },
+  { name: 'public adult intake', action: publicIntakeAdult, channel: 'public', context: 'intake' },
+  { name: 'public children intake', action: publicIntakeChildren, channel: 'public', context: 'intake' },
+  { name: 'public family intake', action: publicIntakeFamily, channel: 'public', context: 'intake' },
+  { name: 'public adult renewal', action: publicRenewalAdult, channel: 'public', context: 'renewal' },
+  { name: 'public children renewal', action: publicRenewalChildren, channel: 'public', context: 'renewal' },
+  { name: 'public family renewal', action: publicRenewalFamily, channel: 'public', context: 'renewal' },
   { name: 'protected adult intake', action: protectedIntakeAdult, channel: 'protected', context: 'intake' },
   { name: 'protected children intake', action: protectedIntakeChildren, channel: 'protected', context: 'intake' },
   { name: 'protected family intake', action: protectedIntakeFamily, channel: 'protected', context: 'intake' },
@@ -186,7 +198,7 @@ function createSubmissionHarness(channel: 'public' | 'protected', fetchFn: Fetch
 
 describe.each(cases)('$name', ({ action, channel, context: applicationContext }) => {
   it('reuses the flow key after an ambiguous failure and sends a different key for another flow', async () => {
-    setReviewState(applicationId, applicationContext);
+    setReviewState(applicationId);
     const error = new TypeError('fetch failed');
     const fetchFn = vi
       .fn<FetchFn>()
@@ -210,7 +222,7 @@ describe.each(cases)('$name', ({ action, channel, context: applicationContext })
     );
     expect(fetchFn).toHaveBeenCalledOnce();
     const retryResult = await action(createActionArgs(applicationId));
-    setReviewState(anotherApplicationId, applicationContext);
+    setReviewState(anotherApplicationId);
     const newFlowResult = await action(createActionArgs(anotherApplicationId));
 
     expect(retryResult).toMatchObject({ status: 302 });
@@ -219,7 +231,7 @@ describe.each(cases)('$name', ({ action, channel, context: applicationContext })
   });
 
   it('returns an inline ActionAppError instead of throwing when Interop returns 502', async () => {
-    setReviewState(applicationId, applicationContext);
+    setReviewState(applicationId);
     const fetchFn = vi.fn<FetchFn>().mockResolvedValue(new Response('Bad Gateway', { status: HttpStatusCodes.BAD_GATEWAY }));
     const { createActionArgs } = createSubmissionHarness(channel, fetchFn);
 

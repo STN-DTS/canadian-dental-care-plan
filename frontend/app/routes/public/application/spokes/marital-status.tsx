@@ -35,7 +35,8 @@ import type { Route } from './+types/marital-status';
 
 function getRouteFromApplicationFlow(applicationFlow: ApplicationFlow) {
   switch (applicationFlow) {
-    case 'full-children': {
+    case 'intake-children':
+    case 'renewal-children': {
       return `public/application/$id/${applicationFlow}/parent-or-guardian`;
     }
 
@@ -54,7 +55,7 @@ export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMe
 export async function loader({ context, params, url }: Route.LoaderArgs) {
   const { appContainer } = context.get(appContext);
   const state = await getPublicApplicationState({ params });
-  validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family']);
+  validateApplicationFlow(state, params, ['intake-adult', 'intake-children', 'intake-family', 'renewal-adult', 'renewal-children', 'renewal-family']);
 
   const t = await getFixedT(url, ['applicationSpokes', 'gcweb']);
   const locale = getLocale(url);
@@ -64,7 +65,7 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   const maritalStatuses = appContainer.get(TYPES.MaritalStatusService).listLocalizedMaritalStatuses(locale);
   return {
     defaultState: { maritalStatus: state.maritalStatus, ...state.partnerInformation },
-    applicationFlow: `full-${state.typeOfApplication}` as const,
+    applicationFlow: `${state.context}-${state.typeOfApplication}` as const,
     meta,
     maritalStatuses,
   };
@@ -72,13 +73,13 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
 
 export async function action({ params, request, url }: Route.ActionArgs) {
   const state = await getPublicApplicationState({ params });
-  validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family']);
+  validateApplicationFlow(state, params, ['intake-adult', 'intake-children', 'intake-family', 'renewal-adult', 'renewal-children', 'renewal-family']);
 
   const formData = await request.formData();
 
   const t = await getFixedT(url, 'applicationSpokes');
 
-  const applicationFlow: ApplicationFlow = `full-${state.typeOfApplication}`;
+  const applicationFlow: ApplicationFlow = `${state.context}-${state.typeOfApplication}`;
 
   // state validation schema
   const maritalStatusSchema = z.object({

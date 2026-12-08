@@ -41,7 +41,8 @@ const FORM_ACTION = {
 
 function getRouteFromApplicationFlow(applicationFlow: ApplicationFlow) {
   switch (applicationFlow) {
-    case 'full-children': {
+    case 'intake-children':
+    case 'renewal-children': {
       return `public/application/$id/${applicationFlow}/parent-or-guardian`;
     }
 
@@ -60,7 +61,7 @@ export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMe
 export async function loader({ context, params, url }: Route.LoaderArgs) {
   const { appContainer } = context.get(appContext);
   const state = await getPublicApplicationState({ params });
-  validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family']);
+  validateApplicationFlow(state, params, ['intake-adult', 'intake-children', 'intake-family', 'renewal-adult', 'renewal-children', 'renewal-family']);
 
   const t = await getFixedT(url, ['applicationSpokes', 'gcweb']);
   const locale = getLocale(url);
@@ -89,7 +90,7 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
 export async function action({ context, params, request, url }: Route.ActionArgs) {
   const { appContainer } = context.get(appContext);
   const state = await getPublicApplicationState({ params });
-  validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family']);
+  validateApplicationFlow(state, params, ['intake-adult', 'intake-children', 'intake-family', 'renewal-adult', 'renewal-children', 'renewal-family']);
 
   const formData = await request.formData();
   const formAction = z.enum(FORM_ACTION).parse(formData.get('_action'));
@@ -102,7 +103,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
   const homeAddressValidator = await appContainer.get(TYPES.HomeAddressValidatorFactory).createHomeAddressValidator(locale);
 
-  const applicationFlow: ApplicationFlow = `full-${state.typeOfApplication}`;
+  const applicationFlow: ApplicationFlow = `${state.context}-${state.typeOfApplication}`;
 
   const parsedDataResult = await homeAddressValidator.validateHomeAddress({
     address: formData.get('address')?.toString(),

@@ -84,6 +84,7 @@ export type PublicApplicationChildrenState = PublicApplicationState['children'];
 export type PublicApplicationChildSinState = Pick<NonNullable<PublicApplicationChildState['information']>, 'hasSocialInsuranceNumber' | 'socialInsuranceNumber'>;
 export type PublicApplicationChildState = PublicApplicationChildrenState[number];
 export type PublicApplicationCommunicationPreferencesState = NonNullable<NonNullable<PublicApplicationState['communicationPreferences']>['value']>;
+export type PublicApplicationContextState = PublicApplicationState['context'];
 export type PublicApplicationDentalFederalBenefitsState = Pick<NonNullable<NonNullable<PublicApplicationState['dentalBenefits']>['value']>, 'federalSocialProgram' | 'hasFederalBenefits'>;
 export type PublicApplicationDentalProvincialTerritorialBenefitsState = Pick<NonNullable<NonNullable<PublicApplicationState['dentalBenefits']>['value']>, 'hasProvincialTerritorialBenefits' | 'province' | 'provincialTerritorialSocialProgram'>;
 export type PublicApplicationPartnerInformationState = NonNullable<PublicApplicationState['partnerInformation']>;
@@ -252,47 +253,49 @@ export function getChildrenState<TState extends Pick<PublicApplicationState, 'ch
 }
 
 /**
- * Extracts the type of application from a flow key.
+ * Extracts the context and type of application from a flow key.
  *
- * @template S - A string in the format `full-${TypeOfApplicationState}`
+ * @template S - A string in the format `${ContextState}-${TypeOfApplicationState}`
  *
- * @returns An object containing `typeOfApplication` if the input string is valid; otherwise, `never`.
+ * @returns An object containing `context` and `typeOfApplication` if the input string is valid; otherwise, `never`.
  *
  * @example
  * ```typescript
- * type Result = ExtractStateFromApplicationFlow<'full-adult'>;
- * // Result is { typeOfApplication: 'adult' }
+ * type Result = ExtractStateFromApplicationFlow<'intake-adult'>;
+ * // Result is { context: 'intake'; typeOfApplication: 'adult' }
  * ```
  */
-type ExtractStateFromApplicationFlow<S extends string> = S extends `full-${infer T}` //
-  ? T extends PublicApplicationTypeOfApplicationState
-    ? { readonly typeOfApplication: T }
+type ExtractStateFromApplicationFlow<S extends string> = S extends `${infer C}-${infer T}` //
+  ? C extends PublicApplicationContextState
+    ? T extends PublicApplicationTypeOfApplicationState
+      ? { readonly context: C; readonly typeOfApplication: T }
+      : never
     : never
   : never;
 
 /**
  * Validates the application flow based on the provided state and allowed flows.
  *
- * @template TAllowedFlows - A readonly array of allowed flows in the format `full-${TypeOfApplicationState}`.
+ * @template TAllowedFlows - A readonly array of allowed flows in the format `${ContextState}-${TypeOfApplicationState}`.
  *
  * @param state - The current public application state to validate.
  * @param params - The route parameters used for redirection if validation fails.
  * @param allowedFlows - An array of allowed flows.
  *
- * @throws {RedirectDocument} If the applicant information or type of application is not defined, or if the flow is not allowed.
+ * @throws {RedirectDocument} If the applicant information or type of application is not defined, if the flow is not allowed, or if a renewal has no client application.
  *
  * @example
  * ```typescript
- * validateApplicationFlow(state, params, ['full-adult', 'full-children']);
+ * validateApplicationFlow(state, params, ['intake-adult', 'renewal-children']);
  * ```
  */
-export function validateApplicationFlow<TState extends Pick<PublicApplicationState, 'applicantInformation' | 'typeOfApplication' | 'id'>, TAllowedFlows extends ReadonlyArray<`full-${PublicApplicationTypeOfApplicationState}`>>(
-  state: TState,
-  params: Params,
-  allowedFlows: TAllowedFlows,
-): asserts state is OmitStrict<TState, 'typeOfApplication'> & ExtractStateFromApplicationFlow<TAllowedFlows[number]> {
+export function validateApplicationFlow<
+  TState extends Pick<PublicApplicationState, 'applicantInformation' | 'clientApplication' | 'context' | 'typeOfApplication' | 'id'>,
+  TAllowedFlows extends ReadonlyArray<`${PublicApplicationContextState}-${PublicApplicationTypeOfApplicationState}`>,
+>(state: TState, params: Params, allowedFlows: TAllowedFlows): asserts state is OmitStrict<TState, 'context' | 'typeOfApplication'> & ExtractStateFromApplicationFlow<TAllowedFlows[number]> {
   const log = createLogger('public-application-route-helpers/validateApplicationFlow');
 
+  const context = state.context;
   const type = state.typeOfApplication;
 
   if (!state.applicantInformation || !type) {
@@ -304,7 +307,7 @@ export function validateApplicationFlow<TState extends Pick<PublicApplicationSta
     throw redirectDocument(redirectUrl);
   }
 
-  const flowKey = `full-${type}` as const;
+  const flowKey = `${context}-${type}` as const;
 
   if (!allowedFlows.includes(flowKey)) {
     const redirectUrl = getInitialApplicationFlowUrl(flowKey, params);
@@ -316,16 +319,25 @@ export function validateApplicationFlow<TState extends Pick<PublicApplicationSta
     });
     throw redirectDocument(redirectUrl);
   }
+
+  if (context === 'renewal' && state.clientApplication === undefined) {
+    const redirectUrl = getInitialApplicationFlowUrl('entry', params);
+    log.debug('Renewal application has no client application; redirecting to application entry', {
+      [ATTR_URL_PATH]: redirectUrl,
+      [ATTR_CDCP_APPLICATION_ID]: state.id,
+    });
+    throw redirectDocument(redirectUrl);
+  }
 }
 
-export type ApplicationFlow = 'entry' | `full-${PublicApplicationTypeOfApplicationState}`;
+export type ApplicationFlow = 'entry' | `${PublicApplicationContextState}-${PublicApplicationTypeOfApplicationState}`;
 
 /**
- * Determines the initial URL path based on the type of application.
+ * Determines the initial URL path based on the context and type of application.
  *
- * @param applicationFlow - Either 'entry' for initial entry point, or a flow in the format `full-${TypeOfApplicationState}`
+ * @param applicationFlow - Either 'entry' for initial entry point, or a flow in the format `${ContextState}-${TypeOfApplicationState}`
  * @param params - Route parameters used to generate the path, typically containing an application ID
- * @returns The URL path string for the corresponding application type
+ * @returns The URL path string for the corresponding context and application type
  * @throws {Error} When an unknown applicationFlow value is provided
  */
 export function getInitialApplicationFlowUrl(applicationFlow: ApplicationFlow, params: Params) {
@@ -334,19 +346,35 @@ export function getInitialApplicationFlowUrl(applicationFlow: ApplicationFlow, p
       return getPathById('public/application/$id/eligibility-requirements', params);
     }
 
-    case 'full-adult': {
-      return getPathById('public/application/$id/full-adult/marital-status', params);
+    case 'intake-adult': {
+      return getPathById('public/application/$id/intake-adult/marital-status', params);
     }
 
-    case 'full-children': {
-      return getPathById('public/application/$id/full-children/parent-or-guardian', params);
+    case 'intake-children': {
+      return getPathById('public/application/$id/intake-children/parent-or-guardian', params);
     }
 
-    case 'full-family': {
-      return getPathById('public/application/$id/full-family/marital-status', params);
+    case 'intake-family': {
+      return getPathById('public/application/$id/intake-family/marital-status', params);
     }
 
-    case 'full-delegate': {
+    case 'intake-delegate': {
+      return getPathById('public/application/$id/application-delegate', params);
+    }
+
+    case 'renewal-adult': {
+      return getPathById('public/application/$id/renewal-adult/marital-status', params);
+    }
+
+    case 'renewal-children': {
+      return getPathById('public/application/$id/renewal-children/parent-or-guardian', params);
+    }
+
+    case 'renewal-family': {
+      return getPathById('public/application/$id/renewal-family/marital-status', params);
+    }
+
+    case 'renewal-delegate': {
       return getPathById('public/application/$id/application-delegate', params);
     }
 
@@ -455,26 +483,6 @@ export function isNewOrReturningMember(state: PickDeep<PublicApplicationState, '
 
 export function shouldSkipNewOrReturningMember(state: PickDeep<PublicApplicationState, 'context' | 'applicantInformation.dateOfBirth' | 'livingIndependently'>): boolean {
   return !isNewOrReturningMember(state);
-}
-
-/**
- * get the member ID for full application based on the application context.
- *
- * - For 'intake' context: returns the new-or-returning member's `memberId` when the new-or-returning
- *   member section applies; otherwise returns `undefined`.
- * - For 'renewal' context: returns the applicant's `memberId` from
- *   `applicantInformation`.
- *
- * @param state - The public application state containing context, applicant information, and
- *                optional new-or-returning member info.
- * @returns The resolved member ID, or `undefined` if not available.
- */
-export function getMemberIdForFullApplication(state: PickDeep<PublicApplicationState, 'context' | 'applicantInformation.dateOfBirth' | 'applicantInformation.memberId' | 'newOrReturningMember.memberId'>): string | undefined {
-  if (state.context === 'intake') {
-    return shouldSkipNewOrReturningMember(state) ? undefined : state.newOrReturningMember?.memberId;
-  }
-
-  return state.applicantInformation?.memberId;
 }
 
 /**

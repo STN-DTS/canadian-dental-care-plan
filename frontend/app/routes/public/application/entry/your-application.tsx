@@ -39,7 +39,7 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
     title: t(($) => $.meta.title.template, { ns: 'gcweb', title: t(($) => $.yourApplication.pageTitle) }),
   };
 
-  const applicationFlow: ApplicationFlow = state.applicantInformation && state.typeOfApplication ? `full-${state.typeOfApplication}` : 'entry';
+  const applicationFlow: ApplicationFlow = state.applicantInformation && state.typeOfApplication ? `${state.context}-${state.typeOfApplication}` : 'entry';
   const nextRouteId = getInitialApplicationFlowUrl(applicationFlow, params);
   const typeOfApplicationSectionCompletionResult = getTypeOfApplicationSectionCompletionResult(state);
 
