@@ -2,10 +2,10 @@
 
 exports[`AddressInvalidDialogContent > should render the AddressInvalidDialogContent > expected html 1`] = `
 <div
-  aria-labelledby="radix-_r_1_"
+  aria-labelledby="radix-_r_0_"
   class="fixed top-[50%] left-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-white p-6 shadow-lg animation-duration-150 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:rounded-lg"
   data-state="open"
-  id="radix-_r_0_"
+  id="radix-_r_1_"
   role="dialog"
   style="pointer-events: auto;"
   tabindex="-1"
@@ -15,7 +15,7 @@ exports[`AddressInvalidDialogContent > should render the AddressInvalidDialogCon
   >
     <h2
       class="font-lato text-2xl leading-none font-bold tracking-tight flex items-center gap-2"
-      id="radix-_r_1_"
+      id="radix-_r_0_"
     >
       <svg
         aria-hidden="true"
@@ -143,7 +143,7 @@ CA
 
 exports[`AddressSuggestionDialogContent > should render the AddressSuggestionDialogContent > expected html 1`] = `
 <div
-  aria-labelledby="radix-_r_8_"
+  aria-labelledby="radix-_r_6_"
   class="fixed top-[50%] left-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-white p-6 shadow-lg animation-duration-150 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:rounded-lg"
   data-state="open"
   id="radix-_r_7_"
@@ -156,7 +156,7 @@ exports[`AddressSuggestionDialogContent > should render the AddressSuggestionDia
   >
     <h2
       class="font-lato text-2xl leading-none font-bold tracking-tight flex items-center gap-2"
-      id="radix-_r_8_"
+      id="radix-_r_6_"
     >
       <svg
         aria-hidden="true"
@@ -180,12 +180,12 @@ exports[`AddressSuggestionDialogContent > should render the AddressSuggestionDia
     class="space-y-6"
   >
     <p
-      id="_r_a_"
+      id="_r_8_"
     >
       dialog.addressSuggestion.description
     </p>
     <fieldset
-      aria-describedby="_r_a_"
+      aria-describedby="_r_8_"
       aria-labelledby="input-radios-addressSelection-legend"
       class="space-y-2"
       id="input-radios-addressSelection"
