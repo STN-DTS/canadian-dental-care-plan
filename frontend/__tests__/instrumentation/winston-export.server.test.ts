@@ -67,7 +67,7 @@ test('the application preload preserves event schemas, severity and privacy thro
           import { context, logs, trace } from '@opentelemetry/api';
           import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
           import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto';
-          import { Redacted } from 'effect';
+          import { Option, Redacted } from 'effect';
           import express from 'express';
           import { once } from 'node:events';
           import { Headers } from 'undici';
@@ -374,7 +374,7 @@ test('the application preload preserves event schemas, severity and privacy thro
             SESSION_STORAGE_MEMORY_MAX_SIZE: 100,
             SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS: 30,
           }));
-          const routeSession = { id: '', initialize() {} };
+          const routeSession = { id: '', find: () => Option.none(), initialize() {} };
           const routeContext = new RouterContextProvider();
           routeContext.set(appContext, { session: routeSession });
           const flowId = '00000000-0000-4000-8000-000000000003';
