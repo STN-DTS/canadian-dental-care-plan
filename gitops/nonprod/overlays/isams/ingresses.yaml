@@ -1,0 +1,42 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: frontend
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 100m
+    nginx.ingress.kubernetes.io/proxy-buffer-size: 32k # required for OAuth proxy
+  labels:
+    app.kubernetes.io/name: frontend
+spec:
+  ingressClassName: nginx
+  tls:
+    # TLS secret `devdpdtsstncom` and `devdpinternaldtsstncom` are provisioned
+    # out-of-band by the dev cluster platform (e.g., shared certificate management)
+    # and are not managed in this repo.
+    - secretName: devdpdtsstncom
+      hosts:
+        - cdcp-isams.dev-dp.dts-stn.com
+    - secretName: devdpinternaldtsstncom
+      hosts:
+        - cdcp-isams.dev-dp-internal.dts-stn.com
+  rules:
+    - host: cdcp-isams.dev-dp.dts-stn.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  name: oauth-proxy
+    - host: cdcp-isams.dev-dp-internal.dts-stn.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  name: application
