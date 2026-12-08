@@ -42,7 +42,6 @@ test.each(['console', 'otlp'])(
           fileURLToPath(import.meta.resolve('tsx/cli')),
           '--conditions',
           'development',
-          '--experimental-loader=@opentelemetry/instrumentation/hook.mjs',
           '--import',
           './app/instrumentation/telemetry.server.ts',
           '--input-type=module',

@@ -119,4 +119,4 @@ WORKDIR /app
 
 USER nonroot:nonroot
 
-CMD ["--experimental-loader=@opentelemetry/instrumentation/hook.mjs", "--import", "./build/server/telemetry.js", "./build/server/server.js"]
+CMD ["--import", "./build/server/telemetry.js", "./build/server/server.js"]

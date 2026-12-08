@@ -58,7 +58,6 @@ test('the application preload preserves event schemas, severity and privacy thro
         fileURLToPath(import.meta.resolve('tsx/cli')),
         '--conditions',
         'development',
-        '--experimental-loader=@opentelemetry/instrumentation/hook.mjs',
         '--import',
         './app/instrumentation/telemetry.server.ts',
         '--input-type=module',
