@@ -1,14 +1,14 @@
 import { Result } from 'effect';
 import * as z from 'zod';
 
-import { ISAMS_CALLBACK_PATHNAME, isValidIsamsRedirectUri, isValidIsamsRsaPrivateKey, isValidIsamsScope, isValidRaoidcPrivateKey, normalizeIsamsScope } from '~/.server/auth/auth-provider-config-utils';
+import { isValidIsamsRsaPrivateKey, isValidIsamsScope, isValidRaoidcPrivateKey, normalizeIsamsScope } from '~/.server/auth/auth-provider-config-utils';
 import { validateOAuthIssuer } from '~/.server/utils/url-utils';
 import { endpointPathname, stringToRedacted } from '~/.server/utils/zod-utils';
 
 export { ISAMS_CALLBACK_PATHNAME } from '~/.server/auth/auth-provider-config-utils';
 
-/** Default OIDC scopes for iSAMS UserInfo retrieval. */
-export const DEFAULT_ISAMS_SCOPE = 'openid profile email';
+/** Default OIDC scopes for iSAMS UserInfo and AccountMapper retrieval. */
+export const DEFAULT_ISAMS_SCOPE = 'openid profile email account-mapper:read';
 
 /** Default pathname for the AccountMapper Service Provider userinfo endpoint. */
 export const DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME = '/api/v1/sp/userinfo';
@@ -57,12 +57,6 @@ const isamsAuthProviderConfigSchema = z.object({
   AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: z.coerce.number().int().nonnegative().max(600).default(0),
   AUTH_ISAMS_CLIENT_ID: z.string().trim().nonempty(),
 
-  /** The exact redirect URI registered with iSAMS; sent unchanged at authorization and token exchange. */
-  AUTH_ISAMS_REDIRECT_URI: z
-    .string()
-    .trim()
-    .refine(isValidIsamsRedirectUri, { error: `iSAMS redirect URI must use HTTPS (or HTTP on a loopback host) and the ${ISAMS_CALLBACK_PATHNAME} path, in canonical form, with no query, fragment or credentials` }),
-
   /** Key identifier (`kid`) of the registered signing key (`-sig`), as configured with iSAMS. */
   AUTH_ISAMS_PRIVATE_KEY_ID: z.string().trim().nonempty(),
 
@@ -104,12 +98,22 @@ const isamsAuthProviderConfigSchema = z.object({
  * Selects the interactive user sign-in provider and validates only that provider's settings.
  */
 export const authProviderConfigSchema = z.discriminatedUnion('AUTH_PROVIDER', [raoidcAuthProviderConfigSchema, isamsAuthProviderConfigSchema]).superRefine((config, ctx) => {
-  if (config.AUTH_PROVIDER === 'isams' && config.INTEROP_ACCOUNT_MAPPER_PROVIDER === 'default' && !config.INTEROP_ACCOUNT_MAPPER_BASE_URI) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['INTEROP_ACCOUNT_MAPPER_BASE_URI'],
-      message: 'INTEROP_ACCOUNT_MAPPER_BASE_URI is required when INTEROP_ACCOUNT_MAPPER_PROVIDER=default',
-    });
+  if (config.AUTH_PROVIDER === 'isams' && config.INTEROP_ACCOUNT_MAPPER_PROVIDER === 'default') {
+    if (!config.INTEROP_ACCOUNT_MAPPER_BASE_URI) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['INTEROP_ACCOUNT_MAPPER_BASE_URI'],
+        message: 'INTEROP_ACCOUNT_MAPPER_BASE_URI is required when INTEROP_ACCOUNT_MAPPER_PROVIDER=default',
+      });
+    }
+
+    if (!config.AUTH_ISAMS_SCOPE.split(' ').includes('account-mapper:read')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AUTH_ISAMS_SCOPE'],
+        message: 'AUTH_ISAMS_SCOPE must include account-mapper:read when INTEROP_ACCOUNT_MAPPER_PROVIDER=default',
+      });
+    }
   }
 });
 

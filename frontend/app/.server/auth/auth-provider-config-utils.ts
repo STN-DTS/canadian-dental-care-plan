@@ -3,6 +3,15 @@ import { isPrivateKey } from '~/.server/utils/crypto-utils';
 /** The provider-agnostic callback path the auth loader serves for AUTH_PROVIDER=isams. */
 export const ISAMS_CALLBACK_PATHNAME = '/auth/callback';
 
+/** The legacy callback path registered for AUTH_PROVIDER=raoidc. */
+export const RAOIDC_CALLBACK_PATHNAME = '/auth/callback/raoidc';
+
+/** Builds the callback URI for the active ingress origin and authentication provider. */
+export function buildCallbackUri(origin: string, provider: 'raoidc' | 'isams'): string {
+  const pathname = provider === 'isams' ? ISAMS_CALLBACK_PATHNAME : RAOIDC_CALLBACK_PATHNAME;
+  return new URL(pathname, origin).href;
+}
+
 /** RFC 6749 section 3.3 scope-token: printable ASCII excluding space, quote, and backslash. */
 const OAUTH_SCOPE_TOKEN = /^[!#-[\]-~]+$/;
 

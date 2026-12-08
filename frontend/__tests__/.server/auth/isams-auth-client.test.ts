@@ -1,6 +1,6 @@
 import { RouterContextProvider } from 'react-router';
 
-import { Option, Redacted } from 'effect';
+import { Redacted } from 'effect';
 import { CompactEncrypt, SignJWT, decodeProtectedHeader, exportJWK, generateKeyPair, jwtVerify } from 'jose';
 import type { JWTPayload } from 'jose';
 import { createHash, createPublicKey, generateKeyPairSync } from 'node:crypto';
@@ -9,16 +9,12 @@ import { Headers, Response } from 'undici';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
-import { DefaultAccountMapperRepository } from '~/.server/auth/account-mapper-repository';
-import { AccountMapperRepositoryDefaultConfig } from '~/.server/auth/account-mapper-repository-default-config';
-import { DefaultAccountMapperService } from '~/.server/auth/account-mapper-service';
 import type { HandleCallbackArgs, SigninRequest } from '~/.server/auth/auth-client';
 import { DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME, DEFAULT_ISAMS_SCOPE } from '~/.server/auth/auth-provider-config-schema';
 import { IsamsAuthClient } from '~/.server/auth/isams-auth-client';
 import { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
 import type { ServerConfig } from '~/.server/configs';
 import { correlationIdContext } from '~/.server/context/correlation-context';
-import { DefaultAccountMapperDtoMapper } from '~/.server/domain/mappers';
 import type { HttpClient } from '~/.server/http';
 import type { Logger } from '~/.server/logging';
 import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
@@ -43,9 +39,6 @@ const authorizationEndpoint = `${issuer}/authorize`;
 const tokenEndpoint = `${issuer}/token`;
 const userinfoEndpoint = `${issuer}/userinfo`;
 const accountMapperBaseUri = 'https://am-api-dev.dev-dp.dts-stn.com';
-const accountMapperEndpoint = `${accountMapperBaseUri}${DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME}`;
-const accountMapperScope = `${DEFAULT_ISAMS_SCOPE} account-mapper:read`;
-const syntheticAccountIdentity = { applicationGuid: 'synthetic-app-guid', sin: '900000001', uid: 'synthetic-uid' };
 const jwksUri = `${issuer}/jwks`;
 const authCode = 'synthetic-authorization-code';
 const accessToken = 'synthetic-access-token';
@@ -63,7 +56,6 @@ type OidcServerConfig = Pick<ServerConfig, 'HTTP_PROXY_URL'> & {
   AUTH_ISAMS_ISSUER_URL: string;
   AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: number;
   AUTH_ISAMS_CLIENT_ID: string;
-  AUTH_ISAMS_REDIRECT_URI: string;
   AUTH_JWT_PRIVATE_KEY: Redacted.Redacted<string>;
   AUTH_ISAMS_PRIVATE_KEY_ID: string;
   AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.Redacted<string>;
@@ -78,7 +70,6 @@ function createServerConfig(overrides: Partial<OidcServerConfig> = {}) {
     AUTH_ISAMS_ISSUER_URL: issuer,
     AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 0,
     AUTH_ISAMS_CLIENT_ID: clientId,
-    AUTH_ISAMS_REDIRECT_URI: redirectUri,
     AUTH_JWT_PRIVATE_KEY: Redacted.make(clientKeys.privateKey),
     AUTH_ISAMS_PRIVATE_KEY_ID: keyId,
     AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.make(clientEncryptionKeys.privateKey),
@@ -143,7 +134,6 @@ class FakeProvider {
     });
   tokenResponse = async (nonce: string): Promise<Response> => Response.json({ access_token: accessToken, token_type: 'Bearer', expires_in: 300, id_token: await createIdToken(nonce) });
   userinfoResponse = async (): Promise<Response> => new Response(await createEncryptedUserInfo(), { status: 200, headers: { 'content-type': 'application/jwt' } });
-  accountMapperResponse = (): Response => Response.json(syntheticAccountIdentity);
   jwksResponse = async (): Promise<Response> => await Promise.resolve(Response.json({ keys: [providerJwk] }));
   nonce?: string;
 
@@ -176,10 +166,6 @@ class FakeProvider {
       return await this.userinfoResponse();
     }
 
-    if (url === accountMapperEndpoint && options?.method === 'GET') {
-      return this.accountMapperResponse();
-    }
-
     return new Response('not found', { status: 404 });
   };
 }
@@ -207,7 +193,7 @@ async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
 function expectNoSensitiveValues(error: unknown, request: Pick<SigninRequest, 'codeVerifier' | 'nonce' | 'state'>) {
   const exposed = `${inspect(error, { depth: 5 })} ${JSON.stringify(Object.values(logger).map((fn) => fn.mock.calls))}`;
 
-  for (const secret of [authCode, accessToken, request.codeVerifier, request.nonce ?? 'nonce-missing', request.state, 'PRIVATE KEY', 'synthetic-subject', syntheticGivenName, syntheticBirthdate, 'synthetic-provider-detail']) {
+  for (const secret of [authCode, accessToken, request.codeVerifier, request.nonce || 'nonce-missing', request.state, 'PRIVATE KEY', 'synthetic-subject', syntheticGivenName, syntheticBirthdate, 'synthetic-provider-detail']) {
     expect(exposed).not.toContain(secret);
   }
 }
@@ -229,8 +215,7 @@ describe('IsamsAuthClient', () => {
   function createService(overrides: Partial<OidcServerConfig> = {}) {
     const serverConfig = createServerConfig(overrides);
     const config = new IsamsAuthClientConfig(serverConfig);
-    const accountMapper = new DefaultAccountMapperService(new DefaultAccountMapperDtoMapper(), new DefaultAccountMapperRepository(new AccountMapperRepositoryDefaultConfig(serverConfig), httpClient));
-    return new IsamsAuthClient(config, httpClient, createTestCacheFactory(), accountMapper);
+    return new IsamsAuthClient(config, httpClient, createTestCacheFactory());
   }
 
   async function startSignin(service: IsamsAuthClient) {
@@ -264,7 +249,7 @@ describe('IsamsAuthClient', () => {
     });
 
     it('rejects a redirect URI other than the registered one without contacting the provider', async () => {
-      await expect(createService().generateSigninRequest('https://cdcp.example.test/auth/callback/raoidc')).rejects.toMatchObject({ errorCode: ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID, meta: { reason: 'redirect_uri_not_registered' } });
+      await expect(createService().generateSigninRequest('https://cdcp.example.test/auth/callback/raoidc')).rejects.toMatchObject({ errorCode: ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID, meta: { reason: 'redirect_uri_invalid' } });
 
       expect(httpClient.instrumentedFetch).not.toHaveBeenCalled();
     });
@@ -361,62 +346,24 @@ describe('IsamsAuthClient', () => {
   });
 
   describe('handleCallback', () => {
-    it('returns a verified connectivity and UserInfo result without tokens or claims', async () => {
+    it('returns a provider-tagged connectivity result with the access token and no UserInfo claims', async () => {
       const service = createService({ AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 10 });
       const request = await startSignin(service);
       provider.discovery = () => new Response('unavailable', { status: 503 });
 
       const result = await service.handleCallback(callbackArgs(request));
 
-      expect(result).toEqual({ outcome: 'connectivity-verified', authenticated: false, issuer, userInfoVerified: true, hasVerifiedClaims: false, account: Option.none() });
-      expect(provider.userinfoAuthorizationHeaders).toEqual([`Bearer ${accessToken}`]);
-      expect(httpClient.instrumentedFetch).not.toHaveBeenCalledWith('http.client.account-mapper.gets', expect.anything(), expect.anything());
-      expect(JSON.stringify(result)).not.toContain(accessToken);
-      expect(JSON.stringify(result)).not.toContain(syntheticGivenName);
-    });
-
-    it('returns the AccountMapper identity server-side only after UserInfo validation', async () => {
-      const service = createService({ AUTH_ISAMS_SCOPE: accountMapperScope });
-      const request = await startSignin(service);
-      const result = await service.handleCallback(callbackArgs(request));
-
-      expect(httpClient.instrumentedFetch.mock.calls.slice(-2)).toEqual([
-        ['http.client.oidc-connectivity.gets', userinfoEndpoint, expect.anything()],
-        [
-          'http.client.account-mapper.gets',
-          accountMapperEndpoint,
-          expect.objectContaining({ method: 'GET', headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` }, redirect: 'error', retryOptions: { retries: 0, retryConditions: {} } }),
-        ],
-      ]);
       expect(result).toEqual({
-        outcome: 'connectivity-verified',
-        authenticated: false,
+        outcome: 'authenticated',
+        provider: 'isams',
         issuer,
         userInfoVerified: true,
         hasVerifiedClaims: false,
-        account: Option.some({ applicationGuid: syntheticAccountIdentity.applicationGuid, sin: Redacted.make(syntheticAccountIdentity.sin), uid: Option.some(syntheticAccountIdentity.uid) }),
+        accessToken,
       });
-      expect(Redacted.value(Option.getOrThrow(result.account).sin)).toBe(syntheticAccountIdentity.sin);
-      const logged = inspect(Object.values(logger).map((fn) => fn.mock.calls));
-      expect(logged).not.toContain(syntheticAccountIdentity.applicationGuid);
-      expect(logged).not.toContain(syntheticAccountIdentity.sin);
-    });
-
-    it.each([
-      ['rejected token', () => Response.json(syntheticAccountIdentity, { status: 403 }), ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_FETCH_FAILED, 'account_mapper_http_403'],
-      ['malformed JSON', () => new Response(syntheticAccountIdentity.applicationGuid, { headers: { 'content-type': 'application/json' } }), ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_INVALID, 'account_mapper_invalid_json'],
-      ['missing applicationGuid', () => Response.json({ sin: syntheticAccountIdentity.sin }), ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_INVALID, 'account_mapper_userinfo_invalid'],
-      ['invalid SIN checksum', () => Response.json({ ...syntheticAccountIdentity, sin: '900000002' }), ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_INVALID, 'account_mapper_userinfo_invalid'],
-    ])('fails the AccountMapper check for %s without exposing the response', async (_label, respond, errorCode, reason) => {
-      const service = createService({ AUTH_ISAMS_SCOPE: accountMapperScope });
-      const request = await startSignin(service);
-      provider.accountMapperResponse = respond;
-
-      const callback = service.handleCallback(callbackArgs(request));
-      await expect(callback).rejects.toMatchObject({ errorCode, httpStatusCode: 502, meta: { reason } });
-      const serialized = await callback.catch((error: unknown) => inspect([error, Object.values(logger).map((fn) => fn.mock.calls)]));
-      expect(serialized).not.toContain(syntheticAccountIdentity.applicationGuid);
-      expect(serialized).not.toContain(syntheticAccountIdentity.sin);
+      expect(provider.userinfoAuthorizationHeaders).toEqual([`Bearer ${accessToken}`]);
+      expect(httpClient.instrumentedFetch).not.toHaveBeenCalledWith('http.client.account-mapper.gets', expect.anything(), expect.anything());
+      expect(JSON.stringify(result)).not.toContain(syntheticGivenName);
     });
 
     it('reports hasVerifiedClaims when ILoA2 verified_claims are present without leaking claims', async () => {
@@ -433,7 +380,14 @@ describe('IsamsAuthClient', () => {
 
       const result = await service.handleCallback(callbackArgs(request));
 
-      expect(result).toEqual({ outcome: 'connectivity-verified', authenticated: false, issuer, userInfoVerified: true, hasVerifiedClaims: true, account: Option.none() });
+      expect(result).toEqual({
+        outcome: 'authenticated',
+        provider: 'isams',
+        issuer,
+        userInfoVerified: true,
+        hasVerifiedClaims: true,
+        accessToken,
+      });
       const serialized = `${JSON.stringify(result)} ${JSON.stringify(Object.values(logger).map((fn) => fn.mock.calls))}`;
       expect(serialized).not.toContain(syntheticGivenName);
       expect(serialized).not.toContain(syntheticBirthdate);
@@ -488,7 +442,14 @@ describe('IsamsAuthClient', () => {
 
       const result = await service.handleCallback(callbackArgs(request));
 
-      expect(result).toEqual({ outcome: 'connectivity-verified', authenticated: false, issuer, userInfoVerified: true, hasVerifiedClaims: true, account: Option.none() });
+      expect(result).toEqual({
+        outcome: 'authenticated',
+        provider: 'isams',
+        issuer,
+        userInfoVerified: true,
+        hasVerifiedClaims: true,
+        accessToken,
+      });
       expect(httpClient.instrumentedFetch).toHaveBeenCalledWith('http.client.oidc-connectivity.gets', jwksUri, expect.objectContaining({ method: 'GET', proxyUrl, redirect: 'error', retryOptions: { retries: 0, retryConditions: {} } }));
     });
 
@@ -606,7 +567,7 @@ describe('IsamsAuthClient', () => {
       const request = await startSignin(service);
       httpClient.instrumentedFetch.mockClear();
 
-      await expect(service.handleCallback(callbackArgs(request, { expectedNonce: undefined }))).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_CALLBACK_INVALID, meta: { reason: 'nonce_missing' } });
+      await expect(service.handleCallback(callbackArgs(request, { expectedNonce: '' }))).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_CALLBACK_INVALID, meta: { reason: 'nonce_missing' } });
       expect(httpClient.instrumentedFetch).not.toHaveBeenCalled();
     });
 

@@ -13,7 +13,7 @@ import { RaoidcAuthClientConfig } from '~/.server/auth/raoidc-auth-client-config
 import type { HttpClient } from '~/.server/http';
 import { generateCryptoKey, generateJwkId } from '~/.server/utils/crypto-utils';
 import type { IdToken, JWKSet, ServerMetadata, UserinfoToken } from '~/.server/utils/raoidc-utils';
-import { fetchAccessToken, fetchServerMetadata, fetchUserInfo, generateAuthorizationRequest, generateCodeChallenge, generateRandomState } from '~/.server/utils/raoidc-utils';
+import { fetchAccessToken, fetchServerMetadata, fetchUserInfo, generateAuthorizationRequest, generateCodeChallenge, generateRandomNonce, generateRandomState } from '~/.server/utils/raoidc-utils';
 import { ErrorCodes } from '~/errors/error-codes';
 import { expandTemplate } from '~/utils/string-utils';
 
@@ -113,12 +113,14 @@ describe('RaoidcAuthClient', () => {
     it('should generate a signin request', async () => {
       const mockCodeChallenge = 'mock_code_challenge';
       const mockCodeVerifier = 'mock_code_verifier';
+      const mockNonce = 'mock_nonce';
       const mockState = 'mock_state';
       const mockAuthUrl = new URL('https://example.com/auth/auth');
       const mockServerMetadata = mock<ServerMetadata>({ authorization_endpoint: mockAuthUrl.href });
       const mockJwkSet = mock<JWKSet>();
 
       vi.mocked(generateCodeChallenge).mockReturnValue({ codeChallenge: mockCodeChallenge, codeVerifier: mockCodeVerifier });
+      vi.mocked(generateRandomNonce).mockReturnValue(mockNonce);
       vi.mocked(generateRandomState).mockReturnValue(mockState);
       vi.mocked(fetchServerMetadata).mockResolvedValue({ serverMetadata: mockServerMetadata, jwkSet: mockJwkSet });
       vi.mocked(generateAuthorizationRequest).mockReturnValue(mockAuthUrl);
@@ -127,7 +129,8 @@ describe('RaoidcAuthClient', () => {
 
       const result = await service.generateSigninRequest(redirectUri);
 
-      expect(result).toEqual({ authUrl: mockAuthUrl, codeVerifier: mockCodeVerifier, state: mockState });
+      expect(generateAuthorizationRequest).toHaveBeenCalledWith(mockAuthUrl.href, mockServerConfig.AUTH_RAOIDC_CLIENT_ID, mockCodeChallenge, redirectUri, 'openid profile', mockState, mockNonce);
+      expect(result).toEqual({ authUrl: mockAuthUrl, codeVerifier: mockCodeVerifier, nonce: mockNonce, state: mockState });
     });
   });
 
@@ -150,10 +153,11 @@ describe('RaoidcAuthClient', () => {
       // Implementation for handleCallback test
       const mockRequestUrl = new URL('http://localhost?code=mock_auth_code&state=mock_state');
       const codeVerifier = 'mock_code_verifier';
+      const expectedNonce = 'mock_nonce';
       const expectedState = 'mock_state';
       const redirectUri = 'mock_redirect_uri';
       const mockAccessToken = 'mock_access_token';
-      const mockIdToken = mock<IdToken & JWTPayload>();
+      const mockIdToken = mock<IdToken & JWTPayload>({ nonce: expectedNonce });
       const mockUserInfoToken = mock<UserinfoToken & JWTPayload>();
       const mockPrivateDecryptionKey = mock<CryptoKey>();
       const mockPrivateSigningKey = mock<CryptoKey>();
@@ -173,9 +177,35 @@ describe('RaoidcAuthClient', () => {
       vi.mocked(fetchAccessToken).mockResolvedValue({ accessToken: mockAccessToken, idToken: mockIdToken });
       vi.mocked(fetchUserInfo).mockResolvedValue(mockUserInfoToken);
 
-      const result = await service.handleCallback({ requestUrl: mockRequestUrl, codeVerifier, expectedState, redirectUri });
+      const result = await service.handleCallback({ requestUrl: mockRequestUrl, codeVerifier, expectedNonce, expectedState, redirectUri });
 
-      expect(result).toEqual({ outcome: 'authenticated', accessToken: mockAccessToken, idToken: mockIdToken, userInfoToken: mockUserInfoToken });
+      expect(result).toEqual({ outcome: 'authenticated', provider: 'raoidc', accessToken: mockAccessToken, idToken: mockIdToken, userInfoToken: mockUserInfoToken });
+    });
+
+    it('should handle a callback with nonce mismatch', async () => {
+      const mockRequestUrl = new URL('http://localhost?code=mock_auth_code&state=mock_state');
+      const codeVerifier = 'mock_code_verifier';
+      const expectedNonce = 'mock_nonce';
+      const expectedState = 'mock_state';
+      const redirectUri = 'mock_redirect_uri';
+      const mockAccessToken = 'mock_access_token';
+      const mockIdToken = mock<IdToken & JWTPayload>({ nonce: 'wrong_nonce' });
+      const mockPrivateDecryptionKey = mock<CryptoKey>();
+      const mockPrivateSigningKey = mock<CryptoKey>();
+      const mockServerMetadata = mock<ServerMetadata>();
+      const mockJwkSet = mock<JWKSet>();
+
+      vi.mocked(generateCryptoKey).mockResolvedValueOnce(mockPrivateDecryptionKey).mockResolvedValueOnce(mockPrivateSigningKey);
+      vi.mocked(subtle.exportKey).mockResolvedValueOnce(new TextEncoder().encode('{}').buffer);
+      vi.mocked(generateJwkId).mockReturnValue('mock_private_key_id');
+      vi.mocked(fetchServerMetadata).mockResolvedValue({ serverMetadata: mockServerMetadata, jwkSet: mockJwkSet });
+      vi.mocked(fetchAccessToken).mockResolvedValue({ accessToken: mockAccessToken, idToken: mockIdToken });
+
+      await expect(service.handleCallback({ requestUrl: mockRequestUrl, codeVerifier, expectedNonce, expectedState, redirectUri })).rejects.toMatchObject({
+        errorCode: ErrorCodes.AUTH_OIDC_CALLBACK_NONCE_MISMATCH,
+        message: 'Callback ID token nonce differs from expected nonce.',
+      });
+      expect(fetchUserInfo).not.toHaveBeenCalled();
     });
 
     it('should handle a callback with error parameter', async () => {
@@ -184,7 +214,7 @@ describe('RaoidcAuthClient', () => {
       const expectedState = 'mock_state';
       const redirectUri = 'mock_redirect_uri';
 
-      await expect(service.handleCallback({ requestUrl: mockRequestUrl, codeVerifier, expectedState, redirectUri })).rejects.toMatchObject({
+      await expect(service.handleCallback({ requestUrl: mockRequestUrl, codeVerifier, expectedNonce: 'mock_nonce', expectedState, redirectUri })).rejects.toMatchObject({
         errorCode: ErrorCodes.AUTH_OIDC_CALLBACK_PROVIDER_ERROR,
         message: 'Provider error parameter in callback.',
       });
@@ -196,7 +226,7 @@ describe('RaoidcAuthClient', () => {
       const expectedState = 'mock_state';
       const redirectUri = 'mock_redirect_uri';
 
-      await expect(service.handleCallback({ requestUrl: mockRequestUrl, codeVerifier, expectedState, redirectUri })).rejects.toMatchObject({
+      await expect(service.handleCallback({ requestUrl: mockRequestUrl, codeVerifier, expectedNonce: 'mock_nonce', expectedState, redirectUri })).rejects.toMatchObject({
         errorCode: ErrorCodes.AUTH_OIDC_CALLBACK_CODE_MISSING,
         message: 'Callback lacks authorization code.',
       });
@@ -208,7 +238,7 @@ describe('RaoidcAuthClient', () => {
       const expectedState = 'mock_state';
       const redirectUri = 'mock_redirect_uri';
 
-      await expect(service.handleCallback({ requestUrl: mockRequestUrl, codeVerifier, expectedState, redirectUri })).rejects.toMatchObject({
+      await expect(service.handleCallback({ requestUrl: mockRequestUrl, codeVerifier, expectedNonce: 'mock_nonce', expectedState, redirectUri })).rejects.toMatchObject({
         errorCode: ErrorCodes.AUTH_OIDC_CALLBACK_STATE_MISMATCH,
         message: 'Callback state differs from expected state.',
       });
@@ -225,7 +255,6 @@ describe('RaoidcAuthClientConfig', () => {
           AUTH_ISAMS_ISSUER_URL: 'https://isams.example.test/oauth2',
           AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 0,
           AUTH_ISAMS_CLIENT_ID: 'client',
-          AUTH_ISAMS_REDIRECT_URI: 'https://cdcp.example.test/auth/callback',
           AUTH_JWT_PRIVATE_KEY: Redacted.make('private-key'),
           AUTH_ISAMS_PRIVATE_KEY_ID: 'kid',
           AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.make('encryption-private-key'),

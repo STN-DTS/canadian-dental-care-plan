@@ -48,8 +48,8 @@ are follow-up work.
 
 - `/auth/login` discovers the issuer's endpoints, stores a fresh state,
   nonce and PKCE verifier in the server-side session, and redirects with an S256
-  challenge, the configured scopes (`AUTH_ISAMS_SCOPE`), and the registered
-  redirect URI.
+  challenge, the configured scopes (`AUTH_ISAMS_SCOPE`), and a callback URI
+  derived from the request origin (`<origin>/auth/callback`).
 - Discovery runs live on login and callback by default. To reuse discovery
   between requests in the same process, set a positive
   `AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS`. The cache holds the provider
@@ -66,9 +66,10 @@ are follow-up work.
   The decrypted `sub` must match the ID token's `sub`, and self-asserted
   `profile` claims are parsed separately from ILoA2-proofed `verified_claims`
   (`ca_gc_tf` / `ILoA2`), whose absence is handled gracefully.
-- For an authorized iSAMS Test check, add `account-mapper:read` to
-  `AUTH_ISAMS_SCOPE`. After validating UserInfo, the callback uses the same
-  Bearer access token to call `GET /api/v1/sp/userinfo` (or the configured
+- After `/auth/callback` verifies the iSAMS callback result, it wraps
+  `result.accessToken` in `Redacted` and always invokes
+  `AccountMapperService.getUserInfo`
+  to call `GET /api/v1/sp/userinfo` (or the configured
   `INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME`) under
   `INTEROP_ACCOUNT_MAPPER_BASE_URI`, sending `Ocp-Apim-Subscription-Key` when
   `INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY` is configured. It refuses redirects
@@ -80,37 +81,34 @@ are follow-up work.
   and the service maps it via `AccountMapperDtoMapper` to
   `AccountMapperUserInfoResponseDto` (`applicationGuid`, redacted `sin`, and
   `uid: Option<string>`). The SIN stays redacted across both layers.
-  The server-side callback result includes `account: Option<AccountMapperUserInfoResponseDto>`,
-  holding `applicationGuid`, redacted `sin`, and `uid` when AccountMapper was requested,
-  or `Option.none()` otherwise. An HTTP or validation failure fails the check.
-  Neither value is logged, sent to the browser, saved in the session, or used
-  to make an identity decision yet.
+  An HTTP or validation failure fails the check. Neither value is logged, sent
+  to the browser, saved in the session, or used to make an identity decision yet.
   For local development, set `INTEROP_ACCOUNT_MAPPER_PROVIDER=mock` to use
   the in-process repository, which returns a synthetic identity without making
   an AccountMapper request or requiring `INTEROP_ACCOUNT_MAPPER_BASE_URI`.
   This setting applies only to `AUTH_PROVIDER=isams`; do not add `account-mapper`
   to `ENABLED_MOCKS`.
 - It clears the temporary values and returns only
-  `{ outcome: 'connectivity-verified', authenticated: false, issuer, userInfoVerified, hasVerifiedClaims, verifiedAt }`.
+  `{ outcome: 'authenticated', authenticated: false, issuer, userInfoVerified, hasVerifiedClaims, verifiedAt }`.
   Tokens and claims are discarded, so protected routes stay inaccessible.
-- Failures return the error code and correlation ID only. Logs record a bounded
-  reason, never tokens, codes, verifiers, keys, claims or provider text.
+- Failures propagate as `AppError`s to the standard React Router error handler.
+  Logs record a bounded reason, never tokens, codes, verifiers, keys, claims or
+  provider text.
 
-| Setting                                    | Description                                                                                      |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `AUTH_ISAMS_ISSUER_URL`                    | HTTPS issuer identifier; endpoints come from its discovery document.                             |
-| `AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS`   | Lifetime of cached discovery configuration, from 0 to 600 seconds. Default: 0 (uncached).        |
-| `AUTH_ISAMS_CLIENT_ID`                     | Client ID from the iSAMS registration.                                                           |
-| `AUTH_ISAMS_REDIRECT_URI`                  | Exact registered redirect URI ending in `/auth/callback`; HTTPS except loopback.                 |
-| `AUTH_JWT_PRIVATE_KEY`                     | RSA (2048-bit or larger) signing key (`-sig`) registered for `private_key_jwt`; from secrets.    |
-| `AUTH_ISAMS_PRIVATE_KEY_ID`                | `kid` of the registered signing key (`-sig`).                                                    |
-| `AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY`        | Separate RSA (2048-bit or larger) encryption key (`-enc`) for `/oauth2/userinfo` JWE decryption. |
-| `AUTH_ISAMS_SCOPE`                         | Space-delimited OAuth scopes including `openid` (default: `openid profile email`).               |
-| `AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE`     | `token-endpoint` (default) or `issuer`; confirm against the registration.                        |
-| `INTEROP_ACCOUNT_MAPPER_PROVIDER`          | AccountMapper repository: `default` (calls AccountMapper) or `mock` (synthetic identity).        |
-| `INTEROP_ACCOUNT_MAPPER_BASE_URI`          | HTTPS base URI for AccountMapper (required when `INTEROP_ACCOUNT_MAPPER_PROVIDER=default`).      |
-| `INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME` | Pathname appended to `INTEROP_ACCOUNT_MAPPER_BASE_URI` (default: `/api/v1/sp/userinfo`).         |
-| `INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY`  | Optional APIM subscription key (`Ocp-Apim-Subscription-Key`) sent when configured.               |
+| Setting                                    | Description                                                                                            |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `AUTH_ISAMS_ISSUER_URL`                    | HTTPS issuer identifier; endpoints come from its discovery document.                                   |
+| `AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS`   | Lifetime of cached discovery configuration, from 0 to 600 seconds. Default: 0 (uncached).              |
+| `AUTH_ISAMS_CLIENT_ID`                     | Client ID from the iSAMS registration.                                                                 |
+| `AUTH_JWT_PRIVATE_KEY`                     | RSA (2048-bit or larger) signing key (`-sig`) registered for `private_key_jwt`; from secrets.          |
+| `AUTH_ISAMS_PRIVATE_KEY_ID`                | `kid` of the registered signing key (`-sig`).                                                          |
+| `AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY`        | Separate RSA (2048-bit or larger) encryption key (`-enc`) for `/oauth2/userinfo` JWE decryption.       |
+| `AUTH_ISAMS_SCOPE`                         | Space-delimited OAuth scopes including `openid` (default: `openid profile email account-mapper:read`). |
+| `AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE`     | `token-endpoint` (default) or `issuer`; confirm against the registration.                              |
+| `INTEROP_ACCOUNT_MAPPER_PROVIDER`          | AccountMapper repository: `default` (calls AccountMapper) or `mock` (synthetic identity).              |
+| `INTEROP_ACCOUNT_MAPPER_BASE_URI`          | HTTPS base URI for AccountMapper (required when `INTEROP_ACCOUNT_MAPPER_PROVIDER=default`).            |
+| `INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME` | Pathname appended to `INTEROP_ACCOUNT_MAPPER_BASE_URI` (default: `/api/v1/sp/userinfo`).               |
+| `INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY`  | Optional APIM subscription key (`Ocp-Apim-Subscription-Key`) sent when configured.                     |
 
 ## Authentication routes
 

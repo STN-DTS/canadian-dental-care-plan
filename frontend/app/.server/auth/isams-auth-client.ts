@@ -1,5 +1,5 @@
 import { ATTR_ERROR_TYPE, ERROR_TYPE_VALUE_OTHER } from '@opentelemetry/semantic-conventions';
-import { Option, Redacted } from 'effect';
+import { Redacted } from 'effect';
 import { inject, injectable } from 'inversify';
 import type { JSONWebKeySet } from 'jose';
 import type { KeyObject } from 'node:crypto';
@@ -21,8 +21,8 @@ import {
 } from 'openid-client';
 import type { Configuration, CustomFetch } from 'openid-client';
 
-import type { AccountMapperService } from '~/.server/auth/account-mapper-service';
-import type { AuthClient, ConnectivityVerifiedCallbackResult, HandleCallbackArgs, SigninRequest } from '~/.server/auth/auth-client';
+import type { AuthClient, HandleCallbackArgs, IsamsAuthenticatedCallbackResult, SigninRequest } from '~/.server/auth/auth-client';
+import { isValidIsamsRedirectUri } from '~/.server/auth/auth-provider-config-utils';
 import type { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
 import { decryptAndParseIsamsUserInfo } from '~/.server/auth/isams-userinfo';
 import { hasIloa2VerifiedClaims } from '~/.server/auth/isams-userinfo-schema';
@@ -44,7 +44,6 @@ import type { ErrorCode } from '~/errors/error-codes';
 const log = createLogger('IsamsAuthClient');
 
 const REQUEST_TIMEOUT_MS = 10_000;
-const ACCOUNT_MAPPER_SCOPE = 'account-mapper:read';
 
 /** Error codes the provider can return at the callback or token endpoint (RFC 6749 sections 4.1.2.1 and 5.2, OIDC Core 3.1.2.6). */
 const OAUTH_ERROR_CODES = new Set([
@@ -74,37 +73,29 @@ const VALIDATION_ERROR_CODES = new Set(['OAUTH_INVALID_RESPONSE', 'OAUTH_JSON_AT
 type DiscoveredConfiguration = { configuration: Configuration; userinfoEndpoint: string };
 
 /**
- * iSAMS OIDC connectivity and encrypted UserInfo proof: authorization code flow with PKCE (S256), `private_key_jwt`
- * (RS256) client authentication (`-sig`), and encrypted `/oauth2/userinfo` JWE decryption (`-enc`).
+ * iSAMS OIDC authentication client: authorization code flow with PKCE (S256), `private_key_jwt` (RS256) client
+ * authentication (`-sig`), and encrypted `/oauth2/userinfo` JWE decryption (`-enc`).
  *
- * AccountMapper is checked only when requested by scope and returned server-side only. Tokens and UserInfo claims are
- * discarded; no CDCP session is created. Sessions, refresh and logout are follow-up work (8845).
+ * Sessions, token refresh, and logout are follow-up work (8845).
  */
 @injectable()
 export class IsamsAuthClient implements AuthClient {
   private readonly config: IsamsAuthClientConfig;
   private readonly httpClient: HttpClient;
   private readonly discoveryCache: LocalCache<DiscoveredConfiguration>;
-  private readonly accountMapperService: AccountMapperService;
   private signingKey?: Promise<CryptoKey>;
   private encryptionKey?: KeyObject;
 
-  constructor(
-    @inject(TYPES.IsamsAuthClientConfig) config: IsamsAuthClientConfig,
-    @inject(TYPES.HttpClient) httpClient: HttpClient,
-    @inject(TYPES.CacheFactory) cacheFactory: CacheFactory,
-    @inject(TYPES.AccountMapperService) accountMapperService: AccountMapperService,
-  ) {
+  constructor(@inject(TYPES.IsamsAuthClientConfig) config: IsamsAuthClientConfig, @inject(TYPES.HttpClient) httpClient: HttpClient, @inject(TYPES.CacheFactory) cacheFactory: CacheFactory) {
     this.config = config;
     this.httpClient = httpClient;
     this.discoveryCache = cacheFactory.createLocalCache({ maxItems: 1, ttlMilliseconds: config.discoveryCacheTtlMs });
-    this.accountMapperService = accountMapperService;
   }
 
   @Traced()
   async generateSigninRequest(redirectUri: string): Promise<SigninRequest> {
     log.debug('Generating OIDC connectivity sign-in request');
-    this.assertRegisteredRedirectUri(redirectUri);
+    this.assertValidRedirectUri(redirectUri);
     const { configuration } = await this.getConfiguration();
 
     const state = randomState();
@@ -140,9 +131,9 @@ export class IsamsAuthClient implements AuthClient {
   }
 
   @Traced()
-  async handleCallback({ requestUrl, codeVerifier, expectedState, expectedNonce, redirectUri }: HandleCallbackArgs): Promise<ConnectivityVerifiedCallbackResult> {
+  async handleCallback({ requestUrl, codeVerifier, expectedState, expectedNonce, redirectUri }: HandleCallbackArgs): Promise<IsamsAuthenticatedCallbackResult> {
     log.debug('Handling OIDC connectivity callback');
-    this.assertRegisteredRedirectUri(redirectUri);
+    this.assertValidRedirectUri(redirectUri);
     const { searchParams } = requestUrl;
 
     if (!expectedNonce) {
@@ -201,24 +192,21 @@ export class IsamsAuthClient implements AuthClient {
     const metadata = configuration.serverMetadata();
     const userInfoClaims = await this.fetchAndDecryptUserInfo(userinfoEndpoint, metadata, tokens.access_token, idTokenClaims.sub);
 
-    const shouldFetchAccount = this.config.scope.split(' ').includes(ACCOUNT_MAPPER_SCOPE);
-    const account = shouldFetchAccount ? Option.some(await this.accountMapperService.getUserInfo({ accessToken: Redacted.make(tokens.access_token) })) : Option.none();
-
     log.info('OIDC connectivity and UserInfo decryption verified');
     return {
-      outcome: 'connectivity-verified',
-      authenticated: false,
+      outcome: 'authenticated',
+      provider: 'isams',
       issuer: metadata.issuer,
       userInfoVerified: true,
       hasVerifiedClaims: hasIloa2VerifiedClaims(userInfoClaims),
-      account,
+      accessToken: tokens.access_token,
     };
   }
 
-  /** The same registered redirect URI must be used at authorization and token exchange. */
-  private assertRegisteredRedirectUri(redirectUri: string): void {
-    if (redirectUri !== this.config.redirectUri) {
-      throw connectivityError('OIDC redirect URI is not the registered redirect URI.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID, HttpStatusCodes.INTERNAL_SERVER_ERROR, 'redirect_uri_not_registered');
+  /** Ensures the redirect URI derived from the active ingress is HTTPS (or loopback HTTP) and targets `/auth/callback`. */
+  private assertValidRedirectUri(redirectUri: string): void {
+    if (!isValidIsamsRedirectUri(redirectUri)) {
+      throw connectivityError('iSAMS redirect URI is invalid.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID, HttpStatusCodes.INTERNAL_SERVER_ERROR, 'redirect_uri_invalid');
     }
   }
 

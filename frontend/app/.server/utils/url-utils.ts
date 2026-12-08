@@ -105,3 +105,11 @@ export function buildEndpointUrl(baseUri: string | URL, pathname: string): strin
 export function expandPathParams(urlTemplate: string, pathParams: Readonly<Record<string, string>>): string {
   return urlTemplate.replaceAll(/\{(\w+)\}/g, (placeholder, name: string) => pathParams[name] ?? placeholder);
 }
+
+/**
+ * Checks if a given return URL is safe to redirect to. A safe return URL is a relative path starting with a single
+ * "/", not protocol-relative ("//"), and containing no backslashes.
+ */
+export function isSafeReturnUrl(returnUrl: string): boolean {
+  return returnUrl.startsWith('/') && !returnUrl.startsWith('//') && !returnUrl.includes('\\');
+}

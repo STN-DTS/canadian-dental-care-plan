@@ -173,7 +173,7 @@ optional journeys such as status, letters, hCaptcha, and document upload.
 `ENABLED_MOCKS` controls mocked external services other than document upload.
 `INTEROP_DOCUMENT_UPLOAD_PROVIDER` selects the document upload provider.
 
-Check [Authentication.md](other/docs/Authentication.md) before changing local
+Check [authentication.md](other/docs/authentication.md) before changing local
 authentication. Keep mock values local and use environment variables for all
 service credentials and endpoints.
 
@@ -231,7 +231,7 @@ The final image does not depend on the repository's workspace directory layout.
 - [React Router documentation](https://reactrouter.com/)
 - [Application routes reference](other/docs/application-routes-reference.md)
 - [React Router middleware](other/docs/middleware.md)
-- [Authentication](other/docs/Authentication.md)
+- [Authentication](other/docs/authentication.md)
 - [Member eligibility](other/docs/member-eligibility-feature.md)
 - [Document upload](other/docs/document-upload-feature.md)
 - [Local observability](other/docs/observability.md)

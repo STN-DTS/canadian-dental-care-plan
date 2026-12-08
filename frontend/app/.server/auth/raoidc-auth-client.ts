@@ -50,11 +50,12 @@ export class RaoidcAuthClient implements AuthClient {
 
     const { codeChallenge, codeVerifier } = raoidcUtils.generateCodeChallenge();
     const scope = 'openid profile';
+    const nonce = raoidcUtils.generateRandomNonce();
     const state = raoidcUtils.generateRandomState();
     const { serverMetadata } = await this.fetchServerMetadata(baseUrl);
-    const authUrl = raoidcUtils.generateAuthorizationRequest(serverMetadata.authorization_endpoint, clientId, codeChallenge, redirectUri, scope, state);
+    const authUrl = raoidcUtils.generateAuthorizationRequest(serverMetadata.authorization_endpoint, clientId, codeChallenge, redirectUri, scope, state, nonce);
 
-    return { authUrl, codeVerifier, state };
+    return { authUrl, codeVerifier, state, nonce };
   }
 
   @Traced()
@@ -65,7 +66,7 @@ export class RaoidcAuthClient implements AuthClient {
   }
 
   @Traced()
-  async handleCallback({ requestUrl, codeVerifier, expectedState, redirectUri }: HandleCallbackArgs): Promise<HandleCallbackResult> {
+  async handleCallback({ requestUrl, codeVerifier, expectedNonce, expectedState, redirectUri }: HandleCallbackArgs): Promise<HandleCallbackResult> {
     this.log.debug('Handling OIDC callback');
     const { baseUrl, clientId, privateKey } = this.config;
 
@@ -99,9 +100,14 @@ export class RaoidcAuthClient implements AuthClient {
 
     const { jwkSet, serverMetadata } = await this.fetchServerMetadata(baseUrl);
     const { accessToken, idToken } = await raoidcUtils.fetchAccessToken(serverMetadata, jwkSet, authCode, client, codeVerifier, redirectUri, this.fetchFn);
+
+    if (idToken.nonce !== expectedNonce) {
+      throwAppError('Callback ID token nonce differs from expected nonce.', ErrorCodes.AUTH_OIDC_CALLBACK_NONCE_MISMATCH);
+    }
+
     const userInfoToken = await raoidcUtils.fetchUserInfo(serverMetadata.userinfo_endpoint, jwkSet, accessToken, client, this.fetchFn);
 
-    return { outcome: 'authenticated', accessToken, idToken, userInfoToken };
+    return { outcome: 'authenticated', provider: 'raoidc', accessToken, idToken, userInfoToken };
   }
 
   private async fetchServerMetadata(authServerUrl: string): ReturnType<typeof raoidcUtils.fetchServerMetadata> {

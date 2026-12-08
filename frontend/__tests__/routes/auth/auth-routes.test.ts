@@ -21,7 +21,8 @@ import type { IdToken, UserinfoToken } from '~/.server/utils/raoidc-utils';
 import type { Session } from '~/.server/web/session';
 import { AppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
-import { loader } from '~/routes/auth/$';
+import { loader as callbackLoader } from '~/routes/auth/callback';
+import { loader as logoutLoader } from '~/routes/auth/logout';
 
 const idToken = { sub: 'session-user', sid: 'session-id' } as IdToken;
 const userInfoToken = { sub: 'session-user', sin: '999999998' } as UserinfoToken;
@@ -35,7 +36,7 @@ function createArgs(slug: string, session: Session) {
   instrumentationService.createCounter.mockReturnValue({ add: vi.fn() } as unknown as ReturnType<InstrumentationService['createCounter']>);
   const raoidcService = mock<AuthClient>();
   raoidcService.generateSignoutRequest.mockReturnValue('https://provider.invalid/logout');
-  raoidcService.handleCallback.mockResolvedValue({ outcome: 'authenticated', accessToken: 'access-token-canary', idToken, userInfoToken });
+  raoidcService.handleCallback.mockResolvedValue({ outcome: 'authenticated', provider: 'raoidc', accessToken: 'access-token-canary', idToken, userInfoToken });
 
   const services = new Map<unknown, unknown>([
     [TYPES.AuditService, auditService],
@@ -49,10 +50,16 @@ function createArgs(slug: string, session: Session) {
   const context = new RouterContextProvider();
   context.set(appContext, { appContainer, session });
 
-  return { args: { context, params: { '*': slug }, request: new Request(url), url: new URL(url), pattern: '/auth/*' }, logger, raoidcService };
+  return {
+    args: { context, params: {}, request: new Request(url), url: new URL(url), pattern: `/auth/${slug}` },
+    route: slug === 'logout' ? ('logout' as const) : ('callback' as const),
+    logger,
+    raoidcService,
+  };
 }
 
-async function runLoader(args: ReturnType<typeof createArgs>['args']) {
+async function runLoader(args: ReturnType<typeof createArgs>['args'], route: 'callback' | 'logout' = 'callback') {
+  const loader = route === 'logout' ? logoutLoader : callbackLoader;
   return await contextStorageMiddleware(args, async () => await loader(args));
 }
 
@@ -67,7 +74,7 @@ function expectSessionAudit(logger: Logger, eventId: string) {
 describe('auth route audit attribution', () => {
   it('attributes the session-created audit to the authenticated user', async () => {
     const session = mock<Session>();
-    session.find.mockImplementation(((key: string) => (key === 'authCodeVerifier' || key === 'authState' ? Option.some('value') : Option.none())) as Session['find']);
+    session.find.mockImplementation(((key: string) => (key === 'authCodeVerifier' || key === 'authNonce' || key === 'authState' ? Option.some('value') : Option.none())) as Session['find']);
     const { args, logger } = createArgs('callback/raoidc', session);
 
     await runLoader(args);
@@ -82,9 +89,9 @@ describe('auth route audit attribution', () => {
     ['mismatched subjects', { sub: 'other-user', sin: '999999998' } as UserinfoToken],
   ])('attributes login to the ID token subject when user information has %s', async (_label, incompleteUserInfo) => {
     const session = mock<Session>();
-    session.find.mockImplementation(((key: string) => (key === 'authCodeVerifier' || key === 'authState' ? Option.some('value') : Option.none())) as Session['find']);
+    session.find.mockImplementation(((key: string) => (key === 'authCodeVerifier' || key === 'authNonce' || key === 'authState' ? Option.some('value') : Option.none())) as Session['find']);
     const { args, logger, raoidcService } = createArgs('callback/raoidc', session);
-    raoidcService.handleCallback.mockResolvedValue({ outcome: 'authenticated', accessToken: 'access-token-canary', idToken, userInfoToken: incompleteUserInfo });
+    raoidcService.handleCallback.mockResolvedValue({ outcome: 'authenticated', provider: 'raoidc', accessToken: 'access-token-canary', idToken, userInfoToken: incompleteUserInfo });
 
     await runLoader(args);
 
@@ -97,9 +104,9 @@ describe('auth route audit attribution', () => {
     session.has.mockReturnValue(true);
     session.get.mockReturnValue(idToken);
     session.find.mockReturnValue(Option.some(userInfoToken));
-    const { args, logger } = createArgs('logout', session);
+    const { args, logger, route } = createArgs('logout', session);
 
-    await runLoader(args);
+    await runLoader(args, route);
 
     expectSessionAudit(logger, 'auth.session-destroyed');
     expect(session.destroy).toHaveBeenCalledOnce();
@@ -114,9 +121,9 @@ describe('auth route audit attribution', () => {
     session.has.mockReturnValue(true);
     session.get.mockReturnValue(idToken);
     session.find.mockReturnValue(incompleteUserInfo);
-    const { args, logger } = createArgs('logout', session);
+    const { args, logger, route } = createArgs('logout', session);
 
-    await runLoader(args);
+    await runLoader(args, route);
 
     expectSessionAudit(logger, 'auth.session-destroyed');
     expect(session.destroy).toHaveBeenCalledOnce();
@@ -126,9 +133,9 @@ describe('auth route audit attribution', () => {
     const session = mock<Session>();
     session.has.mockReturnValue(true);
     session.get.mockReturnValue({ sid: 'session-id' } as IdToken);
-    const { args, logger } = createArgs('logout', session);
+    const { args, logger, route } = createArgs('logout', session);
 
-    await runLoader(args);
+    await runLoader(args, route);
 
     expect(logger.audit).toHaveBeenCalledExactlyOnceWith('Audit event recorded', {
       [ATTR_OTEL_EVENT_NAME]: 'cdcp.audit.recorded',
@@ -141,9 +148,9 @@ describe('auth route audit attribution', () => {
   it('does not create a logout audit without an ID token', async () => {
     const session = mock<Session>();
     session.has.mockReturnValue(false);
-    const { args, logger } = createArgs('logout', session);
+    const { args, logger, route } = createArgs('logout', session);
 
-    await expect(runLoader(args)).rejects.toMatchObject({ status: 302 });
+    await expect(runLoader(args, route)).rejects.toMatchObject({ status: 302 });
 
     expect(logger.audit).not.toHaveBeenCalled();
     expect(session.destroy).not.toHaveBeenCalled();
@@ -157,7 +164,7 @@ function createCallbackArgs() {
       return Option.some('/en/protected/home?lang=en');
     }
 
-    return key === 'authCodeVerifier' || key === 'authState' ? Option.some('value') : Option.none();
+    return key === 'authCodeVerifier' || key === 'authNonce' || key === 'authState' ? Option.some('value') : Option.none();
   }) as Session['find']);
   return { session, ...createArgs('callback/raoidc', session) };
 }

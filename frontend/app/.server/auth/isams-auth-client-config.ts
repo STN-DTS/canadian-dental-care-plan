@@ -22,8 +22,6 @@ export class IsamsAuthClientConfig {
   readonly issuer: URL;
   readonly privateKey: Redacted.Redacted<string>;
   readonly privateKeyId: string;
-  /** The exact registered redirect URI, kept as the configured string so it is sent unchanged. */
-  readonly redirectUri: string;
   readonly scope: string;
 
   constructor(@inject(TYPES.ServerConfig) serverConfig: IsamsAuthClientConfig_ServerConfig) {
@@ -39,7 +37,6 @@ export class IsamsAuthClientConfig {
     this.issuer = new URL(serverConfig.AUTH_ISAMS_ISSUER_URL);
     this.privateKey = serverConfig.AUTH_JWT_PRIVATE_KEY;
     this.privateKeyId = serverConfig.AUTH_ISAMS_PRIVATE_KEY_ID;
-    this.redirectUri = serverConfig.AUTH_ISAMS_REDIRECT_URI;
     this.scope = serverConfig.AUTH_ISAMS_SCOPE;
   }
 }

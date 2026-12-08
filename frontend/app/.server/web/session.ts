@@ -21,7 +21,7 @@ import { isEmpty } from '~/utils/string-utils';
  */
 type SessionTypeMap = {
   authCodeVerifier: string;
-  /** The nonce for an AUTH_PROVIDER=oidc sign-in attempt; removed at the callback. */
+  /** The nonce for an AUTH_PROVIDER=isams sign-in attempt; removed at the callback. */
   authNonce: string;
   authReturnUrl: string;
   authState: string;

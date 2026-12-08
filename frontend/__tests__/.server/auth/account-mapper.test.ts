@@ -42,7 +42,6 @@ function createServerConfig(overrides: Partial<OidcAccountMapperConfig> = {}): O
     AUTH_ISAMS_ISSUER_URL: 'https://isams.example.test/oauth2',
     AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 0,
     AUTH_ISAMS_CLIENT_ID: 'cdcp-isams-client',
-    AUTH_ISAMS_REDIRECT_URI: 'https://cdcp.example.test/auth/callback',
     AUTH_ISAMS_PRIVATE_KEY_ID: 'cdcp-isams-test-sig',
     AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.make('synthetic-encryption-key'),
     AUTH_ISAMS_SCOPE: DEFAULT_ISAMS_SCOPE,
