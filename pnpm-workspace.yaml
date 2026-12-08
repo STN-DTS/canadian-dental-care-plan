@@ -95,7 +95,7 @@ catalog:
   i18next: 27.2.11
   inversify: 8.3.1
   isbot: 5.2.5
-  jose: 6.2.19
+  jose: 6.3.0
   jsdom: 31.0.1
   libphonenumber-js: 1.13.18
   logform: 2.7.0
