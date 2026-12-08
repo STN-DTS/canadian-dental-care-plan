@@ -48,6 +48,9 @@ inputs = {
     "https://cdcp-int2.dev-dp.dts-stn.com/oauth/callback",
     "https://cdcp-int2.dev-dp-internal.dts-stn.com/oauth/callback",
 
+    "https://cdcp-isams.dev-dp.dts-stn.com/oauth/callback",
+    "https://cdcp-isams.dev-dp-internal.dts-stn.com/oauth/callback",
+
     "https://cdcp-perf.dev-dp.dts-stn.com/oauth/callback",
     "https://cdcp-perf.dev-dp-internal.dts-stn.com/oauth/callback",
 
