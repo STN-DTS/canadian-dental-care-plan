@@ -1,7 +1,7 @@
 import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions';
 import { inject, injectable, optional } from 'inversify';
 
-import { AUDIT_EVENT_APPLICATION_SUBMIT_POST, AUDIT_EVENT_PROTECTED_APPLICATION_SUBMIT_POST } from '~/.server/audit/audit-event-ids';
+import { AUDIT_EVENT_APPLICATION_SUBMIT_CONFIRMED, AUDIT_EVENT_APPLICATION_SUBMIT_POST, AUDIT_EVENT_PROTECTED_APPLICATION_SUBMIT_CONFIRMED, AUDIT_EVENT_PROTECTED_APPLICATION_SUBMIT_POST } from '~/.server/audit/audit-event-ids';
 import type { AuditService } from '~/.server/audit/audit-service';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
@@ -11,8 +11,7 @@ import type { BenefitApplicationDtoMapper } from '~/.server/domain/mappers';
 import type { BenefitApplicationRepository } from '~/.server/domain/repositories';
 import { KILLSWITCH_KEY } from '~/.server/domain/services';
 import type { Logger } from '~/.server/logging';
-import { createLogger, maskApplicationConfirmationCode } from '~/.server/logging';
-import { ATTR_CDCP_APPLICATION_CHANNEL, ATTR_CDCP_APPLICATION_CONFIRMATION_CODE } from '~/.server/logging/log-attributes';
+import { createLogger } from '~/.server/logging';
 import { userLogAttributes } from '~/.server/logging/user-log-attributes';
 import { Traced } from '~/.server/observability/decorator';
 import { throwAppError } from '~/.server/utils/error-utils';
@@ -93,10 +92,9 @@ export class DefaultBenefitApplicationService implements BenefitApplicationServi
       const benefitApplicationResponseEntity = await this.benefitApplicationRepository.createBenefitApplication(benefitApplicationSubmissionEntity);
       const applicationCode = this.benefitApplicationDtoMapper.mapBenefitApplicationResponseEntityToApplicationCode(benefitApplicationResponseEntity);
 
-      this.log.info('Benefit application confirmation received', {
-        [ATTR_CDCP_APPLICATION_CONFIRMATION_CODE]: maskApplicationConfirmationCode(applicationCode),
-        [ATTR_CDCP_APPLICATION_CHANNEL]: 'public',
-        ...userLogAttributes(),
+      this.auditService.createAudit(AUDIT_EVENT_APPLICATION_SUBMIT_CONFIRMED, {
+        applicationId: benefitApplicationSubmissionDto.applicationId,
+        confirmationCode: applicationCode,
       });
       return applicationCode;
     } catch (error) {
@@ -130,10 +128,9 @@ export class DefaultBenefitApplicationService implements BenefitApplicationServi
     const benefitApplicationResponseEntity = await this.benefitApplicationRepository.createBenefitApplication(protectedBenefitApplicationSubmissionEntity);
     const applicationCode = this.benefitApplicationDtoMapper.mapBenefitApplicationResponseEntityToApplicationCode(benefitApplicationResponseEntity);
 
-    this.log.info('Benefit application confirmation received', {
-      [ATTR_CDCP_APPLICATION_CONFIRMATION_CODE]: maskApplicationConfirmationCode(applicationCode),
-      [ATTR_CDCP_APPLICATION_CHANNEL]: 'protected',
-      ...userLogAttributes(),
+    this.auditService.createAudit(AUDIT_EVENT_PROTECTED_APPLICATION_SUBMIT_CONFIRMED, {
+      applicationId: protectedBenefitApplicationSubmissionDto.applicationId,
+      confirmationCode: applicationCode,
     });
     return applicationCode;
   }

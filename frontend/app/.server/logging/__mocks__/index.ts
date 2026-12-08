@@ -2,6 +2,8 @@ import { vi } from 'vitest';
 
 import type { Logger } from '~/.server/logging';
 
+export { maskApplicationConfirmationCode } from '~/.server/logging/mask-application-confirmation-code';
+
 export const createLogger = vi.fn(() => {
   return {
     audit: vi.fn(),

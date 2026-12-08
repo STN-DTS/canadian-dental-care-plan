@@ -351,6 +351,17 @@ test('the application preload preserves event schemas, severity and privacy thro
             span.end();
           });
           auditService.createAudit('pdf.get', { userId: 'spoofed-actor-canary', letterId: 'audit-letter-001' });
+          auditService.createAudit('application-submit.confirmed', {
+            applicationId: 'c48267e0-f11c-4624-bba2-3501b2c33aa1',
+            confirmationCode: '2476124092174',
+            sin: '999999998',
+            email: 'sink-person@example.invalid',
+            token: 'sink-token-canary',
+          });
+          auditService.createAudit('protected-renewal-submit.confirmed', {
+            applicationId: 'not-a-uuid',
+            confirmationCode: '999999998',
+          });
           auditService.createAudit('auth.session-destroyed', { userId: '999-999-999' });
           auditService.createAudit('auth.session-destroyed', { userId: 'sink-person@example.invalid' });
           auditService.createAudit('auth.session-destroyed', { userId: 'Bearer sink-token-canary' });
@@ -529,12 +540,16 @@ test('the application preload preserves event schemas, severity and privacy thro
       expect(output).not.toContain('00000000-0000-0000-0000-000000000001');
       expect(output).toContain('/en/documents/upload');
       expect(output).toContain('/en/application/confirmation');
-      expect(output).toContain('1234****');
+      expect(output).toContain('****5678');
       expect(output).not.toContain('12345678');
+      expect(output).toContain('********92174');
+      expect(output).not.toContain('2476124092174');
     }
 
     for (const output of [exported, stdout, stderr, auditOutput]) {
       for (const canary of [
+        '2476124092174',
+        'not-a-uuid',
         '999999997',
         '999999998',
         '999999999',
@@ -637,11 +652,13 @@ test('the application preload preserves event schemas, severity and privacy thro
     }
 
     const auditRecords = records.filter((record) => record.eventName === 'cdcp.audit.recorded');
-    expect(auditRecords).toHaveLength(6);
+    expect(auditRecords).toHaveLength(8);
     const expectedAuditActors = new Map<unknown, string | undefined>([
       ['auth.session-created', 'auth-actor-001'],
       ['auth.session-destroyed', undefined],
       ['pdf.get', 'anonymous'],
+      ['application-submit.confirmed', 'anonymous'],
+      ['protected-renewal-submit.confirmed', 'anonymous'],
       ['client-eligibility.number.get', 'context-actor-001'],
     ]);
     expect(auditRecords.filter((record) => record.attributes['cdcp.audit.event_id'] === 'auth.session-destroyed')).toHaveLength(3);
@@ -658,7 +675,7 @@ test('the application preload preserves event schemas, severity and privacy thro
       expect(attributes['cdcp.user.id']).toBe(expectedAuditActors.get(attributes['cdcp.audit.event_id']));
       expect(Object.keys(attributes)).toContain('cdcp.audit.event_id');
       expect(Object.hasOwn(attributes, 'cdcp.user.id')).toBe(expectedAuditActors.get(attributes['cdcp.audit.event_id']) !== undefined);
-      expect(Object.keys(attributes).filter((key) => !['cdcp.audit.event_id', 'cdcp.user.id', 'cdcp.letter.id', 'label', 'timestamp'].includes(key))).toEqual([]);
+      expect(Object.keys(attributes).filter((key) => !['cdcp.audit.event_id', 'cdcp.user.id', 'cdcp.letter.id', 'cdcp.application.id', 'cdcp.application.confirmation_code', 'label', 'timestamp'].includes(key))).toEqual([]);
     }
 
     const actorRecord = auditRecords.find((record) => record.attributes['cdcp.audit.event_id'] === 'auth.session-created');
@@ -666,9 +683,16 @@ test('the application preload preserves event schemas, severity and privacy thro
     expect(actorRecord?.spanContext?.spanId).toHaveLength(16);
     expect(actorRecord?.spanContext?.traceFlags).toBe(0);
     expect(auditRecords.find((record) => record.attributes['cdcp.audit.event_id'] === 'pdf.get')?.attributes['cdcp.letter.id']).toBe('audit-letter-001');
+    expect(auditRecords.find((record) => record.attributes['cdcp.audit.event_id'] === 'application-submit.confirmed')?.attributes).toMatchObject({
+      'cdcp.application.id': 'c48267e0-f11c-4624-bba2-3501b2c33aa1',
+      'cdcp.application.confirmation_code': '********92174',
+    });
+    const rejectedConfirmationRecord = auditRecords.find((record) => record.attributes['cdcp.audit.event_id'] === 'protected-renewal-submit.confirmed');
+    expect(rejectedConfirmationRecord?.attributes['cdcp.application.id']).toBeUndefined();
+    expect(rejectedConfirmationRecord?.attributes['cdcp.application.confirmation_code']).toBeUndefined();
 
     for (const sinkRecords of [fileRecords, consoleRecords.filter((record) => record.message === 'Audit event recorded')]) {
-      expect(sinkRecords).toHaveLength(6);
+      expect(sinkRecords).toHaveLength(8);
 
       for (const record of sinkRecords) {
         expect(record.level).toBe('audit');
@@ -677,8 +701,20 @@ test('the application preload preserves event schemas, severity and privacy thro
         expect(record['cdcp.user.id']).toBe(expectedAuditActors.get(record['cdcp.audit.event_id']));
         expect(Object.hasOwn(record, 'cdcp.user.id')).toBe(expectedAuditActors.get(record['cdcp.audit.event_id']) !== undefined);
         expect(typeof record.timestamp).toBe('string');
-        expect(Object.keys(record).every((key) => ['level', 'message', 'label', 'timestamp', 'otel.event.name', 'cdcp.audit.event_id', 'cdcp.user.id', 'cdcp.letter.id', 'trace_id', 'span_id', 'trace_flags'].includes(key))).toBe(true);
+        expect(
+          Object.keys(record).every((key) =>
+            ['level', 'message', 'label', 'timestamp', 'otel.event.name', 'cdcp.audit.event_id', 'cdcp.user.id', 'cdcp.letter.id', 'cdcp.application.id', 'cdcp.application.confirmation_code', 'trace_id', 'span_id', 'trace_flags'].includes(key),
+          ),
+        ).toBe(true);
       }
+
+      expect(sinkRecords.find((record) => record['cdcp.audit.event_id'] === 'application-submit.confirmed')).toMatchObject({
+        'cdcp.application.id': 'c48267e0-f11c-4624-bba2-3501b2c33aa1',
+        'cdcp.application.confirmation_code': '********92174',
+      });
+      const rejectedSinkRecord = sinkRecords.find((record) => record['cdcp.audit.event_id'] === 'protected-renewal-submit.confirmed');
+      expect(rejectedSinkRecord?.['cdcp.application.id']).toBeUndefined();
+      expect(rejectedSinkRecord?.['cdcp.application.confirmation_code']).toBeUndefined();
     }
 
     expect(stderr).not.toContain('log records will not be automatically sent');

@@ -155,21 +155,105 @@ describe('DefaultAuditService', () => {
     });
   });
 
+  it.each(['application-submit.confirmed', 'protected-application-submit.confirmed', 'benefit-renewal-submit.confirmed', 'protected-renewal-submit.confirmed'] as const)(
+    'records applicationId and masked confirmationCode for %s without mutating caller metadata',
+    async (eventId) => {
+      const details = Object.freeze({
+        applicationId: 'c48267e0-f11c-4624-bba2-3501b2c33aa1',
+        confirmationCode: '2476124092174',
+      });
+
+      await runInRequestScope(createRequestContext('actor-001'), () => new DefaultAuditService().createAudit(eventId, details));
+
+      expect(logger.audit).toHaveBeenCalledExactlyOnceWith('Audit event recorded', {
+        [ATTR_OTEL_EVENT_NAME]: 'cdcp.audit.recorded',
+        'cdcp.audit.event_id': eventId,
+        'cdcp.application.id': 'c48267e0-f11c-4624-bba2-3501b2c33aa1',
+        'cdcp.application.confirmation_code': '********92174',
+        'cdcp.user.id': 'actor-001',
+      });
+      expect(JSON.stringify(logger.audit.mock.calls)).not.toContain('2476124092174');
+      expect(details).toEqual({
+        applicationId: 'c48267e0-f11c-4624-bba2-3501b2c33aa1',
+        confirmationCode: '2476124092174',
+      });
+      expect(logger.warn).not.toHaveBeenCalled();
+    },
+  );
+
+  it('omits applicationId and confirmationCode outside confirmation audit events', () => {
+    new DefaultAuditService().createAudit('application-submit.post', {
+      applicationId: 'c48267e0-f11c-4624-bba2-3501b2c33aa1',
+      confirmationCode: '2476124092174',
+    });
+
+    expect(logger.audit).toHaveBeenCalledExactlyOnceWith('Audit event recorded', {
+      [ATTR_OTEL_EVENT_NAME]: 'cdcp.audit.recorded',
+      'cdcp.audit.event_id': 'application-submit.post',
+      'cdcp.user.id': 'anonymous',
+    });
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith('Unapproved audit metadata omitted', {
+      [ATTR_ERROR_TYPE]: 'audit_metadata_rejected',
+    });
+  });
+
+  it.each(['999999998', '999-999-999', 'not-a-uuid', 'actor@example.invalid', 'Bearer synthetic-token', ''])('omits an inadmissible applicationId on confirmation events: %s', (applicationId) => {
+    new DefaultAuditService().createAudit('application-submit.confirmed', {
+      applicationId,
+      confirmationCode: '2476124092174',
+    });
+
+    expect(logger.audit).toHaveBeenCalledExactlyOnceWith('Audit event recorded', {
+      [ATTR_OTEL_EVENT_NAME]: 'cdcp.audit.recorded',
+      'cdcp.audit.event_id': 'application-submit.confirmed',
+      'cdcp.application.confirmation_code': '********92174',
+      'cdcp.user.id': 'anonymous',
+    });
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith('Unapproved audit metadata omitted', {
+      [ATTR_ERROR_TYPE]: 'audit_metadata_rejected',
+    });
+  });
+
+  it.each(['999999998', '999-999-999', '999 999 998', 'token-12345678', 'secret-token', 'actor@example.invalid', '********92174', '---', '', '1'.repeat(65)])('omits an inadmissible confirmationCode on confirmation events: %s', (confirmationCode) => {
+    new DefaultAuditService().createAudit('application-submit.confirmed', {
+      applicationId: 'c48267e0-f11c-4624-bba2-3501b2c33aa1',
+      confirmationCode,
+    });
+
+    expect(logger.audit).toHaveBeenCalledExactlyOnceWith('Audit event recorded', {
+      [ATTR_OTEL_EVENT_NAME]: 'cdcp.audit.recorded',
+      'cdcp.audit.event_id': 'application-submit.confirmed',
+      'cdcp.application.id': 'c48267e0-f11c-4624-bba2-3501b2c33aa1',
+      'cdcp.user.id': 'anonymous',
+    });
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith('Unapproved audit metadata omitted', {
+      [ATTR_ERROR_TYPE]: 'audit_metadata_rejected',
+    });
+  });
+
   it('does not invoke metadata getters or proxy traps', () => {
     const getter = vi.fn(() => 'private-getter-canary');
     const details = Object.defineProperty({}, 'letterId', { enumerable: true, get: getter });
     const actorDetails = Object.defineProperty({}, 'userId', { enumerable: true, get: getter });
+    const confirmationDetails = Object.defineProperties(
+      {},
+      {
+        applicationId: { enumerable: true, get: getter },
+        confirmationCode: { enumerable: true, get: getter },
+      },
+    );
     const ownKeys = vi.fn(() => ['letterId']);
     const proxy = new Proxy({}, { ownKeys });
     const service = new DefaultAuditService();
 
     service.createAudit('pdf.get', details);
     service.createAudit('auth.session-created', actorDetails);
+    service.createAudit('application-submit.confirmed', confirmationDetails);
     service.createAudit('pdf.get', proxy);
 
     expect(getter).not.toHaveBeenCalled();
     expect(ownKeys).not.toHaveBeenCalled();
-    expect(logger.audit).toHaveBeenCalledTimes(3);
+    expect(logger.audit).toHaveBeenCalledTimes(4);
     expect(JSON.stringify(logger.audit.mock.calls)).not.toContain('private-getter-canary');
   });
 

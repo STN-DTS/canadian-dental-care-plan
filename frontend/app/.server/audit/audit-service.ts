@@ -7,7 +7,9 @@ import * as auditEventIds from '~/.server/audit/audit-event-ids';
 import { findUser } from '~/.server/context/user-context';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
-import { ATTR_CDCP_AUDIT_EVENT_ID, ATTR_CDCP_LETTER_ID, ATTR_CDCP_USER_ID } from '~/.server/logging/log-attributes';
+import { ATTR_CDCP_APPLICATION_CONFIRMATION_CODE, ATTR_CDCP_APPLICATION_ID, ATTR_CDCP_AUDIT_EVENT_ID, ATTR_CDCP_LETTER_ID, ATTR_CDCP_USER_ID } from '~/.server/logging/log-attributes';
+import { maskApplicationConfirmationCode } from '~/.server/logging/mask-application-confirmation-code';
+import { isValidId } from '~/utils/id-utils';
 
 export interface AuditService {
   /**
@@ -17,7 +19,7 @@ export interface AuditService {
    * is the authenticated request user, or `anonymous` when there is none.
    *
    * @param eventId A code-defined audit action identifier
-   * @param auditDetails An opaque `userId` for authentication events or `letterId` for `pdf.get`
+   * @param auditDetails An opaque `userId` for authentication events, `letterId` for `pdf.get`, or `applicationId` / `confirmationCode` for submission confirmation events
    */
   createAudit(eventId: AuditEventId, auditDetails?: AuditDetails): void;
 }
@@ -25,6 +27,85 @@ export interface AuditService {
 export type AuditEventId = (typeof auditEventIds)[keyof typeof auditEventIds];
 
 const ANONYMOUS_ACTOR = 'anonymous';
+
+type AuditDetailProjection = {
+  attributes: Record<string, string>;
+  actor: string | null | undefined;
+};
+
+type AuditDetailRule = {
+  events: ReadonlySet<string>;
+  project: (value: unknown, result: AuditDetailProjection) => boolean;
+};
+
+const AUTH_AUDIT_EVENTS: ReadonlySet<string> = new Set([auditEventIds.AUDIT_EVENT_AUTH_SESSION_CREATED, auditEventIds.AUDIT_EVENT_AUTH_SESSION_DESTROYED]);
+const PDF_AUDIT_EVENTS: ReadonlySet<string> = new Set([auditEventIds.AUDIT_EVENT_PDF_GET]);
+const CONFIRMATION_AUDIT_EVENTS: ReadonlySet<string> = new Set([
+  auditEventIds.AUDIT_EVENT_APPLICATION_SUBMIT_CONFIRMED,
+  auditEventIds.AUDIT_EVENT_PROTECTED_APPLICATION_SUBMIT_CONFIRMED,
+  auditEventIds.AUDIT_EVENT_BENEFIT_RENEWAL_SUBMIT_CONFIRMED,
+  auditEventIds.AUDIT_EVENT_PROTECTED_RENEWAL_SUBMIT_CONFIRMED,
+]);
+
+const AUDIT_DETAIL_RULES: ReadonlyMap<string, AuditDetailRule> = new Map([
+  [
+    'userId',
+    {
+      events: AUTH_AUDIT_EVENTS,
+      project: (value, result) => {
+        if (!isAdmissibleIdentifier(value)) {
+          result.actor = null;
+          return false;
+        }
+
+        result.actor = value;
+        return true;
+      },
+    },
+  ],
+  [
+    'letterId',
+    {
+      events: PDF_AUDIT_EVENTS,
+      project: (value, result) => {
+        if (!isAdmissibleIdentifier(value)) {
+          return false;
+        }
+
+        result.attributes[ATTR_CDCP_LETTER_ID] = value;
+        return true;
+      },
+    },
+  ],
+  [
+    'applicationId',
+    {
+      events: CONFIRMATION_AUDIT_EVENTS,
+      project: (value, result) => {
+        if (!isAdmissibleApplicationId(value)) {
+          return false;
+        }
+
+        result.attributes[ATTR_CDCP_APPLICATION_ID] = value;
+        return true;
+      },
+    },
+  ],
+  [
+    'confirmationCode',
+    {
+      events: CONFIRMATION_AUDIT_EVENTS,
+      project: (value, result) => {
+        if (!isAdmissibleConfirmationCode(value)) {
+          return false;
+        }
+
+        result.attributes[ATTR_CDCP_APPLICATION_CONFIRMATION_CODE] = maskApplicationConfirmationCode(value);
+        return true;
+      },
+    },
+  ],
+]);
 
 @injectable()
 export class DefaultAuditService implements AuditService {
@@ -82,42 +163,30 @@ export class DefaultAuditService implements AuditService {
    * Projects caller metadata onto approved audit attributes, omitting anything else.
    * An absent actor falls back to request context; a rejected actor is null.
    */
-  private projectAuditDetails(eventId: string, auditDetails: unknown): { attributes: Record<string, string>; actor: string | null | undefined } {
-    const attributes: Record<string, string> = {};
-    let actor: string | null | undefined;
+  private projectAuditDetails(eventId: string, auditDetails: unknown): AuditDetailProjection {
+    const result: AuditDetailProjection = { attributes: {}, actor: undefined };
 
     if (auditDetails === undefined) {
-      return { attributes, actor };
+      return result;
     }
 
     if (typeof auditDetails !== 'object' || auditDetails === null || isProxy(auditDetails)) {
       this.log.warn('Unapproved audit metadata omitted', { [ATTR_ERROR_TYPE]: 'audit_metadata_rejected' });
-      return { attributes, actor };
+      return result;
     }
 
     let rejected = false;
 
     for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(auditDetails))) {
-      const value: unknown = descriptor.value;
-      const isAuthActor = key === 'userId' && (eventId === auditEventIds.AUDIT_EVENT_AUTH_SESSION_CREATED || eventId === auditEventIds.AUDIT_EVENT_AUTH_SESSION_DESTROYED);
-      const isLetterId = key === 'letterId' && eventId === auditEventIds.AUDIT_EVENT_PDF_GET;
+      const rule = AUDIT_DETAIL_RULES.get(key);
 
-      if ((!isAuthActor && !isLetterId) || !('value' in descriptor)) {
+      if (!rule?.events.has(eventId) || !('value' in descriptor)) {
         rejected = true;
-      } else if (value !== undefined) {
-        if (isAdmissibleIdentifier(value)) {
-          if (isAuthActor) {
-            actor = value;
-          } else {
-            attributes[ATTR_CDCP_LETTER_ID] = value;
-          }
-        } else {
-          if (isAuthActor) {
-            actor = null;
-          }
+        continue;
+      }
 
-          rejected = true;
-        }
+      if (descriptor.value !== undefined && !rule.project(descriptor.value, result)) {
+        rejected = true;
       }
     }
 
@@ -125,10 +194,22 @@ export class DefaultAuditService implements AuditService {
       this.log.warn('Unapproved audit metadata omitted', { [ATTR_ERROR_TYPE]: 'audit_metadata_rejected' });
     }
 
-    return { attributes, actor };
+    return result;
   }
 }
 
 function isAdmissibleIdentifier(value: unknown): value is string {
   return typeof value === 'string' && /^[a-zA-Z0-9._:-]{1,255}$/.test(value) && !/^\d{3}[-.]?\d{3}[-.]?\d{3}$/.test(value);
+}
+
+function isAdmissibleApplicationId(value: unknown): value is string {
+  return typeof value === 'string' && isValidId(value);
+}
+
+function isAdmissibleConfirmationCode(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^[0-9-]{1,64}$/.test(value) || !/\d/.test(value)) {
+    return false;
+  }
+
+  return value.replaceAll('-', '').length !== 9;
 }
