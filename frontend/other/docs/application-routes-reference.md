@@ -11,10 +11,6 @@
       - [Full Model - Adult](#full-model---adult)
       - [Full Model - Children](#full-model---children)
       - [Full Model - Family](#full-model---family)
-    - [Simplified Model](#simplified-model)
-      - [Simplified Model - Adult](#simplified-model---adult)
-      - [Simplified Model - Children](#simplified-model---children)
-      - [Simplified Model - Family](#simplified-model---family)
   - [Status Checker](#status-checker)
 - [MSCA - PROTECTED](#msca---protected)
   - [Protected Application](#protected-application)
@@ -64,7 +60,7 @@ Public-facing application portal available to all users without authentication. 
 
 ### Public Application
 
-> **Hub & Spoke Architecture:** The application uses a hub-and-spoke model where "spokes" (individual question pages) are shared across all flows and intelligently route to the appropriate "hub" (flow-specific coordinator page) based on the user's context (input model + applicant type).
+> **Hub & Spoke Architecture:** The application uses a hub-and-spoke model where "spokes" (individual question pages) are shared across all flows and intelligently route to the appropriate "hub" (flow-specific coordinator page) based on the user's context (applicant type).
 
 #### Public Entry Points
 
@@ -154,53 +150,6 @@ Hub and spoke journey for parents/guardians applying for themselves and their ch
 | `/en/application/:id/full/family/confirmation`          | Application successfully submitted | `/fr/demande/:id/complete/famille/confirmation`       | Demande soumise avec succès          |
 | `/en/application/:id/full/family/submit`                | Submit your application            | `/fr/demande/:id/complete/famille/soumettre`          | Soumettre votre demande              |
 | `/en/application/:id/full/family/exit-application`      | Exiting the application            | `/fr/demande/:id/complete/famille/quitter-demande`    | Quitter la demande                   |
-
----
-
-#### Simplified Model
-
-The **Simplified Model** streamlines the application for returning members during renewal periods or when minimal information updates are needed. It skips some eligibility questions and focuses on current status verification and contact information updates.
-
-##### Simplified Model - Adult
-
-Streamlined hub and spoke journey for individual adults renewing or updating information.
-
-| English URL                                                | English Title                      | French URL                                            | French Title                         |
-| ---------------------------------------------------------- | ---------------------------------- | ----------------------------------------------------- | ------------------------------------ |
-| `/en/application/:id/simplified/adult/contact-information` | Your contact information           | `/fr/demande/:id/simplifie/adulte/coordonnees`        | Vos coordonnées                      |
-| `/en/application/:id/simplified/adult/dental-insurance`    | Your access to dental insurance    | `/fr/demande/:id/simplifie/adulte/assurance-dentaire` | Votre accès à une assurance dentaire |
-| `/en/application/:id/simplified/adult/submit`              | Submit your application            | `/fr/demande/:id/simplifie/adulte/soumettre`          | Soumettre votre demande              |
-| `/en/application/:id/simplified/adult/exit-application`    | Exiting the application            | `/fr/demande/:id/simplifie/adulte/quitter-demande`    | Quitter la demande                   |
-| `/en/application/:id/simplified/adult/confirmation`        | Application successfully submitted | `/fr/demande/:id/simplifie/adulte/confirmation`       | Demande soumise avec succès          |
-
----
-
-##### Simplified Model - Children
-
-Streamlined hub and spoke journey for parents/guardians renewing for their children.
-
-| English URL                                                     | English Title                           | French URL                                           | French Title                                           |
-| --------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------ |
-| `/en/application/:id/simplified/children/parent-or-guardian`    | Parent or legal guardian needs to apply | `/fr/demande/:id/simplifie/enfants/parent-ou-tuteur` | Le parent ou le tuteur légal doit présenter la demande |
-| `/en/application/:id/simplified/children/childrens-application` | Children's application                  | `/fr/demande/:id/simplifie/enfants/demande-enfants`  | Demande des enfants                                    |
-| `/en/application/:id/simplified/children/submit`                | Submit your application                 | `/fr/demande/:id/simplifie/enfants/soumettre`        | Soumettre votre demande                                |
-| `/en/application/:id/simplified/children/exit-application`      | Exiting the application                 | `/fr/demande/:id/simplifie/enfants/quitter-demande`  | Quitter la demande                                     |
-| `/en/application/:id/simplified/children/confirmation`          | Application successfully submitted      | `/fr/demande/:id/simplifie/enfants/confirmation`     | Demande soumise avec succès                            |
-
----
-
-##### Simplified Model - Family
-
-Streamlined hub and spoke journey for parents/guardians renewing for themselves and their children.
-
-| English URL                                                   | English Title                      | French URL                                             | French Title                         |
-| ------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------ | ------------------------------------ |
-| `/en/application/:id/simplified/family/contact-information`   | Your contact information           | `/fr/demande/:id/simplifie/famille/coordonnees`        | Vos coordonnées                      |
-| `/en/application/:id/simplified/family/dental-insurance`      | Your access to dental insurance    | `/fr/demande/:id/simplifie/famille/assurance-dentaire` | Votre accès à une assurance dentaire |
-| `/en/application/:id/simplified/family/childrens-application` | Children's application             | `/fr/demande/:id/simplifie/famille/demande-enfants`    | Demande des enfants                  |
-| `/en/application/:id/simplified/family/submit`                | Submit your application            | `/fr/demande/:id/simplifie/famille/soumettre`          | Soumettre votre demande              |
-| `/en/application/:id/simplified/family/confirmation`          | Application successfully submitted | `/fr/demande/:id/simplifie/famille/confirmation`       | Demande soumise avec succès          |
-| `/en/application/:id/simplified/family/exit-application`      | Exiting the application            | `/fr/demande/:id/simplifie/famille/quitter-demande`    | Quitter la demande                   |
 
 ---
 

@@ -8,7 +8,6 @@ import type { ClientEligibilityService } from '~/.server/domain/services';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { isChildOrYouth } from '~/.server/routes/helpers/base-application-route-helpers';
-import { isValidCoverageCopayTierCode } from '~/.server/utils/coverage-utils';
 
 export interface ClientApplicationRenewalEligibilityDtoMapper {
   /**
@@ -113,7 +112,6 @@ export class DefaultClientApplicationRenewalEligibilityDtoMapper implements Clie
       clientApplication: {
         ...clientApplicationDto,
         eligibleClientNumbers: [...enrolledAndEligibleClients.keys()],
-        inputModel: this.getInputModel(clientApplicationDto),
         applicationCategoryCodeName: applicationCategoryCodeName,
       },
     };
@@ -211,24 +209,5 @@ export class DefaultClientApplicationRenewalEligibilityDtoMapper implements Clie
     }
 
     return new Map(entries);
-  }
-
-  /**
-   * Determines the input model for the renewal application based on the application's
-   * `coverageCopayTierCode`:
-   *
-   * - Valid tier code → `'simplified'` (fewer fields required in the renewal form).
-   * - Missing or unrecognised tier code → `'full'` (all fields required).
-   */
-  private getInputModel(clientApplication: ClientApplicationDto): 'simplified' | 'full' {
-    const { coverageCopayTierCode } = clientApplication;
-
-    if (!coverageCopayTierCode || !isValidCoverageCopayTierCode(coverageCopayTierCode)) {
-      this.log.trace('No valid coverage copay tier code; using full input model');
-      return 'full';
-    }
-
-    this.log.trace('Valid coverage copay tier code; using simplified input model');
-    return 'simplified';
   }
 }

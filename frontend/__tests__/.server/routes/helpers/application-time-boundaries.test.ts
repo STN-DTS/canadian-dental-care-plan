@@ -23,9 +23,6 @@ import { loadPublicApplicationFullChildState, loadPublicApplicationFullChildStat
 import { loadPublicApplicationFullFamilyState, loadPublicApplicationFullFamilyStateForReview } from '~/.server/routes/helpers/public-application-full-family-route-helpers';
 import { clearPublicApplicationState, getPublicApplicationState, getSingleChildState, isWithinRenewalPeriod as isPublicRenewalPeriod, removeChildState, savePublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import type { PublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
-import { loadPublicApplicationSimplifiedAdultState, loadPublicApplicationSimplifiedAdultStateForReview } from '~/.server/routes/helpers/public-application-simplified-adult-route-helpers';
-import { loadPublicApplicationSimplifiedChildState, loadPublicApplicationSimplifiedChildStateForReview } from '~/.server/routes/helpers/public-application-simplified-child-route-helpers';
-import { loadPublicApplicationSimplifiedFamilyState, loadPublicApplicationSimplifiedFamilyStateForReview } from '~/.server/routes/helpers/public-application-simplified-family-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
 import type { ServerEnv } from '~/.server/utils/env-utils';
 import { deleteSingleton } from '~/.server/utils/instance-registry';
@@ -164,13 +161,13 @@ describe('public application time boundaries', () => {
   });
 
   it.each([
-    { inputModel: 'full', typeOfApplication: 'adult', load: loadPublicApplicationFullAdultState, review: loadPublicApplicationFullAdultStateForReview },
-    { inputModel: 'full', typeOfApplication: 'children', load: loadPublicApplicationFullChildState, review: loadPublicApplicationFullChildStateForReview },
-    { inputModel: 'full', typeOfApplication: 'family', load: loadPublicApplicationFullFamilyState, review: loadPublicApplicationFullFamilyStateForReview },
-    { inputModel: 'simplified', typeOfApplication: 'adult', load: loadPublicApplicationSimplifiedAdultState, review: loadPublicApplicationSimplifiedAdultStateForReview },
-    { inputModel: 'simplified', typeOfApplication: 'children', load: loadPublicApplicationSimplifiedChildState, review: loadPublicApplicationSimplifiedChildStateForReview },
-    { inputModel: 'simplified', typeOfApplication: 'family', load: loadPublicApplicationSimplifiedFamilyState, review: loadPublicApplicationSimplifiedFamilyStateForReview },
-  ] as const)('loads $inputModel $typeOfApplication flow state from the active request', async ({ inputModel, typeOfApplication, load, review }) => {
+    { context: 'intake', typeOfApplication: 'adult', load: loadPublicApplicationFullAdultState, review: loadPublicApplicationFullAdultStateForReview },
+    { context: 'intake', typeOfApplication: 'children', load: loadPublicApplicationFullChildState, review: loadPublicApplicationFullChildStateForReview },
+    { context: 'intake', typeOfApplication: 'family', load: loadPublicApplicationFullFamilyState, review: loadPublicApplicationFullFamilyStateForReview },
+    { context: 'renewal', typeOfApplication: 'adult', load: loadPublicApplicationFullAdultState, review: loadPublicApplicationFullAdultStateForReview },
+    { context: 'renewal', typeOfApplication: 'children', load: loadPublicApplicationFullChildState, review: loadPublicApplicationFullChildStateForReview },
+    { context: 'renewal', typeOfApplication: 'family', load: loadPublicApplicationFullFamilyState, review: loadPublicApplicationFullFamilyStateForReview },
+  ] as const)('loads $context $typeOfApplication flow state from the active request', async ({ context, typeOfApplication, load, review }) => {
     const firstSession = mock<Session>({ id: 'first-session' });
     const secondSession = mock<Session>({ id: 'second-session' });
     const clientApplication = {
@@ -182,15 +179,13 @@ describe('public application time boundaries', () => {
       dateOfBirth: '2000-01-01',
       typeOfApplication,
       eligibleClientNumbers: [],
-      inputModel: 'simplified',
       applicationCategoryCodeName: 'Renewal',
     } satisfies NonNullable<PublicApplicationState['clientApplication']>;
     const state = {
       ...baseState,
-      context: inputModel === 'simplified' ? 'renewal' : 'intake',
-      inputModel,
+      context,
       typeOfApplication,
-      clientApplication: inputModel === 'simplified' ? clientApplication : undefined,
+      clientApplication: context === 'renewal' ? clientApplication : undefined,
     } satisfies PublicApplicationState;
     const requests = [
       { session: firstSession, email: 'first@example.test' },
@@ -203,7 +198,7 @@ describe('public application time boundaries', () => {
       requests.map(
         async ({ session, email }) =>
           await inRequestScope(session, async () => {
-            await expect(load(args)).resolves.toMatchObject({ email, inputModel, typeOfApplication });
+            await expect(load(args)).resolves.toMatchObject({ email, context, typeOfApplication });
             await expect(review(args)).rejects.toMatchObject({ status: 302 });
           }),
       ),

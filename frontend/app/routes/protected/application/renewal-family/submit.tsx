@@ -7,7 +7,7 @@ import * as z from 'zod';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { loadProtectedApplicationRenewalFamilyStateForReview } from '~/.server/routes/helpers/protected-application-renewal-family-route-helpers';
-import { clearProtectedApplicationState, saveProtectedApplicationState, shouldSkipMaritalStatus, validateApplicationFlow } from '~/.server/routes/helpers/protected-application-route-helpers';
+import { clearProtectedApplicationState, saveProtectedApplicationState, validateApplicationFlow } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { withActionAppError } from '~/.server/utils/action-app-error';
 import { getFixedT } from '~/.server/utils/locale-utils';
 import { transformFlattenedError } from '~/.server/utils/zod-utils';
@@ -71,7 +71,6 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
       applicantName: `${state.applicantInformation.firstName} ${state.applicantInformation.lastName}`,
       children,
     },
-    shouldSkipMaritalStatusStep: shouldSkipMaritalStatus(state),
     meta,
     payload,
   };
@@ -119,7 +118,7 @@ export const action = withActionAppError(async ({ context, params, request, url 
 });
 
 export default function ProtectedRenewalFamilySubmit({ loaderData, params }: Route.ComponentProps) {
-  const { state, payload, shouldSkipMaritalStatusStep } = loaderData;
+  const { state, payload } = loaderData;
   const { t } = useTranslation('protectedApplicationRenewalFamily');
 
   const fetcher = useFetcher<typeof action>();
@@ -133,7 +132,7 @@ export default function ProtectedRenewalFamilySubmit({ loaderData, params }: Rou
     <>
       <AppPageTitle>{t(($) => $.submit.pageHeading)}</AppPageTitle>
       <ErrorSummaryProvider actionData={fetcher.data}>
-        <ProgressStepper activeStep="submit" excludeMaritalStatus={shouldSkipMaritalStatusStep} className="mb-8" />
+        <ProgressStepper activeStep="submit" className="mb-8" />
         <div className="max-w-prose space-y-8">
           <AppErrorAlert actionData={fetcher.data} isSubmitting={isSubmitting} />
           <ErrorSummary />

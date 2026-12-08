@@ -7,7 +7,6 @@ import {
   getAgeCategoryFromDateString,
   getAgeCategoryReferenceDate,
   getAllowedTypeOfApplication,
-  getEligibilityStatus,
   isChildClientNumberValid,
   isChildOrYouth,
   isEmailAddressRequired,
@@ -119,56 +118,6 @@ describe('base-application-route-helpers', () => {
       expect(isChildOrYouth('2009-08-01', { taxYear: '2025' })).toBe(true);
       // born 2008-07-31 → 18 years old by 2026-08-01 → adults → false
       expect(isChildOrYouth('2008-07-31', { taxYear: '2025' })).toBe(false);
-    });
-  });
-
-  describe('getEligibilityStatus', () => {
-    it('returns "eligible" when applicant has no private dental insurance and privateDentalInsuranceOnRecord is false', () => {
-      const result = getEligibilityStatus({
-        hasPrivateDentalInsurance: false,
-        privateDentalInsuranceOnRecord: false,
-      });
-      expect(result).toBe('eligible');
-    });
-
-    it('returns "eligible" when applicant has no private dental insurance and privateDentalInsuranceOnRecord is undefined', () => {
-      const result = getEligibilityStatus({
-        hasPrivateDentalInsurance: false,
-        privateDentalInsuranceOnRecord: undefined,
-      });
-      expect(result).toBe('eligible');
-    });
-
-    it('returns "eligible-proof" when applicant has no private dental insurance but privateDentalInsuranceOnRecord is true', () => {
-      const result = getEligibilityStatus({
-        hasPrivateDentalInsurance: false,
-        privateDentalInsuranceOnRecord: true,
-      });
-      expect(result).toBe('eligible-proof');
-    });
-
-    it('returns "ineligible" when applicant has private dental insurance and privateDentalInsuranceOnRecord is false', () => {
-      const result = getEligibilityStatus({
-        hasPrivateDentalInsurance: true,
-        privateDentalInsuranceOnRecord: false,
-      });
-      expect(result).toBe('ineligible');
-    });
-
-    it('returns "ineligible" when applicant has private dental insurance and privateDentalInsuranceOnRecord is true', () => {
-      const result = getEligibilityStatus({
-        hasPrivateDentalInsurance: true,
-        privateDentalInsuranceOnRecord: true,
-      });
-      expect(result).toBe('ineligible');
-    });
-
-    it('returns "ineligible" when applicant has private dental insurance and privateDentalInsuranceOnRecord is undefined', () => {
-      const result = getEligibilityStatus({
-        hasPrivateDentalInsurance: true,
-        privateDentalInsuranceOnRecord: undefined,
-      });
-      expect(result).toBe('ineligible');
     });
   });
 

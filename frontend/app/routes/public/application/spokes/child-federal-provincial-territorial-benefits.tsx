@@ -50,7 +50,7 @@ export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => {
 export async function loader({ context, params, url }: Route.LoaderArgs) {
   const { appContainer } = context.get(appContext);
   const state = await getPublicApplicationState({ params });
-  validateApplicationFlow(state, params, ['full-children', 'full-family', 'simplified-children', 'simplified-family']);
+  validateApplicationFlow(state, params, ['full-children', 'full-family']);
   const childState = await getSingleChildState({ params });
 
   const { CANADA_COUNTRY_ID } = appContainer.get(TYPES.ClientConfig);
@@ -91,13 +91,13 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
     provincialTerritorialSocialPrograms,
     regions,
     childName,
-    applicationFlow: `${state.inputModel}-${state.typeOfApplication}` as const,
+    applicationFlow: `full-${state.typeOfApplication}` as const,
   };
 }
 
 export async function action({ params, request, url }: Route.ActionArgs) {
   const state = await getPublicApplicationState({ params });
-  validateApplicationFlow(state, params, ['full-children', 'full-family', 'simplified-children', 'simplified-family']);
+  validateApplicationFlow(state, params, ['full-children', 'full-family']);
 
   const formData = await request.formData();
 
@@ -209,7 +209,7 @@ export async function action({ params, request, url }: Route.ActionArgs) {
     },
   });
 
-  return redirect(getPathById(`public/application/$id/${state.inputModel}-${state.typeOfApplication}/childrens-application`, params));
+  return redirect(getPathById(`public/application/$id/full-${state.typeOfApplication}/childrens-application`, params));
 }
 
 export default function SpokeChildAccessToDentalDentalBenefits({ loaderData, params }: Route.ComponentProps) {

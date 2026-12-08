@@ -4,9 +4,6 @@ import applicationEn from '~/.server/locales/en/application';
 import applicationFullAdultEn from '~/.server/locales/en/application-full-adult';
 import applicationFullChildEn from '~/.server/locales/en/application-full-child';
 import applicationFullFamilyEn from '~/.server/locales/en/application-full-family';
-import applicationSimplifiedAdultEn from '~/.server/locales/en/application-simplified-adult';
-import applicationSimplifiedChildEn from '~/.server/locales/en/application-simplified-child';
-import applicationSimplifiedFamilyEn from '~/.server/locales/en/application-simplified-family';
 import applicationSpokesEn from '~/.server/locales/en/application-spokes';
 import commonEn from '~/.server/locales/en/common';
 import dataUnavailableEn from '~/.server/locales/en/data-unavailable';
@@ -29,9 +26,6 @@ import applicationFr from '~/.server/locales/fr/application';
 import applicationFullAdultFr from '~/.server/locales/fr/application-full-adult';
 import applicationFullChildFr from '~/.server/locales/fr/application-full-child';
 import applicationFullFamilyFr from '~/.server/locales/fr/application-full-family';
-import applicationSimplifiedAdultFr from '~/.server/locales/fr/application-simplified-adult';
-import applicationSimplifiedChildFr from '~/.server/locales/fr/application-simplified-child';
-import applicationSimplifiedFamilyFr from '~/.server/locales/fr/application-simplified-family';
 import applicationSpokesFr from '~/.server/locales/fr/application-spokes';
 import commonFr from '~/.server/locales/fr/common';
 import dataUnavailableFr from '~/.server/locales/fr/data-unavailable';
@@ -57,9 +51,6 @@ const i18nResourcesEn = {
   applicationFullAdult: applicationFullAdultEn,
   applicationFullChild: applicationFullChildEn,
   applicationFullFamily: applicationFullFamilyEn,
-  applicationSimplifiedAdult: applicationSimplifiedAdultEn,
-  applicationSimplifiedChild: applicationSimplifiedChildEn,
-  applicationSimplifiedFamily: applicationSimplifiedFamilyEn,
   common: commonEn,
   dataUnavailable: dataUnavailableEn,
   documents: documentsEn,
@@ -84,9 +75,6 @@ const i18nResourcesFr = {
   applicationFullAdult: applicationFullAdultFr,
   applicationFullChild: applicationFullChildFr,
   applicationFullFamily: applicationFullFamilyFr,
-  applicationSimplifiedAdult: applicationSimplifiedAdultFr,
-  applicationSimplifiedChild: applicationSimplifiedChildFr,
-  applicationSimplifiedFamily: applicationSimplifiedFamilyFr,
   applicationSpokes: applicationSpokesFr,
   common: commonFr,
   dataUnavailable: dataUnavailableFr,

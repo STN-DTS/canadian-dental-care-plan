@@ -1,5 +1,3 @@
-import { redirect } from 'react-router';
-
 import { faCirclePlus, faPenToSquare } from '@fortawesome/free-solid-svg-icons';
 import { useTranslation } from 'react-i18next';
 
@@ -7,7 +5,7 @@ import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { loadProtectedApplicationRenewalFamilyState } from '~/.server/routes/helpers/protected-application-renewal-family-route-helpers';
 import { isMaritalStatusSectionCompleted } from '~/.server/routes/helpers/protected-application-renewal-section-checks';
-import { shouldSkipMaritalStatus, validateApplicationFlow } from '~/.server/routes/helpers/protected-application-route-helpers';
+import { validateApplicationFlow } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { AppPageTitle } from '~/components/app-page-title';
 import { ButtonLink } from '~/components/buttons';
@@ -19,7 +17,6 @@ import { useSectionsStatus } from '~/hooks';
 import { pageIds } from '~/page-ids';
 import { ProgressStepper } from '~/routes/protected/application/renewal-family/progress-stepper';
 import { mergeMeta } from '~/utils/meta-utils';
-import { getPathById } from '~/utils/route-utils';
 import type { RouteHandleData } from '~/utils/route-utils';
 import { getTitleMetaTags } from '~/utils/seo-utils';
 import { formatSin } from '~/utils/sin-utils';
@@ -37,10 +34,6 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
 
   const state = await loadProtectedApplicationRenewalFamilyState({ params, requestUrl: url });
   validateApplicationFlow(state, params, ['renewal-family']);
-
-  if (shouldSkipMaritalStatus(state)) {
-    throw redirect(getPathById('protected/application/$id/renewal-family/contact-information', params));
-  }
 
   const t = await getFixedT(url, ['protectedApplicationRenewalFamily', 'gcweb']);
   const meta = {

@@ -70,35 +70,14 @@ describe('isPersonalInformationSectionCompleted', () => {
     vi.useFakeTimers({ now: Temporal.Instant.from('2026-03-04T00:00:00Z') });
   });
 
-  it('should return false when inputModel is undefined', () => {
-    expect(
-      isPersonalInformationSectionCompleted({
-        context: 'intake',
-        applicationYear: APPLICATION_YEAR,
-        inputModel: undefined,
-        applicantInformation: {
-          dateOfBirth: '1990-01-01',
-          firstName: 'John',
-          lastName: 'Doe',
-          socialInsuranceNumber: '123456789',
-        },
-      }),
-    ).toBe(false);
-  });
-
   it('should return false when applicantInformation is undefined', () => {
     expect(
       isPersonalInformationSectionCompleted({
         context: 'intake',
         applicationYear: APPLICATION_YEAR,
-        inputModel: 'full',
         applicantInformation: undefined,
       }),
     ).toBe(false);
-  });
-
-  it('should return false when both are undefined', () => {
-    expect(isPersonalInformationSectionCompleted({ context: 'intake', applicationYear: APPLICATION_YEAR })).toBe(false);
   });
 
   it('should return false when ageCategory is children', () => {
@@ -107,7 +86,6 @@ describe('isPersonalInformationSectionCompleted', () => {
       isPersonalInformationSectionCompleted({
         context: 'intake',
         applicationYear: APPLICATION_YEAR,
-        inputModel: 'full',
         applicantInformation: {
           dateOfBirth: '2012-01-01',
           firstName: 'John',
@@ -124,7 +102,6 @@ describe('isPersonalInformationSectionCompleted', () => {
       isPersonalInformationSectionCompleted({
         context: 'intake',
         applicationYear: APPLICATION_YEAR,
-        inputModel: 'full',
         applicantInformation: {
           dateOfBirth: '2009-01-01',
           firstName: 'John',
@@ -142,7 +119,6 @@ describe('isPersonalInformationSectionCompleted', () => {
       isPersonalInformationSectionCompleted({
         context: 'intake',
         applicationYear: APPLICATION_YEAR,
-        inputModel: 'full',
         applicantInformation: {
           dateOfBirth: '2009-01-01',
           firstName: 'John',
@@ -160,7 +136,6 @@ describe('isPersonalInformationSectionCompleted', () => {
       isPersonalInformationSectionCompleted({
         context: 'intake',
         applicationYear: APPLICATION_YEAR,
-        inputModel: 'full',
         applicantInformation: {
           dateOfBirth: '2009-01-01',
           firstName: 'John',
@@ -178,7 +153,6 @@ describe('isPersonalInformationSectionCompleted', () => {
       isPersonalInformationSectionCompleted({
         context: 'intake',
         applicationYear: APPLICATION_YEAR,
-        inputModel: 'full',
         applicantInformation: {
           dateOfBirth: '1990-01-01',
           firstName: 'John',
@@ -195,7 +169,6 @@ describe('isPersonalInformationSectionCompleted', () => {
       isPersonalInformationSectionCompleted({
         context: 'intake',
         applicationYear: APPLICATION_YEAR,
-        inputModel: 'full',
         applicantInformation: {
           dateOfBirth: '1950-01-01',
           firstName: 'John',

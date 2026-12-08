@@ -54,8 +54,8 @@ export function getTypeOfApplicationSectionCompletionResult(
  * Checks if the personal information section is completed.
  * For youth applicants, livingIndependently must also be completed.
  */
-export function isPersonalInformationSectionCompleted(state: Pick<PublicApplicationState, 'context' | 'inputModel' | 'applicantInformation' | 'livingIndependently' | 'applicationYear'>): boolean {
-  if (state.inputModel === undefined || state.applicantInformation === undefined) {
+export function isPersonalInformationSectionCompleted(state: Pick<PublicApplicationState, 'context' | 'applicantInformation' | 'livingIndependently' | 'applicationYear'>): boolean {
+  if (state.applicantInformation === undefined) {
     return false;
   }
 

@@ -11,7 +11,7 @@ import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { loadProtectedApplicationRenewalAdultState } from '~/.server/routes/helpers/protected-application-renewal-adult-route-helpers';
 import { isDentalBenefitsSectionCompleted, isDentalInsuranceSectionCompleted } from '~/.server/routes/helpers/protected-application-renewal-section-checks';
-import { saveProtectedApplicationState, shouldSkipMaritalStatus, validateApplicationFlow } from '~/.server/routes/helpers/protected-application-route-helpers';
+import { saveProtectedApplicationState, validateApplicationFlow } from '~/.server/routes/helpers/protected-application-route-helpers';
 import type { ProtectedApplicationDentalFederalBenefitsState, ProtectedApplicationDentalProvincialTerritorialBenefitsState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { AppPageTitle } from '~/components/app-page-title';
@@ -112,7 +112,6 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
       dentalInsurance: state.dentalInsurance?.hasDentalInsurance,
       dentalBenefits: currentDentalBenefits,
     },
-    shouldSkipMaritalStatusStep: shouldSkipMaritalStatus(state),
     clientApplication: {
       dentalBenefits: clientDentalBenefits,
     },
@@ -142,7 +141,7 @@ export async function action({ params, request, url }: Route.ActionArgs) {
 }
 
 export default function ProtectedRenewAdultDentalInsurance({ loaderData, params }: Route.ComponentProps) {
-  const { sections, shouldSkipMaritalStatusStep } = loaderData;
+  const { sections } = loaderData;
   const { t } = useTranslation(['protectedApplicationRenewalAdult', 'protectedApplication']);
 
   const { completedSectionsLabel, allSectionsCompleted } = useSectionsStatus(sections);
@@ -154,7 +153,7 @@ export default function ProtectedRenewAdultDentalInsurance({ loaderData, params 
       <AppPageTitle>{t(($) => $.dentalInsurance.pageHeading)}</AppPageTitle>
       <fetcher.Form method="post" noValidate>
         <CsrfTokenInput />
-        <ProgressStepper activeStep="dentalInsurance" excludeMaritalStatus={shouldSkipMaritalStatusStep} className="mb-8" />
+        <ProgressStepper activeStep="dentalInsurance" className="mb-8" />
         <div className="max-w-prose space-y-8">
           <div className="space-y-4">
             <p>{t(($) => $.completeAllSections, { ns: 'protectedApplication' })}</p>

@@ -117,7 +117,6 @@ const ns = {
   },
   confirm: {
     pageTitle: "Application successfully submitted",
-    yourEligibility: "Your eligibility",
     appCodeIs: "Your application code is:",
     makeNote: "Save this code, you'll need it to check the status of your application.",
     printCopyImportant: "It's important to print or save a copy of your application.",
@@ -125,13 +124,9 @@ const ns = {
     printUnavailable: "Printing is not available at this time. Please take note of your application code and review the information you submitted before leaving this page, as it will no longer be accessible.",
     fullWhatsNext: "You will receive a letter confirming eligibility",
     fullBeginProcess: "We have received your application. You will be sent a letter within 30 calendar days to let you know if you are eligible for the plan.",
-    simplifiedWhatsNext: "Confirm your eligibility and coverage level",
-    simplifiedBeginProcess:
-      "Always confirm your eligibility and coverage level prior to receiving care. You can confirm this information by using the <cdcpLink>Status Checker</cdcpLink> or signing in to your <mscaLinkAccount>My Service Canada Account (MSCA)</mscaLinkAccount>.",
     checkStatus: "Check the status of your application",
     cdcpChecker: "You can use the <cdcpLink>Canadian Dental Care Plan Status Checker</cdcpLink> or call 1\u2011833\u2011537\u20114342 to track the progress of your application.",
     useCode: "You will need your application code or member ID.",
-    mscaLinkAccount: "https://www.canada.ca/en/employment-social-development/services/my-account.html",
     mscaLinkChecker: "https://www.canada.ca/en/services/benefits/dental/dental-care-plan/apply.html#status",
     howInsurance: "How do I use my Canadian Dental Care Plan benefits",
     eligibleText:

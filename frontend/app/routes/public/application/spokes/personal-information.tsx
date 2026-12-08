@@ -8,7 +8,7 @@ import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import type { ClientApplicationRenewalEligibleDto } from '~/.server/domain/dtos';
 import { isSinReserved } from '~/.server/routes/helpers/base-application-route-helpers';
-import type { PublicApplicationApplicantInformationState, PublicApplicationInputModelState } from '~/.server/routes/helpers/public-application-route-helpers';
+import type { PublicApplicationApplicantInformationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import { getContextualAgeCategoryFromDate, getPublicApplicationState, getPublicChildrenSins, getPublicPartnerSin, savePublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { transformFlattenedError } from '~/.server/utils/zod-utils';
@@ -189,8 +189,6 @@ export async function action({ context, params, request, url }: Route.ActionArgs
     return data({ errors: transformFlattenedError(z.flattenError(parsedDataResult.error)) }, { status: 400 });
   }
 
-  // Determine input model based on context and data. 'intake' applications always use 'full' model
-  let inputModel: PublicApplicationInputModelState = 'full';
   let clientApplication: ClientApplicationRenewalEligibleDto | undefined;
 
   // For renewal applications, use the provided member ID, first name, last name, date of birth and SIN to check if the
@@ -228,13 +226,11 @@ export async function action({ context, params, request, url }: Route.ActionArgs
     }
 
     clientApplication = clientApplicationRenewalEligibilityResult.clientApplication;
-    inputModel = clientApplication.inputModel;
   }
 
   await savePublicApplicationState({
     params,
     state: {
-      inputModel,
       clientApplication,
       applicantInformation: {
         memberId: parsedDataResult.data.memberId,

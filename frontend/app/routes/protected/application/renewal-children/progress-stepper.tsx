@@ -5,11 +5,11 @@ import { useTranslation } from 'react-i18next';
 
 import { ProgressStepper as ReusableProgressStepper } from '~/components/progress-stepper';
 
-const applicationSimplifiedChildrenSteps = ['parentOrGuardian', 'childrensApplication', 'submit'] as const;
-type ApplicationSimplifiedChildrenSteps = (typeof applicationSimplifiedChildrenSteps)[number];
+const applicationRenewalChildrenSteps = ['parentOrGuardian', 'childrensApplication', 'submit'] as const;
+type ApplicationRenewalChildrenSteps = (typeof applicationRenewalChildrenSteps)[number];
 
 type ProgressStepperProps = OmitStrict<ComponentProps<typeof ReusableProgressStepper>, 'activeStep' | 'steps'> & {
-  activeStep: ApplicationSimplifiedChildrenSteps;
+  activeStep: ApplicationRenewalChildrenSteps;
 };
 
 export function ProgressStepper({ activeStep, ...props }: ProgressStepperProps): JSX.Element {
@@ -17,7 +17,7 @@ export function ProgressStepper({ activeStep, ...props }: ProgressStepperProps):
 
   const steps = useMemo(
     function () {
-      return applicationSimplifiedChildrenSteps.map((step) => ({
+      return applicationRenewalChildrenSteps.map((step) => ({
         id: step,
         label: t(($) => $.progressStepper[step]),
       }));

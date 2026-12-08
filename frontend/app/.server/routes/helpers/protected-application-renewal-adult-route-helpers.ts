@@ -5,7 +5,7 @@ import { ATTR_URL_PATH } from '@opentelemetry/semantic-conventions';
 
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_APPLICATION_ID, ATTR_CDCP_REDIRECT_TARGET } from '~/.server/logging/log-attributes';
-import { getAllowedTypeOfApplication } from '~/.server/routes/helpers/base-application-route-helpers';
+import { getAllowedTypeOfApplication, maritalStatusHasPartner } from '~/.server/routes/helpers/base-application-route-helpers';
 import type { ApplicationStateParams, ProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getContextualAgeCategoryFromDate, getProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getPathById } from '~/utils/route-utils';
@@ -141,6 +141,18 @@ export function validateProtectedRenewAdultStateForReview({ params, state }: Val
 
   if (ageCategory === 'youth' && livingIndependently !== true) {
     throw redirect(getPathById('protected/application/$id/renew', params));
+  }
+
+  if (maritalStatus === undefined) {
+    throw redirect(getPathById('protected/application/$id/renewal-adult/marital-status', params));
+  }
+
+  if (maritalStatusHasPartner(maritalStatus) && !partnerInformation) {
+    throw redirect(getPathById('protected/application/$id/renewal-adult/marital-status', params));
+  }
+
+  if (!maritalStatusHasPartner(maritalStatus) && partnerInformation) {
+    throw redirect(getPathById('protected/application/$id/renewal-adult/marital-status', params));
   }
 
   if (phoneNumber === undefined) {

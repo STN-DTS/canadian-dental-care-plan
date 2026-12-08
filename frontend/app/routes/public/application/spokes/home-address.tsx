@@ -45,10 +45,6 @@ function getRouteFromApplicationFlow(applicationFlow: ApplicationFlow) {
       return `public/application/$id/${applicationFlow}/parent-or-guardian`;
     }
 
-    case 'simplified-children': {
-      return `public/application/$id/${applicationFlow}/parent-or-guardian`;
-    }
-
     default: {
       return `public/application/$id/${applicationFlow}/contact-information`;
     }
@@ -64,7 +60,7 @@ export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMe
 export async function loader({ context, params, url }: Route.LoaderArgs) {
   const { appContainer } = context.get(appContext);
   const state = await getPublicApplicationState({ params });
-  validateApplicationFlow(state, params, ['simplified-adult', 'full-adult', 'full-children', 'full-family', 'simplified-family', 'simplified-children']);
+  validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family']);
 
   const t = await getFixedT(url, ['applicationSpokes', 'gcweb']);
   const locale = getLocale(url);
@@ -93,7 +89,7 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
 export async function action({ context, params, request, url }: Route.ActionArgs) {
   const { appContainer } = context.get(appContext);
   const state = await getPublicApplicationState({ params });
-  validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family', 'simplified-adult', 'simplified-family', 'simplified-children']);
+  validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family']);
 
   const formData = await request.formData();
   const formAction = z.enum(FORM_ACTION).parse(formData.get('_action'));
@@ -106,7 +102,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
   const homeAddressValidator = await appContainer.get(TYPES.HomeAddressValidatorFactory).createHomeAddressValidator(locale);
 
-  const applicationFlow: ApplicationFlow = `${state.inputModel}-${state.typeOfApplication}`;
+  const applicationFlow: ApplicationFlow = `full-${state.typeOfApplication}`;
 
   const parsedDataResult = await homeAddressValidator.validateHomeAddress({
     address: formData.get('address')?.toString(),

@@ -68,7 +68,6 @@ const ns = {
     nextBtn: "Accès à une assurance dentaire",
     prevBtn: {
       maritalStatus: "Votre état civil",
-      renew: "Renouveler vos prestations du Régime canadien de soins dentaires",
     },
     altPhoneNumber: "Autre numéro de téléphone",
     updatePhoneNumberHelp: "Souhaitez-vous mettre à jour votre numéro de téléphone?",
@@ -117,7 +116,6 @@ const ns = {
   },
   confirm: {
     pageTitle: "Demande soumise avec succès",
-    yourEligibility: "Votre admissibilité",
     appCodeIs: "Votre code de demande est\u00A0:",
     makeNote: "Prenez ce code en note, car vous en aurez besoin pour vérifier l'état de votre demande.",
     printCopyImportant: "Il est important d'imprimer ou de sauvegarder une copie de votre demande.",
@@ -125,13 +123,9 @@ const ns = {
     printUnavailable: "L'impression n'est pas disponible pour le moment. Veuillez prendre note de votre code de confirmation et vérifier les renseignements que vous avez soumis avant de quitter cette page, car ils ne seront plus accessibles.",
     fullWhatsNext: "Vous recevrez une lettre confirmant votre admissibilité",
     fullBeginProcess: "Nous avons reçu votre demande. Une lettre vous sera envoyée dans les 30 jours civils pour vous informer de votre admissibilité au régime.",
-    simplifiedWhatsNext: "Confirmez votre admissibilité et votre niveau de couverture",
-    simplifiedBeginProcess:
-      "Vérifiez toujours votre admissibilité et votre niveau de couverture avant de recevoir des soins. Vous pouvez confirmer ces renseignements en utilisant le <cdcpLink>Vérificateur de l'état</cdcpLink> ou en vous connectant à <mscaLinkAccount>Mon dossier Service Canada (MDSC)</mscaLinkAccount>.",
     checkStatus: "Consulter l'état de votre demande",
     cdcpChecker: "Vous pouvez consulter le <cdcpLink>Vérificateur de l'état d'une demande du Régime canadien de soins dentaires</cdcpLink> ou composer le 1\u2011833\u2011537\u20114342 pour suivre l'état de votre demande.",
     useCode: "Vous aurez besoin de votre code de demande ou de votre numéro d'identification du membre.",
-    mscaLinkAccount: "https://www.canada.ca/fr/emploi-developpement-social/services/mon-dossier.html",
     mscaLinkChecker: "https://www.canada.ca/fr/services/prestations/dentaire/regime-soins-dentaires/demande.html#etat",
     howInsurance: "Comment utiliser le Régime canadien de soins dentaires",
     eligibleText:

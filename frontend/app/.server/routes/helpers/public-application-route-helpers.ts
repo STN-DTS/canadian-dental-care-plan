@@ -42,8 +42,6 @@ import { getPathById } from '~/utils/route-utils';
 
 export type PublicApplicationStateSessionKey = `public-application-flow-${string}`;
 
-export type PublicApplicationInputModelState = 'full' | 'simplified';
-
 export type PublicApplicationState = ReadonlyDeep<{
   /**
    * The unique identifier for the public application.
@@ -51,7 +49,6 @@ export type PublicApplicationState = ReadonlyDeep<{
   id: string;
   channelCode: ExtractStrict<BaseApplicationChannelCodeState, 'public'>;
   context: BaseApplicationContextState;
-  inputModel?: PublicApplicationInputModelState;
   lastUpdatedOn: string;
   applicantInformation?: BaseApplicationApplicantInformationState;
   applicationYear: BaseApplicationYearState;
@@ -255,61 +252,59 @@ export function getChildrenState<TState extends Pick<PublicApplicationState, 'ch
 }
 
 /**
- * Extracts the input model and type of application from a combined string.
+ * Extracts the type of application from a flow key.
  *
- * @template S - A string in the format `${InputModelState}-${TypeOfApplicationState}`
+ * @template S - A string in the format `full-${TypeOfApplicationState}`
  *
- * @returns An object containing `inputModel` and `typeOfApplication` if the input string is valid; otherwise, `never`.
+ * @returns An object containing `typeOfApplication` if the input string is valid; otherwise, `never`.
  *
  * @example
  * ```typescript
  * type Result = ExtractStateFromApplicationFlow<'full-adult'>;
- * // Result is { inputModel: 'full'; typeOfApplication: 'adult' }
+ * // Result is { typeOfApplication: 'adult' }
  * ```
  */
-type ExtractStateFromApplicationFlow<S extends string> = S extends `${infer I}-${infer T}` //
-  ? I extends PublicApplicationInputModelState
-    ? T extends PublicApplicationTypeOfApplicationState
-      ? { readonly inputModel: I; readonly typeOfApplication: T }
-      : never
+type ExtractStateFromApplicationFlow<S extends string> = S extends `full-${infer T}` //
+  ? T extends PublicApplicationTypeOfApplicationState
+    ? { readonly typeOfApplication: T }
     : never
   : never;
 
 /**
  * Validates the application flow based on the provided state and allowed flows.
  *
- * @template TAllowedFlows - A readonly array of allowed flow combinations in the format `${InputModelState}-${TypeOfApplicationState}`.
+ * @template TAllowedFlows - A readonly array of allowed flows in the format `full-${TypeOfApplicationState}`.
  *
  * @param state - The current public application state to validate.
  * @param params - The route parameters used for redirection if validation fails.
- * @param allowedFlows - An array of allowed flow combinations.
+ * @param allowedFlows - An array of allowed flows.
  *
- * @throws {RedirectDocument} If the input model or flow is not defined, or if the combination is not allowed.
+ * @throws {RedirectDocument} If the applicant information or type of application is not defined, or if the flow is not allowed.
  *
  * @example
  * ```typescript
- * validateApplicationFlow(state, params, ['full-adult', 'simplified-children']);
+ * validateApplicationFlow(state, params, ['full-adult', 'full-children']);
  * ```
  */
-export function validateApplicationFlow<
-  TState extends Pick<PublicApplicationState, 'inputModel' | 'typeOfApplication' | 'clientApplication' | 'id'>,
-  TAllowedFlows extends ReadonlyArray<`${PublicApplicationInputModelState}-${PublicApplicationTypeOfApplicationState}`>,
->(state: TState, params: Params, allowedFlows: TAllowedFlows): asserts state is OmitStrict<TState, 'inputModel' | 'typeOfApplication'> & ExtractStateFromApplicationFlow<TAllowedFlows[number]> {
+export function validateApplicationFlow<TState extends Pick<PublicApplicationState, 'applicantInformation' | 'typeOfApplication' | 'id'>, TAllowedFlows extends ReadonlyArray<`full-${PublicApplicationTypeOfApplicationState}`>>(
+  state: TState,
+  params: Params,
+  allowedFlows: TAllowedFlows,
+): asserts state is OmitStrict<TState, 'typeOfApplication'> & ExtractStateFromApplicationFlow<TAllowedFlows[number]> {
   const log = createLogger('public-application-route-helpers/validateApplicationFlow');
 
-  const inputModel = state.inputModel;
   const type = state.typeOfApplication;
 
-  if (!inputModel || !type) {
+  if (!state.applicantInformation || !type) {
     const redirectUrl = getInitialApplicationFlowUrl('entry', params);
-    log.debug('Input model or application type missing; redirecting to application entry', {
+    log.debug('Applicant information or application type missing; redirecting to application entry', {
       [ATTR_URL_PATH]: redirectUrl,
       [ATTR_CDCP_APPLICATION_ID]: state.id,
     });
     throw redirectDocument(redirectUrl);
   }
 
-  const flowKey = `${inputModel}-${type}` as const;
+  const flowKey = `full-${type}` as const;
 
   if (!allowedFlows.includes(flowKey)) {
     const redirectUrl = getInitialApplicationFlowUrl(flowKey, params);
@@ -321,26 +316,16 @@ export function validateApplicationFlow<
     });
     throw redirectDocument(redirectUrl);
   }
-
-  if (inputModel === 'simplified' && state.clientApplication === undefined) {
-    const redirectUrl = getInitialApplicationFlowUrl('entry', params);
-    log.debug('Simplified application has no client application; redirecting to application entry', {
-      [ATTR_URL_PATH]: redirectUrl,
-      [ATTR_CDCP_APPLICATION_ID]: state.id,
-    });
-    throw redirectDocument(redirectUrl);
-  }
 }
 
-export type ApplicationFlow = 'entry' | `${PublicApplicationInputModelState}-${PublicApplicationTypeOfApplicationState}`;
+export type ApplicationFlow = 'entry' | `full-${PublicApplicationTypeOfApplicationState}`;
 
 /**
- * Determines the initial URL path based on the input model and type of application.
+ * Determines the initial URL path based on the type of application.
  *
- * @param applicationFlow - Either 'entry' for initial entry point, or a combination of input model
- *                      and type of application in the format `${TypeOfApplicationState}-${TypeOfApplicationState}`
+ * @param applicationFlow - Either 'entry' for initial entry point, or a flow in the format `full-${TypeOfApplicationState}`
  * @param params - Route parameters used to generate the path, typically containing an application ID
- * @returns The URL path string for the corresponding input model and application type
+ * @returns The URL path string for the corresponding application type
  * @throws {Error} When an unknown applicationFlow value is provided
  */
 export function getInitialApplicationFlowUrl(applicationFlow: ApplicationFlow, params: Params) {
@@ -362,22 +347,6 @@ export function getInitialApplicationFlowUrl(applicationFlow: ApplicationFlow, p
     }
 
     case 'full-delegate': {
-      return getPathById('public/application/$id/application-delegate', params);
-    }
-
-    case 'simplified-adult': {
-      return getPathById('public/application/$id/simplified-adult/contact-information', params);
-    }
-
-    case 'simplified-children': {
-      return getPathById('public/application/$id/simplified-children/parent-or-guardian', params);
-    }
-
-    case 'simplified-family': {
-      return getPathById('public/application/$id/simplified-family/contact-information', params);
-    }
-
-    case 'simplified-delegate': {
       return getPathById('public/application/$id/application-delegate', params);
     }
 

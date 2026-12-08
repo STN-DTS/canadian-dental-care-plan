@@ -7,10 +7,8 @@ import type { ClientApplicationDtoMapper } from '~/.server/domain/mappers';
 import { DefaultClientApplicationRenewalEligibilityDtoMapper } from '~/.server/domain/mappers/client-application-renewal-eligibility-dto-mapper';
 import type { ClientEligibilityService } from '~/.server/domain/services';
 import { isChildOrYouth } from '~/.server/routes/helpers/base-application-route-helpers';
-import { isValidCoverageCopayTierCode } from '~/.server/utils/coverage-utils';
 
 vi.mock(import('~/.server/routes/helpers/base-application-route-helpers'));
-vi.mock(import('~/.server/utils/coverage-utils'));
 
 const SERVER_CONFIG = {
   ELIGIBILITY_STATUS_CODE_ELIGIBLE: 'eligible',
@@ -55,7 +53,6 @@ function makeClientApplication(overrides: Partial<ClientApplicationDto> = {}): C
 function makeChild(clientNumber: string, dateOfBirth = '2015-01-01'): ClientChildDto {
   return {
     dentalBenefits: [],
-    privateDentalInsurance: false,
     information: {
       clientNumber,
       clientId: `id-${clientNumber}`,
@@ -139,7 +136,6 @@ describe('DefaultClientApplicationRenewalEligibilityDtoMapper', () => {
     mapper = new DefaultClientApplicationRenewalEligibilityDtoMapper(mockClientApplicationDtoMapper, mockClientEligibilityService, SERVER_CONFIG);
 
     vi.mocked(isChildOrYouth).mockReturnValue(true);
-    vi.mocked(isValidCoverageCopayTierCode).mockReturnValue(true);
   });
 
   afterEach(() => {
@@ -410,42 +406,6 @@ describe('DefaultClientApplicationRenewalEligibilityDtoMapper', () => {
           const result = await mapper.mapClientApplicationDtoToClientApplicationRenewalEligibilityDto(makeClientApplication(), APPLICATION_YEAR, 'New');
           assert(result.result === 'ELIGIBLE');
           expect(result.clientApplication.applicationCategoryCodeName).toBe('New');
-        });
-      });
-
-      describe('inputModel', () => {
-        it('returns simplified when the application has a valid coverage copay tier code', async () => {
-          mockClientEligibilityService.listClientEligibilitiesByClientNumbers.mockResolvedValue(new Map([['client-001', makeEligibility('client-001')]]));
-          const result = await mapper.mapClientApplicationDtoToClientApplicationRenewalEligibilityDto(makeClientApplication({ coverageCopayTierCode: 'tier-1' }), APPLICATION_YEAR);
-          assert(result.result === 'ELIGIBLE');
-          expect(result.clientApplication.inputModel).toBe('simplified');
-        });
-
-        it('returns simplified for a family application when the application has a valid coverage copay tier code', async () => {
-          mockClientEligibilityService.listClientEligibilitiesByClientNumbers.mockResolvedValue(
-            new Map([
-              ['client-001', makeEligibility('client-001')],
-              ['child-001', makeEligibility('child-001')],
-            ]),
-          );
-          const result = await mapper.mapClientApplicationDtoToClientApplicationRenewalEligibilityDto(makeClientApplication({ typeOfApplication: 'family', children: [makeChild('child-001')], coverageCopayTierCode: 'tier-1' }), APPLICATION_YEAR);
-          assert(result.result === 'ELIGIBLE');
-          expect(result.clientApplication.inputModel).toBe('simplified');
-        });
-
-        it('returns full when the application has no coverage copay tier code', async () => {
-          mockClientEligibilityService.listClientEligibilitiesByClientNumbers.mockResolvedValue(new Map([['client-001', makeEligibility('client-001')]]));
-          const result = await mapper.mapClientApplicationDtoToClientApplicationRenewalEligibilityDto(makeClientApplication(), APPLICATION_YEAR);
-          assert(result.result === 'ELIGIBLE');
-          expect(result.clientApplication.inputModel).toBe('full');
-        });
-
-        it('returns full when the application has an unrecognised coverage copay tier code', async () => {
-          vi.mocked(isValidCoverageCopayTierCode).mockReturnValue(false);
-          mockClientEligibilityService.listClientEligibilitiesByClientNumbers.mockResolvedValue(new Map([['client-001', makeEligibility('client-001')]]));
-          const result = await mapper.mapClientApplicationDtoToClientApplicationRenewalEligibilityDto(makeClientApplication({ coverageCopayTierCode: 'tier-unknown' }), APPLICATION_YEAR);
-          assert(result.result === 'ELIGIBLE');
-          expect(result.clientApplication.inputModel).toBe('full');
         });
       });
     });

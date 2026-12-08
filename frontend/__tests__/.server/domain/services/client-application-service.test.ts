@@ -214,7 +214,6 @@ describe('DefaultClientApplicationService', () => {
     dateOfBirth: '2000-01-01',
     dentalBenefits: ['ID-123456'],
     typeOfApplication: 'adult',
-    privateDentalInsurance: true,
   };
 
   describe('findClientApplicationBySin', () => {

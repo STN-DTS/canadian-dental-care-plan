@@ -11,7 +11,7 @@ import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { loadProtectedApplicationRenewalChildState } from '~/.server/routes/helpers/protected-application-renewal-child-route-helpers';
 import { isAddressSectionCompleted, isCommunicationPreferencesSectionCompleted, isEmailSectionCompleted, isMaritalStatusSectionCompleted, isPhoneNumberSectionCompleted } from '~/.server/routes/helpers/protected-application-renewal-section-checks';
-import { saveProtectedApplicationState, shouldSkipMaritalStatus, validateApplicationFlow } from '~/.server/routes/helpers/protected-application-route-helpers';
+import { saveProtectedApplicationState, validateApplicationFlow } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { Address } from '~/components/address';
 import { AppPageTitle } from '~/components/app-page-title';
@@ -60,7 +60,6 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   const provinceTerritoryStateService = appContainer.get(TYPES.ProvinceTerritoryStateService);
   const sunLifeCommunicationMethodService = appContainer.get(TYPES.SunLifeCommunicationMethodService);
   const gcCommunicationMethodService = appContainer.get(TYPES.GCCommunicationMethodService);
-  const shouldSkipMaritalStatusStep = shouldSkipMaritalStatus(state);
   const { COMMUNICATION_METHOD_SUNLIFE_EMAIL_ID, COMMUNICATION_METHOD_GC_DIGITAL_ID } = appContainer.get(TYPES.ServerConfig);
 
   return {
@@ -149,9 +148,8 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
           }
         : undefined,
     },
-    shouldSkipMaritalStatusStep,
     sections: {
-      ...(shouldSkipMaritalStatusStep ? {} : { maritalStatus: { completed: isMaritalStatusSectionCompleted(state) } }),
+      maritalStatus: { completed: isMaritalStatusSectionCompleted(state) },
       phoneNumber: { completed: isPhoneNumberSectionCompleted(state) },
       address: { completed: isAddressSectionCompleted(state) },
       communicationPreferences: { completed: isCommunicationPreferencesSectionCompleted(state) },
@@ -203,7 +201,7 @@ export async function action({ params, request, url }: Route.ActionArgs) {
 }
 
 export default function ProtectedRenewChildParentOrGuardian({ loaderData, params }: Route.ComponentProps) {
-  const { state, sections, shouldSkipMaritalStatusStep } = loaderData;
+  const { state, sections } = loaderData;
   const { t } = useTranslation(['protectedApplicationRenewalChild', 'protectedApplication']);
 
   const { completedSectionsLabel, allSectionsCompleted } = useSectionsStatus(sections);
@@ -223,46 +221,44 @@ export default function ProtectedRenewChildParentOrGuardian({ loaderData, params
             <p>{t(($) => $.confirmInformation, { ns: 'protectedApplication' })}</p>
           </div>
 
-          {!shouldSkipMaritalStatusStep && (
-            <Card>
-              <CardHeader>
-                <CardTitle asChild>
-                  <h2>{t(($) => $.parentOrGuardian.maritalStatus)}</h2>
-                </CardTitle>
-                <CardAction>{sections.maritalStatus?.completed && <StatusTag status="complete" />}</CardAction>
-              </CardHeader>
-              <CardContent>
-                {state.maritalStatus === undefined ? (
-                  <p>{t(($) => $.parentOrGuardian.selectYourStatus)}</p>
-                ) : (
-                  <DefinitionList layout="single-column">
-                    <DefinitionListItem term={t(($) => $.parentOrGuardian.maritalStatus)}>{state.maritalStatus.name}</DefinitionListItem>
-                    {state.partnerInformation && (
-                      <>
-                        <DefinitionListItem term={t(($) => $.parentOrGuardian.spouseSin)}>{formatSin(state.partnerInformation.socialInsuranceNumber)}</DefinitionListItem>
-                        <DefinitionListItem term={t(($) => $.parentOrGuardian.spouseYob)}>{state.partnerInformation.yearOfBirth}</DefinitionListItem>
-                        <DefinitionListItem term={t(($) => $.parentOrGuardian.consent)}>{t(($) => $.parentOrGuardian.consentYes)}</DefinitionListItem>
-                      </>
-                    )}
-                  </DefinitionList>
-                )}
-              </CardContent>
-              <CardFooter className="border-t bg-zinc-100">
-                <ButtonLink
-                  id="edit-marital-button"
-                  variant="link"
-                  className="p-0"
-                  routeId="protected/application/$id/marital-status"
-                  params={params}
-                  startIcon={sections.maritalStatus?.completed ? faPenToSquare : faCirclePlus}
-                  size="lg"
-                  data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Edit marital click"
-                >
-                  {state.maritalStatus === undefined ? t(($) => $.parentOrGuardian.addMaritalStatus) : t(($) => $.parentOrGuardian.editMaritalStatus)}
-                </ButtonLink>
-              </CardFooter>
-            </Card>
-          )}
+          <Card>
+            <CardHeader>
+              <CardTitle asChild>
+                <h2>{t(($) => $.parentOrGuardian.maritalStatus)}</h2>
+              </CardTitle>
+              <CardAction>{sections.maritalStatus.completed && <StatusTag status="complete" />}</CardAction>
+            </CardHeader>
+            <CardContent>
+              {state.maritalStatus === undefined ? (
+                <p>{t(($) => $.parentOrGuardian.selectYourStatus)}</p>
+              ) : (
+                <DefinitionList layout="single-column">
+                  <DefinitionListItem term={t(($) => $.parentOrGuardian.maritalStatus)}>{state.maritalStatus.name}</DefinitionListItem>
+                  {state.partnerInformation && (
+                    <>
+                      <DefinitionListItem term={t(($) => $.parentOrGuardian.spouseSin)}>{formatSin(state.partnerInformation.socialInsuranceNumber)}</DefinitionListItem>
+                      <DefinitionListItem term={t(($) => $.parentOrGuardian.spouseYob)}>{state.partnerInformation.yearOfBirth}</DefinitionListItem>
+                      <DefinitionListItem term={t(($) => $.parentOrGuardian.consent)}>{t(($) => $.parentOrGuardian.consentYes)}</DefinitionListItem>
+                    </>
+                  )}
+                </DefinitionList>
+              )}
+            </CardContent>
+            <CardFooter className="border-t bg-zinc-100">
+              <ButtonLink
+                id="edit-marital-button"
+                variant="link"
+                className="p-0"
+                routeId="protected/application/$id/marital-status"
+                params={params}
+                startIcon={sections.maritalStatus.completed ? faPenToSquare : faCirclePlus}
+                size="lg"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Edit marital click"
+              >
+                {state.maritalStatus === undefined ? t(($) => $.parentOrGuardian.addMaritalStatus) : t(($) => $.parentOrGuardian.editMaritalStatus)}
+              </ButtonLink>
+            </CardFooter>
+          </Card>
 
           <Card>
             <CardHeader>

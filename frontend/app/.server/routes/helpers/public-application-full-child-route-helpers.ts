@@ -26,7 +26,7 @@ export async function loadPublicApplicationFullChildState({ params, requestUrl }
   const { pathname } = requestUrl;
   const applicationState = await getPublicApplicationState({ params });
 
-  if (applicationState.inputModel !== 'full' || applicationState.typeOfApplication !== 'children') {
+  if (applicationState.typeOfApplication !== 'children') {
     throw redirect(getPathById('public/application/$id/type-application', params));
   }
 
@@ -92,7 +92,6 @@ export function validatePublicApplicationFullChildStateForReview({ params, state
     partnerInformation,
     submissionInfo,
     termsAndConditions,
-    inputModel,
     typeOfApplication,
     clientApplication,
     newOrReturningMember,
@@ -102,10 +101,6 @@ export function validatePublicApplicationFullChildStateForReview({ params, state
 
   if (termsAndConditions === undefined) {
     throw redirect(getPathById('public/application/$id/eligibility-requirements', params));
-  }
-
-  if (inputModel !== 'full') {
-    throw redirect(getPathById('public/application/$id/your-application', params));
   }
 
   if (typeOfApplication !== 'children') {
@@ -197,7 +192,6 @@ export function validatePublicApplicationFullChildStateForReview({ params, state
     partnerInformation,
     submissionInfo,
     termsAndConditions,
-    inputModel,
     typeOfApplication,
     clientApplication,
     newOrReturningMember,

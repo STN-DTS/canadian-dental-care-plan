@@ -24,7 +24,7 @@ export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMe
 
 export async function loader({ params, url }: Route.LoaderArgs) {
   const state = await getPublicApplicationState({ params });
-  validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family', 'simplified-adult', 'simplified-family']);
+  validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family']);
 
   const t = await getFixedT(url, ['applicationSpokes', 'gcweb']);
   const meta = {
@@ -35,7 +35,7 @@ export async function loader({ params, url }: Route.LoaderArgs) {
 
 export async function action({ params, url }: Route.ActionArgs) {
   const state = await getPublicApplicationState({ params });
-  validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family', 'simplified-adult', 'simplified-family']);
+  validateApplicationFlow(state, params, ['full-adult', 'full-children', 'full-family']);
 
   const t = await getFixedT(url, 'applicationSpokes');
 

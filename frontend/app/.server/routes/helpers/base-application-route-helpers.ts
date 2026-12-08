@@ -6,7 +6,6 @@ import type { DeclaredChange } from '~/.server/routes/helpers/declared-change-ty
 import { getCoveragePeriodFromTaxYear } from '~/.server/utils/coverage-utils';
 import { getEnv } from '~/.server/utils/env-utils';
 import { throwAppError } from '~/.server/utils/error-utils';
-import type { EligibilityType } from '~/components/eligibility';
 import { ErrorCodes } from '~/errors/error-codes';
 import { getAgeFromDateString } from '~/utils/date-utils';
 import { formatSin, isValidSin } from '~/utils/sin-utils';
@@ -280,41 +279,6 @@ export function isChildOrYouth(dateOfBirth: string, applicationYear: Pick<BaseAp
   const referenceDate = getAgeCategoryReferenceDate(applicationYear);
   const ageCategory = getAgeCategoryFromDateString(dateOfBirth, referenceDate.toString());
   return ageCategory === 'children' || ageCategory === 'youth';
-}
-
-interface GetEligibilityStatusArgs {
-  /**
-   * Indicates whether the applicant has private dental insurance.
-   */
-  hasPrivateDentalInsurance: boolean;
-
-  /**
-   * Indicates whether the applicant has private dental insurance on record.
-   */
-  privateDentalInsuranceOnRecord?: boolean;
-}
-
-/**
- * Determines the eligibility status based on private dental insurance and whether the applicant has private dental insurance on record.
- *
- * The eligibility status is determined as follows:
- * - 'eligible' if the applicant does not have private dental insurance and the private dental insurance on record is false or undefined.
- * - 'eligible-proof' if the applicant does not have private dental insurance but the private dental insurance on record is true,
- *   indicating that proof of eligibility may be required.
- * - 'ineligible' if the applicant has private dental insurance, regardless of the private dental insurance on record.
- *
- * @returns The eligibility status as 'eligible', 'eligible-proof', or 'ineligible'.
- */
-export function getEligibilityStatus({ hasPrivateDentalInsurance, privateDentalInsuranceOnRecord }: GetEligibilityStatusArgs): EligibilityType {
-  if (!hasPrivateDentalInsurance && !privateDentalInsuranceOnRecord) {
-    return 'eligible';
-  }
-
-  if (!hasPrivateDentalInsurance && privateDentalInsuranceOnRecord) {
-    return 'eligible-proof';
-  }
-
-  return 'ineligible';
 }
 
 /**

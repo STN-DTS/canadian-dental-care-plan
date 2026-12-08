@@ -72,25 +72,6 @@ const ns = {
     previous: "Previous",
     next: "Next",
   },
-  eligibility: {
-    eligible: {
-      title: "You are eligible",
-      description: "Continue to use your benefits but be aware of any changes in your coverage level.",
-      instructions: "You can confirm your coverage level on the invitation to renew letter sent by Service Canada. This letter can also be viewed in <mscaLink>My Service Canada Account (MSCA)</mscaLink>. No further communication will be sent.",
-    },
-    ineligible: {
-      title: "You are ineligible",
-      description: "We'll send you a letter to confirm this decision. The letter will include the date of your last day of coverage. Dental services after that date will not be covered or paid back.",
-    },
-    eligibleProof: {
-      title: "You are eligible - Proof may be required",
-      description:
-        "One or more of your 2025 T4 or T4A documents shows that you have access to private dental insurance, as of December 31, 2025. We may ask you to provide proof that you do not have access to private dental insurance or coverage. We'll contact you again if this is the case.",
-      continue: "If you do not have access to private dental insurance or coverage, continue to use your benefits but be aware of any changes in your coverage level.",
-      instructions: "You can confirm your coverage level on the invitation to renew letter sent by Service Canada. This letter can also be viewed in <mscaLink>My Service Canada Account (MSCA)</mscaLink>. No further communication will be sent.",
-    },
-    mscaLink: "https://www.canada.ca/en/employment-social-development/services/my-account.html",
-  },
   stepper: {
     status: {
       completed: "\u0020completed",

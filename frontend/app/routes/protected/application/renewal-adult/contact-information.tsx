@@ -11,7 +11,7 @@ import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { loadProtectedApplicationRenewalAdultState } from '~/.server/routes/helpers/protected-application-renewal-adult-route-helpers';
 import { isAddressSectionCompleted, isCommunicationPreferencesSectionCompleted, isEmailSectionCompleted, isPhoneNumberSectionCompleted } from '~/.server/routes/helpers/protected-application-renewal-section-checks';
-import { saveProtectedApplicationState, shouldSkipMaritalStatus, validateApplicationFlow } from '~/.server/routes/helpers/protected-application-route-helpers';
+import { saveProtectedApplicationState, validateApplicationFlow } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { Address } from '~/components/address';
 import { AppPageTitle } from '~/components/app-page-title';
@@ -143,7 +143,6 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
           }
         : undefined,
     },
-    shouldSkipMaritalStatusStep: shouldSkipMaritalStatus(state),
     sections: {
       phoneNumber: { completed: isPhoneNumberSectionCompleted(state) },
       address: { completed: isAddressSectionCompleted(state) },
@@ -196,7 +195,7 @@ export async function action({ params, request, url }: Route.ActionArgs) {
 }
 
 export default function ProtectedRenewAdultContactInformation({ loaderData, params }: Route.ComponentProps) {
-  const { sections, shouldSkipMaritalStatusStep } = loaderData;
+  const { sections } = loaderData;
   const { t } = useTranslation(['protectedApplicationRenewalAdult', 'protectedApplication']);
 
   const { completedSectionsLabel, allSectionsCompleted } = useSectionsStatus(sections);
@@ -208,7 +207,7 @@ export default function ProtectedRenewAdultContactInformation({ loaderData, para
       <AppPageTitle>{t(($) => $.contactInformation.pageHeading)}</AppPageTitle>
       <fetcher.Form method="post" noValidate>
         <CsrfTokenInput />
-        <ProgressStepper activeStep="contactInformation" excludeMaritalStatus={shouldSkipMaritalStatusStep} className="mb-8" />
+        <ProgressStepper activeStep="contactInformation" className="mb-8" />
         <div className="max-w-prose space-y-8">
           <div className="space-y-4">
             <p>{t(($) => $.completeAllSections, { ns: 'protectedApplication' })}</p>
@@ -283,21 +282,15 @@ export default function ProtectedRenewAdultContactInformation({ loaderData, para
             >
               {t(($) => $.contactInformation.nextBtn)}
             </NavigationButtonLink>
-            {shouldSkipMaritalStatusStep ? (
-              <NavigationButtonLink variant="secondary" direction="previous" routeId="protected/application/$id/renew" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Adult:Back click">
-                {t(($) => $.contactInformation.prevBtn.renew)}
-              </NavigationButtonLink>
-            ) : (
-              <NavigationButtonLink
-                variant="secondary"
-                direction="previous"
-                routeId="protected/application/$id/renewal-adult/marital-status"
-                params={params}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Adult:Back click"
-              >
-                {t(($) => $.contactInformation.prevBtn.maritalStatus)}
-              </NavigationButtonLink>
-            )}
+            <NavigationButtonLink
+              variant="secondary"
+              direction="previous"
+              routeId="protected/application/$id/renewal-adult/marital-status"
+              params={params}
+              data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Adult:Back click"
+            >
+              {t(($) => $.contactInformation.prevBtn.maritalStatus)}
+            </NavigationButtonLink>
           </div>
         </div>
       </fetcher.Form>
