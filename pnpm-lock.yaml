@@ -407,8 +407,8 @@ catalogs:
       specifier: 5.2.5
       version: 5.2.5
     jose:
-      specifier: 6.2.19
-      version: 6.2.19
+      specifier: 6.3.0
+      version: 6.3.0
     jsdom:
       specifier: 31.0.1
       version: 31.0.1
@@ -722,7 +722,7 @@ importers:
         version: 5.2.5
       jose:
         specifier: 'catalog:'
-        version: 6.2.19
+        version: 6.3.0
       libphonenumber-js:
         specifier: 'catalog:'
         version: 1.13.18
@@ -4360,8 +4360,8 @@ packages:
     resolution: {integrity: sha512-9FzQjJ7MATs1tSpnco1K6ayiYE3figslrXA72G2HQ/n76RzvYlofyi5QM+iX4YRs/pu3yzxlVQSST23+dMDknw==}
     engines: {node: '>= 0.6.0'}
 
-  jose@6.2.19:
-    resolution: {integrity: sha512-NnThKzdK4dJTUQOBoMB0bF3Xmw4EtbFTo4xzeLaoBwcuOdBVDQcKB3/86DUTWjVMXkZOdaqZVo2OU6DllhS+9Q==}
+  jose@6.3.0:
+    resolution: {integrity: sha512-LlJZRLi7aBKfJWPFaikQ28HrxWWDU6a0j6zW0L/N+4rpZ5zdTWuf6QlBwGlsJufZuh/rajqt1Hx4JIZ6LaSqFg==}
 
   js-tokens@10.0.2:
     resolution: {integrity: sha512-DXL98F5NsFBwDz7kcb4UUlrg9ePDgBCPjK4inUYi5gahxsTrKNW8Oh6F3WAuh7hntbP41EL/DkUYccRsDfLQLQ==}
@@ -9269,7 +9269,7 @@ snapshots:
 
   jmespath@0.16.0: {}
 
-  jose@6.2.19: {}
+  jose@6.3.0: {}
 
   js-tokens@10.0.2: {}
 
@@ -9651,7 +9651,7 @@ snapshots:
 
   openid-client@6.9.1:
     dependencies:
-      jose: 6.2.19
+      jose: 6.3.0
       oauth4webapi: 3.8.9
 
   optionator@0.9.4:
