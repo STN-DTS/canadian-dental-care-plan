@@ -16,6 +16,7 @@ spec:
     spec:
       containers:
         - name: canada-dental-care-plan-frontend
+          image: dtsrhpdevscedacr.azurecr.io/canada-dental-care-plan/canada-dental-care-plan-frontend:0.0.0-bdf56dfe@sha256:8fabfc0dea9d2f4eb1fc5f34a0655fbb85a1142f66224773346d8f74f46c53e2
           envFrom:
             - configMapRef:
                 name: frontend

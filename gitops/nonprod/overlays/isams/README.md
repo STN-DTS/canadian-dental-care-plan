@@ -22,7 +22,7 @@ Nonproduction integration environment for validating iSAMS OIDC (`AUTH_PROVIDER=
 
 ## Patches
 
-- `patches/deployments.yaml` — Adds OAuth proxy sidecar to the frontend deployment
+- `patches/deployments.yaml` — Pins the frontend image and adds the OAuth proxy sidecar to the frontend deployment
 - `patches/services.yaml` — Service customizations
 
 ## Configuration Overrides
