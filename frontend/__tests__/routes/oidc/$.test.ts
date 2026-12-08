@@ -52,8 +52,8 @@ describe('mock RAOIDC route gating', () => {
     expect(response.status).toBe(404);
   });
 
-  it('returns 404 for AUTH_PROVIDER=oidc even when the raoidc mock is enabled', async () => {
-    const response = await responseOf(loader(createArgs('oidc', ['raoidc'])));
+  it('returns 404 for AUTH_PROVIDER=isams even when the raoidc mock is enabled', async () => {
+    const response = await responseOf(loader(createArgs('isams', ['raoidc'])));
 
     expect(response.status).toBe(404);
   });

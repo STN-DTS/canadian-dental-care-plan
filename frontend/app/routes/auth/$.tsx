@@ -49,10 +49,18 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   const instrumentationService = appContainer.get(TYPES.InstrumentationService);
   const serverConfig = appContainer.get(TYPES.ServerConfig);
   const isRaoidc = serverConfig.AUTH_PROVIDER === 'raoidc';
-  const isOidc = serverConfig.AUTH_PROVIDER === 'oidc';
+  const isIsams = serverConfig.AUTH_PROVIDER === 'isams';
 
   // Only the configured provider's routes are served, so there is no fallback between providers.
   switch (true) {
+    case slug === 'login' && isIsams: {
+      return await withIsamsErrorResponse(async () => await handleIsamsLoginRequest({ context }), log, instrumentationService);
+    }
+
+    case slug === 'callback' && isIsams: {
+      return await withIsamsErrorResponse(async () => await handleIsamsCallbackRequest({ context, url }), log, instrumentationService);
+    }
+
     case slug === 'login': {
       return handleLoginRequest({ context, url });
     }
@@ -67,14 +75,6 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
 
     case slug === 'callback/raoidc' && isRaoidc: {
       return await handleRaoidcCallbackRequest({ context, url });
-    }
-
-    case slug === 'login/oidc' && isOidc: {
-      return await withOidcErrorResponse(async () => await handleOidcLoginRequest({ context }), log, instrumentationService);
-    }
-
-    case slug === 'callback/oidc' && isOidc: {
-      return await withOidcErrorResponse(async () => await handleOidcCallbackRequest({ context, url }), log, instrumentationService);
     }
 
     default: {
@@ -242,27 +242,27 @@ async function handleRaoidcCallbackRequest({ context, url }: Pick<Route.LoaderAr
 }
 
 /**
- * Handler for /auth/login/oidc requests (iSAMS OIDC connectivity proof)
+ * Handler for /auth/login requests when AUTH_PROVIDER=isams (iSAMS OIDC connectivity proof)
  */
-async function handleOidcLoginRequest({ context }: Pick<Route.LoaderArgs, 'context'>) {
+async function handleIsamsLoginRequest({ context }: Pick<Route.LoaderArgs, 'context'>) {
   const { appContainer, session } = context.get(appContext);
-  const log = createLogger('auth.$/handleOidcLoginRequest');
-  log.debug('Handling OIDC login request');
+  const log = createLogger('auth.$/handleIsamsLoginRequest');
+  log.debug('Handling iSAMS login request');
   const instrumentationService = appContainer.get(TYPES.InstrumentationService);
-  instrumentationService.createCounter('auth.login.oidc.requests').add(1);
+  instrumentationService.createCounter('auth.login.isams.requests').add(1);
 
   const serverConfig = appContainer.get(TYPES.ServerConfig);
 
-  if (serverConfig.AUTH_PROVIDER !== 'oidc') {
-    throwAppError('OIDC login requires AUTH_PROVIDER=oidc.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID);
+  if (serverConfig.AUTH_PROVIDER !== 'isams') {
+    throwAppError('iSAMS login requires AUTH_PROVIDER=isams.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID);
   }
 
   // The registered redirect URI, not one derived from the request origin, so it matches the provider registration.
   const authService = appContainer.get(TYPES.AuthService);
-  const { authUrl, codeVerifier, nonce, state } = await authService.generateSigninRequest(serverConfig.AUTH_OIDC_REDIRECT_URI);
+  const { authUrl, codeVerifier, nonce, state } = await authService.generateSigninRequest(serverConfig.AUTH_ISAMS_REDIRECT_URI);
 
   if (nonce === undefined) {
-    throwAppError('OIDC sign-in request has no nonce.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID);
+    throwAppError('iSAMS sign-in request has no nonce.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID);
   }
 
   log.debug('Regenerate session to prevent fixation and wipe prior session data');
@@ -273,27 +273,27 @@ async function handleOidcLoginRequest({ context }: Pick<Route.LoaderArgs, 'conte
   session.set('authNonce', nonce);
   session.set('authState', state);
 
-  log.debug('Redirecting to OIDC sign-in');
+  log.debug('Redirecting to iSAMS sign-in');
   return redirectDocument(authUrl.href);
 }
 
 /**
- * Handler for /auth/callback/oidc requests (iSAMS OIDC connectivity proof)
+ * Handler for /auth/callback requests when AUTH_PROVIDER=isams (iSAMS OIDC connectivity proof)
  *
  * Reports verified connectivity only. It never stores tokens or claims, so it cannot create an authenticated CDCP
  * session or grant access to protected routes.
  */
-async function handleOidcCallbackRequest({ context, url }: Pick<Route.LoaderArgs, 'context' | 'url'>) {
+async function handleIsamsCallbackRequest({ context, url }: Pick<Route.LoaderArgs, 'context' | 'url'>) {
   const { appContainer, session } = context.get(appContext);
-  const log = createLogger('auth.$/handleOidcCallbackRequest');
-  log.debug('Handling OIDC callback request');
+  const log = createLogger('auth.$/handleIsamsCallbackRequest');
+  log.debug('Handling iSAMS callback request');
   const instrumentationService = appContainer.get(TYPES.InstrumentationService);
-  instrumentationService.createCounter('auth.callback.oidc.requests').add(1);
+  instrumentationService.createCounter('auth.callback.isams.requests').add(1);
 
   const serverConfig = appContainer.get(TYPES.ServerConfig);
 
-  if (serverConfig.AUTH_PROVIDER !== 'oidc') {
-    throwAppError('OIDC callback requires AUTH_PROVIDER=oidc.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID);
+  if (serverConfig.AUTH_PROVIDER !== 'isams') {
+    throwAppError('iSAMS callback requires AUTH_PROVIDER=isams.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID);
   }
 
   // Removed before validation so a later or failed callback cannot reuse them. This is not atomic: overlapping
@@ -307,9 +307,9 @@ async function handleOidcCallbackRequest({ context, url }: Pick<Route.LoaderArgs
   session.unset('authState');
 
   if (Option.isNone(codeVerifier) || Option.isNone(nonce) || Option.isNone(state)) {
-    log.debug('OIDC callback has no sign-in attempt in session', { [ATTR_ERROR_TYPE]: 'authentication_callback_session_missing', [ATTR_SESSION_ID]: session.id });
-    instrumentationService.createCounter('auth.callback.oidc.requests.stale-session').add(1);
-    throwAppError('OIDC callback has no matching sign-in attempt.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_CALLBACK_INVALID, { httpStatusCode: HttpStatusCodes.BAD_REQUEST, meta: { reason: 'authentication_callback_session_missing' } });
+    log.debug('iSAMS callback has no sign-in attempt in session', { [ATTR_ERROR_TYPE]: 'authentication_callback_session_missing', [ATTR_SESSION_ID]: session.id });
+    instrumentationService.createCounter('auth.callback.isams.requests.stale-session').add(1);
+    throwAppError('iSAMS callback has no matching sign-in attempt.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_CALLBACK_INVALID, { httpStatusCode: HttpStatusCodes.BAD_REQUEST, meta: { reason: 'authentication_callback_session_missing' } });
   }
 
   const authService = appContainer.get(TYPES.AuthService);
@@ -318,15 +318,15 @@ async function handleOidcCallbackRequest({ context, url }: Pick<Route.LoaderArgs
     codeVerifier: codeVerifier.value,
     expectedNonce: nonce.value,
     expectedState: state.value,
-    redirectUri: serverConfig.AUTH_OIDC_REDIRECT_URI,
+    redirectUri: serverConfig.AUTH_ISAMS_REDIRECT_URI,
   });
 
   // The connectivity proof must never be treated as a signed-in user.
   if (result.outcome !== 'connectivity-verified') {
-    throwAppError('OIDC callback returned an unexpected outcome.', ErrorCodes.AUTH_OIDC_CALLBACK_UNEXPECTED_OUTCOME);
+    throwAppError('iSAMS callback returned an unexpected outcome.', ErrorCodes.AUTH_OIDC_CALLBACK_UNEXPECTED_OUTCOME);
   }
 
-  instrumentationService.createCounter('auth.callback.oidc.requests.connectivity-verified').add(1);
+  instrumentationService.createCounter('auth.callback.isams.requests.connectivity-verified').add(1);
   return Response.json(
     {
       outcome: result.outcome,
@@ -345,7 +345,7 @@ async function handleOidcCallbackRequest({ context, url }: Pick<Route.LoaderArgs
  * AppError into a 500. Return the AppError's configured status with only its public details instead. A returned
  * response skips `handleError`, so the error is logged and recorded on the active span here. Other errors are rethrown.
  */
-async function withOidcErrorResponse(handler: () => Promise<Response>, log: Logger, instrumentationService: InstrumentationService): Promise<Response> {
+async function withIsamsErrorResponse(handler: () => Promise<Response>, log: Logger, instrumentationService: InstrumentationService): Promise<Response> {
   try {
     return await handler();
   } catch (error) {

@@ -30,7 +30,7 @@ remains follow-up work.
 | Value              | Sign-in                                                                                                                          |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
 | `raoidc` (default) | The RAOIDC service at `AUTH_RAOIDC_BASE_URL`. Environments that also set `raoidc` in `ENABLED_MOCKS` point it at the local mock. |
-| `oidc`             | iSAMS OpenID Connect **connectivity proof only**. It never signs a CDCP user in; see below.                                      |
+| `isams`            | iSAMS OpenID Connect **connectivity proof only**. It never signs a CDCP user in; see below.                                      |
 
 `AUTH_LOGOUT_REDIRECT_URL`, `AUTH_RAOIDC_BASE_URL`, `AUTH_RAOIDC_CLIENT_ID`, and
 `AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS` are validated only for `raoidc`.
@@ -41,33 +41,33 @@ so there is no fallback between providers.
 
 ### iSAMS OIDC connectivity and encrypted UserInfo proof
 
-`AUTH_PROVIDER=oidc` proves that the frontend can complete an iSAMS
+`AUTH_PROVIDER=isams` proves that the frontend can complete an iSAMS
 authorization code exchange and decrypt the encrypted `/oauth2/userinfo` JWE
 response. It is not a complete iSAMS sign-in: CDCP sessions, refresh and logout
 are follow-up work.
 
-- `/auth/login/oidc` discovers the issuer's endpoints, stores a fresh state,
+- `/auth/login` discovers the issuer's endpoints, stores a fresh state,
   nonce and PKCE verifier in the server-side session, and redirects with an S256
-  challenge, the configured scopes (`AUTH_OIDC_SCOPE`), and the registered
+  challenge, the configured scopes (`AUTH_ISAMS_SCOPE`), and the registered
   redirect URI.
 - Discovery runs live on login and callback by default. To reuse discovery
   between requests in the same process, set a positive
-  `AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS`. The cache holds the provider
+  `AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS`. The cache holds the provider
   configuration, not user tokens or claims.
-- `/auth/callback/oidc` checks the state, exchanges the code with the original
+- `/auth/callback` checks the state, exchanges the code with the original
   verifier and an RS256 `private_key_jwt` client assertion (signed with
   `AUTH_JWT_PRIVATE_KEY` / `-sig`), validates the ID token's signature, issuer,
   audience, expiry and nonce, and calls the discovered `userinfo_endpoint` with
   the Bearer access token.
 - The `/oauth2/userinfo` response must be `application/jwt` encrypted as a JWE
   (`RSA-OAEP` / `RSA-OAEP-256` with `A256GCM` / `A128CBC-HS256`) and is
-  decrypted with the separate `AUTH_OIDC_ENCRYPTION_PRIVATE_KEY` (`-enc`).
+  decrypted with the separate `AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY` (`-enc`).
   Nested signed JWTs (`cty: "JWT"`) are verified against the discovered JWKS.
   The decrypted `sub` must match the ID token's `sub`, and self-asserted
   `profile` claims are parsed separately from ILoA2-proofed `verified_claims`
   (`ca_gc_tf` / `ILoA2`), whose absence is handled gracefully.
 - For an authorized iSAMS Test check, add `account-mapper:read` to
-  `AUTH_OIDC_SCOPE`. After validating UserInfo, the callback uses the same
+  `AUTH_ISAMS_SCOPE`. After validating UserInfo, the callback uses the same
   Bearer access token to call `GET /api/v1/sp/userinfo` (or the configured
   `INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME`) under
   `INTEROP_ACCOUNT_MAPPER_BASE_URI`, sending `Ocp-Apim-Subscription-Key` when
@@ -88,7 +88,7 @@ are follow-up work.
   For local development, set `INTEROP_ACCOUNT_MAPPER_PROVIDER=mock` to use
   the in-process repository, which returns a synthetic identity without making
   an AccountMapper request or requiring `INTEROP_ACCOUNT_MAPPER_BASE_URI`.
-  This setting applies only to `AUTH_PROVIDER=oidc`; do not add `account-mapper`
+  This setting applies only to `AUTH_PROVIDER=isams`; do not add `account-mapper`
   to `ENABLED_MOCKS`.
 - It clears the temporary values and returns only
   `{ outcome: 'connectivity-verified', authenticated: false, issuer, userInfoVerified, hasVerifiedClaims, verifiedAt }`.
@@ -98,15 +98,15 @@ are follow-up work.
 
 | Setting                                    | Description                                                                                      |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `AUTH_OIDC_ISSUER_URL`                     | HTTPS issuer identifier; endpoints come from its discovery document.                             |
-| `AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS`    | Lifetime of cached discovery configuration, from 0 to 600 seconds. Default: 0 (uncached).        |
-| `AUTH_OIDC_CLIENT_ID`                      | Client ID from the iSAMS registration.                                                           |
-| `AUTH_OIDC_REDIRECT_URI`                   | Exact registered redirect URI ending in `/auth/callback/oidc`; HTTPS except loopback.            |
+| `AUTH_ISAMS_ISSUER_URL`                    | HTTPS issuer identifier; endpoints come from its discovery document.                             |
+| `AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS`   | Lifetime of cached discovery configuration, from 0 to 600 seconds. Default: 0 (uncached).        |
+| `AUTH_ISAMS_CLIENT_ID`                     | Client ID from the iSAMS registration.                                                           |
+| `AUTH_ISAMS_REDIRECT_URI`                  | Exact registered redirect URI ending in `/auth/callback`; HTTPS except loopback.                 |
 | `AUTH_JWT_PRIVATE_KEY`                     | RSA (2048-bit or larger) signing key (`-sig`) registered for `private_key_jwt`; from secrets.    |
-| `AUTH_OIDC_PRIVATE_KEY_ID`                 | `kid` of the registered signing key (`-sig`).                                                    |
-| `AUTH_OIDC_ENCRYPTION_PRIVATE_KEY`         | Separate RSA (2048-bit or larger) encryption key (`-enc`) for `/oauth2/userinfo` JWE decryption. |
-| `AUTH_OIDC_SCOPE`                          | Space-delimited OAuth scopes including `openid` (default: `openid profile email`).               |
-| `AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE`      | `token-endpoint` (default) or `issuer`; confirm against the registration.                        |
+| `AUTH_ISAMS_PRIVATE_KEY_ID`                | `kid` of the registered signing key (`-sig`).                                                    |
+| `AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY`        | Separate RSA (2048-bit or larger) encryption key (`-enc`) for `/oauth2/userinfo` JWE decryption. |
+| `AUTH_ISAMS_SCOPE`                         | Space-delimited OAuth scopes including `openid` (default: `openid profile email`).               |
+| `AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE`     | `token-endpoint` (default) or `issuer`; confirm against the registration.                        |
 | `INTEROP_ACCOUNT_MAPPER_PROVIDER`          | AccountMapper repository: `default` (calls AccountMapper) or `mock` (synthetic identity).        |
 | `INTEROP_ACCOUNT_MAPPER_BASE_URI`          | HTTPS base URI for AccountMapper (required when `INTEROP_ACCOUNT_MAPPER_PROVIDER=default`).      |
 | `INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME` | Pathname appended to `INTEROP_ACCOUNT_MAPPER_BASE_URI` (default: `/api/v1/sp/userinfo`).         |

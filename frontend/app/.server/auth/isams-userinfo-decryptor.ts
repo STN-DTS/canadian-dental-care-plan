@@ -14,13 +14,13 @@ const ALLOWED_USERINFO_JWS_ALGORITHMS: JWSAlgorithm[] = ['RS256', 'RS384', 'RS51
 const JOSE_ERROR_CODE = /^ERR_(?:JOSE|JWE|JWS|JWT|JWKS)_[A-Z0-9_]+$/;
 const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
 
-export type RawOpenIdUserInfoPayload = Record<string, unknown>;
+export type RawIsamsUserInfoPayload = Record<string, unknown>;
 
 export type JoseErrorCode = `ERR_${'JOSE' | 'JWE' | 'JWS' | 'JWT' | 'JWKS'}_${string}`;
 
-export type OpenIdUserInfoDecryptFailureReason = 'userinfo_response_empty' | 'userinfo_payload_invalid_utf8' | 'userinfo_payload_invalid_json' | 'userinfo_unexpected_jwe_cty' | JoseErrorCode | typeof ERROR_TYPE_VALUE_OTHER;
+export type IsamsUserInfoDecryptFailureReason = 'userinfo_response_empty' | 'userinfo_payload_invalid_utf8' | 'userinfo_payload_invalid_json' | 'userinfo_unexpected_jwe_cty' | JoseErrorCode | typeof ERROR_TYPE_VALUE_OTHER;
 
-export interface DecryptOpenIdUserInfoPayloadArgs {
+export interface DecryptIsamsUserInfoPayloadArgs {
   /** Compact JWE string returned by the provider's `/oauth2/userinfo` endpoint. */
   readonly jwe: string;
   /** RP encryption private key (`-enc`), separate from the signing key (`-sig`). */
@@ -38,7 +38,7 @@ export interface DecryptOpenIdUserInfoPayloadArgs {
  * nested signed JWT (`cty: "JWT"`). Returns a bounded failure reason on invalid JWE/JWS/payload input; errors thrown
  * by `fetchJwks` propagate unchanged.
  */
-export async function decryptOpenIdUserInfoPayload({ jwe, encryptionKey, expectedIssuer, expectedAudience, fetchJwks }: DecryptOpenIdUserInfoPayloadArgs): Promise<Result.Result<RawOpenIdUserInfoPayload, OpenIdUserInfoDecryptFailureReason>> {
+export async function decryptIsamsUserInfoPayload({ jwe, encryptionKey, expectedIssuer, expectedAudience, fetchJwks }: DecryptIsamsUserInfoPayloadArgs): Promise<Result.Result<RawIsamsUserInfoPayload, IsamsUserInfoDecryptFailureReason>> {
   const compactJwe = jwe.trim();
 
   if (!compactJwe) {
@@ -93,7 +93,7 @@ export async function decryptOpenIdUserInfoPayload({ jwe, encryptionKey, expecte
   }
 }
 
-function isJsonObject(value: unknown): value is RawOpenIdUserInfoPayload {
+function isJsonObject(value: unknown): value is RawIsamsUserInfoPayload {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 

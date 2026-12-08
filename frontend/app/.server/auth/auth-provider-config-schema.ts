@@ -1,14 +1,14 @@
 import { Result } from 'effect';
 import * as z from 'zod';
 
-import { OIDC_CALLBACK_PATHNAME, isValidOidcRedirectUri, isValidOidcRsaPrivateKey, isValidOidcScope, isValidRaoidcPrivateKey, normalizeOidcScope } from '~/.server/auth/auth-provider-config-utils';
+import { ISAMS_CALLBACK_PATHNAME, isValidIsamsRedirectUri, isValidIsamsRsaPrivateKey, isValidIsamsScope, isValidRaoidcPrivateKey, normalizeIsamsScope } from '~/.server/auth/auth-provider-config-utils';
 import { validateOAuthIssuer } from '~/.server/utils/url-utils';
 import { endpointPathname, stringToRedacted } from '~/.server/utils/zod-utils';
 
-export { OIDC_CALLBACK_PATHNAME } from '~/.server/auth/auth-provider-config-utils';
+export { ISAMS_CALLBACK_PATHNAME } from '~/.server/auth/auth-provider-config-utils';
 
 /** Default OIDC scopes for iSAMS UserInfo retrieval. */
-export const DEFAULT_OIDC_SCOPE = 'openid profile email';
+export const DEFAULT_ISAMS_SCOPE = 'openid profile email';
 
 /** Default pathname for the AccountMapper Service Provider userinfo endpoint. */
 export const DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME = '/api/v1/sp/userinfo';
@@ -41,43 +41,43 @@ const raoidcAuthProviderConfigSchema = z.object({
  * Endpoints come from the issuer's discovery document. The callback reports verified connectivity and never signs a
  * CDCP user in.
  */
-const oidcAuthProviderConfigSchema = z.object({
-  // Common AUTH_* settings (validated for OIDC)
-  AUTH_PROVIDER: z.literal('oidc'),
+const isamsAuthProviderConfigSchema = z.object({
+  // Common AUTH_* settings (validated for iSAMS)
+  AUTH_PROVIDER: z.literal('isams'),
 
   /** RSA signing key registered for `private_key_jwt` (`-sig`, PEM or single-line base64 PKCS#8). */
-  AUTH_JWT_PRIVATE_KEY: z.string().refine(isValidOidcRsaPrivateKey, { error: 'OIDC signing private key must be an RSA key of at least 2048 bits' }).pipe(stringToRedacted),
+  AUTH_JWT_PRIVATE_KEY: z.string().refine(isValidIsamsRsaPrivateKey, { error: 'iSAMS signing private key must be an RSA key of at least 2048 bits' }).pipe(stringToRedacted),
 
-  // OIDC-specific settings
+  // iSAMS-specific settings
   /** HTTPS issuer identifier; discovery uses `<issuer>/.well-known/openid-configuration`. */
-  AUTH_OIDC_ISSUER_URL: z
+  AUTH_ISAMS_ISSUER_URL: z
     .string()
     .trim()
-    .refine((val) => Result.isSuccess(validateOAuthIssuer(val)), { error: 'Invalid OIDC issuer URL' }),
-  AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: z.coerce.number().int().nonnegative().max(600).default(0),
-  AUTH_OIDC_CLIENT_ID: z.string().trim().nonempty(),
+    .refine((val) => Result.isSuccess(validateOAuthIssuer(val)), { error: 'Invalid iSAMS issuer URL' }),
+  AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: z.coerce.number().int().nonnegative().max(600).default(0),
+  AUTH_ISAMS_CLIENT_ID: z.string().trim().nonempty(),
 
-  /** The exact redirect URI registered with the provider; sent unchanged at authorization and token exchange. */
-  AUTH_OIDC_REDIRECT_URI: z
+  /** The exact redirect URI registered with iSAMS; sent unchanged at authorization and token exchange. */
+  AUTH_ISAMS_REDIRECT_URI: z
     .string()
     .trim()
-    .refine(isValidOidcRedirectUri, { error: `OIDC redirect URI must use HTTPS (or HTTP on a loopback host) and the ${OIDC_CALLBACK_PATHNAME} path, in canonical form, with no query, fragment or credentials` }),
+    .refine(isValidIsamsRedirectUri, { error: `iSAMS redirect URI must use HTTPS (or HTTP on a loopback host) and the ${ISAMS_CALLBACK_PATHNAME} path, in canonical form, with no query, fragment or credentials` }),
 
-  /** Key identifier (`kid`) of the registered signing key (`-sig`), as configured with the provider. */
-  AUTH_OIDC_PRIVATE_KEY_ID: z.string().trim().nonempty(),
+  /** Key identifier (`kid`) of the registered signing key (`-sig`), as configured with iSAMS. */
+  AUTH_ISAMS_PRIVATE_KEY_ID: z.string().trim().nonempty(),
 
   /** Separate RSA encryption key registered for `/oauth2/userinfo` JWE decryption (`-enc`, PEM or single-line base64 PKCS#8). */
-  AUTH_OIDC_ENCRYPTION_PRIVATE_KEY: z.string().refine(isValidOidcRsaPrivateKey, { error: 'OIDC encryption private key must be an RSA key of at least 2048 bits' }).pipe(stringToRedacted),
+  AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: z.string().refine(isValidIsamsRsaPrivateKey, { error: 'iSAMS encryption private key must be an RSA key of at least 2048 bits' }).pipe(stringToRedacted),
 
   /** Space-delimited scopes to request at authorization (must include `openid`; e.g., `openid profile email verified_claims`). */
-  AUTH_OIDC_SCOPE: z
+  AUTH_ISAMS_SCOPE: z
     .string()
-    .default(DEFAULT_OIDC_SCOPE)
-    .transform((val) => (val.trim() === '' ? DEFAULT_OIDC_SCOPE : normalizeOidcScope(val)))
-    .refine(isValidOidcScope, { error: 'OIDC scope must be unique space-delimited RFC 6749 scope tokens including openid' }),
+    .default(DEFAULT_ISAMS_SCOPE)
+    .transform((val) => (val.trim() === '' ? DEFAULT_ISAMS_SCOPE : normalizeIsamsScope(val)))
+    .refine(isValidIsamsScope, { error: 'iSAMS scope must be unique space-delimited RFC 6749 scope tokens including openid' }),
 
   /** Client assertion `aud`: the discovered token endpoint, or the issuer identifier. Confirm against the registration. */
-  AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: z.enum(['token-endpoint', 'issuer']).default('token-endpoint'),
+  AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: z.enum(['token-endpoint', 'issuer']).default('token-endpoint'),
 
   /** AccountMapper repository implementation: `default` calls AccountMapper; `mock` returns a synthetic identity. */
   INTEROP_ACCOUNT_MAPPER_PROVIDER: z.enum(['default', 'mock']).default('default'),
@@ -103,8 +103,8 @@ const oidcAuthProviderConfigSchema = z.object({
 /**
  * Selects the interactive user sign-in provider and validates only that provider's settings.
  */
-export const authProviderConfigSchema = z.discriminatedUnion('AUTH_PROVIDER', [raoidcAuthProviderConfigSchema, oidcAuthProviderConfigSchema]).superRefine((config, ctx) => {
-  if (config.AUTH_PROVIDER === 'oidc' && config.INTEROP_ACCOUNT_MAPPER_PROVIDER === 'default' && !config.INTEROP_ACCOUNT_MAPPER_BASE_URI) {
+export const authProviderConfigSchema = z.discriminatedUnion('AUTH_PROVIDER', [raoidcAuthProviderConfigSchema, isamsAuthProviderConfigSchema]).superRefine((config, ctx) => {
+  if (config.AUTH_PROVIDER === 'isams' && config.INTEROP_ACCOUNT_MAPPER_PROVIDER === 'default' && !config.INTEROP_ACCOUNT_MAPPER_BASE_URI) {
     ctx.addIssue({
       code: 'custom',
       path: ['INTEROP_ACCOUNT_MAPPER_BASE_URI'],

@@ -77,7 +77,7 @@ function isMockEnabled(serverConfig: Pick<ServerConfig, 'ENABLED_MOCKS'>, mockNa
   };
 }
 
-type RepositoriesContainerConfig = Pick<ServerConfig, 'ENABLED_MOCKS' | 'INTEROP_DOCUMENT_UPLOAD_PROVIDER'> & ({ AUTH_PROVIDER: 'raoidc' } | Pick<Extract<ServerConfig, { AUTH_PROVIDER: 'oidc' }>, 'AUTH_PROVIDER' | 'INTEROP_ACCOUNT_MAPPER_PROVIDER'>);
+type RepositoriesContainerConfig = Pick<ServerConfig, 'ENABLED_MOCKS' | 'INTEROP_DOCUMENT_UPLOAD_PROVIDER'> & ({ AUTH_PROVIDER: 'raoidc' } | Pick<Extract<ServerConfig, { AUTH_PROVIDER: 'isams' }>, 'AUTH_PROVIDER' | 'INTEROP_ACCOUNT_MAPPER_PROVIDER'>);
 
 /**
  * Defines the container module for repository bindings.
@@ -85,9 +85,9 @@ type RepositoriesContainerConfig = Pick<ServerConfig, 'ENABLED_MOCKS' | 'INTEROP
 export function createRepositoriesContainerModule(serverConfig: RepositoriesContainerConfig): ContainerModule {
   // oxfmt-ignore
   return new ContainerModule((options) => {
-    options.bind(TYPES.AccountMapperRepositoryDefaultConfig).to(AccountMapperRepositoryDefaultConfig).inSingletonScope().when(() => serverConfig.AUTH_PROVIDER === 'oidc' && serverConfig.INTEROP_ACCOUNT_MAPPER_PROVIDER === 'default');
-    options.bind(TYPES.AccountMapperRepository).to(DefaultAccountMapperRepository).when(() => serverConfig.AUTH_PROVIDER === 'oidc' && serverConfig.INTEROP_ACCOUNT_MAPPER_PROVIDER === 'default');
-    options.bind(TYPES.AccountMapperRepository).to(MockAccountMapperRepository).when(() => serverConfig.AUTH_PROVIDER === 'oidc' && serverConfig.INTEROP_ACCOUNT_MAPPER_PROVIDER === 'mock');
+    options.bind(TYPES.AccountMapperRepositoryDefaultConfig).to(AccountMapperRepositoryDefaultConfig).inSingletonScope().when(() => serverConfig.AUTH_PROVIDER === 'isams' && serverConfig.INTEROP_ACCOUNT_MAPPER_PROVIDER === 'default');
+    options.bind(TYPES.AccountMapperRepository).to(DefaultAccountMapperRepository).when(() => serverConfig.AUTH_PROVIDER === 'isams' && serverConfig.INTEROP_ACCOUNT_MAPPER_PROVIDER === 'default');
+    options.bind(TYPES.AccountMapperRepository).to(MockAccountMapperRepository).when(() => serverConfig.AUTH_PROVIDER === 'isams' && serverConfig.INTEROP_ACCOUNT_MAPPER_PROVIDER === 'mock');
 
     options.bind(TYPES.AddressValidationRepository).to(DefaultAddressValidationRepository).when(isMockEnabled(serverConfig, 'wsaddress', false));
     options.bind(TYPES.AddressValidationRepository).to(MockAddressValidationRepository).when(isMockEnabled(serverConfig, 'wsaddress', true));

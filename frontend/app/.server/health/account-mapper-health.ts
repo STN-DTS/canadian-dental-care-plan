@@ -10,7 +10,7 @@ import { TYPES } from '~/.server/constants';
 import { Traced } from '~/.server/observability/decorator';
 
 /**
- * Health check for the iSAMS AccountMapper API. Only bound when `AUTH_PROVIDER=oidc`.
+ * Health check for the iSAMS AccountMapper API. Only bound when `AUTH_PROVIDER=isams`.
  */
 @injectable()
 export class AccountMapperHealthCheck implements HealthCheck {

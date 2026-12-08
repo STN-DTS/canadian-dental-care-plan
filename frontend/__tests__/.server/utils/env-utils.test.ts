@@ -247,13 +247,13 @@ function configureDefault() {
 }
 
 function stubOidcEnv() {
-  vi.stubEnv('AUTH_PROVIDER', 'oidc');
-  vi.stubEnv('AUTH_OIDC_ISSUER_URL', 'https://isams.example.test/oauth2');
-  vi.stubEnv('AUTH_OIDC_CLIENT_ID', 'cdcp-isams-client');
-  vi.stubEnv('AUTH_OIDC_REDIRECT_URI', 'https://cdcp.example.test/auth/callback/oidc');
+  vi.stubEnv('AUTH_PROVIDER', 'isams');
+  vi.stubEnv('AUTH_ISAMS_ISSUER_URL', 'https://isams.example.test/oauth2');
+  vi.stubEnv('AUTH_ISAMS_CLIENT_ID', 'cdcp-isams-client');
+  vi.stubEnv('AUTH_ISAMS_REDIRECT_URI', 'https://cdcp.example.test/auth/callback');
   vi.stubEnv('AUTH_JWT_PRIVATE_KEY', privateKey.toString('base64'));
-  vi.stubEnv('AUTH_OIDC_PRIVATE_KEY_ID', 'cdcp-isams-test-sig');
-  vi.stubEnv('AUTH_OIDC_ENCRYPTION_PRIVATE_KEY', encryptionPrivateKey);
+  vi.stubEnv('AUTH_ISAMS_PRIVATE_KEY_ID', 'cdcp-isams-test-sig');
+  vi.stubEnv('AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY', encryptionPrivateKey);
   vi.stubEnv('INTEROP_ACCOUNT_MAPPER_BASE_URI', 'https://am-api-dev.dev-dp.dts-stn.com');
 }
 
@@ -318,44 +318,44 @@ describe('getEnv auth provider', () => {
     expect(() => getEnv()).toThrow('Invalid application configuration');
   });
 
-  it('accepts AUTH_PROVIDER=oidc with its settings, keeps the keys redacted and drops the RAOIDC settings', () => {
+  it('accepts AUTH_PROVIDER=isams with its settings, keeps the keys redacted and drops the RAOIDC settings', () => {
     stubOidcEnv();
     const env = getEnv();
 
     expect(env).toMatchObject({
-      AUTH_PROVIDER: 'oidc',
-      AUTH_OIDC_ISSUER_URL: 'https://isams.example.test/oauth2',
-      AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 0,
-      AUTH_OIDC_CLIENT_ID: 'cdcp-isams-client',
-      AUTH_OIDC_REDIRECT_URI: 'https://cdcp.example.test/auth/callback/oidc',
-      AUTH_OIDC_PRIVATE_KEY_ID: 'cdcp-isams-test-sig',
-      AUTH_OIDC_SCOPE: 'openid profile email',
-      AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
+      AUTH_PROVIDER: 'isams',
+      AUTH_ISAMS_ISSUER_URL: 'https://isams.example.test/oauth2',
+      AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 0,
+      AUTH_ISAMS_CLIENT_ID: 'cdcp-isams-client',
+      AUTH_ISAMS_REDIRECT_URI: 'https://cdcp.example.test/auth/callback',
+      AUTH_ISAMS_PRIVATE_KEY_ID: 'cdcp-isams-test-sig',
+      AUTH_ISAMS_SCOPE: 'openid profile email',
+      AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
       INTEROP_ACCOUNT_MAPPER_PROVIDER: 'default',
       INTEROP_ACCOUNT_MAPPER_BASE_URI: 'https://am-api-dev.dev-dp.dts-stn.com',
       INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME: '/api/v1/sp/userinfo',
     });
-    assert(env.AUTH_PROVIDER === 'oidc');
+    assert(env.AUTH_PROVIDER === 'isams');
     expect(Redacted.isRedacted(env.AUTH_JWT_PRIVATE_KEY)).toBe(true);
-    expect(Redacted.isRedacted(env.AUTH_OIDC_ENCRYPTION_PRIVATE_KEY)).toBe(true);
+    expect(Redacted.isRedacted(env.AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY)).toBe(true);
     expect(env).not.toHaveProperty('AUTH_LOGOUT_REDIRECT_URL');
     expect(env).not.toHaveProperty('AUTH_RAOIDC_BASE_URL');
     expect(env).not.toHaveProperty('AUTH_RAOIDC_CLIENT_ID');
     expect(env).not.toHaveProperty('AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS');
   });
 
-  it('normalizes AUTH_OIDC_SCOPE and accepts additional iSAMS scopes', () => {
+  it('normalizes AUTH_ISAMS_SCOPE and accepts additional iSAMS scopes', () => {
     stubOidcEnv();
-    vi.stubEnv('AUTH_OIDC_SCOPE', '  openid   profile  email  verified_claims ');
+    vi.stubEnv('AUTH_ISAMS_SCOPE', '  openid   profile  email  verified_claims ');
 
-    expect(getEnv()).toMatchObject({ AUTH_OIDC_SCOPE: 'openid profile email verified_claims' });
+    expect(getEnv()).toMatchObject({ AUTH_ISAMS_SCOPE: 'openid profile email verified_claims' });
   });
 
   it('accepts a positive OIDC discovery cache TTL in seconds', () => {
     stubOidcEnv();
-    vi.stubEnv('AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS', '600');
+    vi.stubEnv('AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS', '600');
 
-    expect(getEnv()).toMatchObject({ AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 600 });
+    expect(getEnv()).toMatchObject({ AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 600 });
   });
 
   it('accepts the AccountMapper mock without a base URI and independently of ENABLED_MOCKS', () => {
@@ -390,7 +390,7 @@ describe('getEnv auth provider', () => {
     vi.stubEnv('INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY', '  apim-key  ');
 
     const env = getEnv();
-    assert(env.AUTH_PROVIDER === 'oidc');
+    assert(env.AUTH_PROVIDER === 'isams');
     expect(env.INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY).toBeDefined();
     expect(Redacted.isRedacted(env.INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY)).toBe(true);
     expect(Redacted.value(env.INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY!)).toBe('apim-key');
@@ -401,7 +401,7 @@ describe('getEnv auth provider', () => {
     vi.stubEnv('INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY', value);
 
     const env = getEnv();
-    assert(env.AUTH_PROVIDER === 'oidc');
+    assert(env.AUTH_PROVIDER === 'isams');
     expect(env.INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY).toBeUndefined();
   });
 
@@ -435,17 +435,17 @@ describe('getEnv auth provider', () => {
     expect(getEnv()).not.toHaveProperty('INTEROP_ACCOUNT_MAPPER_PROVIDER');
   });
 
-  it('accepts AUTH_PROVIDER=oidc without the RAOIDC settings', () => {
+  it('accepts AUTH_PROVIDER=isams without the RAOIDC settings', () => {
     stubOidcEnv();
     vi.stubEnv('AUTH_LOGOUT_REDIRECT_URL', '');
     vi.stubEnv('AUTH_RAOIDC_BASE_URL', '');
     vi.stubEnv('AUTH_RAOIDC_CLIENT_ID', '');
     vi.stubEnv('AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS', '');
 
-    expect(getEnv().AUTH_PROVIDER).toBe('oidc');
+    expect(getEnv().AUTH_PROVIDER).toBe('isams');
   });
 
-  it.each(['AUTH_OIDC_ISSUER_URL', 'AUTH_OIDC_CLIENT_ID', 'AUTH_OIDC_REDIRECT_URI', 'AUTH_JWT_PRIVATE_KEY', 'AUTH_OIDC_PRIVATE_KEY_ID', 'AUTH_OIDC_ENCRYPTION_PRIVATE_KEY'])('requires %s for AUTH_PROVIDER=oidc', (name) => {
+  it.each(['AUTH_ISAMS_ISSUER_URL', 'AUTH_ISAMS_CLIENT_ID', 'AUTH_ISAMS_REDIRECT_URI', 'AUTH_JWT_PRIVATE_KEY', 'AUTH_ISAMS_PRIVATE_KEY_ID', 'AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY'])('requires %s for AUTH_PROVIDER=isams', (name) => {
     stubOidcEnv();
     vi.stubEnv(name, '');
 
@@ -453,24 +453,24 @@ describe('getEnv auth provider', () => {
   });
 
   it.each([
-    ['an HTTP issuer', 'AUTH_OIDC_ISSUER_URL', 'http://isams.example.test/oauth2'],
-    ['a discovery-document issuer', 'AUTH_OIDC_ISSUER_URL', 'https://isams.example.test/oauth2/.well-known/openid-configuration'],
-    ['a negative discovery cache TTL', 'AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS', '-1'],
-    ['a discovery cache TTL above ten minutes', 'AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS', '601'],
-    ['an HTTP redirect URI on a non-loopback host', 'AUTH_OIDC_REDIRECT_URI', 'http://cdcp.example.test/auth/callback/oidc'],
-    ['a redirect URI on another path', 'AUTH_OIDC_REDIRECT_URI', 'https://cdcp.example.test/auth/callback/raoidc'],
-    ['a redirect URI with a query', 'AUTH_OIDC_REDIRECT_URI', 'https://cdcp.example.test/auth/callback/oidc?x=1'],
-    ['a non-canonical redirect URI', 'AUTH_OIDC_REDIRECT_URI', 'https://CDCP.example.test:443/auth/callback/oidc'],
+    ['an HTTP issuer', 'AUTH_ISAMS_ISSUER_URL', 'http://isams.example.test/oauth2'],
+    ['a discovery-document issuer', 'AUTH_ISAMS_ISSUER_URL', 'https://isams.example.test/oauth2/.well-known/openid-configuration'],
+    ['a negative discovery cache TTL', 'AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS', '-1'],
+    ['a discovery cache TTL above ten minutes', 'AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS', '601'],
+    ['an HTTP redirect URI on a non-loopback host', 'AUTH_ISAMS_REDIRECT_URI', 'http://cdcp.example.test/auth/callback'],
+    ['a redirect URI on another path', 'AUTH_ISAMS_REDIRECT_URI', 'https://cdcp.example.test/auth/callback/raoidc'],
+    ['a redirect URI with a query', 'AUTH_ISAMS_REDIRECT_URI', 'https://cdcp.example.test/auth/callback?x=1'],
+    ['a non-canonical redirect URI', 'AUTH_ISAMS_REDIRECT_URI', 'https://CDCP.example.test:443/auth/callback'],
     ['a private key that is not a key', 'AUTH_JWT_PRIVATE_KEY', 'not-a-key'],
     ['a short RSA private key', 'AUTH_JWT_PRIVATE_KEY', generateKeyPairSync('rsa', { modulusLength: 1024, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey],
     ['an EC private key', 'AUTH_JWT_PRIVATE_KEY', generateKeyPairSync('ec', { namedCurve: 'P-256', privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey],
-    ['an encryption key that is not a key', 'AUTH_OIDC_ENCRYPTION_PRIVATE_KEY', 'not-a-key'],
-    ['a short RSA encryption key', 'AUTH_OIDC_ENCRYPTION_PRIVATE_KEY', generateKeyPairSync('rsa', { modulusLength: 1024, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey],
-    ['a scope list missing openid', 'AUTH_OIDC_SCOPE', 'profile email'],
-    ['a scope list with duplicate tokens', 'AUTH_OIDC_SCOPE', 'openid profile openid'],
-    ['a scope list with invalid characters', 'AUTH_OIDC_SCOPE', 'openid "profile"'],
-    ['an unknown client assertion audience', 'AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE', 'client'],
-  ])('rejects %s for AUTH_PROVIDER=oidc', (_label, name, value) => {
+    ['an encryption key that is not a key', 'AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY', 'not-a-key'],
+    ['a short RSA encryption key', 'AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY', generateKeyPairSync('rsa', { modulusLength: 1024, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey],
+    ['a scope list missing openid', 'AUTH_ISAMS_SCOPE', 'profile email'],
+    ['a scope list with duplicate tokens', 'AUTH_ISAMS_SCOPE', 'openid profile openid'],
+    ['a scope list with invalid characters', 'AUTH_ISAMS_SCOPE', 'openid "profile"'],
+    ['an unknown client assertion audience', 'AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE', 'client'],
+  ])('rejects %s for AUTH_PROVIDER=isams', (_label, name, value) => {
     stubOidcEnv();
     vi.stubEnv(name, value);
 
@@ -479,12 +479,12 @@ describe('getEnv auth provider', () => {
 
   it('accepts an HTTP loopback redirect URI for local development', () => {
     stubOidcEnv();
-    vi.stubEnv('AUTH_OIDC_REDIRECT_URI', 'http://localhost:3000/auth/callback/oidc');
+    vi.stubEnv('AUTH_ISAMS_REDIRECT_URI', 'http://localhost:3000/auth/callback');
 
-    expect(getEnv()).toMatchObject({ AUTH_OIDC_REDIRECT_URI: 'http://localhost:3000/auth/callback/oidc' });
+    expect(getEnv()).toMatchObject({ AUTH_ISAMS_REDIRECT_URI: 'http://localhost:3000/auth/callback' });
   });
 
-  it.each(['RAOIDC', 'mock', 'isams', 'none', 'mock,raoidc'])('rejects the unknown AUTH_PROVIDER %s', (provider) => {
+  it.each(['RAOIDC', 'mock', 'oidc', 'none', 'mock,raoidc'])('rejects the unknown AUTH_PROVIDER %s', (provider) => {
     vi.stubEnv('AUTH_PROVIDER', provider);
 
     expect(() => getEnv()).toThrow('Invalid application configuration');

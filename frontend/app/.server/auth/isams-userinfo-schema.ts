@@ -27,7 +27,7 @@ const verifiedClaimsPayloadSchema = z
   }));
 
 /** Validates raw UserInfo JSON claims and separates self-asserted `profile` claims from proofed `verifiedClaims`. */
-export const openIdUserInfoPayloadSchema = z
+export const isamsUserInfoPayloadSchema = z
   .object({
     sub: z.string().nonempty(),
     name: z.string().optional(),
@@ -51,11 +51,11 @@ export const openIdUserInfoPayloadSchema = z
     ...(verified_claims != null && { verifiedClaims: verified_claims }),
   }));
 
-export type OpenIdVerifiedClaims = Readonly<z.output<typeof verifiedClaimsPayloadSchema>>;
-export type OpenIdUserInfoClaims = Readonly<z.output<typeof openIdUserInfoPayloadSchema>>;
-export type OpenIdSelfAssertedProfileClaims = Readonly<OpenIdUserInfoClaims['profile']>;
+export type IsamsVerifiedClaims = Readonly<z.output<typeof verifiedClaimsPayloadSchema>>;
+export type IsamsUserInfoClaims = Readonly<z.output<typeof isamsUserInfoPayloadSchema>>;
+export type IsamsSelfAssertedProfileClaims = Readonly<IsamsUserInfoClaims['profile']>;
 
 /** Returns true when `verifiedClaims` confirm Canada Login ILoA2 proofing under `ca_gc_tf`. */
-export function hasIloa2VerifiedClaims(claims: OpenIdUserInfoClaims): boolean {
+export function hasIloa2VerifiedClaims(claims: IsamsUserInfoClaims): boolean {
   return claims.verifiedClaims?.trustFramework === ISAMS_VERIFIED_CLAIMS_TRUST_FRAMEWORK && claims.verifiedClaims.assuranceLevel === ISAMS_VERIFIED_CLAIMS_ASSURANCE_LEVEL;
 }

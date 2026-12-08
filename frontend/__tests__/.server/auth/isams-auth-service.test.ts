@@ -12,10 +12,10 @@ import { mock } from 'vitest-mock-extended';
 import { DefaultAccountMapperRepository } from '~/.server/auth/account-mapper-repository';
 import { AccountMapperRepositoryDefaultConfig } from '~/.server/auth/account-mapper-repository-default-config';
 import { DefaultAccountMapperService } from '~/.server/auth/account-mapper-service';
-import { DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME, DEFAULT_OIDC_SCOPE } from '~/.server/auth/auth-provider-config-schema';
+import { DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME, DEFAULT_ISAMS_SCOPE } from '~/.server/auth/auth-provider-config-schema';
 import type { HandleCallbackArgs, SigninRequest } from '~/.server/auth/auth-service';
-import { DefaultOpenIdService } from '~/.server/auth/openid-service';
-import { OpenIdServiceConfig } from '~/.server/auth/openid-service-config';
+import { IsamsAuthService } from '~/.server/auth/isams-auth-service';
+import { IsamsAuthServiceConfig } from '~/.server/auth/isams-auth-service-config';
 import type { ServerConfig } from '~/.server/configs';
 import { correlationIdContext } from '~/.server/context/correlation-context';
 import { DefaultAccountMapperDtoMapper } from '~/.server/domain/mappers';
@@ -37,14 +37,14 @@ vi.mock(import('~/.server/logging'), async (importOriginal) => ({
 const issuer = 'https://isams.example.test/oauth2';
 const clientId = 'cdcp-isams-client';
 const keyId = 'cdcp-isams-test-sig';
-const redirectUri = 'https://cdcp.example.test/auth/callback/oidc';
+const redirectUri = 'https://cdcp.example.test/auth/callback';
 const proxyUrl = 'http://proxy.example.test:3128';
 const authorizationEndpoint = `${issuer}/authorize`;
 const tokenEndpoint = `${issuer}/token`;
 const userinfoEndpoint = `${issuer}/userinfo`;
 const accountMapperBaseUri = 'https://am-api-dev.dev-dp.dts-stn.com';
 const accountMapperEndpoint = `${accountMapperBaseUri}${DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME}`;
-const accountMapperScope = `${DEFAULT_OIDC_SCOPE} account-mapper:read`;
+const accountMapperScope = `${DEFAULT_ISAMS_SCOPE} account-mapper:read`;
 const syntheticAccountIdentity = { applicationGuid: 'synthetic-app-guid', sin: '900000001', uid: 'synthetic-uid' };
 const jwksUri = `${issuer}/jwks`;
 const authCode = 'synthetic-authorization-code';
@@ -59,31 +59,31 @@ const attackerKeys = await generateKeyPair('RS256');
 const providerJwk = { ...(await exportJWK(providerKeys.publicKey)), kid: 'provider-key', alg: 'RS256', use: 'sig' };
 
 type OidcServerConfig = Pick<ServerConfig, 'HTTP_PROXY_URL'> & {
-  AUTH_PROVIDER: 'oidc';
-  AUTH_OIDC_ISSUER_URL: string;
-  AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: number;
-  AUTH_OIDC_CLIENT_ID: string;
-  AUTH_OIDC_REDIRECT_URI: string;
+  AUTH_PROVIDER: 'isams';
+  AUTH_ISAMS_ISSUER_URL: string;
+  AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: number;
+  AUTH_ISAMS_CLIENT_ID: string;
+  AUTH_ISAMS_REDIRECT_URI: string;
   AUTH_JWT_PRIVATE_KEY: Redacted.Redacted<string>;
-  AUTH_OIDC_PRIVATE_KEY_ID: string;
-  AUTH_OIDC_ENCRYPTION_PRIVATE_KEY: Redacted.Redacted<string>;
-  AUTH_OIDC_SCOPE: string;
-  AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint' | 'issuer';
+  AUTH_ISAMS_PRIVATE_KEY_ID: string;
+  AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.Redacted<string>;
+  AUTH_ISAMS_SCOPE: string;
+  AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint' | 'issuer';
 };
 
 function createServerConfig(overrides: Partial<OidcServerConfig> = {}) {
   return {
     HTTP_PROXY_URL: proxyUrl,
-    AUTH_PROVIDER: 'oidc' as const,
-    AUTH_OIDC_ISSUER_URL: issuer,
-    AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 0,
-    AUTH_OIDC_CLIENT_ID: clientId,
-    AUTH_OIDC_REDIRECT_URI: redirectUri,
+    AUTH_PROVIDER: 'isams' as const,
+    AUTH_ISAMS_ISSUER_URL: issuer,
+    AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 0,
+    AUTH_ISAMS_CLIENT_ID: clientId,
+    AUTH_ISAMS_REDIRECT_URI: redirectUri,
     AUTH_JWT_PRIVATE_KEY: Redacted.make(clientKeys.privateKey),
-    AUTH_OIDC_PRIVATE_KEY_ID: keyId,
-    AUTH_OIDC_ENCRYPTION_PRIVATE_KEY: Redacted.make(clientEncryptionKeys.privateKey),
-    AUTH_OIDC_SCOPE: DEFAULT_OIDC_SCOPE,
-    AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint' as const,
+    AUTH_ISAMS_PRIVATE_KEY_ID: keyId,
+    AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.make(clientEncryptionKeys.privateKey),
+    AUTH_ISAMS_SCOPE: DEFAULT_ISAMS_SCOPE,
+    AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint' as const,
     INTEROP_ACCOUNT_MAPPER_PROVIDER: 'default' as const,
     INTEROP_ACCOUNT_MAPPER_BASE_URI: accountMapperBaseUri,
     INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME: DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME,
@@ -212,7 +212,7 @@ function expectNoSensitiveValues(error: unknown, request: Pick<SigninRequest, 'c
   }
 }
 
-describe('DefaultOpenIdService', () => {
+describe('IsamsAuthService', () => {
   let provider: FakeProvider;
   let httpClient: ReturnType<typeof mock<HttpClient>>;
 
@@ -228,12 +228,12 @@ describe('DefaultOpenIdService', () => {
 
   function createService(overrides: Partial<OidcServerConfig> = {}) {
     const serverConfig = createServerConfig(overrides);
-    const config = new OpenIdServiceConfig(serverConfig);
+    const config = new IsamsAuthServiceConfig(serverConfig);
     const accountMapper = new DefaultAccountMapperService(new DefaultAccountMapperDtoMapper(), new DefaultAccountMapperRepository(new AccountMapperRepositoryDefaultConfig(serverConfig), httpClient));
-    return new DefaultOpenIdService(config, httpClient, createTestCacheFactory(), accountMapper);
+    return new IsamsAuthService(config, httpClient, createTestCacheFactory(), accountMapper);
   }
 
-  async function startSignin(service: DefaultOpenIdService) {
+  async function startSignin(service: IsamsAuthService) {
     const request = await service.generateSigninRequest(redirectUri);
     provider.codeChallenge = request.authUrl.searchParams.get('code_challenge') ?? undefined;
     provider.nonce = request.nonce;
@@ -249,7 +249,7 @@ describe('DefaultOpenIdService', () => {
         client_id: clientId,
         response_type: 'code',
         redirect_uri: redirectUri,
-        scope: DEFAULT_OIDC_SCOPE,
+        scope: DEFAULT_ISAMS_SCOPE,
         code_challenge: createHash('sha256').update(codeVerifier).digest('base64url'),
         code_challenge_method: 'S256',
         state,
@@ -258,7 +258,7 @@ describe('DefaultOpenIdService', () => {
     });
 
     it('sends the configured OIDC scopes on the authorization request', async () => {
-      const { authUrl } = await createService({ AUTH_OIDC_SCOPE: 'openid profile email verified_claims' }).generateSigninRequest(redirectUri);
+      const { authUrl } = await createService({ AUTH_ISAMS_SCOPE: 'openid profile email verified_claims' }).generateSigninRequest(redirectUri);
 
       expect(authUrl.searchParams.get('scope')).toBe('openid profile email verified_claims');
     });
@@ -270,7 +270,7 @@ describe('DefaultOpenIdService', () => {
     });
 
     it('creates fresh correlation values for each attempt', async () => {
-      const service = createService({ AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 10 });
+      const service = createService({ AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 10 });
       const first = await service.generateSigninRequest(redirectUri);
       const second = await service.generateSigninRequest(redirectUri);
 
@@ -310,7 +310,7 @@ describe('DefaultOpenIdService', () => {
 
     it('reuses discovery only until the configured TTL and does not cache failures', async () => {
       vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z') });
-      const service = createService({ AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 10 });
+      const service = createService({ AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 10 });
       const discovery = provider.discovery;
       await service.generateSigninRequest(redirectUri);
       provider.discovery = () => new Response('unavailable', { status: 503 });
@@ -333,7 +333,7 @@ describe('DefaultOpenIdService', () => {
     ])('fails as a discovery error when the authorization endpoint %s', async (_label, endpoint, reason) => {
       const discovery = provider.discovery;
       const metadata = (await discovery().json()) as Record<string, unknown>;
-      const service = createService({ AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 10 });
+      const service = createService({ AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 10 });
       provider.discovery = () => Response.json({ ...metadata, authorization_endpoint: endpoint });
 
       await expect(service.generateSigninRequest(redirectUri)).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED, httpStatusCode: 502, meta: { reason } });
@@ -362,7 +362,7 @@ describe('DefaultOpenIdService', () => {
 
   describe('handleCallback', () => {
     it('returns a verified connectivity and UserInfo result without tokens or claims', async () => {
-      const service = createService({ AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 10 });
+      const service = createService({ AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 10 });
       const request = await startSignin(service);
       provider.discovery = () => new Response('unavailable', { status: 503 });
 
@@ -376,7 +376,7 @@ describe('DefaultOpenIdService', () => {
     });
 
     it('returns the AccountMapper identity server-side only after UserInfo validation', async () => {
-      const service = createService({ AUTH_OIDC_SCOPE: accountMapperScope });
+      const service = createService({ AUTH_ISAMS_SCOPE: accountMapperScope });
       const request = await startSignin(service);
       const result = await service.handleCallback(callbackArgs(request));
 
@@ -408,7 +408,7 @@ describe('DefaultOpenIdService', () => {
       ['missing applicationGuid', () => Response.json({ sin: syntheticAccountIdentity.sin }), ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_INVALID, 'account_mapper_userinfo_invalid'],
       ['invalid SIN checksum', () => Response.json({ ...syntheticAccountIdentity, sin: '900000002' }), ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_INVALID, 'account_mapper_userinfo_invalid'],
     ])('fails the AccountMapper check for %s without exposing the response', async (_label, respond, errorCode, reason) => {
-      const service = createService({ AUTH_OIDC_SCOPE: accountMapperScope });
+      const service = createService({ AUTH_ISAMS_SCOPE: accountMapperScope });
       const request = await startSignin(service);
       provider.accountMapperResponse = respond;
 
@@ -420,7 +420,7 @@ describe('DefaultOpenIdService', () => {
     });
 
     it('reports hasVerifiedClaims when ILoA2 verified_claims are present without leaking claims', async () => {
-      const service = createService({ AUTH_OIDC_SCOPE: 'openid profile email verified_claims' });
+      const service = createService({ AUTH_ISAMS_SCOPE: 'openid profile email verified_claims' });
       const request = await startSignin(service);
       provider.userinfoResponse = async () =>
         new Response(
@@ -554,7 +554,7 @@ describe('DefaultOpenIdService', () => {
     });
 
     it('uses the issuer as the assertion audience when configured', async () => {
-      const service = createService({ AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'issuer' });
+      const service = createService({ AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'issuer' });
       const request = await startSignin(service);
 
       await service.handleCallback(callbackArgs(request));
@@ -722,11 +722,11 @@ describe('DefaultOpenIdService', () => {
   });
 });
 
-describe('OpenIdServiceConfig', () => {
+describe('IsamsAuthServiceConfig', () => {
   it('requires the oidc provider', () => {
     expect(
       () =>
-        new OpenIdServiceConfig({
+        new IsamsAuthServiceConfig({
           HTTP_PROXY_URL: undefined,
           AUTH_PROVIDER: 'raoidc',
           AUTH_JWT_PRIVATE_KEY: Redacted.make(clientKeys.privateKey),

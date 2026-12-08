@@ -20,7 +20,7 @@ const REQUEST_TIMEOUT_MS = 10_000;
 
 /**
  * Repository contract for calling the AccountMapper Service Provider API (`GET /api/v1/sp/userinfo`).
- * Only bound when `AUTH_PROVIDER=oidc`.
+ * Only bound when `AUTH_PROVIDER=isams`.
  */
 export interface AccountMapperRepository {
   /**

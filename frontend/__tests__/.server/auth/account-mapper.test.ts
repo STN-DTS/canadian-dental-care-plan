@@ -9,7 +9,7 @@ import type { AccountMapperRepository } from '~/.server/auth/account-mapper-repo
 import { AccountMapperRepositoryDefaultConfig } from '~/.server/auth/account-mapper-repository-default-config';
 import type { AccountMapperRepositoryDefaultConfigServerConfig } from '~/.server/auth/account-mapper-repository-default-config';
 import { DefaultAccountMapperService } from '~/.server/auth/account-mapper-service';
-import { DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME, DEFAULT_OIDC_SCOPE } from '~/.server/auth/auth-provider-config-schema';
+import { DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME, DEFAULT_ISAMS_SCOPE } from '~/.server/auth/auth-provider-config-schema';
 import { DefaultAccountMapperDtoMapper } from '~/.server/domain/mappers';
 import { AccountMapperHealthCheck } from '~/.server/health';
 import type { HttpClient } from '~/.server/http';
@@ -32,21 +32,21 @@ const accessToken = Redacted.make('synthetic-access-token');
 const subscriptionKey = Redacted.make('synthetic-apim-key');
 const syntheticUserInfo = { applicationGuid: 'synthetic-app-guid', sin: '900000001', uid: 'synthetic-uid' };
 
-type OidcAccountMapperConfig = Extract<AccountMapperRepositoryDefaultConfigServerConfig, { AUTH_PROVIDER: 'oidc' }>;
+type OidcAccountMapperConfig = Extract<AccountMapperRepositoryDefaultConfigServerConfig, { AUTH_PROVIDER: 'isams' }>;
 
 function createServerConfig(overrides: Partial<OidcAccountMapperConfig> = {}): OidcAccountMapperConfig {
   return {
     HTTP_PROXY_URL: proxyUrl,
-    AUTH_PROVIDER: 'oidc',
+    AUTH_PROVIDER: 'isams',
     AUTH_JWT_PRIVATE_KEY: Redacted.make('synthetic-signing-key'),
-    AUTH_OIDC_ISSUER_URL: 'https://isams.example.test/oauth2',
-    AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 0,
-    AUTH_OIDC_CLIENT_ID: 'cdcp-isams-client',
-    AUTH_OIDC_REDIRECT_URI: 'https://cdcp.example.test/auth/callback/oidc',
-    AUTH_OIDC_PRIVATE_KEY_ID: 'cdcp-isams-test-sig',
-    AUTH_OIDC_ENCRYPTION_PRIVATE_KEY: Redacted.make('synthetic-encryption-key'),
-    AUTH_OIDC_SCOPE: DEFAULT_OIDC_SCOPE,
-    AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
+    AUTH_ISAMS_ISSUER_URL: 'https://isams.example.test/oauth2',
+    AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 0,
+    AUTH_ISAMS_CLIENT_ID: 'cdcp-isams-client',
+    AUTH_ISAMS_REDIRECT_URI: 'https://cdcp.example.test/auth/callback',
+    AUTH_ISAMS_PRIVATE_KEY_ID: 'cdcp-isams-test-sig',
+    AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.make('synthetic-encryption-key'),
+    AUTH_ISAMS_SCOPE: DEFAULT_ISAMS_SCOPE,
+    AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
     INTEROP_ACCOUNT_MAPPER_PROVIDER: 'default',
     INTEROP_ACCOUNT_MAPPER_BASE_URI: baseUri,
     INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME: DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME,
@@ -59,7 +59,7 @@ function createRepositoryConfig(overrides: Partial<OidcAccountMapperConfig> = {}
 }
 
 describe('AccountMapperRepositoryDefaultConfig', () => {
-  it('rejects construction without AUTH_PROVIDER=oidc, default provider, and base URI', () => {
+  it('rejects construction without AUTH_PROVIDER=isams, default provider, and base URI', () => {
     expect(
       () =>
         new AccountMapperRepositoryDefaultConfig({

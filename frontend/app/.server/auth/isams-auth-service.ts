@@ -23,10 +23,10 @@ import type { Configuration, CustomFetch } from 'openid-client';
 
 import type { AccountMapperService } from '~/.server/auth/account-mapper-service';
 import type { AuthService, ConnectivityVerifiedCallbackResult, HandleCallbackArgs, SigninRequest } from '~/.server/auth/auth-service';
-import type { OpenIdServiceConfig } from '~/.server/auth/openid-service-config';
-import { decryptAndParseOpenIdUserInfo } from '~/.server/auth/openid-userinfo';
-import { hasIloa2VerifiedClaims } from '~/.server/auth/openid-userinfo-schema';
-import type { OpenIdUserInfoClaims } from '~/.server/auth/openid-userinfo-schema';
+import type { IsamsAuthServiceConfig } from '~/.server/auth/isams-auth-service-config';
+import { decryptAndParseIsamsUserInfo } from '~/.server/auth/isams-userinfo';
+import { hasIloa2VerifiedClaims } from '~/.server/auth/isams-userinfo-schema';
+import type { IsamsUserInfoClaims } from '~/.server/auth/isams-userinfo-schema';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { LocalCache } from '~/.server/caching/local-cache';
 import { TYPES } from '~/.server/constants';
@@ -41,7 +41,7 @@ import type { AppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
 import type { ErrorCode } from '~/errors/error-codes';
 
-const log = createLogger('DefaultOpenIdService');
+const log = createLogger('IsamsAuthService');
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const ACCOUNT_MAPPER_SCOPE = 'account-mapper:read';
@@ -81,8 +81,8 @@ type DiscoveredConfiguration = { configuration: Configuration; userinfoEndpoint:
  * discarded; no CDCP session is created. Sessions, refresh and logout are follow-up work (8845).
  */
 @injectable()
-export class DefaultOpenIdService implements AuthService {
-  private readonly config: OpenIdServiceConfig;
+export class IsamsAuthService implements AuthService {
+  private readonly config: IsamsAuthServiceConfig;
   private readonly httpClient: HttpClient;
   private readonly discoveryCache: LocalCache<DiscoveredConfiguration>;
   private readonly accountMapperService: AccountMapperService;
@@ -90,7 +90,7 @@ export class DefaultOpenIdService implements AuthService {
   private encryptionKey?: KeyObject;
 
   constructor(
-    @inject(TYPES.OpenIdServiceConfig) config: OpenIdServiceConfig,
+    @inject(TYPES.IsamsAuthServiceConfig) config: IsamsAuthServiceConfig,
     @inject(TYPES.HttpClient) httpClient: HttpClient,
     @inject(TYPES.CacheFactory) cacheFactory: CacheFactory,
     @inject(TYPES.AccountMapperService) accountMapperService: AccountMapperService,
@@ -136,7 +136,7 @@ export class DefaultOpenIdService implements AuthService {
    * never asks for one.
    */
   generateSignoutRequest(): string {
-    throwAppError('RP-initiated logout is not implemented for AUTH_PROVIDER=oidc.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_NOT_IMPLEMENTED);
+    throwAppError('RP-initiated logout is not implemented for AUTH_PROVIDER=isams.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_NOT_IMPLEMENTED);
   }
 
   @Traced()
@@ -270,7 +270,7 @@ export class DefaultOpenIdService implements AuthService {
   }
 
   /** Fetches an encrypted `/oauth2/userinfo` response and decrypts it with the separate `-enc` RSA private key. */
-  private async fetchAndDecryptUserInfo(userinfoEndpoint: string, metadata: ReturnType<Configuration['serverMetadata']>, accessToken: string, expectedSubject: string): Promise<OpenIdUserInfoClaims> {
+  private async fetchAndDecryptUserInfo(userinfoEndpoint: string, metadata: ReturnType<Configuration['serverMetadata']>, accessToken: string, expectedSubject: string): Promise<IsamsUserInfoClaims> {
     const response = await this.getEndpoint(userinfoEndpoint, { Accept: 'application/jwt', Authorization: `Bearer ${accessToken}` }, 'userinfo');
     const mediaType = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
 
@@ -287,7 +287,7 @@ export class DefaultOpenIdService implements AuthService {
       throw userInfoFetchError(isTimeoutError(error) ? 'userinfo_request_timeout' : 'userinfo_body_read_failed');
     }
 
-    return await decryptAndParseOpenIdUserInfo({
+    return await decryptAndParseIsamsUserInfo({
       jwe,
       encryptionKey: this.getEncryptionKey(),
       expectedSubject,

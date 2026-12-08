@@ -11,7 +11,7 @@ import type { AppIdentityDiscoveryCacheConfig } from '~/.server/auth/app-identit
 import type { AppIdentityTokenCache } from '~/.server/auth/app-identity-token-cache';
 import type { AppIdentityTokenCacheConfig } from '~/.server/auth/app-identity-token-cache-config';
 import type { AuthService } from '~/.server/auth/auth-service';
-import type { OpenIdServiceConfig } from '~/.server/auth/openid-service-config';
+import type { IsamsAuthServiceConfig } from '~/.server/auth/isams-auth-service-config';
 import type { RaoidcServiceConfig } from '~/.server/auth/raoidc-service-config';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ClientConfig, ServerConfig } from '~/.server/configs';
@@ -252,6 +252,7 @@ export const TYPES = assignServiceIdentifiers({
   HomeAddressValidatorFactory: serviceId<HomeAddressValidatorFactory>(),
   HttpClient: serviceId<HttpClient>(),
   InstrumentationService: serviceId<InstrumentationService>(),
+  IsamsAuthServiceConfig: serviceId<IsamsAuthServiceConfig>(),
   LanguageDtoMapper: serviceId<LanguageDtoMapper>(),
   LanguageService: serviceId<LanguageService>(),
   LetterDtoMapper: serviceId<LetterDtoMapper>(),
@@ -263,7 +264,6 @@ export const TYPES = assignServiceIdentifiers({
   MailingAddressValidatorFactory: serviceId<MailingAddressValidatorFactory>(),
   MaritalStatusDtoMapper: serviceId<MaritalStatusDtoMapper>(),
   MaritalStatusService: serviceId<MaritalStatusService>(),
-  OpenIdServiceConfig: serviceId<OpenIdServiceConfig>(),
   ProfileDtoMapper: serviceId<ProfileDtoMapper>(),
   ProfileRepository: serviceId<ProfileRepository>(),
   ProfileService: serviceId<ProfileService>(),

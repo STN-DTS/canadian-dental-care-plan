@@ -4,8 +4,8 @@ import { createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:cry
 import { inspect } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { decryptAndParseOpenIdUserInfo } from '~/.server/auth/openid-userinfo';
-import { hasIloa2VerifiedClaims } from '~/.server/auth/openid-userinfo-schema';
+import { decryptAndParseIsamsUserInfo } from '~/.server/auth/isams-userinfo';
+import { hasIloa2VerifiedClaims } from '~/.server/auth/isams-userinfo-schema';
 import type { Logger } from '~/.server/logging';
 import { AppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
@@ -55,7 +55,7 @@ async function encryptPayload(
 }
 
 async function decrypt(jwe: string, fetchJwks = async () => await Promise.resolve(providerJwks)) {
-  return await decryptAndParseOpenIdUserInfo({ jwe, encryptionKey: encryptionPrivateKey, expectedSubject: subject, expectedIssuer: issuer, expectedAudience: audience, fetchJwks });
+  return await decryptAndParseIsamsUserInfo({ jwe, encryptionKey: encryptionPrivateKey, expectedSubject: subject, expectedIssuer: issuer, expectedAudience: audience, fetchJwks });
 }
 
 async function signNestedUserInfo(claims: Record<string, unknown>, signingKey = providerSigningKeys.privateKey) {
@@ -73,7 +73,7 @@ async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
   throw new Error('Expected promise to reject');
 }
 
-describe('decryptAndParseOpenIdUserInfo', () => {
+describe('decryptAndParseIsamsUserInfo', () => {
   afterEach(() => {
     vi.clearAllMocks();
   });

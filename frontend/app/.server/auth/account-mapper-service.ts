@@ -8,7 +8,7 @@ import { Traced } from '~/.server/observability/decorator';
 
 /**
  * Service contract for resolving an authenticated iSAMS user's AccountMapper userinfo.
- * Only bound when `AUTH_PROVIDER=oidc`.
+ * Only bound when `AUTH_PROVIDER=isams`.
  */
 export interface AccountMapperService {
   /**

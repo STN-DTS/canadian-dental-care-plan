@@ -7,9 +7,9 @@ import { AppIdentityDiscoveryCacheConfig } from '~/.server/auth/app-identity-dis
 import { AppIdentityTokenCache } from '~/.server/auth/app-identity-token-cache';
 import { AppIdentityTokenCacheConfig } from '~/.server/auth/app-identity-token-cache-config';
 import type { AuthProvider } from '~/.server/auth/auth-provider-config-schema';
+import { IsamsAuthService } from '~/.server/auth/isams-auth-service';
+import { IsamsAuthServiceConfig } from '~/.server/auth/isams-auth-service-config';
 import { OpenIdAppIdentityClient } from '~/.server/auth/openid-app-identity-client';
-import { DefaultOpenIdService } from '~/.server/auth/openid-service';
-import { OpenIdServiceConfig } from '~/.server/auth/openid-service-config';
 import { DefaultRaoidcService } from '~/.server/auth/raoidc-service';
 import { RaoidcServiceConfig } from '~/.server/auth/raoidc-service-config';
 import type { ServerConfig } from '~/.server/configs';
@@ -77,7 +77,7 @@ function sessionTypeIs(serverConfig: Pick<ServerConfig, 'SESSION_STORAGE_TYPE'>,
 export function createServicesContainerModule(serverConfig: Pick<ServerConfig, 'AUTH_PROVIDER' | 'ENABLED_MOCKS' | 'SESSION_STORAGE_TYPE'>): ContainerModule {
   // oxfmt-ignore
   return new ContainerModule((options) => {
-    options.bind(TYPES.AccountMapperService).to(DefaultAccountMapperService).inSingletonScope().when(authProviderIs(serverConfig, 'oidc'));
+    options.bind(TYPES.AccountMapperService).to(DefaultAccountMapperService).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
     options.bind(TYPES.AddressValidationService).to(DefaultAddressValidationService);
     options.bind(TYPES.AppealUploadEligibilityService).to(DefaultAppealUploadEligibilityService);
     options.bind(TYPES.AppIdentityClient).to(OpenIdAppIdentityClient).inSingletonScope();
@@ -90,7 +90,7 @@ export function createServicesContainerModule(serverConfig: Pick<ServerConfig, '
     options.bind(TYPES.AuditService).to(DefaultAuditService);
     // AuthService bindings depend on the AUTH_PROVIDER configuration string
     options.bind(TYPES.AuthService).to(DefaultRaoidcService).inSingletonScope().when(authProviderIs(serverConfig, 'raoidc'));
-    options.bind(TYPES.AuthService).to(DefaultOpenIdService).inSingletonScope().when(authProviderIs(serverConfig, 'oidc'));
+    options.bind(TYPES.AuthService).to(IsamsAuthService).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
     options.bind(TYPES.BenefitApplicationService).to(DefaultBenefitApplicationService);
     options.bind(TYPES.BenefitRenewalService).to(DefaultBenefitRenewalService);
     options.bind(TYPES.BuildInfoService).to(DefaultBuildInfoService);
@@ -110,11 +110,11 @@ export function createServicesContainerModule(serverConfig: Pick<ServerConfig, '
     options.bind(TYPES.HCaptchaService).to(DefaultHCaptchaService);
     options.bind(TYPES.HttpClient).to(DefaultHttpClient);
     options.bind(TYPES.InstrumentationService).to(DefaultInstrumentationService);
+    options.bind(TYPES.IsamsAuthServiceConfig).to(IsamsAuthServiceConfig).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
     options.bind(TYPES.LanguageService).to(DefaultLanguageService);
     options.bind(TYPES.LetterService).to(DefaultLetterService);
     options.bind(TYPES.LetterTypeService).to(DefaultLetterTypeService);
     options.bind(TYPES.MaritalStatusService).to(DefaultMaritalStatusService);
-    options.bind(TYPES.OpenIdServiceConfig).to(OpenIdServiceConfig).inSingletonScope().when(authProviderIs(serverConfig, 'oidc'));
     options.bind(TYPES.ProfileService).to(DefaultProfileService);
     options.bind(TYPES.ProgramApplicantService).to(DefaultProgramApplicantService);
     options.bind(TYPES.ProvinceTerritoryStateService).to(DefaultProvinceTerritoryStateService);

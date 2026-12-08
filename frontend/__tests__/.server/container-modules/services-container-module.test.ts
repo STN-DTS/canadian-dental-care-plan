@@ -6,7 +6,7 @@ import { mock } from 'vitest-mock-extended';
 import { DefaultAccountMapperRepository, MockAccountMapperRepository } from '~/.server/auth/account-mapper-repository';
 import { AccountMapperRepositoryDefaultConfig } from '~/.server/auth/account-mapper-repository-default-config';
 import type { AuthProvider } from '~/.server/auth/auth-provider-config-schema';
-import { DefaultOpenIdService } from '~/.server/auth/openid-service';
+import { IsamsAuthService } from '~/.server/auth/isams-auth-service';
 import { DefaultRaoidcService } from '~/.server/auth/raoidc-service';
 import { RaoidcServiceConfig } from '~/.server/auth/raoidc-service-config';
 import type { ServerConfig } from '~/.server/configs';
@@ -20,7 +20,7 @@ import type { HttpClient } from '~/.server/http';
 
 import { createTestCacheFactory } from '../caching/fixtures/test-cache-factory';
 
-type AccountMapperProvider = Extract<ServerConfig, { AUTH_PROVIDER: 'oidc' }>['INTEROP_ACCOUNT_MAPPER_PROVIDER'];
+type AccountMapperProvider = Extract<ServerConfig, { AUTH_PROVIDER: 'isams' }>['INTEROP_ACCOUNT_MAPPER_PROVIDER'];
 
 function createContainer(authProvider: AuthProvider, accountMapperProvider: AccountMapperProvider = 'default') {
   const serverConfig = {
@@ -30,14 +30,14 @@ function createContainer(authProvider: AuthProvider, accountMapperProvider: Acco
     AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS: 600,
     AUTH_JWT_PRIVATE_KEY: Redacted.make('private-key'),
     AUTH_LOGOUT_REDIRECT_URL: 'https://auth.example.test/logout',
-    AUTH_OIDC_ISSUER_URL: 'https://isams.example.test/oauth2',
-    AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 0,
-    AUTH_OIDC_CLIENT_ID: 'cdcp-isams-client',
-    AUTH_OIDC_REDIRECT_URI: 'https://cdcp.example.test/auth/callback/oidc',
-    AUTH_OIDC_PRIVATE_KEY_ID: 'cdcp-isams-test-sig',
-    AUTH_OIDC_ENCRYPTION_PRIVATE_KEY: Redacted.make('encryption-private-key'),
-    AUTH_OIDC_SCOPE: 'openid profile email',
-    AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
+    AUTH_ISAMS_ISSUER_URL: 'https://isams.example.test/oauth2',
+    AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 0,
+    AUTH_ISAMS_CLIENT_ID: 'cdcp-isams-client',
+    AUTH_ISAMS_REDIRECT_URI: 'https://cdcp.example.test/auth/callback',
+    AUTH_ISAMS_PRIVATE_KEY_ID: 'cdcp-isams-test-sig',
+    AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.make('encryption-private-key'),
+    AUTH_ISAMS_SCOPE: 'openid profile email',
+    AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
     ENABLED_FEATURES: [],
     ENABLED_MOCKS: ['cct', 'code-tables', 'evidentiary-document', 'gc-notify', 'power-platform', 'profile', 'status-check', 'wsaddress'],
     HEALTH_CACHE_TTL: 10_000,
@@ -64,19 +64,19 @@ describe('services container module auth provider bindings', () => {
     expect(container.get(TYPES.AuthService)).toBe(container.get(TYPES.AuthService));
     expect(container.get(TYPES.RaoidcServiceConfig)).toBeInstanceOf(RaoidcServiceConfig);
     expect(container.get(TYPES.RaoidcServiceConfig)).toBe(container.get(TYPES.RaoidcServiceConfig));
-    expect(container.isBound(TYPES.OpenIdServiceConfig)).toBe(false);
+    expect(container.isBound(TYPES.IsamsAuthServiceConfig)).toBe(false);
     expect(container.isBound(TYPES.AccountMapperService)).toBe(false);
     expect(container.isBound(TYPES.AccountMapperRepository)).toBe(false);
     expect(container.isBound(TYPES.AccountMapperRepositoryDefaultConfig)).toBe(false);
     expect(container.getAll(TYPES.HealthCheck).some((check) => check instanceof AccountMapperHealthCheck)).toBe(false);
   });
 
-  it('binds the OpenID service and its config, not RAOIDC, for AUTH_PROVIDER=oidc', () => {
-    const container = createContainer('oidc');
+  it('binds the OpenID service and its config, not RAOIDC, for AUTH_PROVIDER=isams', () => {
+    const container = createContainer('isams');
 
-    expect(container.get(TYPES.AuthService)).toBeInstanceOf(DefaultOpenIdService);
+    expect(container.get(TYPES.AuthService)).toBeInstanceOf(IsamsAuthService);
     expect(container.get(TYPES.AuthService)).toBe(container.get(TYPES.AuthService));
-    expect(container.isBound(TYPES.OpenIdServiceConfig)).toBe(true);
+    expect(container.isBound(TYPES.IsamsAuthServiceConfig)).toBe(true);
     expect(container.isBound(TYPES.RaoidcServiceConfig)).toBe(false);
     expect(container.get(TYPES.AccountMapperService)).toBe(container.get(TYPES.AccountMapperService));
     expect(container.get(TYPES.AccountMapperRepositoryDefaultConfig)).toBeInstanceOf(AccountMapperRepositoryDefaultConfig);
@@ -86,7 +86,7 @@ describe('services container module auth provider bindings', () => {
   });
 
   it('uses the synthetic repository for iSAMS when the AccountMapper mock is enabled', async () => {
-    const container = createContainer('oidc', 'mock');
+    const container = createContainer('isams', 'mock');
 
     expect(container.isBound(TYPES.AccountMapperRepositoryDefaultConfig)).toBe(false);
     expect(container.get(TYPES.AccountMapperRepository)).toBeInstanceOf(MockAccountMapperRepository);

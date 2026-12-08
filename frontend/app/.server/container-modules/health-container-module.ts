@@ -41,7 +41,7 @@ function sessionTypeIs(serverConfig: Pick<ServerConfig, 'SESSION_STORAGE_TYPE'>,
  */
 export function createHealthContainerModule(serverConfig: Pick<ServerConfig, 'AUTH_PROVIDER' | 'ENABLED_FEATURES' | 'SESSION_STORAGE_TYPE'>): ContainerModule {
   return new ContainerModule((options) => {
-    options.bind(TYPES.HealthCheck).to(AccountMapperHealthCheck).when(authProviderIs(serverConfig, 'oidc'));
+    options.bind(TYPES.HealthCheck).to(AccountMapperHealthCheck).when(authProviderIs(serverConfig, 'isams'));
     options.bind(TYPES.HealthCheck).to(AddressValidationHealthCheck);
     options.bind(TYPES.HealthCheck).to(ApplicantHealthCheck);
     options.bind(TYPES.HealthCheck).to(ApplicationStatusHealthCheck);

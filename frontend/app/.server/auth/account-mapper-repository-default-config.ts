@@ -12,7 +12,7 @@ export type AccountMapperRepositoryDefaultConfigServerConfig = Pick<ServerConfig
 
 /**
  * Settings for the default AccountMapper HTTP repository, read from the validated server config.
- * Only bound when `AUTH_PROVIDER=oidc` and `INTEROP_ACCOUNT_MAPPER_PROVIDER=default`.
+ * Only bound when `AUTH_PROVIDER=isams` and `INTEROP_ACCOUNT_MAPPER_PROVIDER=default`.
  */
 @injectable()
 export class AccountMapperRepositoryDefaultConfig {
@@ -28,8 +28,8 @@ export class AccountMapperRepositoryDefaultConfig {
   readonly userInfoUrl: string;
 
   constructor(@inject(TYPES.ServerConfig) serverConfig: AccountMapperRepositoryDefaultConfigServerConfig) {
-    if (serverConfig.AUTH_PROVIDER !== 'oidc' || serverConfig.INTEROP_ACCOUNT_MAPPER_PROVIDER !== 'default' || !serverConfig.INTEROP_ACCOUNT_MAPPER_BASE_URI) {
-      throwAppError('AccountMapper repository requires AUTH_PROVIDER=oidc, INTEROP_ACCOUNT_MAPPER_PROVIDER=default, and INTEROP_ACCOUNT_MAPPER_BASE_URI.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID);
+    if (serverConfig.AUTH_PROVIDER !== 'isams' || serverConfig.INTEROP_ACCOUNT_MAPPER_PROVIDER !== 'default' || !serverConfig.INTEROP_ACCOUNT_MAPPER_BASE_URI) {
+      throwAppError('AccountMapper repository requires AUTH_PROVIDER=isams, INTEROP_ACCOUNT_MAPPER_PROVIDER=default, and INTEROP_ACCOUNT_MAPPER_BASE_URI.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID);
     }
 
     this.baseUri = new URL(serverConfig.INTEROP_ACCOUNT_MAPPER_BASE_URI);

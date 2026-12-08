@@ -1,7 +1,7 @@
 import { isPrivateKey } from '~/.server/utils/crypto-utils';
 
-/** The only callback path the auth loader serves for AUTH_PROVIDER=oidc. */
-export const OIDC_CALLBACK_PATHNAME = '/auth/callback/oidc';
+/** The provider-agnostic callback path the auth loader serves for AUTH_PROVIDER=isams. */
+export const ISAMS_CALLBACK_PATHNAME = '/auth/callback';
 
 /** RFC 6749 section 3.3 scope-token: printable ASCII excluding space, quote, and backslash. */
 const OAUTH_SCOPE_TOKEN = /^[!#-[\]-~]+$/;
@@ -15,14 +15,14 @@ const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
  * because URL parsing would otherwise send a different string than the registered one. It must use HTTPS, except on
  * loopback hosts, so the authorization code and state are not sent without TLS.
  */
-export function isValidOidcRedirectUri(value: string): boolean {
+export function isValidIsamsRedirectUri(value: string): boolean {
   if (!URL.canParse(value)) {
     return false;
   }
 
   const url = new URL(value);
   const isSecure = url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK_HOSTNAMES.has(url.hostname));
-  return isSecure && url.href === value && url.pathname === OIDC_CALLBACK_PATHNAME && url.search === '' && url.hash === '' && !value.includes('?') && !value.includes('#') && url.username === '' && url.password === '';
+  return isSecure && url.href === value && url.pathname === ISAMS_CALLBACK_PATHNAME && url.search === '' && url.hash === '' && !value.includes('?') && !value.includes('#') && url.username === '' && url.password === '';
 }
 
 /** RAOIDC imports the key via `atob()` as RSA PKCS#8 DER (base64 without PEM headers). */
@@ -37,17 +37,17 @@ export function isValidRaoidcPrivateKey(value: string): boolean {
 }
 
 /** iSAMS accepts 2048- or 4096-bit RSA keys for signing (`private_key_jwt`) and UserInfo JWE encryption. */
-export function isValidOidcRsaPrivateKey(value: string): boolean {
+export function isValidIsamsRsaPrivateKey(value: string): boolean {
   return isPrivateKey(value, { asymmetricKeyType: 'rsa', minModulusLength: 2048 });
 }
 
 /** Normalizes space-delimited OAuth scopes. */
-export function normalizeOidcScope(value: string): string {
+export function normalizeIsamsScope(value: string): string {
   return value.trim().split(/\s+/).filter(Boolean).join(' ');
 }
 
 /** Validates unique space-delimited RFC 6749 scope tokens including the required `openid` scope. */
-export function isValidOidcScope(value: string): boolean {
+export function isValidIsamsScope(value: string): boolean {
   const scopes = value.split(' ').filter(Boolean);
   return scopes.length > 0 && scopes.includes('openid') && scopes.every((scope) => OAUTH_SCOPE_TOKEN.test(scope)) && new Set(scopes).size === scopes.length;
 }
