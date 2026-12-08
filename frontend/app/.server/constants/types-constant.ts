@@ -4,6 +4,7 @@ import type { Newable } from 'inversify';
 import type { AuditService } from '~/.server/audit/audit-service';
 import type { BearerTokenResolver, TokenRolesExtractor } from '~/.server/auth';
 import type { AccountMapperRepository } from '~/.server/auth/account-mapper-repository';
+import type { AccountMapperRepositoryDefaultConfig } from '~/.server/auth/account-mapper-repository-default-config';
 import type { AccountMapperService } from '~/.server/auth/account-mapper-service';
 import type { AppIdentityClient } from '~/.server/auth/app-identity-client';
 import type { AppIdentityDiscoveryCacheConfig } from '~/.server/auth/app-identity-discovery-cache-config';
@@ -17,6 +18,7 @@ import type { ClientConfig, ServerConfig } from '~/.server/configs';
 import type { BuildInfoService } from '~/.server/core';
 import type { RedisService } from '~/.server/data/redis/redis-service';
 import type {
+  AccountMapperDtoMapper,
   AddressValidationDtoMapper,
   AppealUploadEligibilityDtoMapper,
   ApplicantDtoMapper,
@@ -166,7 +168,9 @@ export type ServiceTypesMap<T = unknown> = Readonly<ServiceIdentifier<T>>;
  * @see assignServiceIdentifiers - Helper function that applies identifiers.
  */
 export const TYPES = assignServiceIdentifiers({
+  AccountMapperDtoMapper: serviceId<AccountMapperDtoMapper>(),
   AccountMapperRepository: serviceId<AccountMapperRepository>(),
+  AccountMapperRepositoryDefaultConfig: serviceId<AccountMapperRepositoryDefaultConfig>(),
   AccountMapperService: serviceId<AccountMapperService>(),
   AddressValidationDtoMapper: serviceId<AddressValidationDtoMapper>(),
   AddressValidationRepository: serviceId<AddressValidationRepository>(),

@@ -202,7 +202,7 @@ export class DefaultOpenIdService implements AuthService {
     const userInfoClaims = await this.fetchAndDecryptUserInfo(userinfoEndpoint, metadata, tokens.access_token, idTokenClaims.sub);
 
     const shouldFetchAccount = this.config.scope.split(' ').includes(ACCOUNT_MAPPER_SCOPE);
-    const account = shouldFetchAccount ? Option.some(await this.accountMapperService.getIdentity({ accessToken: Redacted.make(tokens.access_token) })) : Option.none();
+    const account = shouldFetchAccount ? Option.some(await this.accountMapperService.getUserInfo({ accessToken: Redacted.make(tokens.access_token) })) : Option.none();
 
     log.info('OIDC connectivity and UserInfo decryption verified');
     return {

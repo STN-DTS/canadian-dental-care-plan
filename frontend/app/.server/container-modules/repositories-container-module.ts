@@ -2,6 +2,7 @@ import { ContainerModule } from 'inversify';
 import type { BindingConstraints } from 'inversify';
 
 import { DefaultAccountMapperRepository, MockAccountMapperRepository } from '~/.server/auth/account-mapper-repository';
+import { AccountMapperRepositoryDefaultConfig } from '~/.server/auth/account-mapper-repository-default-config';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import {
@@ -84,6 +85,7 @@ type RepositoriesContainerConfig = Pick<ServerConfig, 'ENABLED_MOCKS' | 'INTEROP
 export function createRepositoriesContainerModule(serverConfig: RepositoriesContainerConfig): ContainerModule {
   // oxfmt-ignore
   return new ContainerModule((options) => {
+    options.bind(TYPES.AccountMapperRepositoryDefaultConfig).to(AccountMapperRepositoryDefaultConfig).inSingletonScope().when(() => serverConfig.AUTH_PROVIDER === 'oidc' && serverConfig.INTEROP_ACCOUNT_MAPPER_PROVIDER === 'default');
     options.bind(TYPES.AccountMapperRepository).to(DefaultAccountMapperRepository).when(() => serverConfig.AUTH_PROVIDER === 'oidc' && serverConfig.INTEROP_ACCOUNT_MAPPER_PROVIDER === 'default');
     options.bind(TYPES.AccountMapperRepository).to(MockAccountMapperRepository).when(() => serverConfig.AUTH_PROVIDER === 'oidc' && serverConfig.INTEROP_ACCOUNT_MAPPER_PROVIDER === 'mock');
 

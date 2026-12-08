@@ -1,7 +1,7 @@
 import type { Option } from 'effect';
 
-import type { AccountMapperIdentityDto } from '~/.server/auth/account-mapper-service';
 import type { AuthIdToken, AuthUserInfo } from '~/.server/auth/auth-contracts';
+import type { AccountMapperUserInfoResponseDto } from '~/.server/domain/dtos';
 
 /**
  * Interactive user sign-in provider used by the `/auth/*` routes, selected by `AUTH_PROVIDER`.
@@ -90,11 +90,11 @@ export interface ConnectivityVerifiedCallbackResult {
   /** Whether UserInfo contained ILoA2-proofed claims; self-asserted profile claims do not satisfy this check. */
   readonly hasVerifiedClaims: boolean;
   /**
-   * Server-only AccountMapper identity containing the stable app GUID and redacted SIN.
+   * Server-only AccountMapper userinfo containing the stable application GUID, redacted SIN, and optional UID.
    * `Option.none()` means AccountMapper was not requested; request or validation failures throw instead.
    * Never include this field in the browser response or treat its presence as authentication.
    */
-  readonly account: Option.Option<AccountMapperIdentityDto>;
+  readonly account: Option.Option<AccountMapperUserInfoResponseDto>;
 }
 
 /**

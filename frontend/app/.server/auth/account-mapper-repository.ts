@@ -3,8 +3,9 @@ import { Redacted } from 'effect';
 import { inject, injectable } from 'inversify';
 import * as z from 'zod';
 
-import type { OpenIdServiceConfig } from '~/.server/auth/openid-service-config';
+import type { AccountMapperRepositoryDefaultConfig } from '~/.server/auth/account-mapper-repository-default-config';
 import { TYPES } from '~/.server/constants';
+import type { AccountMapperUserInfoRequestEntity, AccountMapperUserInfoResponseEntity } from '~/.server/domain/entities';
 import type { HttpClient } from '~/.server/http';
 import { createLogger } from '~/.server/logging';
 import { Traced } from '~/.server/observability/decorator';
@@ -15,51 +16,68 @@ import { isValidSin } from '~/utils/sin-utils';
 
 const log = createLogger('AccountMapperRepository');
 
-const ACCOUNT_MAPPER_IDENTITY_PATHNAME = '/api/v1/account-mapper/identity';
 const REQUEST_TIMEOUT_MS = 10_000;
 
-export interface AccountMapperIdentityRequestEntity {
-  readonly accessToken: Redacted.Redacted<string>;
-}
-
-export interface AccountMapperIdentityResponseEntity {
-  readonly app_guid: string;
-  readonly sin: Redacted.Redacted<string>;
-}
-
+/**
+ * Repository contract for calling the AccountMapper Service Provider API (`GET /api/v1/sp/userinfo`).
+ * Only bound when `AUTH_PROVIDER=oidc`.
+ */
 export interface AccountMapperRepository {
-  getIdentity(request: AccountMapperIdentityRequestEntity): Promise<AccountMapperIdentityResponseEntity>;
+  /**
+   * Fetches and validates the user's AccountMapper userinfo entity (`applicationGuid`, redacted `sin`, and optional `uid`).
+   *
+   * @param request - Request entity containing the redacted iSAMS Bearer access token.
+   * @returns Validated AccountMapper wire response entity with the SIN kept redacted.
+   */
+  getUserInfo(request: AccountMapperUserInfoRequestEntity): Promise<AccountMapperUserInfoResponseEntity>;
+
+  /**
+   * Retrieves non-sensitive metadata describing the configured AccountMapper endpoint or mock mode.
+   */
+  getMetadata(): Record<string, string>;
+
+  /**
+   * Performs a reachability health check against the AccountMapper endpoint.
+   *
+   * @param signal - Optional abort signal from the health-check runner.
+   * @throws An `AppError` if the endpoint is unreachable or returns an unexpected status.
+   */
+  checkHealth(signal?: AbortSignal): Promise<void>;
 }
 
-// Provisional Test wire shape; replace here when the upstream spec is available.
-const identityResponseSchema = z.object({
-  app_guid: z.string().min(1).max(256).regex(/^\S+$/),
+const userInfoResponseSchema = z.object({
+  applicationGuid: z.string().min(1).max(256).regex(/^\S+$/),
   sin: z
     .string()
     .regex(/^\d{9}$/)
     .refine(isValidSin),
+  uid: z.string().min(1).max(256).regex(/^\S+$/).nullable().optional().default(null),
 });
 
 @injectable()
 export class DefaultAccountMapperRepository implements AccountMapperRepository {
-  private readonly config: OpenIdServiceConfig;
+  private readonly config: AccountMapperRepositoryDefaultConfig;
   private readonly httpClient: HttpClient;
 
-  constructor(@inject(TYPES.OpenIdServiceConfig) config: OpenIdServiceConfig, @inject(TYPES.HttpClient) httpClient: HttpClient) {
+  constructor(@inject(TYPES.AccountMapperRepositoryDefaultConfig) config: AccountMapperRepositoryDefaultConfig, @inject(TYPES.HttpClient) httpClient: HttpClient) {
     this.config = config;
     this.httpClient = httpClient;
   }
 
   @Traced()
-  async getIdentity({ accessToken }: AccountMapperIdentityRequestEntity): Promise<AccountMapperIdentityResponseEntity> {
-    const url = new URL(ACCOUNT_MAPPER_IDENTITY_PATHNAME, this.config.issuer);
+  async getUserInfo({ accessToken }: AccountMapperUserInfoRequestEntity): Promise<AccountMapperUserInfoResponseEntity> {
     const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      Authorization: `Bearer ${Redacted.value(accessToken)}`,
+      ...(this.config.subscriptionKey ? { 'Ocp-Apim-Subscription-Key': Redacted.value(this.config.subscriptionKey) } : {}),
+    };
     let response: Awaited<ReturnType<HttpClient['instrumentedFetch']>>;
 
     try {
-      response = await this.httpClient.instrumentedFetch('http.client.account-mapper.gets', url, {
+      response = await this.httpClient.instrumentedFetch('http.client.account-mapper.gets', this.config.userInfoUrl, {
         method: 'GET',
-        headers: { Accept: 'application/json', Authorization: `Bearer ${Redacted.value(accessToken)}` },
+        headers,
         proxyUrl: this.config.httpProxyUrl,
         redirect: 'error',
         retryOptions: { retries: 0, retryConditions: {} },
@@ -91,21 +109,74 @@ export class DefaultAccountMapperRepository implements AccountMapperRepository {
       throw fetchError(signal.aborted ? 'account_mapper_request_timeout' : 'account_mapper_body_read_failed');
     }
 
-    const result = identityResponseSchema.safeParse(payload);
+    const result = userInfoResponseSchema.safeParse(payload);
 
     if (!result.success) {
-      throw invalidResponseError('account_mapper_identity_invalid');
+      throw invalidResponseError('account_mapper_userinfo_invalid');
     }
 
-    return { app_guid: result.data.app_guid, sin: Redacted.make(result.data.sin) };
+    return { applicationGuid: result.data.applicationGuid, sin: Redacted.make(result.data.sin), uid: result.data.uid };
+  }
+
+  getMetadata(): Record<string, string> {
+    return {
+      baseUri: this.config.baseUri.href,
+      userInfoUrl: this.config.userInfoUrl,
+    };
+  }
+
+  @Traced()
+  async checkHealth(signal?: AbortSignal): Promise<void> {
+    const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      ...(this.config.subscriptionKey ? { 'Ocp-Apim-Subscription-Key': Redacted.value(this.config.subscriptionKey) } : {}),
+    };
+    let response: Awaited<ReturnType<HttpClient['instrumentedFetch']>>;
+
+    try {
+      response = await this.httpClient.instrumentedFetch('http.client.account-mapper.health.gets', this.config.userInfoUrl, {
+        method: 'GET',
+        headers,
+        proxyUrl: this.config.httpProxyUrl,
+        redirect: 'error',
+        retryOptions: { retries: 0, retryConditions: {} },
+        expectedStatuses: [HttpStatusCodes.UNAUTHORIZED],
+        signal: requestSignal,
+      });
+    } catch {
+      throw fetchError(timeoutSignal.aborted ? 'account_mapper_health_timeout' : 'account_mapper_health_failed');
+    }
+
+    await response.body?.cancel().catch(() => {});
+
+    // Unauthenticated probe against /api/v1/sp/userinfo expects 401 (or 200 if an upstream health route is configured).
+    if (response.status !== HttpStatusCodes.UNAUTHORIZED && response.status !== HttpStatusCodes.OK) {
+      throw fetchError(`account_mapper_health_http_${response.status}`);
+    }
   }
 }
 
 @injectable()
 export class MockAccountMapperRepository implements AccountMapperRepository {
   @Traced()
-  async getIdentity(_request: AccountMapperIdentityRequestEntity): Promise<AccountMapperIdentityResponseEntity> {
-    return await Promise.resolve({ app_guid: 'synthetic-account-mapper-identity', sin: Redacted.make('900000001') });
+  async getUserInfo(_request: AccountMapperUserInfoRequestEntity): Promise<AccountMapperUserInfoResponseEntity> {
+    return await Promise.resolve({
+      applicationGuid: 'synthetic-account-mapper-guid',
+      sin: Redacted.make('900000001'),
+      uid: 'synthetic-account-mapper-uid',
+    });
+  }
+
+  getMetadata(): Record<string, string> {
+    return {
+      mockEnabled: 'true',
+    };
+  }
+
+  async checkHealth(): Promise<void> {
+    return await Promise.resolve();
   }
 }
 

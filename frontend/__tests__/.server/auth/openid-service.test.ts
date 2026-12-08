@@ -10,13 +10,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import { DefaultAccountMapperRepository } from '~/.server/auth/account-mapper-repository';
+import { AccountMapperRepositoryDefaultConfig } from '~/.server/auth/account-mapper-repository-default-config';
 import { DefaultAccountMapperService } from '~/.server/auth/account-mapper-service';
-import { DEFAULT_OIDC_SCOPE } from '~/.server/auth/auth-provider-config-schema';
+import { DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME, DEFAULT_OIDC_SCOPE } from '~/.server/auth/auth-provider-config-schema';
 import type { HandleCallbackArgs, SigninRequest } from '~/.server/auth/auth-service';
 import { DefaultOpenIdService } from '~/.server/auth/openid-service';
 import { OpenIdServiceConfig } from '~/.server/auth/openid-service-config';
 import type { ServerConfig } from '~/.server/configs';
 import { correlationIdContext } from '~/.server/context/correlation-context';
+import { DefaultAccountMapperDtoMapper } from '~/.server/domain/mappers';
 import type { HttpClient } from '~/.server/http';
 import type { Logger } from '~/.server/logging';
 import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
@@ -40,9 +42,10 @@ const proxyUrl = 'http://proxy.example.test:3128';
 const authorizationEndpoint = `${issuer}/authorize`;
 const tokenEndpoint = `${issuer}/token`;
 const userinfoEndpoint = `${issuer}/userinfo`;
-const accountMapperEndpoint = 'https://isams.example.test/api/v1/account-mapper/identity';
+const accountMapperBaseUri = 'https://am-api-dev.dev-dp.dts-stn.com';
+const accountMapperEndpoint = `${accountMapperBaseUri}${DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME}`;
 const accountMapperScope = `${DEFAULT_OIDC_SCOPE} account-mapper:read`;
-const syntheticAccountIdentity = { app_guid: 'synthetic-app-guid', sin: '900000001' };
+const syntheticAccountIdentity = { applicationGuid: 'synthetic-app-guid', sin: '900000001', uid: 'synthetic-uid' };
 const jwksUri = `${issuer}/jwks`;
 const authCode = 'synthetic-authorization-code';
 const accessToken = 'synthetic-access-token';
@@ -68,10 +71,10 @@ type OidcServerConfig = Pick<ServerConfig, 'HTTP_PROXY_URL'> & {
   AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint' | 'issuer';
 };
 
-function createConfig(overrides: Partial<OidcServerConfig> = {}): OpenIdServiceConfig {
-  return new OpenIdServiceConfig({
+function createServerConfig(overrides: Partial<OidcServerConfig> = {}) {
+  return {
     HTTP_PROXY_URL: proxyUrl,
-    AUTH_PROVIDER: 'oidc',
+    AUTH_PROVIDER: 'oidc' as const,
     AUTH_OIDC_ISSUER_URL: issuer,
     AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 0,
     AUTH_OIDC_CLIENT_ID: clientId,
@@ -80,10 +83,12 @@ function createConfig(overrides: Partial<OidcServerConfig> = {}): OpenIdServiceC
     AUTH_OIDC_PRIVATE_KEY_ID: keyId,
     AUTH_OIDC_ENCRYPTION_PRIVATE_KEY: Redacted.make(clientEncryptionKeys.privateKey),
     AUTH_OIDC_SCOPE: DEFAULT_OIDC_SCOPE,
-    AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
-    INTEROP_ACCOUNT_MAPPER_PROVIDER: 'default',
+    AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint' as const,
+    INTEROP_ACCOUNT_MAPPER_PROVIDER: 'default' as const,
+    INTEROP_ACCOUNT_MAPPER_BASE_URI: accountMapperBaseUri,
+    INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME: DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME,
     ...overrides,
-  });
+  };
 }
 
 async function createEncryptedUserInfo(
@@ -222,8 +227,9 @@ describe('DefaultOpenIdService', () => {
   });
 
   function createService(overrides: Partial<OidcServerConfig> = {}) {
-    const config = createConfig(overrides);
-    const accountMapper = new DefaultAccountMapperService(new DefaultAccountMapperRepository(config, httpClient));
+    const serverConfig = createServerConfig(overrides);
+    const config = new OpenIdServiceConfig(serverConfig);
+    const accountMapper = new DefaultAccountMapperService(new DefaultAccountMapperDtoMapper(), new DefaultAccountMapperRepository(new AccountMapperRepositoryDefaultConfig(serverConfig), httpClient));
     return new DefaultOpenIdService(config, httpClient, createTestCacheFactory(), accountMapper);
   }
 
@@ -378,7 +384,7 @@ describe('DefaultOpenIdService', () => {
         ['http.client.oidc-connectivity.gets', userinfoEndpoint, expect.anything()],
         [
           'http.client.account-mapper.gets',
-          new URL(accountMapperEndpoint),
+          accountMapperEndpoint,
           expect.objectContaining({ method: 'GET', headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` }, redirect: 'error', retryOptions: { retries: 0, retryConditions: {} } }),
         ],
       ]);
@@ -388,19 +394,19 @@ describe('DefaultOpenIdService', () => {
         issuer,
         userInfoVerified: true,
         hasVerifiedClaims: false,
-        account: Option.some({ appGuid: syntheticAccountIdentity.app_guid, sin: Redacted.make(syntheticAccountIdentity.sin) }),
+        account: Option.some({ applicationGuid: syntheticAccountIdentity.applicationGuid, sin: Redacted.make(syntheticAccountIdentity.sin), uid: Option.some(syntheticAccountIdentity.uid) }),
       });
       expect(Redacted.value(Option.getOrThrow(result.account).sin)).toBe(syntheticAccountIdentity.sin);
       const logged = inspect(Object.values(logger).map((fn) => fn.mock.calls));
-      expect(logged).not.toContain(syntheticAccountIdentity.app_guid);
+      expect(logged).not.toContain(syntheticAccountIdentity.applicationGuid);
       expect(logged).not.toContain(syntheticAccountIdentity.sin);
     });
 
     it.each([
       ['rejected token', () => Response.json(syntheticAccountIdentity, { status: 403 }), ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_FETCH_FAILED, 'account_mapper_http_403'],
-      ['malformed JSON', () => new Response(syntheticAccountIdentity.app_guid, { headers: { 'content-type': 'application/json' } }), ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_INVALID, 'account_mapper_invalid_json'],
-      ['missing app_guid', () => Response.json({ sin: syntheticAccountIdentity.sin }), ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_INVALID, 'account_mapper_identity_invalid'],
-      ['invalid SIN checksum', () => Response.json({ ...syntheticAccountIdentity, sin: '900000002' }), ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_INVALID, 'account_mapper_identity_invalid'],
+      ['malformed JSON', () => new Response(syntheticAccountIdentity.applicationGuid, { headers: { 'content-type': 'application/json' } }), ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_INVALID, 'account_mapper_invalid_json'],
+      ['missing applicationGuid', () => Response.json({ sin: syntheticAccountIdentity.sin }), ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_INVALID, 'account_mapper_userinfo_invalid'],
+      ['invalid SIN checksum', () => Response.json({ ...syntheticAccountIdentity, sin: '900000002' }), ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_INVALID, 'account_mapper_userinfo_invalid'],
     ])('fails the AccountMapper check for %s without exposing the response', async (_label, respond, errorCode, reason) => {
       const service = createService({ AUTH_OIDC_SCOPE: accountMapperScope });
       const request = await startSignin(service);
@@ -409,7 +415,7 @@ describe('DefaultOpenIdService', () => {
       const callback = service.handleCallback(callbackArgs(request));
       await expect(callback).rejects.toMatchObject({ errorCode, httpStatusCode: 502, meta: { reason } });
       const serialized = await callback.catch((error: unknown) => inspect([error, Object.values(logger).map((fn) => fn.mock.calls)]));
-      expect(serialized).not.toContain(syntheticAccountIdentity.app_guid);
+      expect(serialized).not.toContain(syntheticAccountIdentity.applicationGuid);
       expect(serialized).not.toContain(syntheticAccountIdentity.sin);
     });
 

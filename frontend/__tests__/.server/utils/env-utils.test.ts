@@ -254,6 +254,7 @@ function stubOidcEnv() {
   vi.stubEnv('AUTH_JWT_PRIVATE_KEY', privateKey.toString('base64'));
   vi.stubEnv('AUTH_OIDC_PRIVATE_KEY_ID', 'cdcp-isams-test-sig');
   vi.stubEnv('AUTH_OIDC_ENCRYPTION_PRIVATE_KEY', encryptionPrivateKey);
+  vi.stubEnv('INTEROP_ACCOUNT_MAPPER_BASE_URI', 'https://am-api-dev.dev-dp.dts-stn.com');
 }
 
 describe('getEnv auth provider', () => {
@@ -273,6 +274,9 @@ describe('getEnv auth provider', () => {
     vi.stubEnv('ENABLED_MOCKS', '');
     vi.stubEnv('AUTH_PROVIDER', '');
     vi.stubEnv('INTEROP_ACCOUNT_MAPPER_PROVIDER', undefined);
+    vi.stubEnv('INTEROP_ACCOUNT_MAPPER_BASE_URI', undefined);
+    vi.stubEnv('INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME', undefined);
+    vi.stubEnv('INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY', undefined);
   });
 
   afterEach(() => {
@@ -328,6 +332,8 @@ describe('getEnv auth provider', () => {
       AUTH_OIDC_SCOPE: 'openid profile email',
       AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
       INTEROP_ACCOUNT_MAPPER_PROVIDER: 'default',
+      INTEROP_ACCOUNT_MAPPER_BASE_URI: 'https://am-api-dev.dev-dp.dts-stn.com',
+      INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME: '/api/v1/sp/userinfo',
     });
     assert(env.AUTH_PROVIDER === 'oidc');
     expect(Redacted.isRedacted(env.AUTH_JWT_PRIVATE_KEY)).toBe(true);
@@ -352,12 +358,61 @@ describe('getEnv auth provider', () => {
     expect(getEnv()).toMatchObject({ AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS: 600 });
   });
 
-  it('accepts the AccountMapper mock independently of ENABLED_MOCKS', () => {
+  it('accepts the AccountMapper mock without a base URI and independently of ENABLED_MOCKS', () => {
     stubOidcEnv();
     vi.stubEnv('INTEROP_ACCOUNT_MAPPER_PROVIDER', 'mock');
+    vi.stubEnv('INTEROP_ACCOUNT_MAPPER_BASE_URI', '');
     vi.stubEnv('ENABLED_MOCKS', 'cct');
 
     expect(getEnv()).toMatchObject({ INTEROP_ACCOUNT_MAPPER_PROVIDER: 'mock', ENABLED_MOCKS: ['cct'] });
+  });
+
+  it('requires INTEROP_ACCOUNT_MAPPER_BASE_URI when INTEROP_ACCOUNT_MAPPER_PROVIDER=default', () => {
+    stubOidcEnv();
+    vi.stubEnv('INTEROP_ACCOUNT_MAPPER_BASE_URI', '');
+
+    expect(() => getEnv()).toThrow('INTEROP_ACCOUNT_MAPPER_BASE_URI');
+  });
+
+  it.each([
+    ['non-HTTPS', 'http://am-api-dev.dev-dp.dts-stn.com'],
+    ['trailing query delimiter', 'https://am-api-dev.dev-dp.dts-stn.com?'],
+    ['trailing fragment delimiter', 'https://am-api-dev.dev-dp.dts-stn.com#'],
+  ])('rejects an invalid AccountMapper base URI (%s)', (_label, uri) => {
+    stubOidcEnv();
+    vi.stubEnv('INTEROP_ACCOUNT_MAPPER_BASE_URI', uri);
+
+    expect(() => getEnv()).toThrow('INTEROP_ACCOUNT_MAPPER_BASE_URI');
+  });
+
+  it('redacts the optional AccountMapper APIM subscription key when configured', () => {
+    stubOidcEnv();
+    vi.stubEnv('INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY', '  apim-key  ');
+
+    const env = getEnv();
+    assert(env.AUTH_PROVIDER === 'oidc');
+    expect(env.INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY).toBeDefined();
+    expect(Redacted.isRedacted(env.INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY)).toBe(true);
+    expect(Redacted.value(env.INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY!)).toBe('apim-key');
+  });
+
+  it.each(['', '   '])('treats blank AccountMapper APIM subscription key %j as omitted', (value) => {
+    stubOidcEnv();
+    vi.stubEnv('INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY', value);
+
+    const env = getEnv();
+    assert(env.AUTH_PROVIDER === 'oidc');
+    expect(env.INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY).toBeUndefined();
+  });
+
+  it.each([
+    ['embedded newline', 'apim\nkey'],
+    ['non-ASCII character', 'apim-clé'],
+  ])('rejects AccountMapper APIM subscription key with %s', (_label, value) => {
+    stubOidcEnv();
+    vi.stubEnv('INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY', value);
+
+    expect(() => getEnv()).toThrow('INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY');
   });
 
   it('rejects an unsupported AccountMapper provider for iSAMS', () => {

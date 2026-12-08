@@ -141,7 +141,7 @@ describe('auth loader', () => {
         issuer: 'https://isams.example.test/oauth2',
         userInfoVerified: true,
         hasVerifiedClaims: true,
-        account: Option.some({ appGuid: 'synthetic-app-guid', sin: Redacted.make('900000001') }),
+        account: Option.some({ applicationGuid: 'synthetic-app-guid', sin: Redacted.make('900000001'), uid: Option.some('synthetic-uid') }),
       });
 
       const response = (await loader(args)) as Response;

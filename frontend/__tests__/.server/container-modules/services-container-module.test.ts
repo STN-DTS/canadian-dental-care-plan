@@ -1,17 +1,21 @@
-import { Redacted } from 'effect';
+import { Option, Redacted } from 'effect';
 import { Container } from 'inversify';
 import { describe, expect, it } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import { DefaultAccountMapperRepository, MockAccountMapperRepository } from '~/.server/auth/account-mapper-repository';
+import { AccountMapperRepositoryDefaultConfig } from '~/.server/auth/account-mapper-repository-default-config';
 import type { AuthProvider } from '~/.server/auth/auth-provider-config-schema';
 import { DefaultOpenIdService } from '~/.server/auth/openid-service';
 import { DefaultRaoidcService } from '~/.server/auth/raoidc-service';
 import { RaoidcServiceConfig } from '~/.server/auth/raoidc-service-config';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
+import { createHealthContainerModule } from '~/.server/container-modules/health-container-module';
+import { createMappersContainerModule } from '~/.server/container-modules/mappers-container-module';
 import { createRepositoriesContainerModule } from '~/.server/container-modules/repositories-container-module';
 import { createServicesContainerModule } from '~/.server/container-modules/services-container-module';
+import { AccountMapperHealthCheck } from '~/.server/health';
 import type { HttpClient } from '~/.server/http';
 
 import { createTestCacheFactory } from '../caching/fixtures/test-cache-factory';
@@ -34,14 +38,18 @@ function createContainer(authProvider: AuthProvider, accountMapperProvider: Acco
     AUTH_OIDC_ENCRYPTION_PRIVATE_KEY: Redacted.make('encryption-private-key'),
     AUTH_OIDC_SCOPE: 'openid profile email',
     AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
-    ENABLED_MOCKS: [],
+    ENABLED_FEATURES: [],
+    ENABLED_MOCKS: ['cct', 'code-tables', 'evidentiary-document', 'gc-notify', 'power-platform', 'profile', 'status-check', 'wsaddress'],
+    HEALTH_CACHE_TTL: 10_000,
     INTEROP_ACCOUNT_MAPPER_PROVIDER: accountMapperProvider,
+    INTEROP_ACCOUNT_MAPPER_BASE_URI: accountMapperProvider === 'default' ? 'https://am-api-dev.dev-dp.dts-stn.com' : undefined,
+    INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME: '/api/v1/sp/userinfo',
     INTEROP_DOCUMENT_UPLOAD_PROVIDER: 'default',
     SESSION_STORAGE_TYPE: 'memory',
   } as unknown as ServerConfig;
 
   const container = new Container();
-  container.load(createRepositoriesContainerModule(serverConfig), createServicesContainerModule(serverConfig));
+  container.load(createHealthContainerModule(serverConfig), createMappersContainerModule(), createRepositoriesContainerModule(serverConfig), createServicesContainerModule(serverConfig));
   container.bind(TYPES.ServerConfig).toConstantValue(serverConfig);
   container.bind(TYPES.CacheFactory).toConstantValue(createTestCacheFactory());
   container.rebind(TYPES.HttpClient).toConstantValue(mock<HttpClient>());
@@ -59,6 +67,8 @@ describe('services container module auth provider bindings', () => {
     expect(container.isBound(TYPES.OpenIdServiceConfig)).toBe(false);
     expect(container.isBound(TYPES.AccountMapperService)).toBe(false);
     expect(container.isBound(TYPES.AccountMapperRepository)).toBe(false);
+    expect(container.isBound(TYPES.AccountMapperRepositoryDefaultConfig)).toBe(false);
+    expect(container.getAll(TYPES.HealthCheck).some((check) => check instanceof AccountMapperHealthCheck)).toBe(false);
   });
 
   it('binds the OpenID service and its config, not RAOIDC, for AUTH_PROVIDER=oidc', () => {
@@ -69,16 +79,21 @@ describe('services container module auth provider bindings', () => {
     expect(container.isBound(TYPES.OpenIdServiceConfig)).toBe(true);
     expect(container.isBound(TYPES.RaoidcServiceConfig)).toBe(false);
     expect(container.get(TYPES.AccountMapperService)).toBe(container.get(TYPES.AccountMapperService));
+    expect(container.get(TYPES.AccountMapperRepositoryDefaultConfig)).toBeInstanceOf(AccountMapperRepositoryDefaultConfig);
+    expect(container.get(TYPES.AccountMapperRepositoryDefaultConfig)).toBe(container.get(TYPES.AccountMapperRepositoryDefaultConfig));
     expect(container.get(TYPES.AccountMapperRepository)).toBeInstanceOf(DefaultAccountMapperRepository);
+    expect(container.getAll(TYPES.HealthCheck).some((check) => check instanceof AccountMapperHealthCheck)).toBe(true);
   });
 
   it('uses the synthetic repository for iSAMS when the AccountMapper mock is enabled', async () => {
     const container = createContainer('oidc', 'mock');
 
+    expect(container.isBound(TYPES.AccountMapperRepositoryDefaultConfig)).toBe(false);
     expect(container.get(TYPES.AccountMapperRepository)).toBeInstanceOf(MockAccountMapperRepository);
-    await expect(container.get(TYPES.AccountMapperService).getIdentity({ accessToken: Redacted.make('synthetic-token') })).resolves.toEqual({
-      appGuid: 'synthetic-account-mapper-identity',
+    await expect(container.get(TYPES.AccountMapperService).getUserInfo({ accessToken: Redacted.make('synthetic-token') })).resolves.toEqual({
+      applicationGuid: 'synthetic-account-mapper-guid',
       sin: Redacted.make('900000001'),
+      uid: Option.some('synthetic-account-mapper-uid'),
     });
     expect(container.get(TYPES.HttpClient).instrumentedFetch).not.toHaveBeenCalled();
   });

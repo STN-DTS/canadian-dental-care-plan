@@ -1,9 +1,11 @@
 import { ContainerModule } from 'inversify';
 import type { BindingConstraints } from 'inversify';
 
+import type { AuthProvider } from '~/.server/auth/auth-provider-config-schema';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import {
+  AccountMapperHealthCheck,
   AddressValidationHealthCheck,
   ApplicantHealthCheck,
   ApplicationStatusHealthCheck,
@@ -17,6 +19,10 @@ import {
   ProvinceTerritoryStateHealthCheck,
   RedisHealthCheck,
 } from '~/.server/health';
+
+function authProviderIs(serverConfig: Pick<ServerConfig, 'AUTH_PROVIDER'>, provider: AuthProvider) {
+  return () => serverConfig.AUTH_PROVIDER === provider;
+}
 
 function featureEnabled(serverConfig: Pick<ServerConfig, 'ENABLED_FEATURES'>, feature: ServerConfig['ENABLED_FEATURES'][number]) {
   return (metadata: BindingConstraints) => {
@@ -33,8 +39,9 @@ function sessionTypeIs(serverConfig: Pick<ServerConfig, 'SESSION_STORAGE_TYPE'>,
 /**
  * Defines the container module for health bindings.
  */
-export function createHealthContainerModule(serverConfig: Pick<ServerConfig, 'ENABLED_FEATURES' | 'SESSION_STORAGE_TYPE'>): ContainerModule {
+export function createHealthContainerModule(serverConfig: Pick<ServerConfig, 'AUTH_PROVIDER' | 'ENABLED_FEATURES' | 'SESSION_STORAGE_TYPE'>): ContainerModule {
   return new ContainerModule((options) => {
+    options.bind(TYPES.HealthCheck).to(AccountMapperHealthCheck).when(authProviderIs(serverConfig, 'oidc'));
     options.bind(TYPES.HealthCheck).to(AddressValidationHealthCheck);
     options.bind(TYPES.HealthCheck).to(ApplicantHealthCheck);
     options.bind(TYPES.HealthCheck).to(ApplicationStatusHealthCheck);

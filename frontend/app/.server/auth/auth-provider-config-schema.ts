@@ -3,12 +3,24 @@ import * as z from 'zod';
 
 import { OIDC_CALLBACK_PATHNAME, isValidOidcRedirectUri, isValidOidcRsaPrivateKey, isValidOidcScope, isValidRaoidcPrivateKey, normalizeOidcScope } from '~/.server/auth/auth-provider-config-utils';
 import { validateOAuthIssuer } from '~/.server/utils/url-utils';
-import { stringToRedacted } from '~/.server/utils/zod-utils';
+import { endpointPathname, stringToRedacted } from '~/.server/utils/zod-utils';
 
 export { OIDC_CALLBACK_PATHNAME } from '~/.server/auth/auth-provider-config-utils';
 
 /** Default OIDC scopes for iSAMS UserInfo retrieval. */
 export const DEFAULT_OIDC_SCOPE = 'openid profile email';
+
+/** Default pathname for the AccountMapper Service Provider userinfo endpoint. */
+export const DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME = '/api/v1/sp/userinfo';
+
+function isHttpsBaseUri(value: string): boolean {
+  if (!URL.canParse(value) || value.includes('?') || value.includes('#')) {
+    return false;
+  }
+
+  const url = new URL(value);
+  return url.protocol === 'https:' && url.username === '' && url.password === '' && url.search === '' && url.hash === '';
+}
 
 /** The RAOIDC (ECAS) sign-in service. The default when `AUTH_PROVIDER` is omitted. */
 const raoidcAuthProviderConfigSchema = z.object({
@@ -67,14 +79,39 @@ const oidcAuthProviderConfigSchema = z.object({
   /** Client assertion `aud`: the discovered token endpoint, or the issuer identifier. Confirm against the registration. */
   AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: z.enum(['token-endpoint', 'issuer']).default('token-endpoint'),
 
-  /** AccountMapper repository implementation: `default` calls iSAMS; `mock` returns a synthetic identity. */
+  /** AccountMapper repository implementation: `default` calls AccountMapper; `mock` returns a synthetic identity. */
   INTEROP_ACCOUNT_MAPPER_PROVIDER: z.enum(['default', 'mock']).default('default'),
+
+  /** HTTPS base URI for the AccountMapper API (required when `INTEROP_ACCOUNT_MAPPER_PROVIDER=default`). */
+  INTEROP_ACCOUNT_MAPPER_BASE_URI: z.string().trim().refine(isHttpsBaseUri, { error: 'AccountMapper base URI must be an HTTPS URL without credentials, query, or fragment' }).optional(),
+
+  /** Pathname appended to `INTEROP_ACCOUNT_MAPPER_BASE_URI` for Service Provider userinfo lookup. */
+  INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME: endpointPathname(DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME),
+
+  /** Optional APIM subscription key (`Ocp-Apim-Subscription-Key`) for AccountMapper requests. */
+  INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY: z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+    z
+      .string()
+      .trim()
+      .regex(/^[\x20-\x7E]+$/, { error: 'AccountMapper subscription key must contain only printable ASCII header characters' })
+      .pipe(stringToRedacted)
+      .optional(),
+  ),
 });
 
 /**
  * Selects the interactive user sign-in provider and validates only that provider's settings.
  */
-export const authProviderConfigSchema = z.discriminatedUnion('AUTH_PROVIDER', [raoidcAuthProviderConfigSchema, oidcAuthProviderConfigSchema]);
+export const authProviderConfigSchema = z.discriminatedUnion('AUTH_PROVIDER', [raoidcAuthProviderConfigSchema, oidcAuthProviderConfigSchema]).superRefine((config, ctx) => {
+  if (config.AUTH_PROVIDER === 'oidc' && config.INTEROP_ACCOUNT_MAPPER_PROVIDER === 'default' && !config.INTEROP_ACCOUNT_MAPPER_BASE_URI) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['INTEROP_ACCOUNT_MAPPER_BASE_URI'],
+      message: 'INTEROP_ACCOUNT_MAPPER_BASE_URI is required when INTEROP_ACCOUNT_MAPPER_PROVIDER=default',
+    });
+  }
+});
 
 export type AuthProviderConfig = z.infer<typeof authProviderConfigSchema>;
 

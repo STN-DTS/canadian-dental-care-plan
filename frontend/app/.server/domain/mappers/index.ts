@@ -1,3 +1,4 @@
+export * from './account-mapper-dto-mapper';
 export * from './address-validation-dto-mapper';
 export * from './appeal-upload-eligibility-dto-mapper';
 export * from './applicant-dto-mapper';

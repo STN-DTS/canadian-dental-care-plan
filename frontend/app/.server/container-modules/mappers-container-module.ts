@@ -2,6 +2,7 @@ import { ContainerModule } from 'inversify';
 
 import { TYPES } from '~/.server/constants';
 import {
+  DefaultAccountMapperDtoMapper,
   DefaultAddressValidationDtoMapper,
   DefaultAppealUploadEligibilityDtoMapper,
   DefaultApplicantDtoMapper,
@@ -40,6 +41,7 @@ import { DefaultDynatraceDtoMapper, DefaultHCaptchaDtoMapper } from '~/.server/w
  */
 export function createMappersContainerModule(): ContainerModule {
   return new ContainerModule((options) => {
+    options.bind(TYPES.AccountMapperDtoMapper).to(DefaultAccountMapperDtoMapper);
     options.bind(TYPES.AddressValidationDtoMapper).to(DefaultAddressValidationDtoMapper);
     options.bind(TYPES.AppealUploadEligibilityDtoMapper).to(DefaultAppealUploadEligibilityDtoMapper);
     options.bind(TYPES.ApplicantDtoMapper).to(DefaultApplicantDtoMapper);

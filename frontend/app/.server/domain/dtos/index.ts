@@ -1,3 +1,4 @@
+export type * from './account-mapper-dto';
 export type * from './address-validation-dto';
 export type * from './appeal-upload-eligibility-dto';
 export type * from './applicant-dto';

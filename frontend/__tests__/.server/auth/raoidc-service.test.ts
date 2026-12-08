@@ -232,6 +232,8 @@ describe('RaoidcServiceConfig', () => {
           AUTH_OIDC_SCOPE: 'openid profile email',
           AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
           INTEROP_ACCOUNT_MAPPER_PROVIDER: 'default',
+          INTEROP_ACCOUNT_MAPPER_BASE_URI: 'https://am-api-dev.dev-dp.dts-stn.com',
+          INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME: '/api/v1/sp/userinfo',
           HTTP_PROXY_URL: undefined,
         }),
     ).toThrow(expect.objectContaining({ errorCode: ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID }));

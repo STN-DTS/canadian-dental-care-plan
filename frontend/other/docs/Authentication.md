@@ -68,40 +68,49 @@ are follow-up work.
   (`ca_gc_tf` / `ILoA2`), whose absence is handled gracefully.
 - For an authorized iSAMS Test check, add `account-mapper:read` to
   `AUTH_OIDC_SCOPE`. After validating UserInfo, the callback uses the same
-  Bearer access token to call `GET /api/v1/account-mapper/identity` on the
-  configured issuer's HTTPS origin. It refuses redirects and does not retry.
-  Until the API spec is available, the assumed response is `application/json`
-  with top-level `app_guid` (a nonblank opaque string of up to 256 characters
-  with no whitespace) and `sin` (a nine-digit string with a valid checksum).
-  The repository exposes `app_guid` in its response entity; the service maps it
-  to `appGuid` in its response DTO. The SIN stays redacted across both layers.
-  The server-side callback result includes `account: Option<AccountMapperIdentityDto>`,
-  holding `appGuid` and the redacted SIN when AccountMapper was requested,
+  Bearer access token to call `GET /api/v1/sp/userinfo` (or the configured
+  `INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME`) under
+  `INTEROP_ACCOUNT_MAPPER_BASE_URI`, sending `Ocp-Apim-Subscription-Key` when
+  `INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY` is configured. It refuses redirects
+  and does not retry.
+  The response is `application/json` matching the DEV OpenAPI `UserInfoResponse`
+  shape: `applicationGuid` (a nonblank opaque string of up to 256 characters
+  with no whitespace), `sin` (a nine-digit string with a valid checksum), and
+  optional/nullable `uid`. The repository exposes `AccountMapperUserInfoResponseEntity`
+  and the service maps it via `AccountMapperDtoMapper` to
+  `AccountMapperUserInfoResponseDto` (`applicationGuid`, redacted `sin`, and
+  `uid: Option<string>`). The SIN stays redacted across both layers.
+  The server-side callback result includes `account: Option<AccountMapperUserInfoResponseDto>`,
+  holding `applicationGuid`, redacted `sin`, and `uid` when AccountMapper was requested,
   or `Option.none()` otherwise. An HTTP or validation failure fails the check.
   Neither value is logged, sent to the browser, saved in the session, or used
   to make an identity decision yet.
   For local development, set `INTEROP_ACCOUNT_MAPPER_PROVIDER=mock` to use
   the in-process repository, which returns a synthetic identity without making
-  an AccountMapper request. The default repository calls iSAMS. This setting applies
-  only to `AUTH_PROVIDER=oidc`; do not add `account-mapper` to `ENABLED_MOCKS`.
+  an AccountMapper request or requiring `INTEROP_ACCOUNT_MAPPER_BASE_URI`.
+  This setting applies only to `AUTH_PROVIDER=oidc`; do not add `account-mapper`
+  to `ENABLED_MOCKS`.
 - It clears the temporary values and returns only
   `{ outcome: 'connectivity-verified', authenticated: false, issuer, userInfoVerified, hasVerifiedClaims, verifiedAt }`.
   Tokens and claims are discarded, so protected routes stay inaccessible.
 - Failures return the error code and correlation ID only. Logs record a bounded
   reason, never tokens, codes, verifiers, keys, claims or provider text.
 
-| Setting                                 | Description                                                                                      |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `AUTH_OIDC_ISSUER_URL`                  | HTTPS issuer identifier; endpoints come from its discovery document.                             |
-| `AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS` | Lifetime of cached discovery configuration, from 0 to 600 seconds. Default: 0 (uncached).        |
-| `AUTH_OIDC_CLIENT_ID`                   | Client ID from the iSAMS registration.                                                           |
-| `AUTH_OIDC_REDIRECT_URI`                | Exact registered redirect URI ending in `/auth/callback/oidc`; HTTPS except loopback.            |
-| `AUTH_JWT_PRIVATE_KEY`                  | RSA (2048-bit or larger) signing key (`-sig`) registered for `private_key_jwt`; from secrets.    |
-| `AUTH_OIDC_PRIVATE_KEY_ID`              | `kid` of the registered signing key (`-sig`).                                                    |
-| `AUTH_OIDC_ENCRYPTION_PRIVATE_KEY`      | Separate RSA (2048-bit or larger) encryption key (`-enc`) for `/oauth2/userinfo` JWE decryption. |
-| `AUTH_OIDC_SCOPE`                       | Space-delimited OAuth scopes including `openid` (default: `openid profile email`).               |
-| `AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE`   | `token-endpoint` (default) or `issuer`; confirm against the registration.                        |
-| `INTEROP_ACCOUNT_MAPPER_PROVIDER`       | AccountMapper repository: `default` (calls iSAMS) or `mock` (synthetic identity).                |
+| Setting                                    | Description                                                                                      |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `AUTH_OIDC_ISSUER_URL`                     | HTTPS issuer identifier; endpoints come from its discovery document.                             |
+| `AUTH_OIDC_DISCOVERY_CACHE_TTL_SECONDS`    | Lifetime of cached discovery configuration, from 0 to 600 seconds. Default: 0 (uncached).        |
+| `AUTH_OIDC_CLIENT_ID`                      | Client ID from the iSAMS registration.                                                           |
+| `AUTH_OIDC_REDIRECT_URI`                   | Exact registered redirect URI ending in `/auth/callback/oidc`; HTTPS except loopback.            |
+| `AUTH_JWT_PRIVATE_KEY`                     | RSA (2048-bit or larger) signing key (`-sig`) registered for `private_key_jwt`; from secrets.    |
+| `AUTH_OIDC_PRIVATE_KEY_ID`                 | `kid` of the registered signing key (`-sig`).                                                    |
+| `AUTH_OIDC_ENCRYPTION_PRIVATE_KEY`         | Separate RSA (2048-bit or larger) encryption key (`-enc`) for `/oauth2/userinfo` JWE decryption. |
+| `AUTH_OIDC_SCOPE`                          | Space-delimited OAuth scopes including `openid` (default: `openid profile email`).               |
+| `AUTH_OIDC_CLIENT_ASSERTION_AUDIENCE`      | `token-endpoint` (default) or `issuer`; confirm against the registration.                        |
+| `INTEROP_ACCOUNT_MAPPER_PROVIDER`          | AccountMapper repository: `default` (calls AccountMapper) or `mock` (synthetic identity).        |
+| `INTEROP_ACCOUNT_MAPPER_BASE_URI`          | HTTPS base URI for AccountMapper (required when `INTEROP_ACCOUNT_MAPPER_PROVIDER=default`).      |
+| `INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME` | Pathname appended to `INTEROP_ACCOUNT_MAPPER_BASE_URI` (default: `/api/v1/sp/userinfo`).         |
+| `INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY`  | Optional APIM subscription key (`Ocp-Apim-Subscription-Key`) sent when configured.               |
 
 ## Authentication routes
 

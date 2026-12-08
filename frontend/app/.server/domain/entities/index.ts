@@ -1,3 +1,4 @@
+export type * from './account-mapper-entity';
 export type * from './address-validation-entity';
 export type * from './appeal-upload-eligibility-entity';
 export type * from './applicant-entity';
