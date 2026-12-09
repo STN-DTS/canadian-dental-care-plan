@@ -153,11 +153,10 @@ export class ApplicationJourney extends BasePage {
     await this.clickLink('Select member(s)');
     await this.expectHeading('Renewal selection');
 
-    await Promise.all(
-      memberNames.map(async (memberName) => {
-        await this.main.getByRole('checkbox', { name: memberName, exact: true }).check();
-      }),
-    );
+    for (const memberName of memberNames) {
+      // eslint-disable-next-line no-await-in-loop -- Concurrent pointer actions on one page can interleave.
+      await this.main.getByRole('checkbox', { name: memberName, exact: true }).check();
+    }
 
     await this.save();
     await this.expectHeading('Renew your Canadian Dental Care Plan benefits');
