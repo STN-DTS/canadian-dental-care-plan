@@ -186,6 +186,7 @@ function createSubmissionHarness(channel: 'public' | 'protected', fetchFn: Fetch
   const formData = new FormData();
   formData.set('acknowledgeInfo', 'yes');
   formData.set('acknowledgeCriteria', 'yes');
+  formData.set('acknowledgeFalseInfo', 'yes');
 
   const createActionArgs = (id: string) => {
     const url = new URL(`https://example.test/en/application/${id}/submit`);

@@ -1,7 +1,7 @@
 import { data, redirect, useFetcher } from 'react-router';
 
 import HCaptcha from '@hcaptcha/react-hcaptcha';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import * as z from 'zod';
 
 import { TYPES } from '~/.server/constants';
@@ -98,11 +98,15 @@ export const action = withActionAppError(async ({ context, params, request, url 
     acknowledgeCriteria: z.literal(true, {
       error: t(($) => $.submit.errorMessage.acknowledgeCriteriaRequired),
     }),
+    acknowledgeFalseInfo: z.literal(true, {
+      error: t(($) => $.submit.errorMessage.acknowledgeFalseInfoRequired),
+    }),
   });
 
   const parsedDataResult = submitTermsSchema.safeParse({
     acknowledgeInfo: formData.get('acknowledgeInfo')?.toString() === CHECKBOX_VALUE.yes,
     acknowledgeCriteria: formData.get('acknowledgeCriteria')?.toString() === CHECKBOX_VALUE.yes,
+    acknowledgeFalseInfo: formData.get('acknowledgeFalseInfo')?.toString() === CHECKBOX_VALUE.yes,
   });
 
   if (!parsedDataResult.success) {
@@ -126,8 +130,6 @@ export default function ProtectedRenewalFamilySubmit({ loaderData, params }: Rou
 
   const { handleSubmit, hCaptchaEnabled, hCaptchaOnLoad, hCaptchaRef, hCaptchaSitekey, isSubmitting } = useHCaptchaFetcherSubmit(fetcher);
 
-  const eligibilityLink = <InlineLink to={t(($) => $.submit.doYouQualifyHref)} className="external-link" newTabIndicator target="_blank" />;
-
   return (
     <>
       <AppPageTitle>{t(($) => $.submit.pageHeading)}</AppPageTitle>
@@ -137,10 +139,9 @@ export default function ProtectedRenewalFamilySubmit({ loaderData, params }: Rou
           <AppErrorAlert actionData={fetcher.data} isSubmitting={isSubmitting} />
           <ErrorSummary />
           <div className="space-y-8">
-            <section className="space-y-4">
-              <h2 className="font-lato text-3xl leading-none font-bold">{t(($) => $.submit.overview)}</h2>
-              <div className="space-y-4">
-                <p>{t(($) => $.submit.youAreSubmitting)}</p>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <p>{t(($) => $.submit.reviewApplicationFor)}</p>
                 <ul className="list-disc space-y-1 pl-7">
                   <li>{state.applicantName}</li>
                   {state.children.map((child) => (
@@ -148,29 +149,25 @@ export default function ProtectedRenewalFamilySubmit({ loaderData, params }: Rou
                   ))}
                 </ul>
               </div>
-            </section>
-            <section className="space-y-4">
-              <h2 className="font-lato text-3xl leading-none font-bold">{t(($) => $.submit.reviewYourApplication)}</h2>
-              <p>{t(($) => $.submit.pleaseReview)}</p>
               <ButtonLink variant="primary" routeId="protected/application/$id/renew" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Family:Action click">
                 {t(($) => $.submit.reviewApplication)}
               </ButtonLink>
-            </section>
+            </div>
             <section className="space-y-4">
-              <h2 className="font-lato text-3xl leading-none font-bold">{t(($) => $.submit.submitYourApplication)}</h2>
-              <p>{t(($) => $.submit.bySubmitting)}</p>
-              <p>
-                <Trans ns="protectedApplicationRenewalFamily" i18nKey={($) => $.submit.reviewEligibilityCriteria} components={{ eligibilityLink }} />
-              </p>
+              <h2 className="font-lato text-3xl leading-none font-bold">{t(($) => $.submit.declaration)}</h2>
+              <p>{t(($) => $.submit.declarationDescription)}</p>
               <fetcher.Form method="post" onSubmit={handleSubmit} noValidate>
                 <CsrfTokenInput />
                 {hCaptchaEnabled && <HCaptcha size="invisible" sitekey={hCaptchaSitekey} ref={hCaptchaRef} onLoad={hCaptchaOnLoad} />}
-                <div className="space-y-2">
+                <div className="space-y-4">
                   <InputCheckbox id="acknowledge-info" name="acknowledgeInfo" value={CHECKBOX_VALUE.yes} errorMessage={errors?.acknowledgeInfo} required>
                     {t(($) => $.submit.infoIsCorrect)}
                   </InputCheckbox>
                   <InputCheckbox id="acknowledge-criteria" name="acknowledgeCriteria" value={CHECKBOX_VALUE.yes} errorMessage={errors?.acknowledgeCriteria} required>
                     {t(($) => $.submit.iUnderstand)}
+                  </InputCheckbox>
+                  <InputCheckbox id="acknowledge-false-info" name="acknowledgeFalseInfo" value={CHECKBOX_VALUE.yes} errorMessage={errors?.acknowledgeFalseInfo} required>
+                    {t(($) => $.submit.falseInfo)}
                   </InputCheckbox>
                 </div>
                 <div className="mt-8 grid gap-3 sm:grid-cols-[1fr_170px]">

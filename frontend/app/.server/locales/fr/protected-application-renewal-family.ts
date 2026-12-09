@@ -118,22 +118,18 @@ const ns = {
   submit: {
     pageTitle: "Soumettre votre demande",
     pageHeading: "Soumettre votre demande",
-    overview: "Aperçu des demandeurs",
-    youAreSubmitting: "Vous présentez une demande pour les personnes suivantes\u00A0:",
-    reviewYourApplication: "Vérifier votre demande",
-    pleaseReview: "Veuillez vérifier votre demande pour vous assurer que tous les renseignements sont exacts.",
+    reviewApplicationFor: "Vous présentez une demande pour\u00A0:",
     reviewApplication: "Vérifier la demande",
-    submitYourApplication: "Soumettre votre demande",
-    bySubmitting:
-      "En soumettant la demande, vous confirmez que tous les renseignements fournis sont exacts. Ces renseignements seront vérifiés au moyen de votre numéro d'assurance sociale (NAS) et des dossiers de l'Agence du revenu du Canada (ARC). Si des renseignements sont incorrects, vous pourriez perdre votre couverture.",
-    reviewEligibilityCriteria:
-      "Veuillez consulter les <eligibilityLink>critères d'admissibilité</eligibilityLink> du Régime canadien de soins dentaires (RCSD) et confirmer que vous répondez à toutes les exigences. Si vous êtes jugé(e) inadmissible au RCSD à tout moment au cours de l'année de versement des prestations, vous pourriez devoir rembourser la totalité des coûts des soins dentaires reçus dans le cadre du régime.",
-    doYouQualifyHref: "https://www.canada.ca/fr/services/prestations/dentaire/regime-soins-dentaires/admissibilite.html",
-    infoIsCorrect: "Je confirme que tous les renseignements fournis dans la demande sont exacts et je comprends qu'ils seront comparés avec mes renseignements fiscaux.",
-    iUnderstand: "Je comprends les critères d'admissibilité du RCSD. Je reconnais que si je suis jugé(e) inadmissible à tout moment pendant l'année de versement des prestations, ma couverture dans le cadre du régime prendra fin.",
+    declaration: "Déclaration",
+    declarationDescription: "Vous devez lire et confirmer votre accord en cliquant chaque boite ci-dessous.",
+    infoIsCorrect:
+      "Je confirme que tous les renseignements fournis sont exacts et je comprends qu'ils seront comparés avec mes renseignements fiscaux. S'il y a lieu, ils seront également vérifié avec les renseignements fiscaux de mon époux ou conjoint de fait.",
+    iUnderstand: "Je comprends les critères d'admissibilité du Régime et je confirme que je réponds à toutes ces exigences.",
+    falseInfo: "Je comprends que donner des faux renseignements peut entrainer la perte de ma couverture RCSD.",
     errorMessage: {
       acknowledgeInfoRequired: "Vous devez confirmer que tous les renseignements fournis sont exacts pour continuer.",
       acknowledgeCriteriaRequired: "Vous devez confirmer que vous comprenez les critères d'admissibilité pour continuer.",
+      acknowledgeFalseInfoRequired: "Vous devez confirmer que vous comprenez les conséquences de fournir de faux renseignements pour continuer.",
     },
     childrensApplication: "La demande de votre/vos enfant(s)",
     submit: "Soumettre",

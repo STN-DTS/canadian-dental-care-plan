@@ -147,22 +147,18 @@ const ns = {
   submit: {
     pageTitle: "Submit your application",
     pageHeading: "Submit your application",
-    overview: "Overview of applicants",
-    youAreSubmitting: "You are submitting an application for the following people:",
-    reviewYourApplication: "Review your application",
-    pleaseReview: "Please review your application to make sure all the information is correct.",
+    reviewApplicationFor: "You can review the application for:",
     reviewApplication: "Review application",
-    submitYourApplication: "Submit your application",
-    bySubmitting:
-      "By submitting the application, you're confirming that all information you've shared is correct. This information will be verified against your Social Insurance Number (SIN) and Canada Revenue Agency (CRA) records. If any information provided is incorrect, you could lose your coverage.",
-    reviewEligibilityCriteria:
-      "Please review the Canadian Dental Care Plan (CDCP) <eligibilityLink>eligibility criteria</eligibilityLink> and confirm that you meet all requirements. If you are found to be ineligible for the CDCP at any time during the benefit year, you may need to repay the full costs of dental care you received under the plan.",
-    doYouQualifyHref: "https://www.canada.ca/en/services/benefits/dental/dental-care-plan/qualify.html",
-    infoIsCorrect: "I confirm that all the information provided in the application is correct, and understand that it will be verified against my tax information.",
-    iUnderstand: "I understand the CDCP eligibility criteria, and I acknowledge that if I am found to be ineligible at any point during the benefit year, my coverage under the plan will end.",
+    declaration: "Declaration",
+    declarationDescription: "You must read and confirm your agreement by clicking each box below.",
+    infoIsCorrect:
+      "I confirm that all the information I provided in the application is correct and I understand that it will be verified with my tax information. If applicable, it will also be verified with my spouse or common-law partner's tax information.",
+    iUnderstand: "I understand the CDCP eligibility criteria and I confirm that I meet all the requirements.",
+    falseInfo: "I understand that giving false information means that I could lose my CDCP coverage.",
     errorMessage: {
       acknowledgeInfoRequired: "You must confirm that all information provided is correct to proceed",
       acknowledgeCriteriaRequired: "You must confirm that you understand the eligibility criteria to proceed",
+      acknowledgeFalseInfoRequired: "You must confirm that you understand the consequences of giving false information to proceed",
     },
     childrenApplication: "Your child(ren)'s application",
     submit: "Submit",

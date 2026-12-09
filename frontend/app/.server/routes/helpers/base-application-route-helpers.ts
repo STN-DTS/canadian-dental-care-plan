@@ -198,6 +198,7 @@ export type BaseApplicationVerifyEmailState = ReadonlyDeep<{
 export type BaseApplicationSubmitTermsState = ReadonlyDeep<{
   acknowledgeInfo: boolean;
   acknowledgeCriteria: boolean;
+  acknowledgeFalseInfo: boolean;
 }>;
 
 /**
