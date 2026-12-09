@@ -6,6 +6,8 @@ import type { Option, Redacted } from 'effect';
 export type AccountMapperUserInfoRequestDto = Readonly<{
   /** Redacted Bearer access token issued by iSAMS for the signed-in user. */
   accessToken: Redacted.Redacted<string>;
+  /** Optional `sso_correlation_id` propagated to AccountMapper via `X-SSO-Correlation-Id`. */
+  ssoCorrelationId?: string;
 }>;
 
 /**

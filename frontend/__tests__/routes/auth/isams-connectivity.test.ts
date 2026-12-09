@@ -38,6 +38,7 @@ const isamsCallbackResult: IsamsAuthenticatedCallbackResult = {
   idTokenRaw: 'synthetic-id-token-jwt',
   issuer: 'https://isams.example.test/oauth2',
   outcome: 'authenticated',
+  ssoCorrelationId: 'synthetic-sso-correlation-id',
   userInfo: {
     sub: 'synthetic-sub',
     profile: { locale: 'en-CA' },
@@ -207,7 +208,10 @@ describe('auth loader', () => {
         expectedState: signinValues.state,
         redirectUri,
       });
-      expect(accountMapperService.getUserInfo).toHaveBeenCalledExactlyOnceWith({ accessToken: Redacted.make('synthetic-access-token') });
+      expect(accountMapperService.getUserInfo).toHaveBeenCalledExactlyOnceWith({
+        accessToken: Redacted.make('synthetic-access-token'),
+        ssoCorrelationId: 'synthetic-sso-correlation-id',
+      });
       expect(response.status).toBe(302);
       expect(response.headers.get('Location')).toBe('/en/protected');
       expectSigninValuesCleared(session);

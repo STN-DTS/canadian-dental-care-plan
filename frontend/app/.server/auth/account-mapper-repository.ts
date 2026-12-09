@@ -17,6 +17,8 @@ import { isValidSin } from '~/utils/sin-utils';
 const log = createLogger('AccountMapperRepository');
 
 const REQUEST_TIMEOUT_MS = 10_000;
+const SAFE_SSO_CORRELATION_ID = /^[\x21-\x7E]{1,256}$/;
+const SIN_SHAPED = /^\d{3}[-.]?\d{3}[-.]?\d{3}$/;
 
 /**
  * Repository contract for calling the AccountMapper Service Provider API (`GET /api/v1/sp/userinfo`).
@@ -87,12 +89,13 @@ export class DefaultAccountMapperRepository implements AccountMapperRepository {
   }
 
   @Traced()
-  async getUserInfo({ accessToken }: AccountMapperUserInfoRequestEntity): Promise<AccountMapperUserInfoResponseEntity> {
+  async getUserInfo({ accessToken, ssoCorrelationId }: AccountMapperUserInfoRequestEntity): Promise<AccountMapperUserInfoResponseEntity> {
     const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
     const headers: Record<string, string> = {
       Accept: 'application/json',
       Authorization: `Bearer ${Redacted.value(accessToken)}`,
       ...(this.config.subscriptionKey ? { 'Ocp-Apim-Subscription-Key': Redacted.value(this.config.subscriptionKey) } : {}),
+      ...(ssoCorrelationId && SAFE_SSO_CORRELATION_ID.test(ssoCorrelationId) && !SIN_SHAPED.test(ssoCorrelationId) ? { 'X-SSO-Correlation-Id': ssoCorrelationId } : {}),
     };
     let response: Awaited<ReturnType<HttpClient['instrumentedFetch']>>;
 

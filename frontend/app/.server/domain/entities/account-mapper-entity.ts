@@ -6,6 +6,8 @@ import type { Redacted } from 'effect';
 export type AccountMapperUserInfoRequestEntity = Readonly<{
   /** Redacted Bearer access token sent in the `Authorization` header. */
   accessToken: Redacted.Redacted<string>;
+  /** Optional `sso_correlation_id` sent in the `X-SSO-Correlation-Id` header. */
+  ssoCorrelationId?: string;
 }>;
 
 /**

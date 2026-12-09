@@ -135,6 +135,8 @@ export interface IsamsAuthenticatedCallbackResult {
   readonly outcome: 'authenticated';
   /** Optional refresh token issued by iSAMS, when enabled on the client registration. */
   readonly refreshToken?: string;
+  /** Optional `sso_correlation_id` claim extracted from the ID token or decrypted UserInfo for AccountMapper and audit correlation. */
+  readonly ssoCorrelationId?: string;
   /** Decrypted and validated iSAMS UserInfo claims (separating `profile` from `verifiedClaims`). */
   readonly userInfo: IsamsUserInfoClaims;
   /** True when the encrypted UserInfo response was fetched, decrypted, and matched to the ID token subject. */

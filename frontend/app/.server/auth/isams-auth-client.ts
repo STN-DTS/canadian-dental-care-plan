@@ -45,6 +45,10 @@ import type { ErrorCode } from '~/errors/error-codes';
 
 const log = createLogger('IsamsAuthClient');
 
+/** Printable non-whitespace ASCII token suitable for `X-SSO-Correlation-Id` (excluding 9-digit SIN-shaped values). */
+const SAFE_SSO_CORRELATION_ID = /^[\x21-\x7E]{1,256}$/;
+const SIN_SHAPED = /^\d{3}[-.]?\d{3}[-.]?\d{3}$/;
+
 /** Error codes the provider can return at the callback or token endpoint (RFC 6749 sections 4.1.2.1 and 5.2, OIDC Core 3.1.2.6). */
 const OAUTH_ERROR_CODES = new Set([
   'access_denied',
@@ -251,6 +255,7 @@ export class IsamsAuthClient implements AuthClient {
     const accessTokenExpiresAt = typeof tokens.expires_in === 'number' && Number.isFinite(tokens.expires_in) && tokens.expires_in >= 0 ? tokenReceivedAt + tokens.expires_in * 1000 : undefined;
     const authTime = typeof idTokenClaims.auth_time === 'number' && Number.isFinite(idTokenClaims.auth_time) ? idTokenClaims.auth_time * 1000 : undefined;
     const idTokenExpiresAt = typeof idTokenClaims.exp === 'number' && Number.isFinite(idTokenClaims.exp) ? idTokenClaims.exp * 1000 : undefined;
+    const ssoCorrelationId = extractSsoCorrelationId(idTokenClaims.sso_correlation_id, userInfoClaims.ssoCorrelationId);
 
     log.info('iSAMS authentication and UserInfo decryption verified');
     return {
@@ -269,6 +274,7 @@ export class IsamsAuthClient implements AuthClient {
       issuer: metadata.issuer,
       outcome: 'authenticated',
       ...(tokens.refresh_token ? { refreshToken: tokens.refresh_token } : {}),
+      ...(ssoCorrelationId ? { ssoCorrelationId } : {}),
       userInfo: userInfoClaims,
       userInfoVerified: true,
     };
@@ -464,6 +470,26 @@ function buildUserInfoClaimsParameter(scope: string): string | undefined {
   }
 
   return Object.keys(userinfo).length > 0 ? JSON.stringify({ userinfo }) : undefined;
+}
+
+function isValidSsoCorrelationId(value: unknown): value is string {
+  return typeof value === 'string' && SAFE_SSO_CORRELATION_ID.test(value) && !SIN_SHAPED.test(value);
+}
+
+/**
+ * Extracts a safe `sso_correlation_id` from the validated ID token or decrypted UserInfo.
+ * Omits the value if both sources provide conflicting IDs or if the value is malformed.
+ */
+function extractSsoCorrelationId(idTokenValue: unknown, userInfoValue: unknown): string | undefined {
+  const fromIdToken = isValidSsoCorrelationId(idTokenValue) ? idTokenValue : undefined;
+  const fromUserInfo = isValidSsoCorrelationId(userInfoValue) ? userInfoValue : undefined;
+
+  if (fromIdToken !== undefined && fromUserInfo !== undefined && fromIdToken !== fromUserInfo) {
+    log.debug('Conflicting sso_correlation_id between ID token and UserInfo; omitting', { [ATTR_ERROR_TYPE]: 'sso_correlation_id_mismatch' });
+    return undefined;
+  }
+
+  return fromIdToken ?? fromUserInfo;
 }
 
 function isHttpsEndpoint(value: unknown): value is string {

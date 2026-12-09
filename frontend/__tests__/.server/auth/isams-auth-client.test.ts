@@ -750,6 +750,38 @@ describe('IsamsAuthClient', () => {
       expect(result.idToken).toEqual({ sid: 'isams-session-123', sub: 'synthetic-subject', locale: 'en-CA' });
     });
 
+    it('extracts sso_correlation_id from ID token or UserInfo, omits conflicting or malformed values', async () => {
+      const service = createService();
+
+      // Matching value present in both ID token and UserInfo
+      const bothMatchRequest = await startSignin(service);
+      provider.tokenResponse = async (nonce) => Response.json({ access_token: accessToken, token_type: 'Bearer', expires_in: 300, id_token: await createIdToken(nonce, { claims: { sso_correlation_id: 'sso-corr-match' } }) });
+      provider.userinfoResponse = async () => new Response(await createEncryptedUserInfo({ sub: 'synthetic-subject', sso_correlation_id: 'sso-corr-match' }), { status: 200, headers: { 'content-type': 'application/jwt' } });
+      expect((await service.handleCallback(callbackArgs(bothMatchRequest))).ssoCorrelationId).toBe('sso-corr-match');
+
+      // Fallback to UserInfo when absent from ID token
+      const userInfoOnlyRequest = await startSignin(service);
+      provider.tokenResponse = async (nonce) => Response.json({ access_token: accessToken, token_type: 'Bearer', expires_in: 300, id_token: await createIdToken(nonce) });
+      provider.userinfoResponse = async () => new Response(await createEncryptedUserInfo({ sub: 'synthetic-subject', sso_correlation_id: 'sso-corr-userinfo' }), { status: 200, headers: { 'content-type': 'application/jwt' } });
+      expect((await service.handleCallback(callbackArgs(userInfoOnlyRequest))).ssoCorrelationId).toBe('sso-corr-userinfo');
+
+      // Conflicting values between ID token and UserInfo are omitted rather than guessed
+      const conflictRequest = await startSignin(service);
+      provider.tokenResponse = async (nonce) => Response.json({ access_token: accessToken, token_type: 'Bearer', expires_in: 300, id_token: await createIdToken(nonce, { claims: { sso_correlation_id: 'sso-corr-a' } }) });
+      provider.userinfoResponse = async () => new Response(await createEncryptedUserInfo({ sub: 'synthetic-subject', sso_correlation_id: 'sso-corr-b' }), { status: 200, headers: { 'content-type': 'application/jwt' } });
+      expect((await service.handleCallback(callbackArgs(conflictRequest))).ssoCorrelationId).toBeUndefined();
+      expect(logger.debug).toHaveBeenCalledWith('Conflicting sso_correlation_id between ID token and UserInfo; omitting', { 'error.type': 'sso_correlation_id_mismatch' });
+    });
+
+    it.each(['bad\r\nheader', '900-000-001'])('omits unsafe or SIN-shaped sso_correlation_id (%j)', async (unsafeValue) => {
+      const service = createService();
+      const unsafeRequest = await startSignin(service);
+      provider.tokenResponse = async (nonce) => Response.json({ access_token: accessToken, token_type: 'Bearer', expires_in: 300, id_token: await createIdToken(nonce, { claims: { sso_correlation_id: unsafeValue } }) });
+      provider.userinfoResponse = async () => new Response(await createEncryptedUserInfo({ sub: 'synthetic-subject' }), { status: 200, headers: { 'content-type': 'application/jwt' } });
+
+      expect((await service.handleCallback(callbackArgs(unsafeRequest))).ssoCorrelationId).toBeUndefined();
+    });
+
     it('rejects a callback when max_age was requested and auth_time is missing or stale', async () => {
       vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T12:00:00Z') });
       const nowSeconds = Math.floor(Temporal.Now.instant().epochMilliseconds / 1000);

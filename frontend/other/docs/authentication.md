@@ -81,8 +81,9 @@ server-side, supports RP-initiated logout, and redirects back to the validated
   to call `GET /api/v1/sp/userinfo` (or the configured
   `INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME`) under
   `INTEROP_ACCOUNT_MAPPER_BASE_URI`, sending `Ocp-Apim-Subscription-Key` when
-  `INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY` is configured. It refuses redirects
-  and does not retry.
+  `INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY` is configured and
+  `X-SSO-Correlation-Id` when a valid `sso_correlation_id` was emitted by iSAMS.
+  It refuses redirects and does not retry.
   The response is `application/json` matching the DEV OpenAPI `UserInfoResponse`
   shape: `applicationGuid` (a nonblank opaque string of up to 256 characters
   with no whitespace), `sin` (a nine-digit string with a valid checksum), and

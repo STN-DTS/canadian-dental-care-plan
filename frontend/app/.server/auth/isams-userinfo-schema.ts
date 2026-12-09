@@ -36,9 +36,10 @@ export const isamsUserInfoPayloadSchema = z
     locale: z.string().optional(),
     email: z.string().optional(),
     email_verified: z.boolean().optional(),
+    sso_correlation_id: z.string().optional(),
     verified_claims: verifiedClaimsPayloadSchema.nullish(),
   })
-  .transform(({ email, email_verified, family_name, given_name, locale, name, sub, verified_claims }) => ({
+  .transform(({ email, email_verified, family_name, given_name, locale, name, sso_correlation_id, sub, verified_claims }) => ({
     sub,
     profile: {
       ...(email !== undefined && { email }),
@@ -48,6 +49,7 @@ export const isamsUserInfoPayloadSchema = z
       ...(locale !== undefined && { locale }),
       ...(name !== undefined && { name }),
     },
+    ...(sso_correlation_id !== undefined && { ssoCorrelationId: sso_correlation_id }),
     ...(verified_claims != null && { verifiedClaims: verified_claims }),
   }));
 

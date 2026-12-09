@@ -127,7 +127,10 @@ export async function loader({ url }: Route.LoaderArgs) {
     userInfoToken = callbackResult.userInfoToken;
   } else {
     const accountMapperService = appContainer.get(TYPES.AccountMapperService);
-    const accountUserInfo = await accountMapperService.getUserInfo({ accessToken: Redacted.make(callbackResult.accessToken) });
+    const accountUserInfo = await accountMapperService.getUserInfo({
+      accessToken: Redacted.make(callbackResult.accessToken),
+      ...(callbackResult.ssoCorrelationId ? { ssoCorrelationId: callbackResult.ssoCorrelationId } : {}),
+    });
 
     applicationGuid = accountUserInfo.applicationGuid;
     userInfoToken = {

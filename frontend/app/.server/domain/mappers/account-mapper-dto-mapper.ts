@@ -19,6 +19,7 @@ export class DefaultAccountMapperDtoMapper implements AccountMapperDtoMapper {
   mapAccountMapperUserInfoRequestDtoToAccountMapperUserInfoRequestEntity(requestDto: AccountMapperUserInfoRequestDto): AccountMapperUserInfoRequestEntity {
     return {
       accessToken: requestDto.accessToken,
+      ...(requestDto.ssoCorrelationId ? { ssoCorrelationId: requestDto.ssoCorrelationId } : {}),
     };
   }
 

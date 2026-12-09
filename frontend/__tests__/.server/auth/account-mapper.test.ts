@@ -149,6 +149,41 @@ describe('DefaultAccountMapperRepository', () => {
     expect(result).toEqual({ applicationGuid: syntheticUserInfo.applicationGuid, sin: Redacted.make(syntheticUserInfo.sin), uid: null });
   });
 
+  it('sends X-SSO-Correlation-Id when valid', async () => {
+    httpClient.instrumentedFetch.mockResolvedValue(Response.json(syntheticUserInfo));
+
+    await repository.getUserInfo({ accessToken, ssoCorrelationId: 'sso-corr-123' });
+
+    expect(httpClient.instrumentedFetch).toHaveBeenCalledExactlyOnceWith(
+      'http.client.account-mapper.gets',
+      `${baseUri}/api/v1/sp/userinfo`,
+      expect.objectContaining({
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${Redacted.value(accessToken)}`,
+          'X-SSO-Correlation-Id': 'sso-corr-123',
+        },
+      }),
+    );
+  });
+
+  it.each(['bad\r\nheader', '900000001'])('omits unsafe or SIN-shaped X-SSO-Correlation-Id (%j)', async (unsafe) => {
+    httpClient.instrumentedFetch.mockResolvedValue(Response.json(syntheticUserInfo));
+
+    await repository.getUserInfo({ accessToken, ssoCorrelationId: unsafe });
+
+    expect(httpClient.instrumentedFetch).toHaveBeenCalledExactlyOnceWith(
+      'http.client.account-mapper.gets',
+      `${baseUri}/api/v1/sp/userinfo`,
+      expect.objectContaining({
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${Redacted.value(accessToken)}`,
+        },
+      }),
+    );
+  });
+
   it.each([
     ['absent uid', { applicationGuid: syntheticUserInfo.applicationGuid, sin: syntheticUserInfo.sin }],
     ['empty uid', { applicationGuid: syntheticUserInfo.applicationGuid, sin: syntheticUserInfo.sin, uid: '' }],
