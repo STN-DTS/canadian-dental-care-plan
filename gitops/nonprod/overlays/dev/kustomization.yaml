@@ -14,13 +14,12 @@ labels:
       app.kubernetes.io/tier: nonprod
 resources:
   - ../../base/frontend/
-  - ../../base/redis/
+  - ../../base/redis-sentinel/
   - ./external-secrets.yaml
   - ./ingresses.yaml
 patches:
   - path: ./patches/deployments.yaml
   - path: ./patches/services.yaml
-  - path: ./patches/stateful-sets.yaml
 configMapGenerator:
   - name: frontend
     behavior: merge

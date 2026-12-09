@@ -45,7 +45,7 @@ Run the existing regression harness against the production script with Podman:
 podman run --rm --network none --read-only \
   --tmpfs /data:rw,mode=0777 --tmpfs /tmp:rw,mode=1777 \
   --volume "$PWD/gitops/prod/configs/redis/start-redis.sh:/etc/start-redis.sh:ro" \
-  --volume "$PWD/gitops/nonprod/base/redis/tests/redis-startup.sh:/etc/test-redis-startup.sh:ro" \
+  --volume "$PWD/gitops/nonprod/base/redis-sentinel/tests/redis-startup.sh:/etc/test-redis-startup.sh:ro" \
   --entrypoint bash docker.io/library/redis:8.8.0 \
   /etc/test-redis-startup.sh --container
 ```

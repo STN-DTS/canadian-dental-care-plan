@@ -15,14 +15,13 @@ labels:
 resources:
   - ../../base/frontend/
   - ../../base/fluentd-archiver/
-  - ../../base/redis/
+  - ../../base/redis-sentinel/
   - ./external-secrets.yaml
   - ./hpas.yaml
   - ./ingresses.yaml
 patches:
   - path: ./patches/deployments.yaml
   - path: ./patches/services.yaml
-  - path: ./patches/stateful-sets.yaml
 configMapGenerator:
   - name: frontend
     behavior: merge
