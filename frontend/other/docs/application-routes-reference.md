@@ -275,7 +275,7 @@ Reusable question pages available across intake and renewal journeys. These hand
 
 #### Intake
 
-**Intake journeys** are for new authenticated applicants. These collect comprehensive information similar to Public Intake but within a secure, personalized environment.
+**Intake journeys** are for new authenticated applicants. These collect the same information as Public Intake, with mandatory email verification, within a secure, personalized environment.
 
 ##### Intake - Adult
 
@@ -324,11 +324,11 @@ Comprehensive hub and spoke intake journey for parents/guardians applying for th
 
 #### Renewal
 
-**Renewal journeys** are available during the annual renewal period (typically April-June). Current CDCP members use these to update information and confirm continued eligibility. Available only to authenticated users.
+**Renewal journeys** are available during the annual renewal period (typically April-June). Current CDCP members use these to update information and confirm continued eligibility. Available only to authenticated users. Contact details and government dental benefits are pre-populated from MSCA and can be confirmed as unchanged or updated; marital status is always required.
 
 ##### Renewal - Adult
 
-Streamlined hub and spoke renewal journey for individual adult members updating their information.
+Hub and spoke renewal journey for individual adult members updating their information.
 
 | English URL                                                       | English Title                      | French URL                                                         | French Title                         |
 | ----------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------ | ------------------------------------ |
@@ -343,7 +343,7 @@ Streamlined hub and spoke renewal journey for individual adult members updating 
 
 ##### Renewal - Children
 
-Streamlined hub and spoke renewal journey for members renewing coverage for their children.
+Hub and spoke renewal journey for members renewing coverage for their children.
 
 | English URL                                                            | English Title                           | French URL                                                        | French Title                                           |
 | ---------------------------------------------------------------------- | --------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------ |
@@ -357,7 +357,7 @@ Streamlined hub and spoke renewal journey for members renewing coverage for thei
 
 ##### Renewal - Family
 
-Streamlined hub and spoke renewal journey for members renewing coverage for themselves and their children.
+Hub and spoke renewal journey for members renewing coverage for themselves and their children.
 
 | English URL                                                          | English Title                      | French URL                                                          | French Title                         |
 | -------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------- | ------------------------------------ |
