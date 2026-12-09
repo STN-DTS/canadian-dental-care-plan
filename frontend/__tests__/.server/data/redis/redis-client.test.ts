@@ -1,10 +1,11 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { createClientMock, createSentinelMock, infoMock, debugMock, traceMock, errorMock } = vi.hoisted(() => ({
+const { createClientMock, createSentinelMock, infoMock, warnMock, debugMock, traceMock, errorMock } = vi.hoisted(() => ({
   createClientMock: vi.fn(),
   createSentinelMock: vi.fn(),
   infoMock: vi.fn(),
+  warnMock: vi.fn(),
   debugMock: vi.fn(),
   traceMock: vi.fn(),
   errorMock: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock('redis', () => ({
 vi.mock('~/.server/logging', () => ({
   createLogger: vi.fn(() => ({
     info: infoMock,
+    warn: warnMock,
     debug: debugMock,
     trace: traceMock,
     error: errorMock,
@@ -57,7 +59,7 @@ describe('redis-client', () => {
     deleteSingleton('redisClient');
   });
 
-  it('configures Sentinel with passthroughClientErrorEvents and logs topology-change events', async () => {
+  it('configures Sentinel without passthroughClientErrorEvents, logs topology-change events, and handles client-error directly', async () => {
     const fakeSentinel = createFakeClient();
     createSentinelMock.mockReturnValue(fakeSentinel);
     vi.mocked(getEnv, { partial: true }).mockReturnValue({
@@ -72,11 +74,11 @@ describe('redis-client', () => {
     expect(createSentinelMock).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'myprimary',
-        scanInterval: 10_000,
-        passthroughClientErrorEvents: true,
+        scanInterval: 30_000,
         commandOptions: { timeout: 5000 },
       }),
     );
+    expect(createSentinelMock.mock.calls[0]?.[0]).not.toHaveProperty('passthroughClientErrorEvents');
 
     fakeSentinel.emit('topology-change', {
       type: 'MASTER_CHANGE',
@@ -93,6 +95,49 @@ describe('redis-client', () => {
 
     expect(traceMock).toHaveBeenCalledWith('Redis Sentinel topology changed');
     expect(infoMock).not.toHaveBeenCalled();
+
+    const connectionRefused = Object.assign(new Error('connect ECONNREFUSED 172.18.70.213:6379'), { code: 'ECONNREFUSED' });
+    fakeSentinel.emit('client-error', {
+      type: 'MASTER',
+      node: { host: 'redis-dev-0.redis-headless-dev', port: 6379 },
+      error: connectionRefused,
+    });
+
+    expect(warnMock).toHaveBeenCalledWith(connectionRefused, {
+      'error.type': 'Error',
+      'cdcp.error.code': 'ECONNREFUSED',
+      'server.address': 'redis-dev-0.redis-headless-dev',
+      'server.port': 6379,
+    });
+    expect(errorMock).not.toHaveBeenCalled();
+  });
+
+  it('drops duplicate string observe errors from @redis/client while logging real Sentinel errors', async () => {
+    const fakeSentinel = createFakeClient();
+    createSentinelMock.mockReturnValue(fakeSentinel);
+    vi.mocked(getEnv, { partial: true }).mockReturnValue({
+      REDIS_SENTINEL_NAME: 'myprimary',
+      REDIS_SENTINEL_HOST: 'redis-dev',
+      REDIS_SENTINEL_PORT: 26_379,
+      REDIS_COMMAND_TIMEOUT_SECONDS: 5,
+    });
+
+    await getRedisClient();
+
+    fakeSentinel.emit('error', 'obseve client error: Error: connect ECONNREFUSED 172.19.255.65:26379');
+    fakeSentinel.emit('error', 'observe client error: Error: connect ECONNREFUSED 172.19.255.65:26379');
+    expect(errorMock).not.toHaveBeenCalled();
+
+    const sentinelError = Object.assign(new Error('connect ECONNREFUSED 172.19.255.65:26379'), { code: 'ECONNREFUSED' });
+    fakeSentinel.emit('error', sentinelError);
+
+    expect(errorMock).toHaveBeenCalledTimes(1);
+    expect(errorMock).toHaveBeenCalledWith(sentinelError, {
+      'error.type': 'Error',
+      'cdcp.error.code': 'ECONNREFUSED',
+      'server.address': 'redis-dev',
+      'server.port': 26_379,
+    });
   });
 
   it('closes an open Redis client and clears the singleton registry', async () => {

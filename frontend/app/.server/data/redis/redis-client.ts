@@ -10,7 +10,7 @@ import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_ERROR_CODE, ATTR_CDCP_RETRY_COUNT, ATTR_CDCP_RETRY_DELAY_MS } from '~/.server/logging/log-attributes';
 import { getEnv } from '~/.server/utils/env-utils';
 import { deleteSingleton, hasSingleton, singleton } from '~/.server/utils/instance-registry';
-import { operationalErrorCode } from '~/instrumentation/operational-error-type';
+import { findOperationalErrorCode } from '~/instrumentation/operational-error-type';
 
 export type RedisClient = RedisClientType | RedisSentinelType;
 
@@ -113,7 +113,7 @@ function createRedisClient(config: RedisStandaloneClientServerConfig): RedisClie
       log.debug('Reconnecting to standalone Redis', { [ATTR_SERVER_ADDRESS]: config.REDIS_STANDALONE_HOST, [ATTR_SERVER_PORT]: config.REDIS_STANDALONE_PORT });
     })
     .on('error', (error: unknown) => {
-      const code = operationalErrorCode(error);
+      const code = findOperationalErrorCode(error);
       log.error(error, { [ATTR_ERROR_TYPE]: redisErrorType(error), ...(code && { [ATTR_CDCP_ERROR_CODE]: code }), [ATTR_SERVER_ADDRESS]: config.REDIS_STANDALONE_HOST, [ATTR_SERVER_PORT]: config.REDIS_STANDALONE_PORT });
     });
 
@@ -146,8 +146,10 @@ function createRedisSentinelClient(config: RedisSentinelClientServerConfig): Red
 
   const sentinel = createSentinel({
     name: config.REDIS_SENTINEL_NAME,
-    scanInterval: 10_000, // Documented default says 10_000, but actual default is 0
-    passthroughClientErrorEvents: true,
+    // Exceeds @redis/client's ~16 s #connect() retry window (16 rediscovers * 1 s) so periodic
+    // scans do not coalesce onto an active reconnect and double-emit "None of the sentinels are
+    // available". Real failovers still trigger immediately via Sentinel pub/sub and command retries.
+    scanInterval: 30_000,
     sentinelRootNodes: [
       {
         host: config.REDIS_SENTINEL_HOST,
@@ -205,8 +207,21 @@ function createRedisSentinelClient(config: RedisSentinelClientServerConfig): Red
           break;
       }
     })
+    .on('client-error', (event: { type?: string; node?: { host?: string; port?: number }; error?: unknown }) => {
+      const code = findOperationalErrorCode(event.error);
+      const nodeAttrs = event.node?.host
+        ? { [ATTR_SERVER_ADDRESS]: event.node.host, ...(event.node.port !== undefined && { [ATTR_SERVER_PORT]: event.node.port }) }
+        : { [ATTR_SERVER_ADDRESS]: config.REDIS_SENTINEL_HOST, [ATTR_SERVER_PORT]: config.REDIS_SENTINEL_PORT };
+      log.warn(event.error, { [ATTR_ERROR_TYPE]: redisErrorType(event.error), ...(code && { [ATTR_CDCP_ERROR_CODE]: code }), ...nodeAttrs });
+    })
     .on('error', (error: unknown) => {
-      const code = operationalErrorCode(error);
+      // @redis/client's observe() emits a stringified "obseve client error: ..." event (upstream
+      // typo) immediately before re-emitting the underlying Error instance; skip the duplicate.
+      if (typeof error === 'string' && (error.startsWith('obseve client error:') || error.startsWith('observe client error:'))) {
+        return;
+      }
+
+      const code = findOperationalErrorCode(error);
       log.error(error, { [ATTR_ERROR_TYPE]: redisErrorType(error), ...(code && { [ATTR_CDCP_ERROR_CODE]: code }), [ATTR_SERVER_ADDRESS]: config.REDIS_SENTINEL_HOST, [ATTR_SERVER_PORT]: config.REDIS_SENTINEL_PORT });
     });
 
