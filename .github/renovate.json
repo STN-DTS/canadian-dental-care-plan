@@ -8,6 +8,7 @@
     ":automergeAll"
   ],
   "labels": ["renovate"],  
+  "minimumReleaseAgePackageManagerSync": true,
   // Production image promotion is reviewed separately from Renovate updates.
   "ignorePaths": ["gitops/prod/**"],
   "kubernetes": {
