@@ -3,8 +3,6 @@ import type { Locator, Page } from '@playwright/test';
 
 import { BasePage } from '../base-page';
 
-export type Channel = 'public' | 'protected';
-
 export type DateOfBirth = { year: string; month: string; day: string };
 
 export type PersonalInformation = {
@@ -13,6 +11,11 @@ export type PersonalInformation = {
   lastName: string;
   dateOfBirth: DateOfBirth;
   socialInsuranceNumber: string;
+};
+
+export type PartnerInformation = {
+  socialInsuranceNumber: string;
+  yearOfBirth: string;
 };
 
 export type ChildInformation = {
@@ -32,22 +35,30 @@ const typeOfApplicationOptions = {
 } as const satisfies Record<TypeOfApplication, string>;
 
 /**
- * Drives the hub-and-spoke application pages shared by the public and protected channels.
+ * Base page object for hub-and-spoke application flows shared across channels.
  */
-export class ApplicationJourney extends BasePage {
-  readonly channel: Channel;
+export abstract class ApplicationPage extends BasePage {
+  abstract readonly basePath: string;
 
-  constructor(page: Page, channel: Channel) {
+  constructor(page: Page) {
     super(page);
-    this.channel = channel;
   }
 
   get main(): Locator {
     return this.page.getByRole('main');
   }
 
-  get basePath(): string {
-    return this.channel === 'public' ? '/en/application' : '/en/protected/application';
+  /** The hub navigation link's accessible name is "Next" followed by the next section's label. */
+  get nextLink(): Locator {
+    return this.main.getByRole('link', { name: /^Next / });
+  }
+
+  get applicationCodeText(): Locator {
+    return this.main.getByText('Your application code is:');
+  }
+
+  get renewalLetterText(): Locator {
+    return this.main.getByText('We have received your application. You will be sent a letter within 30 calendar days to let you know if you are eligible for the plan.');
   }
 
   async expectHeading(name: string | RegExp) {
@@ -67,17 +78,6 @@ export class ApplicationJourney extends BasePage {
 
   async save() {
     await this.clickButton('Save');
-  }
-
-  /** Confirms on-file information; waits for the button to go away so the next submission does not cancel it. */
-  async confirmUnchanged(name: string) {
-    await this.clickButton(name);
-    await expect(this.main.getByRole('button', { name, exact: true })).toBeHidden();
-  }
-
-  /** The hub navigation link's accessible name is "Next" followed by the next section's label. */
-  get nextLink(): Locator {
-    return this.main.getByRole('link', { name: /^Next / });
   }
 
   async next(name?: string) {
@@ -127,7 +127,7 @@ export class ApplicationJourney extends BasePage {
     await group.getByRole('textbox', { name: 'Day (DD)' }).fill(dateOfBirth.day);
   }
 
-  async enterPersonalInformation(personalInformation: PersonalInformation) {
+  async fillPersonalInformationForm(personalInformation: PersonalInformation) {
     await this.clickLink('Add personal information');
     await this.expectHeading('Personal information');
 
@@ -140,6 +140,10 @@ export class ApplicationJourney extends BasePage {
     await this.fillDateOfBirth(this.main.getByRole('group', { name: 'Date of birth' }), personalInformation.dateOfBirth);
     await this.main.getByRole('textbox', { name: 'Social Insurance Number (SIN)' }).fill(personalInformation.socialInsuranceNumber);
     await this.save();
+  }
+
+  async enterPersonalInformation(personalInformation: PersonalInformation) {
+    await this.fillPersonalInformationForm(personalInformation);
     await this.expectHeading('Your application');
   }
 
@@ -147,22 +151,7 @@ export class ApplicationJourney extends BasePage {
     await this.next('Application');
   }
 
-  async selectRenewalMembers(memberNames: readonly string[]) {
-    await this.next();
-    await this.expectHeading('Renew your Canadian Dental Care Plan benefits');
-    await this.clickLink('Select member(s)');
-    await this.expectHeading('Renewal selection');
-
-    for (const memberName of memberNames) {
-      // eslint-disable-next-line no-await-in-loop -- Concurrent pointer actions on one page can interleave.
-      await this.main.getByRole('checkbox', { name: memberName, exact: true }).check();
-    }
-
-    await this.save();
-    await this.expectHeading('Renew your Canadian Dental Care Plan benefits');
-  }
-
-  async addMaritalStatus(maritalStatus: 'Single' | 'Married', partner?: { socialInsuranceNumber: string; yearOfBirth: string }) {
+  async addMaritalStatus(maritalStatus: 'Single' | 'Married', partner?: PartnerInformation) {
     await this.clickLink('Add marital status');
     await this.expectHeading('Marital status');
     await this.main.getByRole('radio', { name: maritalStatus, exact: true }).check();
@@ -195,16 +184,16 @@ export class ApplicationJourney extends BasePage {
     await this.save();
   }
 
+  protected async selectAdditionalCommunicationPreferences() {
+    // Public flows override this to select the Government of Canada delivery preference.
+  }
+
   async addCommunicationPreferences() {
     await this.clickLink('Add communication preferences');
     await this.expectHeading('Communication preferences');
     await this.main.getByRole('radio', { name: 'English', exact: true }).check();
     await this.main.getByRole('radio', { name: 'By mail', exact: true }).check();
-
-    if (this.channel === 'public') {
-      await this.main.getByRole('radio', { name: /^By mail You can also view/ }).check();
-    }
-
+    await this.selectAdditionalCommunicationPreferences();
     await this.save();
   }
 
@@ -277,14 +266,6 @@ export class ApplicationJourney extends BasePage {
       .getByRole('link', { name: /^Add answer/ })
       .first()
       .click();
-  }
-
-  async addChildParentOrGuardian() {
-    await this.clickNextChildAddAnswer();
-    await this.expectHeading('Parent or legal guardian');
-    await this.main.getByRole('radio', { name: 'Yes', exact: true }).check();
-    await this.save();
-    await this.expectHeading("Your child(ren)'s application");
   }
 
   async addChildDentalInsurance() {

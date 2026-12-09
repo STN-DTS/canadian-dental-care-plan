@@ -1,0 +1,46 @@
+import { ApplicationPage } from './application-page';
+import type { PartnerInformation, PersonalInformation, TypeOfApplication } from './application-page';
+
+export class PublicApplicationIntake extends ApplicationPage {
+  readonly basePath = '/en/application';
+
+  protected override async selectAdditionalCommunicationPreferences() {
+    await this.main.getByRole('radio', { name: /^By mail You can also view/ }).check();
+  }
+
+  async startFlow(typeOfApplication: TypeOfApplication, applicant: PersonalInformation) {
+    await this.start();
+    await this.acceptTermsAndConditions();
+    await this.confirmTaxFiling();
+    await this.goToYourApplication();
+    await this.selectTypeOfApplication(typeOfApplication);
+    await this.enterPersonalInformation(applicant);
+    await this.startApplication();
+  }
+
+  async completeAdultSections(maritalStatus: 'Single' | 'Married' = 'Single', partner?: PartnerInformation) {
+    await this.expectHeading('Your marital status');
+    await this.addMaritalStatus(maritalStatus, partner);
+    await this.expectHeading('Your marital status');
+    await this.next();
+
+    await this.expectHeading('Your contact information');
+    await this.addContactInformation();
+    await this.expectHeading('Your contact information');
+    await this.next();
+
+    await this.expectHeading('Your access to dental insurance');
+    await this.addDentalInsurance();
+    await this.addGovernmentDentalBenefits();
+    await this.expectHeading('Your access to dental insurance');
+  }
+
+  async completeParentOrGuardianSections(maritalStatus: 'Single' | 'Married' = 'Single', partner?: PartnerInformation) {
+    await this.expectHeading('Parent or legal guardian information');
+    await this.addMaritalStatus(maritalStatus, partner);
+    await this.expectHeading('Parent or legal guardian information');
+    await this.addContactInformation();
+    await this.expectHeading('Parent or legal guardian information');
+    await this.next();
+  }
+}

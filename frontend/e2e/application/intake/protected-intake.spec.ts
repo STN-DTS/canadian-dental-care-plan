@@ -1,7 +1,4 @@
-import { expect, test } from '@playwright/test';
-
-import { ApplicationJourney } from '../../pages/application/application-journey';
-import type { TypeOfApplication } from '../../pages/application/application-journey';
+import { expect, test } from '../../fixtures/application';
 
 const applicant = {
   firstName: 'John',
@@ -18,87 +15,57 @@ const child = {
 
 const email = 'john.doe@example.com';
 
-async function startIntake(journey: ApplicationJourney, typeOfApplication: TypeOfApplication) {
-  await journey.start();
-  await journey.acceptTermsAndConditions();
-  await journey.confirmTaxFiling();
-  await journey.goToYourApplication();
-  await journey.selectTypeOfApplication(typeOfApplication);
-  await journey.enterPersonalInformation(applicant);
-  await journey.startApplication();
-}
-
-async function completeAdultSections(journey: ApplicationJourney) {
-  await journey.expectHeading('Your marital status');
-  await journey.addMaritalStatus('Single');
-  await journey.expectHeading('Your marital status');
-  await journey.next();
-
-  await journey.expectHeading('Your contact information');
-  await expect(journey.nextLink).toBeDisabled();
-  await journey.addContactInformation();
-  await journey.expectHeading('Your contact information');
-  await expect(journey.nextLink).toBeDisabled();
-  await journey.addVerifiedEmailAddress(email);
-  await journey.expectHeading('Your contact information');
-  await journey.next();
-
-  await journey.expectHeading('Your access to dental insurance');
-  await journey.addDentalInsurance();
-  await journey.addGovernmentDentalBenefits();
-  await journey.expectHeading('Your access to dental insurance');
-}
-
 test.describe('Protected intake application', () => {
   test.setTimeout(120_000);
 
-  test('adult applicant must verify their email and can submit an application', async ({ page }) => {
-    const journey = new ApplicationJourney(page, 'protected');
-    await startIntake(journey, 'adult');
+  test('adult applicant must verify their email and can submit an application', async ({ page, protectedApplicationIntake }) => {
+    await protectedApplicationIntake.startFlow('adult', applicant);
     await expect(page).toHaveURL(/\/en\/protected\/application\/[^/]+\/intake\/adult\/marital-status$/);
 
-    await completeAdultSections(journey);
-    await journey.submitApplication();
+    await protectedApplicationIntake.completeMaritalStatusSection();
+
+    await protectedApplicationIntake.expectHeading('Your contact information');
+    await expect(protectedApplicationIntake.nextLink).toBeDisabled();
+    await protectedApplicationIntake.addContactInformation();
+    await protectedApplicationIntake.expectHeading('Your contact information');
+    await expect(protectedApplicationIntake.nextLink).toBeDisabled();
+    await protectedApplicationIntake.addVerifiedEmailAddress(email);
+    await protectedApplicationIntake.expectHeading('Your contact information');
+    await protectedApplicationIntake.next();
+
+    await protectedApplicationIntake.completeDentalInsuranceSection();
+    await protectedApplicationIntake.submitApplication();
 
     await expect(page).toHaveURL(/\/intake\/adult\/confirmation$/);
-    await expect(journey.main.getByText('Your application code is:')).toBeVisible();
+    await expect(protectedApplicationIntake.applicationCodeText).toBeVisible();
   });
 
-  test('parent can submit an application for a child', async ({ page }) => {
-    const journey = new ApplicationJourney(page, 'protected');
-    await startIntake(journey, 'children');
+  test('parent can submit an application for a child', async ({ page, protectedApplicationIntake }) => {
+    await protectedApplicationIntake.startFlow('children', applicant);
     await expect(page).toHaveURL(/\/en\/protected\/application\/[^/]+\/intake\/children\/parent-or-guardian$/);
 
-    await journey.expectHeading('Parent or legal guardian information');
-    await journey.addMaritalStatus('Single');
-    await journey.expectHeading('Parent or legal guardian information');
-    await journey.addContactInformation();
-    await journey.expectHeading('Parent or legal guardian information');
-    await journey.addVerifiedEmailAddress(email);
-    await journey.expectHeading('Parent or legal guardian information');
-    await journey.next();
+    await protectedApplicationIntake.completeParentOrGuardianSections(email);
 
-    await journey.expectHeading("Your child(ren)'s application");
-    await journey.addChildApplication(child);
-    await journey.submitApplication();
+    await protectedApplicationIntake.expectHeading("Your child(ren)'s application");
+    await protectedApplicationIntake.addChildApplication(child);
+    await protectedApplicationIntake.submitApplication();
 
     await expect(page).toHaveURL(/\/intake\/children\/confirmation$/);
-    await expect(journey.main.getByText('Your application code is:')).toBeVisible();
+    await expect(protectedApplicationIntake.applicationCodeText).toBeVisible();
   });
 
-  test('family can submit an application for an adult and a child', async ({ page }) => {
-    const journey = new ApplicationJourney(page, 'protected');
-    await startIntake(journey, 'family');
+  test('family can submit an application for an adult and a child', async ({ page, protectedApplicationIntake }) => {
+    await protectedApplicationIntake.startFlow('family', applicant);
     await expect(page).toHaveURL(/\/en\/protected\/application\/[^/]+\/intake\/family\/marital-status$/);
 
-    await completeAdultSections(journey);
-    await journey.next();
+    await protectedApplicationIntake.completeAdultSections(email);
+    await protectedApplicationIntake.next();
 
-    await journey.expectHeading("Your child(ren)'s application");
-    await journey.addChildApplication(child);
-    await journey.submitApplication();
+    await protectedApplicationIntake.expectHeading("Your child(ren)'s application");
+    await protectedApplicationIntake.addChildApplication(child);
+    await protectedApplicationIntake.submitApplication();
 
     await expect(page).toHaveURL(/\/intake\/family\/confirmation$/);
-    await expect(journey.main.getByText('Your application code is:')).toBeVisible();
+    await expect(protectedApplicationIntake.applicationCodeText).toBeVisible();
   });
 });
