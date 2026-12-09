@@ -1,13 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:best-practices",
-    "customManagers:githubActionsVersions",
-    "customManagers:dockerfileVersions",
-    ":semanticCommits",
-    ":automergeAll"
-  ],
-  "labels": ["renovate"],  
+  "extends": ["config:best-practices", "customManagers:githubActionsVersions", "customManagers:dockerfileVersions", ":semanticCommits", ":automergeAll"],
+  "labels": ["renovate"],
   "minimumReleaseAgePackageManagerSync": true,
   // Production image promotion is reviewed separately from Renovate updates.
   "ignorePaths": ["gitops/prod/**"],
@@ -45,7 +39,7 @@
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["aquasecurity/setup-trivy"],
       "overrideDatasource": "git-tags",
-      "overridePackageName": "https://github.com/aquasecurity/setup-trivy.git",      
+      "overridePackageName": "https://github.com/aquasecurity/setup-trivy.git"
     },
     {
       // Renovate extracts setup-trivy's `version` input as this GitHub release; same allowlist workaround.
@@ -53,7 +47,7 @@
       "matchDatasources": ["github-releases"],
       "matchPackageNames": ["aquasecurity/trivy"],
       "overrideDatasource": "git-tags",
-      "overridePackageName": "https://github.com/aquasecurity/trivy.git",
+      "overridePackageName": "https://github.com/aquasecurity/trivy.git"
     },
     {
       // Application builds and environment promotion manage this private registry, not Renovate.
