@@ -23,7 +23,7 @@ import {
 } from 'openid-client';
 import type { Configuration, CustomFetch } from 'openid-client';
 
-import type { AuthClient, GenerateSignoutRequestArgs, HandleCallbackArgs, IsamsAuthenticatedCallbackResult, SigninRequest } from '~/.server/auth/auth-client';
+import type { AuthClient, GenerateSigninRequestOptions, GenerateSignoutRequestArgs, HandleCallbackArgs, IsamsAuthenticatedCallbackResult, SigninRequest } from '~/.server/auth/auth-client';
 import { isValidIsamsRedirectUri } from '~/.server/auth/auth-provider-config-utils';
 import type { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
 import { decryptAndParseIsamsUserInfo } from '~/.server/auth/isams-userinfo';
@@ -93,7 +93,7 @@ export class IsamsAuthClient implements AuthClient {
   }
 
   @Traced()
-  async generateSigninRequest(redirectUri: string): Promise<SigninRequest> {
+  async generateSigninRequest(redirectUri: string, options?: GenerateSigninRequestOptions): Promise<SigninRequest> {
     log.debug('Generating OIDC connectivity sign-in request');
     this.assertValidRedirectUri(redirectUri);
     const { configuration } = await this.getConfiguration();
@@ -102,6 +102,7 @@ export class IsamsAuthClient implements AuthClient {
     const nonce = randomNonce();
     const codeVerifier = randomPKCECodeVerifier();
     const codeChallenge = await calculatePKCECodeChallenge(codeVerifier);
+    const maxAge = options?.omitMaxAge ? undefined : this.config.maxAgeSeconds;
     const claims = buildUserInfoClaimsParameter(this.config.scope);
     let authUrl: URL;
 
@@ -114,6 +115,7 @@ export class IsamsAuthClient implements AuthClient {
         state,
         nonce,
         ...(claims ? { claims } : {}),
+        ...(maxAge !== undefined ? { max_age: String(maxAge) } : {}),
       });
     } catch (error) {
       // A missing or non-HTTPS authorization_endpoint in the discovered metadata.
@@ -121,7 +123,7 @@ export class IsamsAuthClient implements AuthClient {
       throw discoveryError(libraryErrorType(error));
     }
 
-    return { authUrl, codeVerifier, state, nonce };
+    return { authUrl, codeVerifier, ...(maxAge !== undefined && { maxAge }), state, nonce };
   }
 
   /**
@@ -170,13 +172,17 @@ export class IsamsAuthClient implements AuthClient {
   }
 
   @Traced()
-  async handleCallback({ requestUrl, codeVerifier, expectedState, expectedNonce, redirectUri }: HandleCallbackArgs): Promise<IsamsAuthenticatedCallbackResult> {
+  async handleCallback({ requestUrl, codeVerifier, expectedMaxAge, expectedState, expectedNonce, redirectUri }: HandleCallbackArgs): Promise<IsamsAuthenticatedCallbackResult> {
     log.debug('Handling OIDC connectivity callback');
     this.assertValidRedirectUri(redirectUri);
     const { searchParams } = requestUrl;
 
     if (!expectedNonce) {
       throw callbackInvalidError('nonce_missing');
+    }
+
+    if (expectedMaxAge !== undefined && (!Number.isInteger(expectedMaxAge) || expectedMaxAge <= 0)) {
+      throw callbackInvalidError('max_age_invalid');
     }
 
     if (requestUrl.pathname !== new URL(redirectUri).pathname) {
@@ -216,6 +222,7 @@ export class IsamsAuthClient implements AuthClient {
         expectedNonce,
         expectedState,
         idTokenExpected: true,
+        ...(expectedMaxAge !== undefined && { maxAge: expectedMaxAge }),
         pkceCodeVerifier: codeVerifier,
       });
     } catch (error) {
@@ -242,18 +249,22 @@ export class IsamsAuthClient implements AuthClient {
     const userInfoClaims = await this.fetchAndDecryptUserInfo(userinfoEndpoint, metadata, tokens.access_token, idTokenClaims.sub);
     const sid = typeof idTokenClaims.sid === 'string' && idTokenClaims.sid ? idTokenClaims.sid : undefined;
     const accessTokenExpiresAt = typeof tokens.expires_in === 'number' && Number.isFinite(tokens.expires_in) && tokens.expires_in >= 0 ? tokenReceivedAt + tokens.expires_in * 1000 : undefined;
+    const authTime = typeof idTokenClaims.auth_time === 'number' && Number.isFinite(idTokenClaims.auth_time) ? idTokenClaims.auth_time * 1000 : undefined;
+    const idTokenExpiresAt = typeof idTokenClaims.exp === 'number' && Number.isFinite(idTokenClaims.exp) ? idTokenClaims.exp * 1000 : undefined;
 
     log.info('iSAMS authentication and UserInfo decryption verified');
     return {
       provider: 'isams',
       accessToken: tokens.access_token,
       ...(accessTokenExpiresAt !== undefined && { accessTokenExpiresAt }),
+      ...(authTime !== undefined && { authTime }),
       hasVerifiedClaims: hasIloa2VerifiedClaims(userInfoClaims),
       idToken: {
         ...(sid ? { sid } : {}),
         sub: idTokenClaims.sub,
         ...(userInfoClaims.profile.locale ? { locale: userInfoClaims.profile.locale } : {}),
       },
+      ...(idTokenExpiresAt !== undefined && { idTokenExpiresAt }),
       idTokenRaw,
       issuer: metadata.issuer,
       outcome: 'authenticated',

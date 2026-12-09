@@ -21,6 +21,7 @@ export class IsamsAuthClientConfig {
   readonly encryptionPrivateKey: Redacted.Redacted<string>;
   readonly httpProxyUrl?: string;
   readonly issuer: URL;
+  readonly maxAgeSeconds: number;
   readonly postLogoutRedirectUriEn: string;
   readonly postLogoutRedirectUriFr: string;
   readonly privateKey: Redacted.Redacted<string>;
@@ -41,6 +42,7 @@ export class IsamsAuthClientConfig {
     this.encryptionPrivateKey = serverConfig.AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY;
     this.httpProxyUrl = serverConfig.HTTP_PROXY_URL;
     this.issuer = new URL(serverConfig.AUTH_ISAMS_ISSUER_URL);
+    this.maxAgeSeconds = serverConfig.AUTH_ISAMS_MAX_AGE_SECONDS;
     this.postLogoutRedirectUriEn = serverConfig.AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN;
     this.postLogoutRedirectUriFr = serverConfig.AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR;
     this.privateKey = serverConfig.AUTH_JWT_PRIVATE_KEY;

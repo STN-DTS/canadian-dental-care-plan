@@ -13,6 +13,7 @@ import type { HandleCallbackArgs, SigninRequest } from '~/.server/auth/auth-clie
 import {
   DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME,
   DEFAULT_ISAMS_CLOCK_TOLERANCE_SECONDS,
+  DEFAULT_ISAMS_MAX_AGE_SECONDS,
   DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_EN,
   DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_FR,
   DEFAULT_ISAMS_REQUEST_TIMEOUT_SECONDS,
@@ -71,6 +72,7 @@ type OidcServerConfig = Pick<ServerConfig, 'HTTP_PROXY_URL'> & {
   AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.Redacted<string>;
   AUTH_ISAMS_SCOPE: string;
   AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint' | 'issuer';
+  AUTH_ISAMS_MAX_AGE_SECONDS: number;
   AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS: number;
   AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS: number;
   AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN: string;
@@ -89,6 +91,7 @@ function createServerConfig(overrides: Partial<OidcServerConfig> = {}) {
     AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.make(clientEncryptionKeys.privateKey),
     AUTH_ISAMS_SCOPE: DEFAULT_ISAMS_SCOPE,
     AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint' as const,
+    AUTH_ISAMS_MAX_AGE_SECONDS: DEFAULT_ISAMS_MAX_AGE_SECONDS,
     AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS: DEFAULT_ISAMS_REQUEST_TIMEOUT_SECONDS,
     AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS: DEFAULT_ISAMS_CLOCK_TOLERANCE_SECONDS,
     AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN: DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_EN,
@@ -122,7 +125,13 @@ interface IdTokenOptions {
 
 async function createIdToken(nonce: string, { claims = {}, issuer: tokenIssuer = issuer, audience = clientId, expiresAt, signingKey = providerKeys.privateKey }: IdTokenOptions = {}) {
   const now = Math.floor(Date.now() / 1000);
-  return await new SignJWT({ nonce, ...claims })
+  const payload: JWTPayload = { auth_time: now, nonce, ...claims };
+
+  if (payload.auth_time === undefined) {
+    delete payload.auth_time;
+  }
+
+  return await new SignJWT(payload)
     .setProtectedHeader({ alg: 'RS256', kid: providerJwk.kid })
     .setIssuer(tokenIssuer)
     .setAudience(audience)
@@ -195,7 +204,15 @@ function callbackUrl(state: string, params: Record<string, string> = { code: aut
 
 /** The callback arguments the auth route passes for a sign-in request, with optional overrides. */
 function callbackArgs(request: SigninRequest, overrides: Partial<HandleCallbackArgs> = {}): HandleCallbackArgs {
-  return { requestUrl: callbackUrl(request.state), codeVerifier: request.codeVerifier, expectedState: request.state, expectedNonce: request.nonce, redirectUri, ...overrides };
+  return {
+    requestUrl: callbackUrl(request.state),
+    codeVerifier: request.codeVerifier,
+    ...(request.maxAge !== undefined && { expectedMaxAge: request.maxAge }),
+    expectedState: request.state,
+    expectedNonce: request.nonce,
+    redirectUri,
+    ...overrides,
+  };
 }
 
 async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
@@ -245,9 +262,10 @@ describe('IsamsAuthClient', () => {
   }
 
   describe('generateSigninRequest', () => {
-    it('uses the discovered authorization endpoint with S256 PKCE, state, nonce, userinfo-only claims, and the exact redirect URI', async () => {
-      const { authUrl, codeVerifier, nonce, state } = await createService().generateSigninRequest(redirectUri);
+    it('uses the discovered authorization endpoint with S256 PKCE, state, nonce, max_age, userinfo-only claims, and the exact redirect URI', async () => {
+      const { authUrl, codeVerifier, maxAge, nonce, state } = await createService().generateSigninRequest(redirectUri);
 
+      expect(maxAge).toBe(DEFAULT_ISAMS_MAX_AGE_SECONDS);
       expect(`${authUrl.origin}${authUrl.pathname}`).toBe(authorizationEndpoint);
       expect(Object.fromEntries(authUrl.searchParams)).toEqual({
         client_id: clientId,
@@ -259,6 +277,7 @@ describe('IsamsAuthClient', () => {
         state,
         nonce,
         claims: JSON.stringify({ userinfo: { given_name: null, family_name: null, locale: null, email: null } }),
+        max_age: String(DEFAULT_ISAMS_MAX_AGE_SECONDS),
       });
       expect(JSON.parse(authUrl.searchParams.get('claims') ?? '{}')).not.toHaveProperty('id_token');
     });
@@ -272,10 +291,12 @@ describe('IsamsAuthClient', () => {
       });
     });
 
-    it('omits the claims parameter when only openid and non-attribute scopes are configured', async () => {
-      const { authUrl } = await createService({ AUTH_ISAMS_SCOPE: 'openid account-mapper:read' }).generateSigninRequest(redirectUri);
+    it('omits max_age when omitMaxAge is true and omits claims when only openid and non-attribute scopes are configured', async () => {
+      const result = await createService({ AUTH_ISAMS_SCOPE: 'openid account-mapper:read' }).generateSigninRequest(redirectUri, { omitMaxAge: true });
 
-      expect(authUrl.searchParams.has('claims')).toBe(false);
+      expect(result.maxAge).toBeUndefined();
+      expect(result.authUrl.searchParams.has('max_age')).toBe(false);
+      expect(result.authUrl.searchParams.has('claims')).toBe(false);
     });
 
     it('rejects a redirect URI other than the registered one without contacting the provider', async () => {
@@ -474,7 +495,9 @@ describe('IsamsAuthClient', () => {
         hasVerifiedClaims: false,
         accessToken,
         accessTokenExpiresAt: expect.any(Number),
+        authTime: expect.any(Number),
         idToken: { sub: 'synthetic-subject', locale: 'en-CA' },
+        idTokenExpiresAt: expect.any(Number),
         idTokenRaw: expect.any(String),
         userInfo: { sub: 'synthetic-subject', profile: { givenName: syntheticGivenName, locale: 'en-CA' } },
       });
@@ -505,7 +528,9 @@ describe('IsamsAuthClient', () => {
         hasVerifiedClaims: true,
         accessToken,
         accessTokenExpiresAt: expect.any(Number),
+        authTime: expect.any(Number),
         idToken: { sub: 'synthetic-subject' },
+        idTokenExpiresAt: expect.any(Number),
         idTokenRaw: expect.any(String),
         userInfo: {
           sub: 'synthetic-subject',
@@ -575,7 +600,9 @@ describe('IsamsAuthClient', () => {
         hasVerifiedClaims: true,
         accessToken,
         accessTokenExpiresAt: expect.any(Number),
+        authTime: expect.any(Number),
         idToken: { sub: 'synthetic-subject' },
+        idTokenExpiresAt: expect.any(Number),
         idTokenRaw: expect.any(String),
         userInfo: {
           sub: 'synthetic-subject',
@@ -721,6 +748,42 @@ describe('IsamsAuthClient', () => {
       const result = await service.handleCallback(callbackArgs(request));
 
       expect(result.idToken).toEqual({ sid: 'isams-session-123', sub: 'synthetic-subject', locale: 'en-CA' });
+    });
+
+    it('rejects a callback when max_age was requested and auth_time is missing or stale', async () => {
+      vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T12:00:00Z') });
+      const nowSeconds = Math.floor(Temporal.Now.instant().epochMilliseconds / 1000);
+      const service = createService({ AUTH_ISAMS_MAX_AGE_SECONDS: 600 });
+
+      const missingAuthTimeRequest = await startSignin(service);
+      provider.tokenResponse = async (nonce) => Response.json({ access_token: accessToken, token_type: 'Bearer', expires_in: 300, id_token: await createIdToken(nonce, { claims: { auth_time: undefined } }) });
+      await expect(service.handleCallback(callbackArgs(missingAuthTimeRequest))).rejects.toMatchObject({
+        errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_TOKEN_RESPONSE_INVALID,
+      });
+
+      const staleAuthTimeRequest = await startSignin(service);
+      provider.tokenResponse = async (nonce) => Response.json({ access_token: accessToken, token_type: 'Bearer', expires_in: 300, id_token: await createIdToken(nonce, { claims: { auth_time: nowSeconds - 700 } }) });
+      await expect(service.handleCallback(callbackArgs(staleAuthTimeRequest))).rejects.toMatchObject({
+        errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_TOKEN_RESPONSE_INVALID,
+      });
+
+      // Within the configured 30s clock skew tolerance (600 + 20s) is accepted.
+      const toleratedRequest = await startSignin(service);
+      provider.tokenResponse = async (nonce) => Response.json({ access_token: accessToken, token_type: 'Bearer', expires_in: 300, id_token: await createIdToken(nonce, { claims: { auth_time: nowSeconds - 620 } }) });
+      const result = await service.handleCallback(callbackArgs(toleratedRequest));
+      expect(result.authTime).toBe((nowSeconds - 620) * 1000);
+    });
+
+    it.each([0, -10, 1.5])('rejects invalid expectedMaxAge (%s) before contacting the provider', async (invalidMaxAge) => {
+      const service = createService();
+      const request = await startSignin(service);
+      httpClient.instrumentedFetch.mockClear();
+
+      await expect(service.handleCallback(callbackArgs(request, { expectedMaxAge: invalidMaxAge }))).rejects.toMatchObject({
+        errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_CALLBACK_INVALID,
+        meta: { reason: 'max_age_invalid' },
+      });
+      expect(httpClient.instrumentedFetch).not.toHaveBeenCalled();
     });
 
     it('rejects a callback without a saved nonce before contacting the provider', async () => {

@@ -38,6 +38,7 @@ export async function loader({ url }: Route.LoaderArgs) {
   instrumentationService.createCounter(`auth.callback.${AUTH_PROVIDER}.requests`).add(1);
 
   const codeVerifier = session.find('authCodeVerifier');
+  const maxAge = AUTH_PROVIDER === 'isams' ? Option.getOrUndefined(session.find('authMaxAge')) : undefined;
   const nonce = session.find('authNonce');
   const state = session.find('authState');
   const rawReturnUrl = Option.getOrElse(session.find('authReturnUrl'), () => defaultReturnUrl);
@@ -45,6 +46,11 @@ export async function loader({ url }: Route.LoaderArgs) {
 
   const clearHandshakeKeys = () => {
     session.unset('authCodeVerifier');
+
+    if (maxAge !== undefined) {
+      session.unset('authMaxAge');
+    }
+
     session.unset('authNonce');
     session.unset('authReturnUrl');
     session.unset('authState');
@@ -90,6 +96,7 @@ export async function loader({ url }: Route.LoaderArgs) {
     .handleCallback({
       requestUrl: url,
       codeVerifier: codeVerifier.value,
+      ...(maxAge !== undefined && { expectedMaxAge: maxAge }),
       expectedNonce: nonce.value,
       expectedState: state.value,
       redirectUri,
@@ -152,6 +159,14 @@ export async function loader({ url }: Route.LoaderArgs) {
 
     if (callbackResult.accessTokenExpiresAt !== undefined) {
       session.set('accessTokenExpiresAt', callbackResult.accessTokenExpiresAt);
+    }
+
+    if (callbackResult.authTime !== undefined) {
+      session.set('authTime', callbackResult.authTime);
+    }
+
+    if (callbackResult.idTokenExpiresAt !== undefined) {
+      session.set('idTokenExpiresAt', callbackResult.idTokenExpiresAt);
     }
 
     if (callbackResult.refreshToken) {

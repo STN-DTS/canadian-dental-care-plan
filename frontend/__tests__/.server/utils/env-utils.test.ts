@@ -272,6 +272,7 @@ describe('getEnv auth provider', () => {
     vi.stubEnv('INTEROP_DOCUMENT_UPLOAD_PROVIDER', 'mock');
     vi.stubEnv('ENABLED_MOCKS', '');
     vi.stubEnv('AUTH_PROVIDER', '');
+    vi.stubEnv('AUTH_ISAMS_MAX_AGE_SECONDS', undefined);
     vi.stubEnv('AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS', undefined);
     vi.stubEnv('AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS', undefined);
     vi.stubEnv('AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN', undefined);
@@ -333,6 +334,7 @@ describe('getEnv auth provider', () => {
       AUTH_ISAMS_PRIVATE_KEY_ID: 'cdcp-isams-test-sig',
       AUTH_ISAMS_SCOPE: 'openid profile email account-mapper:read',
       AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
+      AUTH_ISAMS_MAX_AGE_SECONDS: 1200,
       AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS: 10,
       AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS: 30,
       AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN: 'https://www.canada.ca/en/employment-social-development/services/my-account/logout.html',
@@ -391,7 +393,21 @@ describe('getEnv auth provider', () => {
     expect(getEnv()).toMatchObject({ AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS: 25, AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS: 0 });
   });
 
+  it('defaults AUTH_ISAMS_MAX_AGE_SECONDS to 1200 when empty and accepts a custom positive integer', () => {
+    stubOidcEnv();
+    vi.stubEnv('AUTH_ISAMS_MAX_AGE_SECONDS', '');
+    expect(getEnv()).toMatchObject({ AUTH_ISAMS_MAX_AGE_SECONDS: 1200 });
+
+    deleteSingleton('serverEnv');
+    vi.stubEnv('AUTH_ISAMS_MAX_AGE_SECONDS', '900');
+    expect(getEnv()).toMatchObject({ AUTH_ISAMS_MAX_AGE_SECONDS: 900 });
+  });
+
   it.each([
+    ['AUTH_ISAMS_MAX_AGE_SECONDS', '0'],
+    ['AUTH_ISAMS_MAX_AGE_SECONDS', '-60'],
+    ['AUTH_ISAMS_MAX_AGE_SECONDS', '12.5'],
+    ['AUTH_ISAMS_MAX_AGE_SECONDS', 'abc'],
     ['AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS', '0'],
     ['AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS', '-5'],
     ['AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS', '61'],

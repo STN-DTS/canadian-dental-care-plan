@@ -50,10 +50,12 @@ server-side, supports RP-initiated logout, and redirects back to the validated
 `returnto` URL. Token refresh and back-channel logout remain follow-up work.
 
 - `/auth/login` discovers the issuer's endpoints, stores a fresh state,
-  nonce and PKCE verifier in the server-side session, and redirects with an S256
-  challenge, the configured scopes (`AUTH_ISAMS_SCOPE`), a `claims` JSON
-  parameter requesting user attributes exclusively under `userinfo` (never
-  `id_token`), and a callback URI derived from the request origin
+  nonce, `max_age` (when sent), and PKCE verifier in the server-side session,
+  and redirects with an S256 challenge, the configured scopes
+  (`AUTH_ISAMS_SCOPE`), a `claims` JSON parameter requesting user attributes
+  exclusively under `userinfo` (never `id_token`), `max_age`
+  (`AUTH_ISAMS_MAX_AGE_SECONDS`, default `1200`, omitted when explicitly skipped
+  and never `0`), and a callback URI derived from the request origin
   (`<origin>/auth/callback`).
 - Discovery runs live on login and callback by default. To reuse discovery
   between requests in the same process, set a positive
@@ -62,9 +64,10 @@ server-side, supports RP-initiated logout, and redirects back to the validated
 - `/auth/callback` checks the state, exchanges the code with the original
   verifier and an RS256 `private_key_jwt` client assertion (signed with
   `AUTH_JWT_PRIVATE_KEY` / `-sig`), validates the ID token's signature, issuer,
-  audience, expiry (using `AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS`, default `30`s)
-  and nonce, and calls the discovered `userinfo_endpoint` with the Bearer access
-  token (using `AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS`, default `10`s).
+  audience, expiry (using `AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS`, default `30`s),
+  nonce, and `auth_time` (when `max_age` was requested), and calls the
+  discovered `userinfo_endpoint` with the Bearer access token (using
+  `AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS`, default `10`s).
 - The `/oauth2/userinfo` response must be `application/jwt` encrypted as a JWE
   (`RSA-OAEP` / `RSA-OAEP-256` with `A256GCM` / `A128CBC-HS256`) and is
   decrypted with the separate `AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY` (`-enc`).
@@ -96,11 +99,12 @@ server-side, supports RP-initiated logout, and redirects back to the validated
 - On success, `/auth/callback` rotates the session via
   `session.regenerate({ preserveOriginalId })` (preserving session-scoped
   storage only when the same `sub` re-authenticates), stores `idToken` (with
-  optional `sid` when emitted by iSAMS), `idTokenRaw`, `userInfoToken` (with
-  AccountMapper's SIN and ILoA2-verified `birthdate` when present),
-  `accessToken`, `accessTokenExpiresAt`, `refreshToken` (if issued), and
-  `applicationGuid` in server-side session storage, emits
-  `auth.session-created`, and redirects to `returnUrl`.
+  optional `sid` when emitted by iSAMS), `idTokenRaw`, `idTokenExpiresAt`,
+  `authTime` (when present), `userInfoToken` (with AccountMapper's SIN and
+  ILoA2-verified `birthdate` when present), `accessToken`,
+  `accessTokenExpiresAt`, `refreshToken` (if issued), and `applicationGuid` in
+  server-side session storage, emits `auth.session-created`, and redirects to
+  `returnUrl`.
   Protected routes validate iSAMS sessions via `IsamsSessionValidator`.
 - On `/auth/logout{?locale=(en|fr)}`, CDCP audits `auth.session-destroyed` and
   destroys the local Express session (and its session-scoped storage) **first**,
@@ -127,6 +131,7 @@ server-side, supports RP-initiated logout, and redirects back to the validated
 | `AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY`        | Separate RSA (2048-bit or larger) encryption key (`-enc`) for `/oauth2/userinfo` JWE decryption.                                                         |
 | `AUTH_ISAMS_SCOPE`                         | Space-delimited OAuth scopes including `openid` (default: `openid profile email account-mapper:read`).                                                   |
 | `AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE`     | `token-endpoint` (default) or `issuer`; confirm against the registration.                                                                                |
+| `AUTH_ISAMS_MAX_AGE_SECONDS`               | Positive integer `max_age` (seconds) sent on `/oauth2/authorize` for authentication freshness (default: `1200`; never `0`).                              |
 | `AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS`       | HTTP request timeout in seconds for iSAMS discovery, token, UserInfo, and JWKS requests (`1`–`60`, default: `10`).                                       |
 | `AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS`       | JWT clock skew tolerance in seconds for ID token and nested UserInfo JWT verification (`0`–`120`, default: `30`).                                        |
 | `AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN`   | HTTPS `post_logout_redirect_uri` for English RP-initiated logout (default: Canada.ca MSCA EN logout page; override with intermediary SLO URI if needed). |

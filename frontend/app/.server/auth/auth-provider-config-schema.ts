@@ -10,6 +10,9 @@ export { ISAMS_CALLBACK_PATHNAME } from '~/.server/auth/auth-provider-config-uti
 /** Default OIDC scopes for iSAMS UserInfo and AccountMapper retrieval. */
 export const DEFAULT_ISAMS_SCOPE = 'openid profile email account-mapper:read';
 
+/** Default `max_age` in seconds for iSAMS `/oauth2/authorize` authentication freshness (WP-02-M4b Section 9.3.1: 1200s in production). */
+export const DEFAULT_ISAMS_MAX_AGE_SECONDS = 1200;
+
 /** Default HTTP timeout in seconds for iSAMS discovery, token, UserInfo, and JWKS requests. */
 export const DEFAULT_ISAMS_REQUEST_TIMEOUT_SECONDS = 10;
 
@@ -92,6 +95,9 @@ const isamsAuthProviderConfigSchema = z.object({
 
   /** Client assertion `aud`: the discovered token endpoint, or the issuer identifier. Confirm against the registration. */
   AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: z.enum(['token-endpoint', 'issuer']).default('token-endpoint'),
+
+  /** Authentication freshness (`max_age`) in seconds sent on `/oauth2/authorize`; must be a positive integer (never 0). */
+  AUTH_ISAMS_MAX_AGE_SECONDS: z.coerce.number().int().positive().default(DEFAULT_ISAMS_MAX_AGE_SECONDS),
 
   /** HTTP request timeout in seconds for iSAMS discovery, token, UserInfo, and JWKS calls (1-60). */
   AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS: z.coerce.number().int().positive().max(60).default(DEFAULT_ISAMS_REQUEST_TIMEOUT_SECONDS),

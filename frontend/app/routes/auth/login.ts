@@ -37,10 +37,17 @@ export async function loader({ url }: Route.LoaderArgs) {
 
   const authClient = appContainer.get(TYPES.AuthClient);
   const redirectUri = buildCallbackUri(url.origin, AUTH_PROVIDER);
-  const { authUrl, codeVerifier, nonce, state } = await authClient.generateSigninRequest(redirectUri);
+  const { authUrl, codeVerifier, maxAge, nonce, state } = await authClient.generateSigninRequest(redirectUri);
 
   log.debug('Storing pending sign-in values in session for callback validation');
   session.set('authCodeVerifier', codeVerifier);
+
+  if (maxAge !== undefined) {
+    session.set('authMaxAge', maxAge);
+  } else if (session.has('authMaxAge')) {
+    session.unset('authMaxAge');
+  }
+
   session.set('authNonce', nonce);
   session.set('authReturnUrl', returnUrl ?? defaultReturnUrl);
   session.set('authState', state);

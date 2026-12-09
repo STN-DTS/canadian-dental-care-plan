@@ -25,11 +25,17 @@ type SessionTypeMap = {
   accessTokenExpiresAt: number;
   applicationGuid: string;
   authCodeVerifier: string;
+  /** The `max_age` in seconds sent on an authentication sign-in attempt; removed at the callback. */
+  authMaxAge: number;
   /** The nonce for an authentication sign-in attempt; removed at the callback. */
   authNonce: string;
   authReturnUrl: string;
   authState: string;
+  /** Epoch timestamp in milliseconds when the user authenticated at iSAMS (`auth_time * 1000`). */
+  authTime: number;
   idToken: AuthIdToken;
+  /** Epoch timestamp in milliseconds when the stored ID token expires (`exp * 1000`). */
+  idTokenExpiresAt: number;
   idTokenRaw: string;
   originalId: string;
   refreshToken: string;

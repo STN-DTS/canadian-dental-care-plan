@@ -31,8 +31,10 @@ const isamsCallbackResult: IsamsAuthenticatedCallbackResult = {
   provider: 'isams',
   accessToken: 'synthetic-access-token',
   accessTokenExpiresAt: 1_900_000_000_000,
+  authTime: 1_899_999_000_000,
   hasVerifiedClaims: true,
   idToken: { sid: 'synthetic-sid', sub: 'synthetic-sub', locale: 'en-CA' },
+  idTokenExpiresAt: 1_900_043_200_000,
   idTokenRaw: 'synthetic-id-token-jwt',
   issuer: 'https://isams.example.test/oauth2',
   outcome: 'authenticated',
@@ -125,6 +127,8 @@ describe('auth loader', () => {
     expect(response.headers.get('Location')).toBe(authUrl.href);
     expect(session.set).toHaveBeenCalledWith('authReturnUrl', '/en/protected');
     expect(session.set).toHaveBeenCalledWith('authNonce', signinValues.nonce);
+    expect(session.set).not.toHaveBeenCalledWith('authMaxAge', expect.anything());
+    expect(session.unset).not.toHaveBeenCalledWith('authMaxAge');
   });
 
   it('does not create a session when the RAOIDC callback returns an iSAMS result', async () => {
@@ -137,17 +141,18 @@ describe('auth loader', () => {
   });
 
   describe('login (isams)', () => {
-    it('uses the registered redirect URI, stores the sign-in values without rotating the session early, and redirects to the provider', async () => {
+    it('uses the registered redirect URI, stores the sign-in values including maxAge without rotating the session early, and redirects to the provider', async () => {
       const { args, authClient, session } = createArgs('isams', 'login', '?returnto=/en/protected');
-      authClient.generateSigninRequest.mockResolvedValue({ authUrl, ...signinValues });
+      authClient.generateSigninRequest.mockResolvedValue({ authUrl, ...signinValues, maxAge: 1200 });
 
       const response = (await runLoginLoader(args)) as Response;
 
       expect(authClient.generateSigninRequest).toHaveBeenCalledExactlyOnceWith(redirectUri);
       expect(response.headers.get('Location')).toBe(authUrl.href);
       expect(session.regenerate).not.toHaveBeenCalled();
-      expect(session.set).toHaveBeenCalledTimes(4);
+      expect(session.set).toHaveBeenCalledTimes(5);
       expect(session.set).toHaveBeenCalledWith('authCodeVerifier', signinValues.codeVerifier);
+      expect(session.set).toHaveBeenCalledWith('authMaxAge', 1200);
       expect(session.set).toHaveBeenCalledWith('authReturnUrl', '/en/protected');
       expect(session.set).toHaveBeenCalledWith('authNonce', signinValues.nonce);
       expect(session.set).toHaveBeenCalledWith('authState', signinValues.state);
@@ -184,22 +189,36 @@ describe('auth loader', () => {
           return Option.some('/en/protected');
         }
 
+        if (key === 'authMaxAge') {
+          return Option.some(1200);
+        }
+
         return key in sessionValues ? Option.some(sessionValues[key]) : Option.none();
       }) as Session['find']);
       authClient.handleCallback.mockResolvedValue(isamsCallbackResult);
 
       const response = (await runCallbackLoader(args)) as Response;
 
-      expect(authClient.handleCallback).toHaveBeenCalledWith({ requestUrl: args.url, codeVerifier: signinValues.codeVerifier, expectedNonce: signinValues.nonce, expectedState: signinValues.state, redirectUri });
+      expect(authClient.handleCallback).toHaveBeenCalledWith({
+        requestUrl: args.url,
+        codeVerifier: signinValues.codeVerifier,
+        expectedMaxAge: 1200,
+        expectedNonce: signinValues.nonce,
+        expectedState: signinValues.state,
+        redirectUri,
+      });
       expect(accountMapperService.getUserInfo).toHaveBeenCalledExactlyOnceWith({ accessToken: Redacted.make('synthetic-access-token') });
       expect(response.status).toBe(302);
       expect(response.headers.get('Location')).toBe('/en/protected');
       expectSigninValuesCleared(session);
+      expect(session.unset).toHaveBeenCalledWith('authMaxAge');
       expect(session.unset).toHaveBeenCalledWith('authReturnUrl');
       expect(session.regenerate).toHaveBeenCalledExactlyOnceWith({ preserveOriginalId: false });
       expect(session.regenerate).toHaveBeenCalledBefore(session.set);
       expect(session.set).toHaveBeenCalledWith('idToken', isamsCallbackResult.idToken);
       expect(session.set).toHaveBeenCalledWith('idTokenRaw', isamsCallbackResult.idTokenRaw);
+      expect(session.set).toHaveBeenCalledWith('idTokenExpiresAt', isamsCallbackResult.idTokenExpiresAt);
+      expect(session.set).toHaveBeenCalledWith('authTime', isamsCallbackResult.authTime);
       expect(session.set).toHaveBeenCalledWith('userInfoToken', { sub: 'synthetic-sub', sin: '900000001', locale: 'en-CA', birthdate: '1996-12-19' });
       expect(session.set).toHaveBeenCalledWith('accessToken', 'synthetic-access-token');
       expect(session.set).toHaveBeenCalledWith('accessTokenExpiresAt', isamsCallbackResult.accessTokenExpiresAt);

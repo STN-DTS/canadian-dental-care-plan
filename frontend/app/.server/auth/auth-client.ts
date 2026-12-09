@@ -11,9 +11,10 @@ export interface AuthClient {
    * Generates a sign-in request with a fresh state, nonce, and PKCE code verifier.
    *
    * @param redirectUri - The URI the provider redirects the user to after authentication.
+   * @param options - Optional sign-in modifiers (for example omitting `max_age` after a failed refresh).
    * @returns The provider authorization URL, and the values to keep server-side for the callback.
    */
-  generateSigninRequest(redirectUri: string): Promise<SigninRequest>;
+  generateSigninRequest(redirectUri: string, options?: GenerateSigninRequestOptions): Promise<SigninRequest>;
 
   /**
    * Generates a sign-out request.
@@ -62,6 +63,17 @@ export interface IsamsGenerateSignoutRequestArgs {
 export type GenerateSignoutRequestArgs = RaoidcGenerateSignoutRequestArgs | IsamsGenerateSignoutRequestArgs;
 
 /**
+ * Optional modifiers when generating a sign-in request.
+ */
+export interface GenerateSigninRequestOptions {
+  /**
+   * When true, omits `max_age` from the authorization request (WP-02-M4b Section 9.3.1: omit after a failed
+   * refresh `invalid_grant` so active SSO is re-evaluated without forcing redundant re-authentication).
+   */
+  readonly omitMaxAge?: boolean;
+}
+
+/**
  * Parameters for handling the provider callback.
  */
 export interface HandleCallbackArgs {
@@ -69,6 +81,8 @@ export interface HandleCallbackArgs {
   requestUrl: URL;
   /** The PKCE code verifier saved when the sign-in request was generated. */
   codeVerifier: string;
+  /** The `max_age` in seconds sent on the sign-in request, when authentication freshness must be validated via `auth_time`. */
+  expectedMaxAge?: number;
   /** The state saved when the sign-in request was generated. */
   expectedState: string;
   /** The nonce saved when the sign-in request was generated. */
@@ -105,10 +119,14 @@ export interface IsamsAuthenticatedCallbackResult {
   readonly accessToken: string;
   /** Epoch timestamp in milliseconds when `accessToken` expires, when `expires_in` was returned. */
   readonly accessTokenExpiresAt?: number;
+  /** Epoch timestamp in milliseconds when the user authenticated at iSAMS (`auth_time * 1000`), when present. */
+  readonly authTime?: number;
   /** Whether UserInfo contained ILoA2-proofed claims; self-asserted profile claims do not satisfy this check. */
   readonly hasVerifiedClaims: boolean;
   /** Provider-neutral ID token claims (`sub`, `sid`, optional `locale`) for session storage. */
   readonly idToken: AuthIdToken;
+  /** Epoch timestamp in milliseconds when the stored ID token expires (`exp * 1000`), when present. */
+  readonly idTokenExpiresAt?: number;
   /** Raw signed ID token JWT (for `id_token_hint` during RP-initiated logout). */
   readonly idTokenRaw: string;
   /** The provider issuer identifier from the validated OIDC discovery metadata. */
@@ -136,6 +154,8 @@ export interface SigninRequest {
   authUrl: URL;
   /** The PKCE code verifier. */
   codeVerifier: string;
+  /** The `max_age` in seconds sent on the authorization request, when authentication freshness was requested. */
+  maxAge?: number;
   /** The state that ties the callback to this request. */
   state: string;
   /** The nonce the ID token must echo on callback. */
