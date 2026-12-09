@@ -51,7 +51,7 @@ pod_script='bash /etc/init.sh > /tmp/init.log 2>&1 \
 start_pod() {
   local ordinal=$1 ip=$2 file
   local mounts=()
-  for file in init.sh prestop-redis.sh prestop-sentinel.sh primary.conf replica.conf sentinel.conf start-redis.sh; do
+  for file in init.sh prestop-redis.sh prestop-sentinel.sh primary.conf sentinel.conf start-redis.sh; do
     mounts+=(--volume "$config_directory/$file:/etc/$file:ro")
   done
   podman run --detach --name "$prefix-redis-$ordinal" --hostname "redis-$ordinal" \

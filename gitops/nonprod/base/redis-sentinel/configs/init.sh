@@ -14,14 +14,25 @@ set -euo pipefail
 
 discovery_timeout_seconds=90
 
-[[ $(hostname) =~ -([0-9]+)$ ]] || { echo "Unexpected hostname: $(hostname)" >&2; exit 1; }
-pod_ordinal=${BASH_REMATCH[1]}
+pod_name=$(hostname)
+[[ $pod_name =~ ^(.+)-([0-9]+)$ ]] || { echo "Unexpected hostname: $pod_name" >&2; exit 1; }
+statefulset_name=${BASH_REMATCH[1]}
+pod_ordinal=${BASH_REMATCH[2]}
 pod_ip=$(hostname -i | awk '{ print $1 }')
 
-# The seeded monitor host (e.g. redis-0.redis-headless) also names the headless service.
-read -r _ _ _ seed_host seed_port _ < <(grep '^sentinel monitor myprimary ' /etc/sentinel.conf)
-headless_service=${seed_host#*.}
-pod_host=$(hostname).$headless_service
+# Derive the headless service from the Kubernetes StatefulSet FQDN
+# (<pod>.<serviceName>.<namespace>.svc.<cluster-domain>) when present, or fall
+# back to the template service plus any StatefulSet name suffix (e.g. -dev).
+read -r _ _ _ template_host seed_port _ < <(grep '^sentinel monitor myprimary ' /etc/sentinel.conf)
+pod_fqdn=$(hostname -f 2>/dev/null || true)
+if [[ $pod_fqdn == "$pod_name".*.svc.* ]]; then
+  headless_service=${pod_fqdn#"$pod_name".}
+  headless_service=${headless_service%%.*}
+else
+  headless_service=${template_host#*.}${statefulset_name#redis}
+fi
+seed_host=${statefulset_name}-0.${headless_service}
+pod_host=${pod_name}.${headless_service}
 
 # Only DNS names are kept. Older Sentinel configs saved pod IP addresses, which change when pods are recreated.
 saved_host='' saved_port=''
@@ -109,7 +120,6 @@ echo "Configuring this pod as $role (primary $primary_host:$primary_port)."
 } > /data/primary.conf
 {
   cat /data/primary.conf
-  grep -v '^replicaof ' /etc/replica.conf || true
   echo
   echo "replicaof $primary_host $primary_port"
 } > /data/replica.conf

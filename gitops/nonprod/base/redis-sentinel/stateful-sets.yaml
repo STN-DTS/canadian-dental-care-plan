@@ -50,9 +50,6 @@ spec:
               mountPath: /etc/primary.conf
               subPath: primary.conf
             - name: config
-              mountPath: /etc/replica.conf
-              subPath: replica.conf
-            - name: config
               mountPath: /etc/sentinel.conf
               subPath: sentinel.conf
       containers:

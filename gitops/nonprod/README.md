@@ -232,8 +232,11 @@ official entrypoint skips its own permission fixes when config files or
 `lost+found` are present in `/data`.
 
 Every node uses the append-only file settings from `primary.conf`, so a
-replica that Sentinel promotes keeps its data across restarts. The `replicaof`
-line in each overlay's `replica.conf` only seeds the template; init replaces it.
+replica that Sentinel promotes keeps its data across restarts. `init.sh`
+derives the suffixed headless service and seed primary (`<statefulset>-0.<headless-service>`)
+from the pod's StatefulSet FQDN (falling back to the template service plus the
+StatefulSet suffix), so Sentinel overlays do not duplicate `replica.conf` or
+`sentinel.conf`.
 
 Init does not trace commands, so it does not print the Redis password.
 

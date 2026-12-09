@@ -25,11 +25,6 @@ configMapGenerator:
     behavior: merge
     envs:
       - ./configs/frontend/config.conf
-  - name: redis
-    behavior: merge
-    files:
-      - ./configs/redis/replica.conf
-      - ./configs/redis/sentinel.conf
   - name: oauth-proxy
     behavior: create
     files:

@@ -32,7 +32,6 @@ Staging (production-like) environment for the Canadian Dental Care Plan.
 
 - `configs/frontend/config.conf` — Environment-specific frontend settings
 - `configs/frontend-fluentd/fluentd.conf` — Fluentd forwarding rules
-- `configs/redis/replica.conf`, `configs/redis/sentinel.conf` — Redis Sentinel HA configuration
 - OAuth proxy Secret populated from Vault by External Secrets Operator
 
 ## Notes
