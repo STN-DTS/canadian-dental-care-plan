@@ -24,10 +24,6 @@
       "pnpm": {}
     }
   },
-  "vulnerabilityAlerts": {
-    "enabled": true,
-    "addLabels": ["security"]
-  },
   "packageRules": [
     {
       "matchFileNames": ["infrastructure/**"],
