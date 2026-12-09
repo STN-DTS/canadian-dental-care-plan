@@ -17,7 +17,7 @@ vi.mock(import('~/.server/utils/env-utils'));
 
 const APPLICATION_YEAR = { applicationYearId: 'year-2024', taxYear: '2025', dependentEligibilityEndDate: '2027-06-30' };
 
-describe('protected-application-full-section-checks', () => {
+describe('protected-application-intake-section-checks', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });

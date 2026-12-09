@@ -163,7 +163,7 @@ export default function ApplyFlowNewOrExistingMember({ loaderData, params }: Rou
               </div>
             )}
             <div className="mt-8 flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton variant="primary" id="continue-button" loading={isSubmitting} endIcon={faChevronRight} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Adult:Continue - New or existing member click">
+              <LoadingButton variant="primary" id="continue-button" loading={isSubmitting} endIcon={faChevronRight} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Continue - New or existing member click">
                 {t(($) => $.newOrReturningMember.saveBtn)}
               </LoadingButton>
               <ButtonLink
@@ -173,7 +173,7 @@ export default function ApplyFlowNewOrExistingMember({ loaderData, params }: Rou
                 params={params}
                 disabled={isSubmitting}
                 startIcon={faChevronLeft}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Adult:Back - New or existing member click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Back - New or existing member click"
               >
                 {t(($) => $.newOrReturningMember.backBtn)}
               </ButtonLink>
