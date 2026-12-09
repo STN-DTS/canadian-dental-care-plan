@@ -88,12 +88,17 @@ Do not deploy `base/redis-sentinel` with `replicas: 1`:
 
 ### Migrating an overlay between Sentinel and Standalone
 
+- `base/redis-standalone` runs directly as non-root (`runAsUser: 999`,
+  `runAsGroup: 999`, `fsGroup: 999`) and passes Redis settings via container
+  `args`, so it requires no `ConfigMap`, `init.sh`, or `start-redis.sh`
+  workaround (there is no writable `/data/redis.conf` for `CONFIG REWRITE` to
+  persist duplicate `loadmodule` directives into).
 - `base/redis-standalone` preserves the StatefulSet's immutable identity
   (`metadata.name: redis`, selector labels, `serviceName: redis-headless`, and
   the `data` `volumeClaimTemplate`), so `kubectl apply` updates existing
-  single-pod overlays in place without recreating PVCs.
-- `base/redis-standalone/configs/init.sh` removes leftover `/data/replica.conf`
-  and `/data/sentinel.conf` files from PVCs previously used by Sentinel.
+  single-pod overlays in place without recreating PVCs. Any leftover
+  `/data/sentinel.conf` or `/data/replica.conf` files on migrated PVCs are
+  ignored by standalone Redis.
 - The frontend selects Sentinel whenever `REDIS_SENTINEL_NAME` is set. When
   switching to standalone, remove `REDIS_SENTINEL_*` and set
   `REDIS_STANDALONE_HOST=redis-<env>` and `REDIS_STANDALONE_PORT=6379` in the
@@ -108,22 +113,23 @@ Do not deploy `base/redis-sentinel` with `replicas: 1`:
 
 ## Redis startup workaround
 
-Overlays that use `base/redis-sentinel` or `base/redis-standalone` run
-`configs/start-redis.sh` before the official image entrypoint. `CONFIG REWRITE`
-saves the image's four bundled `loadmodule` directives in the Redis
-configuration. The entrypoint adds those modules again on restart, which causes
-Redis to abort. The startup script removes the saved directives before calling
-the entrypoint.
+Overlays that use `base/redis-sentinel` run `configs/start-redis.sh` before the
+official image entrypoint. `CONFIG REWRITE` saves the image's four bundled
+`loadmodule` directives in the Redis configuration. The entrypoint adds those
+modules again on restart, which causes Redis to abort. The startup script
+removes the saved directives before calling the entrypoint.
 
 The startup script preserves authentication, replication, file ownership, and
 permissions. It rejects bundled module directives with custom arguments rather
 than discard them. Sentinel startup, image tags, and storage remain unchanged.
-Production does not use these bases.
+`base/redis-standalone` does not need this workaround because it runs from
+container `args` with no config file on `/data`. Production does not use these
+bases.
 
-Render int1 without deploying it:
+Render dev without deploying it:
 
 ```sh
-kubectl kustomize gitops/nonprod/overlays/int1 >/dev/null
+kubectl kustomize gitops/nonprod/overlays/dev >/dev/null
 ```
 
 ### Run the optional regression check
@@ -131,8 +137,9 @@ kubectl kustomize gitops/nonprod/overlays/int1 >/dev/null
 `base/redis-sentinel/tests/redis-startup.sh` reproduces the bug and checks the
 workaround. The ConfigMap and StatefulSet do not reference it. You can delete
 the test script without affecting deployment or Redis startup. Keep
-`configs/start-redis.sh`, its ConfigMap entry, and its StatefulSet command and
-volume mount in both Redis bases. Those files and settings run the workaround.
+`base/redis-sentinel/configs/start-redis.sh`, its ConfigMap entry, and its
+StatefulSet command and volume mount. Those files and settings run the
+workaround.
 
 The test requires Bash and Podman. It needs no cluster credentials, Kubernetes
 access, or local Redis installation. If the image is not cached, Podman needs
