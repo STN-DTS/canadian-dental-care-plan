@@ -104,8 +104,10 @@ server-side, supports RP-initiated logout, and redirects back to the validated
   `authTime` (when present), `userInfoToken` (with AccountMapper's SIN and
   ILoA2-verified `birthdate` when present), `accessToken`,
   `accessTokenExpiresAt`, `refreshToken` (if issued), and `applicationGuid` in
-  server-side session storage, emits `auth.session-created`, and redirects to
-  `returnUrl`.
+  server-side session storage, emits `auth.session-created` (with
+  `cdcp.auth.sso_correlation_id` when present, kept strictly separate from
+  per-request `cdcp.correlation_id` and not persisted in session), and redirects
+  to `returnUrl`.
   Protected routes validate iSAMS sessions via `IsamsSessionValidator`.
 - On `/auth/logout{?locale=(en|fr)}`, CDCP audits `auth.session-destroyed` and
   destroys the local Express session (and its session-scoped storage) **first**,

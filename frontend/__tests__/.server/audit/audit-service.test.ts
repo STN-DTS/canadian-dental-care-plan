@@ -92,6 +92,65 @@ describe('DefaultAuditService', () => {
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
+  it.each(['sso-corr-001', '550e8400-e29b-41d4-a716-446655440000', '12345678-1234-1234-1234-123456789012', 'trace.v1.2', 'isams.prod.550e8400-e29b-41d4-a716-446655440000', 'urn:uuid:550e8400-e29b-41d4-a716-446655440000'])(
+    'records valid ssoCorrelationId (%s) for auth.session-created',
+    (ssoCorrelationId) => {
+      new DefaultAuditService().createAudit('auth.session-created', { userId: 'token-user', ssoCorrelationId });
+
+      expect(logger.audit).toHaveBeenCalledExactlyOnceWith('Audit event recorded', {
+        [ATTR_OTEL_EVENT_NAME]: 'cdcp.audit.recorded',
+        'cdcp.audit.event_id': 'auth.session-created',
+        'cdcp.user.id': 'token-user',
+        'cdcp.auth.sso_correlation_id': ssoCorrelationId,
+      });
+      expect(logger.warn).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['auth.session-destroyed', 'pdf.get'] as const)('omits caller-supplied ssoCorrelationId outside auth.session-created (%s)', async (eventId) => {
+    await runInRequestScope(createRequestContext('actor-001'), () => {
+      new DefaultAuditService().createAudit(eventId, { ssoCorrelationId: 'spoofed-sso-id' });
+    });
+
+    expect(logger.audit).toHaveBeenCalledExactlyOnceWith('Audit event recorded', {
+      [ATTR_OTEL_EVENT_NAME]: 'cdcp.audit.recorded',
+      'cdcp.audit.event_id': eventId,
+      'cdcp.user.id': 'actor-001',
+    });
+    expect(JSON.stringify(logger.audit.mock.calls)).not.toContain('spoofed-sso-id');
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith('Unapproved audit metadata omitted', {
+      [ATTR_ERROR_TYPE]: 'audit_metadata_rejected',
+    });
+  });
+
+  it.each([
+    '999999998',
+    '999-999-999',
+    'prefix-999999998',
+    'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1In0.c2ln',
+    'eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0..iv.ct.tag',
+    'eyJhbGciOiJSU0EtT0FFUCJ9.ek.iv.ct.tag',
+    'audit-canary@example.invalid',
+    'Bearer synthetic-token',
+    '',
+    'a'.repeat(256),
+  ])('omits an inadmissible ssoCorrelationId canary without leaking it: %s', (badSsoId) => {
+    new DefaultAuditService().createAudit('auth.session-created', { userId: 'token-user', ssoCorrelationId: badSsoId });
+
+    expect(logger.audit).toHaveBeenCalledExactlyOnceWith('Audit event recorded', {
+      [ATTR_OTEL_EVENT_NAME]: 'cdcp.audit.recorded',
+      'cdcp.audit.event_id': 'auth.session-created',
+      'cdcp.user.id': 'token-user',
+    });
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith('Unapproved audit metadata omitted', {
+      [ATTR_ERROR_TYPE]: 'audit_metadata_rejected',
+    });
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('audit-canary@example.invalid');
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('999999998');
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('eyJhbGci');
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('Bearer synthetic-token');
+  });
+
   it('uses the supplied token subject for authentication even when a request user exists', async () => {
     await runInRequestScope(createRequestContext('context-user'), () => {
       new DefaultAuditService().createAudit('auth.session-created', { userId: 'token-user' });

@@ -17,6 +17,22 @@ export function buildCallbackUri(origin: string, provider: 'raoidc' | 'isams'): 
 /** RFC 6749 section 3.3 scope-token: printable ASCII excluding space, quote, and backslash. */
 const OAUTH_SCOPE_TOKEN = /^[!#-[\]-~]+$/;
 
+/** Opaque identifier characters admitted across HTTP headers and audit logs for iSAMS `sso_correlation_id`. */
+const ADMISSIBLE_SSO_CORRELATION_ID = /^[a-zA-Z0-9._:-]{1,255}$/;
+
+/** Rejects standalone or delimited 9-digit SIN-shaped sequences without false-positiving on UUID segments (8-4-4-4-12). */
+const SIN_SHAPED_IDENTIFIER = /(?:^|[^a-zA-Z0-9])\d{3}[-.]?\d{3}[-.]?\d{3}(?:[^a-zA-Z0-9]|$)/;
+
+/** Rejects compact JWS (3-part) and JWE (5-part, including direct-encryption empty-CEK) tokens starting with a base64url JSON header (`eyJ`). */
+const JWT_SHAPED_TOKEN = /^eyJ[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]*){2}(?:(?:\.[A-Za-z0-9_-]*){2})?$/;
+
+/**
+ * Validates an iSAMS `sso_correlation_id` consistently across extraction, AccountMapper forwarding, and audit logs.
+ */
+export function isValidSsoCorrelationId(value: unknown): value is string {
+  return typeof value === 'string' && ADMISSIBLE_SSO_CORRELATION_ID.test(value) && !SIN_SHAPED_IDENTIFIER.test(value) && !JWT_SHAPED_TOKEN.test(value);
+}
+
 /** Loopback hosts that may use plain HTTP for local development (RFC 8252 section 7.3); everything else needs HTTPS. */
 const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
 

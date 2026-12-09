@@ -24,7 +24,7 @@ import {
 import type { Configuration, CustomFetch } from 'openid-client';
 
 import type { AuthClient, GenerateSigninRequestOptions, GenerateSignoutRequestArgs, HandleCallbackArgs, IsamsAuthenticatedCallbackResult, SigninRequest } from '~/.server/auth/auth-client';
-import { isValidIsamsRedirectUri } from '~/.server/auth/auth-provider-config-utils';
+import { isValidIsamsRedirectUri, isValidSsoCorrelationId } from '~/.server/auth/auth-provider-config-utils';
 import type { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
 import { decryptAndParseIsamsUserInfo } from '~/.server/auth/isams-userinfo';
 import { hasIloa2VerifiedClaims } from '~/.server/auth/isams-userinfo-schema';
@@ -44,10 +44,6 @@ import { ErrorCodes } from '~/errors/error-codes';
 import type { ErrorCode } from '~/errors/error-codes';
 
 const log = createLogger('IsamsAuthClient');
-
-/** Printable non-whitespace ASCII token suitable for `X-SSO-Correlation-Id` (excluding 9-digit SIN-shaped values). */
-const SAFE_SSO_CORRELATION_ID = /^[\x21-\x7E]{1,256}$/;
-const SIN_SHAPED = /^\d{3}[-.]?\d{3}[-.]?\d{3}$/;
 
 /** Error codes the provider can return at the callback or token endpoint (RFC 6749 sections 4.1.2.1 and 5.2, OIDC Core 3.1.2.6). */
 const OAUTH_ERROR_CODES = new Set([
@@ -470,10 +466,6 @@ function buildUserInfoClaimsParameter(scope: string): string | undefined {
   }
 
   return Object.keys(userinfo).length > 0 ? JSON.stringify({ userinfo }) : undefined;
-}
-
-function isValidSsoCorrelationId(value: unknown): value is string {
-  return typeof value === 'string' && SAFE_SSO_CORRELATION_ID.test(value) && !SIN_SHAPED.test(value);
 }
 
 /**

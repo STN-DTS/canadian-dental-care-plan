@@ -129,6 +129,12 @@ describe('decryptAndParseIsamsUserInfo', () => {
     expect(hasIloa2VerifiedClaims(claims)).toBe(false);
   });
 
+  it.each([null, 12345, { id: 'nested' }])('ignores non-string sso_correlation_id (%j) without failing UserInfo parsing', async (badCorrelationId) => {
+    const claims = await decrypt(await encryptPayload(JSON.stringify({ sub: subject, given_name: 'Chris', sso_correlation_id: badCorrelationId })));
+
+    expect(claims).toEqual({ sub: subject, profile: { givenName: 'Chris' } });
+  });
+
   it('reports hasIloa2VerifiedClaims as false when assurance_level is not ILoA2', async () => {
     const jwe = await encryptPayload(JSON.stringify({ sub: subject, verified_claims: { trust_framework: 'ca_gc_tf', assurance_level: 'ILoA1', birthdate: '1996-12-19' } }));
 

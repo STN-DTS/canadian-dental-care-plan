@@ -773,7 +773,7 @@ describe('IsamsAuthClient', () => {
       expect(logger.debug).toHaveBeenCalledWith('Conflicting sso_correlation_id between ID token and UserInfo; omitting', { 'error.type': 'sso_correlation_id_mismatch' });
     });
 
-    it.each(['bad\r\nheader', '900-000-001'])('omits unsafe or SIN-shaped sso_correlation_id (%j)', async (unsafeValue) => {
+    it.each(['bad\r\nheader', '900-000-001', 'prefix-900000001', 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1In0.c2ln', 'user@example.test', 'a'.repeat(256)])('omits unsafe, email, JWT, or SIN-shaped sso_correlation_id (%j)', async (unsafeValue) => {
       const service = createService();
       const unsafeRequest = await startSignin(service);
       provider.tokenResponse = async (nonce) => Response.json({ access_token: accessToken, token_type: 'Bearer', expires_in: 300, id_token: await createIdToken(nonce, { claims: { sso_correlation_id: unsafeValue } }) });

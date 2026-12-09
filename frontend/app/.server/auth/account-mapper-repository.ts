@@ -4,6 +4,7 @@ import { inject, injectable } from 'inversify';
 import * as z from 'zod';
 
 import type { AccountMapperRepositoryDefaultConfig } from '~/.server/auth/account-mapper-repository-default-config';
+import { isValidSsoCorrelationId } from '~/.server/auth/auth-provider-config-utils';
 import { TYPES } from '~/.server/constants';
 import type { AccountMapperUserInfoRequestEntity, AccountMapperUserInfoResponseEntity } from '~/.server/domain/entities';
 import type { HttpClient } from '~/.server/http';
@@ -17,8 +18,6 @@ import { isValidSin } from '~/utils/sin-utils';
 const log = createLogger('AccountMapperRepository');
 
 const REQUEST_TIMEOUT_MS = 10_000;
-const SAFE_SSO_CORRELATION_ID = /^[\x21-\x7E]{1,256}$/;
-const SIN_SHAPED = /^\d{3}[-.]?\d{3}[-.]?\d{3}$/;
 
 /**
  * Repository contract for calling the AccountMapper Service Provider API (`GET /api/v1/sp/userinfo`).
@@ -95,7 +94,7 @@ export class DefaultAccountMapperRepository implements AccountMapperRepository {
       Accept: 'application/json',
       Authorization: `Bearer ${Redacted.value(accessToken)}`,
       ...(this.config.subscriptionKey ? { 'Ocp-Apim-Subscription-Key': Redacted.value(this.config.subscriptionKey) } : {}),
-      ...(ssoCorrelationId && SAFE_SSO_CORRELATION_ID.test(ssoCorrelationId) && !SIN_SHAPED.test(ssoCorrelationId) ? { 'X-SSO-Correlation-Id': ssoCorrelationId } : {}),
+      ...(isValidSsoCorrelationId(ssoCorrelationId) ? { 'X-SSO-Correlation-Id': ssoCorrelationId } : {}),
     };
     let response: Awaited<ReturnType<HttpClient['instrumentedFetch']>>;
 

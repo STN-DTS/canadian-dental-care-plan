@@ -122,14 +122,16 @@ export async function loader({ url }: Route.LoaderArgs) {
 
   let userInfoToken: AuthUserInfo;
   let applicationGuid: string | undefined;
+  let ssoCorrelationId: string | undefined;
 
   if (callbackResult.provider === 'raoidc') {
     userInfoToken = callbackResult.userInfoToken;
   } else {
+    ssoCorrelationId = callbackResult.ssoCorrelationId;
     const accountMapperService = appContainer.get(TYPES.AccountMapperService);
     const accountUserInfo = await accountMapperService.getUserInfo({
       accessToken: Redacted.make(callbackResult.accessToken),
-      ...(callbackResult.ssoCorrelationId ? { ssoCorrelationId: callbackResult.ssoCorrelationId } : {}),
+      ...(ssoCorrelationId ? { ssoCorrelationId } : {}),
     });
 
     applicationGuid = accountUserInfo.applicationGuid;
@@ -179,7 +181,10 @@ export async function loader({ url }: Route.LoaderArgs) {
 
   log.debug('Authentication successful; redirecting to application');
   const auditService = appContainer.get(TYPES.AuditService);
-  auditService.createAudit(AUDIT_EVENT_AUTH_SESSION_CREATED, { userId: callbackResult.idToken.sub });
+  auditService.createAudit(AUDIT_EVENT_AUTH_SESSION_CREATED, {
+    userId: callbackResult.idToken.sub,
+    ...(ssoCorrelationId ? { ssoCorrelationId } : {}),
+  });
   instrumentationService.createCounter(`auth.callback.${AUTH_PROVIDER}.requests.authenticated`).add(1);
 
   return redirectDocument(returnUrl);

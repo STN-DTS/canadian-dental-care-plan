@@ -227,6 +227,20 @@ describe('auth loader', () => {
       expect(session.set).toHaveBeenCalledWith('accessToken', 'synthetic-access-token');
       expect(session.set).toHaveBeenCalledWith('accessTokenExpiresAt', isamsCallbackResult.accessTokenExpiresAt);
       expect(session.set).toHaveBeenCalledWith('applicationGuid', 'synthetic-app-guid');
+      expect(auditService.createAudit).toHaveBeenCalledExactlyOnceWith(AUDIT_EVENT_AUTH_SESSION_CREATED, {
+        userId: 'synthetic-sub',
+        ssoCorrelationId: 'synthetic-sso-correlation-id',
+      });
+    });
+
+    it('omits ssoCorrelationId from AccountMapper and audit when absent on the iSAMS callback result', async () => {
+      const { args, auditService, authClient, accountMapperService, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
+      withSigninValues(session);
+      authClient.handleCallback.mockResolvedValue({ ...isamsCallbackResult, ssoCorrelationId: undefined });
+
+      await runCallbackLoader(args);
+
+      expect(accountMapperService.getUserInfo).toHaveBeenCalledExactlyOnceWith({ accessToken: Redacted.make('synthetic-access-token') });
       expect(auditService.createAudit).toHaveBeenCalledExactlyOnceWith(AUDIT_EVENT_AUTH_SESSION_CREATED, { userId: 'synthetic-sub' });
     });
 

@@ -4,20 +4,22 @@ import { isProxy } from 'node:util/types';
 
 import type { AuditDetails } from '~/.server/audit/audit-dto';
 import * as auditEventIds from '~/.server/audit/audit-event-ids';
+import { isValidSsoCorrelationId } from '~/.server/auth/auth-provider-config-utils';
 import { findUser } from '~/.server/context/user-context';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
-import { ATTR_CDCP_AUDIT_EVENT_ID, ATTR_CDCP_LETTER_ID, ATTR_CDCP_USER_ID } from '~/.server/logging/log-attributes';
+import { ATTR_CDCP_AUDIT_EVENT_ID, ATTR_CDCP_AUTH_SSO_CORRELATION_ID, ATTR_CDCP_LETTER_ID, ATTR_CDCP_USER_ID } from '~/.server/logging/log-attributes';
 
 export interface AuditService {
   /**
    * Creates an audit log entry for a given event.
    *
-   * Authentication events may provide the ID token subject as the actor. Otherwise, the actor
-   * is the authenticated request user, or `anonymous` when there is none.
+   * Authentication events may provide the ID token subject as the actor, and
+   * `auth.session-created` may include an opaque iSAMS `ssoCorrelationId`. Otherwise,
+   * the actor is the authenticated request user, or `anonymous` when there is none.
    *
    * @param eventId A code-defined audit action identifier
-   * @param auditDetails An opaque `userId` for authentication events or `letterId` for `pdf.get`
+   * @param auditDetails An opaque `userId` for authentication events, `ssoCorrelationId` for `auth.session-created`, or `letterId` for `pdf.get`
    */
   createAudit(eventId: AuditEventId, auditDetails?: AuditDetails): void;
 }
@@ -98,26 +100,46 @@ export class DefaultAuditService implements AuditService {
     let rejected = false;
 
     for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(auditDetails))) {
-      const value: unknown = descriptor.value;
       const isAuthActor = key === 'userId' && (eventId === auditEventIds.AUDIT_EVENT_AUTH_SESSION_CREATED || eventId === auditEventIds.AUDIT_EVENT_AUTH_SESSION_DESTROYED);
+      const isSsoCorrelationId = key === 'ssoCorrelationId' && eventId === auditEventIds.AUDIT_EVENT_AUTH_SESSION_CREATED;
       const isLetterId = key === 'letterId' && eventId === auditEventIds.AUDIT_EVENT_PDF_GET;
 
-      if ((!isAuthActor && !isLetterId) || !('value' in descriptor)) {
+      if ((!isAuthActor && !isSsoCorrelationId && !isLetterId) || !('value' in descriptor)) {
         rejected = true;
-      } else if (value !== undefined) {
-        if (isAdmissibleIdentifier(value)) {
-          if (isAuthActor) {
-            actor = value;
-          } else {
-            attributes[ATTR_CDCP_LETTER_ID] = value;
-          }
-        } else {
-          if (isAuthActor) {
-            actor = null;
-          }
+        continue;
+      }
 
+      const value: unknown = descriptor.value;
+
+      if (value === undefined) {
+        continue;
+      }
+
+      if (isSsoCorrelationId) {
+        if (isValidSsoCorrelationId(value)) {
+          attributes[ATTR_CDCP_AUTH_SSO_CORRELATION_ID] = value;
+        } else {
           rejected = true;
         }
+
+        continue;
+      }
+
+      if (isAuthActor) {
+        if (isAdmissibleIdentifier(value)) {
+          actor = value;
+        } else {
+          actor = null;
+          rejected = true;
+        }
+
+        continue;
+      }
+
+      if (isAdmissibleIdentifier(value)) {
+        attributes[ATTR_CDCP_LETTER_ID] = value;
+      } else {
+        rejected = true;
       }
     }
 

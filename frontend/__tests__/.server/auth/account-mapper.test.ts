@@ -338,9 +338,9 @@ describe('DefaultAccountMapperService', () => {
     repository.getUserInfo.mockResolvedValue({ applicationGuid: syntheticUserInfo.applicationGuid, sin: Redacted.make(syntheticUserInfo.sin), uid: syntheticUserInfo.uid });
     const service = new DefaultAccountMapperService(new DefaultAccountMapperDtoMapper(), repository);
 
-    const dto = await service.getUserInfo({ accessToken });
+    const dto = await service.getUserInfo({ accessToken, ssoCorrelationId: 'sso-corr-service-001' });
 
-    expect(repository.getUserInfo).toHaveBeenCalledExactlyOnceWith({ accessToken });
+    expect(repository.getUserInfo).toHaveBeenCalledExactlyOnceWith({ accessToken, ssoCorrelationId: 'sso-corr-service-001' });
     expect(dto).toEqual({ applicationGuid: syntheticUserInfo.applicationGuid, sin: Redacted.make(syntheticUserInfo.sin), uid: Option.some(syntheticUserInfo.uid) });
     expect(Redacted.isRedacted(dto.sin)).toBe(true);
   });
