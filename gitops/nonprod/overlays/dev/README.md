@@ -13,7 +13,7 @@ Development environment for the Canadian Dental Care Plan.
 ## Base Components
 
 - Frontend
-- Redis
+- Redis Sentinel (`base/redis-sentinel`, 3 pods: 1 primary + 2 replicas)
 
 ## Additional Resources
 
@@ -24,10 +24,9 @@ Development environment for the Canadian Dental Care Plan.
 
 - `patches/deployments.yaml` — Adds OAuth proxy sidecar to the frontend deployment
 - `patches/services.yaml` — Service customizations
-- `patches/stateful-sets.yaml` — Redis StatefulSet replica count (3 pods: 1 primary + 2 replicas)
 
 ## Configuration Overrides
 
 - `configs/frontend/config.conf` — Environment-specific frontend settings
-- `configs/redis/replica.conf`, `configs/redis/sentinel.conf` — Redis HA configuration
+- `configs/redis/replica.conf`, `configs/redis/sentinel.conf` — Redis Sentinel HA configuration
 - OAuth proxy Secret populated from Vault by External Secrets Operator

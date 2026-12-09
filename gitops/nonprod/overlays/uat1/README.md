@@ -14,7 +14,7 @@ User acceptance testing environment 1 for the Canadian Dental Care Plan.
 
 - Frontend
 - Maintenance
-- Redis
+- Redis Standalone (`base/redis-standalone`, 1 pod, no Sentinel)
 
 ## Additional Resources
 
@@ -30,7 +30,6 @@ User acceptance testing environment 1 for the Canadian Dental Care Plan.
 ## Configuration Overrides
 
 - `configs/frontend/config.conf` — Environment-specific frontend settings
-- `configs/redis/` — Redis configuration overrides
 - `configs/maintenance/503.html` — Custom maintenance page content
 - OAuth proxy secret created via `secretGenerator`
 

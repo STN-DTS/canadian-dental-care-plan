@@ -13,7 +13,7 @@ Nonproduction integration environment for validating iSAMS OIDC (`AUTH_PROVIDER=
 ## Base Components
 
 - Frontend
-- Redis
+- Redis Standalone (`base/redis-standalone`, 1 pod, no Sentinel)
 
 ## Additional Resources
 
@@ -28,7 +28,6 @@ Nonproduction integration environment for validating iSAMS OIDC (`AUTH_PROVIDER=
 ## Configuration Overrides
 
 - `configs/frontend/config.conf` — Configures `AUTH_PROVIDER=isams`, iSAMS OIDC settings (example issuer host until registration handoff), and `INTEROP_ACCOUNT_MAPPER_PROVIDER=default` pointing to AccountMapper DEV
-- `configs/redis/replica.conf`, `configs/redis/sentinel.conf` — Redis HA configuration
 - `configs/oauth-proxy/config.conf` — OAuth proxy configuration for `cdcp-isams.dev-dp.dts-stn.com`
 
 ## Required Vault Properties (`overlays/isams`)

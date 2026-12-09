@@ -35,20 +35,20 @@ The [migration plan](../.github/plans/gitops-nonprod-prod-split.md) describes th
 
 ## Environment features
 
-| Environment                                     | Tier | Frontend | Redis | OAuth Proxy | Fluentd Logging | HPA (Auto-scaling) | Error Pages (404) | Maintenance Page | Reloader | Squid Proxy |
-| ----------------------------------------------- | ---- | -------- | ----- | ----------- | --------------- | ------------------ | ----------------- | ---------------- | -------- | ----------- |
-| [Dev](nonprod/overlays/dev/README.md)           | np   | ✅       | ✅    | ✅          | ❌              | ❌                 | ❌                | ❌               | ❌       | ❌          |
-| [Int1](nonprod/overlays/int1/README.md)         | np   | ✅       | ✅    | ✅          | ❌              | ❌                 | ❌                | ❌               | ❌       | ❌          |
-| [Int2](nonprod/overlays/int2/README.md)         | np   | ✅       | ✅    | ✅          | ❌              | ❌                 | ❌                | ❌               | ❌       | ❌          |
-| [iSAMS](nonprod/overlays/isams/README.md)       | np   | ✅       | ✅    | ✅          | ❌              | ❌                 | ❌                | ❌               | ❌       | ❌          |
-| [Otto](nonprod/overlays/otto/README.md)         | np   | ✅       | ✅    | ❌          | ❌              | ❌                 | ❌                | ❌               | ❌       | ❌          |
-| [Perf](nonprod/overlays/perf/README.md)         | np   | ✅       | ✅    | ✅          | ✅              | ✅                 | ❌                | ❌               | ❌       | ❌          |
-| [Prod](prod/README.md)                          | prod | ✅       | ✅    | ✅          | ✅              | ✅                 | ✅                | ✅               | ✅       | ❌          |
-| [Shared](nonprod/overlays/shared/README.md)     | np   | ❌       | ❌    | ❌          | ❌              | ❌                 | ❌                | ✅               | ✅       | ✅          |
-| [Staging](nonprod/overlays/staging/README.md)   | np   | ✅       | ✅    | ✅          | ✅              | ✅                 | ✅                | ❌               | ❌       | ❌          |
-| [Training](nonprod/overlays/training/README.md) | np   | ✅       | ❌    | ❌          | ❌              | ❌                 | ❌                | ❌               | ❌       | ❌          |
-| [UAT1](nonprod/overlays/uat1/README.md)         | np   | ✅       | ✅    | ✅          | ❌              | ❌                 | ❌                | ✅               | ❌       | ❌          |
-| [UAT2](nonprod/overlays/uat2/README.md)         | np   | ✅       | ✅    | ✅          | ❌              | ❌                 | ❌                | ✅               | ❌       | ❌          |
+| Environment                                     | Tier | Frontend | Redis          | OAuth Proxy | Fluentd Logging | HPA (Auto-scaling) | Error Pages (404) | Maintenance Page | Reloader | Squid Proxy |
+| ----------------------------------------------- | ---- | -------- | -------------- | ----------- | --------------- | ------------------ | ----------------- | ---------------- | -------- | ----------- |
+| [Dev](nonprod/overlays/dev/README.md)           | np   | ✅       | Sentinel (3)   | ✅          | ❌              | ❌                 | ❌                | ❌               | ❌       | ❌          |
+| [Int1](nonprod/overlays/int1/README.md)         | np   | ✅       | Standalone (1) | ✅          | ❌              | ❌                 | ❌                | ❌               | ❌       | ❌          |
+| [Int2](nonprod/overlays/int2/README.md)         | np   | ✅       | Standalone (1) | ✅          | ❌              | ❌                 | ❌                | ❌               | ❌       | ❌          |
+| [iSAMS](nonprod/overlays/isams/README.md)       | np   | ✅       | Standalone (1) | ✅          | ❌              | ❌                 | ❌                | ❌               | ❌       | ❌          |
+| [Otto](nonprod/overlays/otto/README.md)         | np   | ✅       | Standalone (1) | ❌          | ❌              | ❌                 | ❌                | ❌               | ❌       | ❌          |
+| [Perf](nonprod/overlays/perf/README.md)         | np   | ✅       | Sentinel (3)   | ✅          | ✅              | ✅                 | ❌                | ❌               | ❌       | ❌          |
+| [Prod](prod/README.md)                          | prod | ✅       | Sentinel (3)   | ✅          | ✅              | ✅                 | ✅                | ✅               | ✅       | ❌          |
+| [Shared](nonprod/overlays/shared/README.md)     | np   | ❌       | ❌             | ❌          | ❌              | ❌                 | ❌                | ✅               | ✅       | ✅          |
+| [Staging](nonprod/overlays/staging/README.md)   | np   | ✅       | Sentinel (3)   | ✅          | ✅              | ✅                 | ✅                | ❌               | ❌       | ❌          |
+| [Training](nonprod/overlays/training/README.md) | np   | ✅       | ❌             | ❌          | ❌              | ❌                 | ❌                | ❌               | ❌       | ❌          |
+| [UAT1](nonprod/overlays/uat1/README.md)         | np   | ✅       | Standalone (1) | ✅          | ❌              | ❌                 | ❌                | ✅               | ❌       | ❌          |
+| [UAT2](nonprod/overlays/uat2/README.md)         | np   | ✅       | Standalone (1) | ✅          | ❌              | ❌                 | ❌                | ✅               | ❌       | ❌          |
 
 > **np** = nonprod
 

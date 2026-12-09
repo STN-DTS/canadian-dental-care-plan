@@ -13,7 +13,7 @@ Integration environment 1 for the Canadian Dental Care Plan.
 ## Base Components
 
 - Frontend
-- Redis
+- Redis Standalone (`base/redis-standalone`, 1 pod, no Sentinel)
 
 ## Additional Resources
 
@@ -28,5 +28,4 @@ Integration environment 1 for the Canadian Dental Care Plan.
 ## Configuration Overrides
 
 - `configs/frontend/config.conf` — Environment-specific frontend settings
-- `configs/redis/replica.conf`, `configs/redis/sentinel.conf` — Redis HA configuration
 - OAuth proxy Secret populated from Vault by External Secrets Operator

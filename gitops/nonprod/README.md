@@ -34,18 +34,91 @@ frontend Fluentd buffering and eventual archive delivery across the pause.
 Production uses separate manifests. The equivalent release work is tracked in
 [release issue #5537](https://github.com/STN-DTS/canadian-dental-care-plan/issues/5537).
 
+## Redis topologies (Standalone vs Sentinel HA)
+
+Nonproduction overlays choose between two explicit Redis 8.12 bases under
+`gitops/nonprod/base/`:
+
+| Topology                 | Base                    | Redis pods                 | Sentinel containers | Quorum | Frontend config                                                     | Behavior on restart or pod failure                                             |
+| ------------------------ | ----------------------- | -------------------------- | ------------------- | ------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Single-Node (Standalone) | `base/redis-standalone` | 1                          | 0 (disabled)        | N/A    | `REDIS_STANDALONE_HOST`, `REDIS_STANDALONE_PORT`                    | Single pod restarts in place; brief downtime while the pod recreates.          |
+| Minimum HA (Sentinel)    | `base/redis-sentinel`   | 3 (1 primary + 2 replicas) | 3 (sidecars)        | 2      | `REDIS_SENTINEL_NAME`, `REDIS_SENTINEL_HOST`, `REDIS_SENTINEL_PORT` | Graceful `preStop` handover on rollouts and automatic failover for 1 pod loss. |
+
+- **Sentinel HA overlays (`base/redis-sentinel`):** `dev`, `perf`, `staging`
+- **Standalone overlays (`base/redis-standalone`):** `int1`, `int2`, `isams`, `otto`, `uat1`, `uat2`
+- **No Redis:** `training` (memory-only sessions and caches)
+
+### Why 1-replica Sentinel is not supported
+
+Do not deploy `base/redis-sentinel` with `replicas: 1`:
+
+- **No failover is possible.** Each pod runs `redis` and `redis-sentinel` as
+  sidecars. When a single pod restarts (for example, during an image update),
+  both Redis and Sentinel stop together, leaving zero replicas to promote and
+  zero Sentinels answering port `26379`. Lowering quorum from `2` to `1` does
+  not fix this because there is still no replica to fail over to.
+- **`CKQUORUM` fails and client reconnects amplify errors.** With 1 Sentinel and
+  `quorum: 2`, `SENTINEL CKQUORUM myprimary` returns
+  `NOQUORUM 1 usable Sentinels. Not enough available Sentinels to reach the specified quorum for this master`.
+  Normal Redis reads and writes still work (Sentinel quorum gates failover, not
+  data writes, and `@redis/client` does not call `CKQUORUM`), but every single-pod
+  restart produces a burst of Sentinel rediscovery errors until the pod returns.
+
+### Sentinel HA operational notes
+
+- **Verify quorum per Sentinel pod.** Run `SENTINEL CKQUORUM` against each pod
+  directly rather than through the load-balanced `redis-<env>` Service:
+
+  ```sh
+  kubectl -n canada-dental-care-plan exec redis-dev-0 -c redis-sentinel -- \
+    redis-cli -p 26379 SENTINEL CKQUORUM myprimary
+  ```
+
+  Healthy 3-pod environments report `+OK 3 usable Sentinels. Quorum and failover authorization can be reached`.
+
+- **Sidecar fate-sharing and node spread.** Because `redis-sentinel` shares each
+  pod with `redis`, losing a pod removes both a Redis member and a Sentinel vote.
+  `base/redis-sentinel/stateful-sets.yaml` uses a soft hostname spread
+  (`whenUnsatisfiable: ScheduleAnyway`); if 2 of 3 pods land on the same node,
+  losing that node breaks quorum and majority.
+- **PodDisruptionBudget scope.** `base/redis-sentinel/pdbs.yaml` sets
+  `maxUnavailable: 1`, which protects voluntary node drains in 3-pod overlays
+  (not node failures or StatefulSet rollouts). `base/redis-standalone` omits the
+  PDB because `maxUnavailable: 1` provides no protection on a single pod.
+
+### Migrating an overlay between Sentinel and Standalone
+
+- `base/redis-standalone` preserves the StatefulSet's immutable identity
+  (`metadata.name: redis`, selector labels, `serviceName: redis-headless`, and
+  the `data` `volumeClaimTemplate`), so `kubectl apply` updates existing
+  single-pod overlays in place without recreating PVCs.
+- `base/redis-standalone/configs/init.sh` removes leftover `/data/replica.conf`
+  and `/data/sentinel.conf` files from PVCs previously used by Sentinel.
+- The frontend selects Sentinel whenever `REDIS_SENTINEL_NAME` is set. When
+  switching to standalone, remove `REDIS_SENTINEL_*` and set
+  `REDIS_STANDALONE_HOST=redis-<env>` and `REDIS_STANDALONE_PORT=6379` in the
+  same deployment.
+- `kubectl apply` does not prune resources removed from an overlay. After
+  migrating an overlay from Sentinel to standalone, optionally delete its
+  obsolete `PodDisruptionBudget`:
+
+  ```sh
+  kubectl -n canada-dental-care-plan delete pdb redis-<env>
+  ```
+
 ## Redis startup workaround
 
-Overlays that use `base/redis` run `base/redis/configs/start-redis.sh` before the
-official image entrypoint. `CONFIG REWRITE` saves the image's four bundled
-`loadmodule` directives in the Redis configuration. The entrypoint adds those
-modules again on restart, which causes Redis to abort. The startup script removes
-the saved directives before calling the entrypoint.
+Overlays that use `base/redis-sentinel` or `base/redis-standalone` run
+`configs/start-redis.sh` before the official image entrypoint. `CONFIG REWRITE`
+saves the image's four bundled `loadmodule` directives in the Redis
+configuration. The entrypoint adds those modules again on restart, which causes
+Redis to abort. The startup script removes the saved directives before calling
+the entrypoint.
 
 The startup script preserves authentication, replication, file ownership, and
 permissions. It rejects bundled module directives with custom arguments rather
 than discard them. Sentinel startup, image tags, and storage remain unchanged.
-Production does not use this base.
+Production does not use these bases.
 
 Render int1 without deploying it:
 
@@ -55,11 +128,11 @@ kubectl kustomize gitops/nonprod/overlays/int1 >/dev/null
 
 ### Run the optional regression check
 
-`base/redis/tests/redis-startup.sh` reproduces the bug and checks the workaround.
-The ConfigMap and StatefulSet do not reference it. You can delete the test script
-without affecting deployment or Redis startup. Keep
-`base/redis/configs/start-redis.sh`, its ConfigMap entry, and its StatefulSet
-command and volume mount. Those files and settings run the workaround.
+`base/redis-sentinel/tests/redis-startup.sh` reproduces the bug and checks the
+workaround. The ConfigMap and StatefulSet do not reference it. You can delete
+the test script without affecting deployment or Redis startup. Keep
+`configs/start-redis.sh`, its ConfigMap entry, and its StatefulSet command and
+volume mount in both Redis bases. Those files and settings run the workaround.
 
 The test requires Bash and Podman. It needs no cluster credentials, Kubernetes
 access, or local Redis installation. If the image is not cached, Podman needs
@@ -68,7 +141,7 @@ registry access to download it.
 From the repository root, run:
 
 ```sh
-bash gitops/nonprod/base/redis/tests/redis-startup.sh
+bash gitops/nonprod/base/redis-sentinel/tests/redis-startup.sh
 ```
 
 The test uses `redis:8.10.3-trixie` by default to reproduce the failure without the workaround.
@@ -93,7 +166,7 @@ log excerpt before changing the workaround.
 To check another affected image, set `REDIS_TEST_IMAGE`:
 
 ```sh
-REDIS_TEST_IMAGE=docker.io/library/redis:8.10.3-trixie bash gitops/nonprod/base/redis/tests/redis-startup.sh
+REDIS_TEST_IMAGE=docker.io/library/redis:8.10.3-trixie bash gitops/nonprod/base/redis-sentinel/tests/redis-startup.sh
 ```
 
 The test expects the unmodified entrypoint to reproduce the bug.
@@ -111,17 +184,18 @@ Run `CONFIG REWRITE`, then restart only the Redis server container.
 Do not recreate the pod. Pod recreation reruns init and does not test the same
 failure path.
 
-The base defines one Redis replica. The local test does not verify Sentinel
-failover. See the next section for init's role assignment.
+The local startup test does not verify Sentinel failover. See the next section
+for `base/redis-sentinel` role assignment and failover checks.
 
 ## Redis role assignment on pod start
 
-`base/redis/configs/init.sh` runs before Redis and Sentinel in every pod start.
-Redis and Sentinel announce pod DNS names, such as `redis-0.redis-headless`,
-instead of pod IP addresses. Saved Sentinel state therefore still names the
-right pods after they are recreated with new IP addresses. The headless service
-sets `publishNotReadyAddresses: true`, so these names resolve while pods are
-still starting, such as when every pod restarts at once.
+`base/redis-sentinel/configs/init.sh` runs before Redis and Sentinel in every
+`base/redis-sentinel` pod start. Redis and Sentinel announce pod DNS names, such
+as `redis-0.redis-headless`, instead of pod IP addresses. Saved Sentinel state
+therefore still names the right pods after they are recreated with new IP
+addresses. The headless service sets `publishNotReadyAddresses: true`, so these
+names resolve while pods are still starting, such as when every pod restarts at
+once.
 
 Init chooses the role in this order:
 
@@ -158,15 +232,16 @@ Init does not trace commands, so it does not print the Redis password.
 
 ## Redis primary handover on pod stop
 
-When Kubernetes stops the primary pod, such as during a rollout or a node drain,
-`base/redis/configs/prestop-redis.sh` hands the primary role to a replica
-before Redis stops. If the pod is primary with at least one connected replica,
-the hook waits until the Sentinel in the same pod lists a healthy replica, pauses
-writes with `CLIENT PAUSE WRITE`, and sends `SENTINEL FAILOVER` to that Sentinel,
-retrying until Sentinel accepts it. It then waits for Sentinel to report another
-primary. The whole hook stops after 20 seconds. Writes stay paused until Redis
-stops, so the former primary accepts no write after the replica is promoted. On
-a replica, or a primary without replicas, the hook exits at once.
+When Kubernetes stops the primary pod in a `base/redis-sentinel` overlay, such
+as during a rollout or a node drain, `base/redis-sentinel/configs/prestop-redis.sh`
+hands the primary role to a replica before Redis stops. If the pod is primary
+with at least one connected replica, the hook waits until the Sentinel in the
+same pod lists a healthy replica, pauses writes with `CLIENT PAUSE WRITE`, and
+sends `SENTINEL FAILOVER` to that Sentinel, retrying until Sentinel accepts it.
+It then waits for Sentinel to report another primary. The whole hook stops after
+20 seconds. Writes stay paused until Redis stops, so the former primary accepts
+no write after the replica is promoted. On a replica, or a primary without
+replicas, the hook exits at once.
 
 The replica check comes first because paused writes also block the `PUBLISH`
 that Sentinel sends on its link to the primary. Sentinel then stops refreshing
@@ -175,11 +250,11 @@ the primary's `INFO`, which is where it discovers replicas. Init rebuilds
 restarts, Sentinel knows no replica and answers `NOGOODSLAVE`.
 
 Kubernetes runs every container's preStop hook at the same time.
-`base/redis/configs/prestop-sentinel.sh` keeps the Sentinel container running
-while Sentinel still reports this pod as primary and its Redis still listens, up
-to 25 seconds. The Sentinel that receives `SENTINEL FAILOVER` runs the failover,
-so it must outlive it. Both hooks fit within the default 30-second termination
-grace period.
+`base/redis-sentinel/configs/prestop-sentinel.sh` keeps the Sentinel container
+running while Sentinel still reports this pod as primary and its Redis still
+listens, up to 25 seconds. The Sentinel that receives `SENTINEL FAILOVER` runs
+the failover, so it must outlive it. Both hooks fit within the default 30-second
+termination grace period.
 
 Without the hooks, clients wait for Sentinel to notice the stopped primary after
 `down-after-milliseconds` (5 seconds) before a failover starts. In the Podman
@@ -188,32 +263,32 @@ after every pod restarted.
 
 ### Run the Sentinel rejoin check
 
-`base/redis/tests/redis-sentinel-rejoin.sh` starts three Redis and Sentinel
-containers on an internal Podman network with fresh root-owned `/data` volumes
-(including a root-owned `lost+found` directory) and synthetic data. It verifies
-that Redis and Sentinel start without permission or unknown-file warnings, that
-`lost+found` stays untouched, and that Sentinel persists its `myid` to
-`/data/sentinel.conf`. It removes the primary, waits for Sentinel to promote a
-replica, and recreates pods with new IP addresses. It checks that recreated pods
-replicate from the current primary, that Sentinel reports pod DNS names, that
-each Sentinel lists exactly two peers, and that every node uses the append-only
-file. It then kills every pod and starts them again in ordinal order, and checks
-that the same primary keeps the last write. It runs both preStop hooks on a
-replica, which must leave the primary in place, and on the primary, which must
-promote a replica in under 5 seconds without losing the last write, and the
-stopped primary must rejoin as a replica. Finally, it checks that init logs omit
-the password. Podman removes the containers, volumes, and network when the test
-exits.
+`base/redis-sentinel/tests/redis-sentinel-rejoin.sh` starts three Redis and
+Sentinel containers on an internal Podman network with fresh root-owned `/data`
+volumes (including a root-owned `lost+found` directory) and synthetic data. It
+verifies that Redis and Sentinel start without permission or unknown-file
+warnings, that `lost+found` stays untouched, and that Sentinel persists its
+`myid` to `/data/sentinel.conf`. It removes the primary, waits for Sentinel to
+promote a replica, and recreates pods with new IP addresses. It checks that
+recreated pods replicate from the current primary, that Sentinel reports pod DNS
+names, that each Sentinel lists exactly two peers, and that every node uses the
+append-only file. It then kills every pod and starts them again in ordinal
+order, and checks that the same primary keeps the last write. It runs both
+preStop hooks on a replica, which must leave the primary in place, and on the
+primary, which must promote a replica in under 5 seconds without losing the last
+write, and the stopped primary must rejoin as a replica. Finally, it checks that
+init logs omit the password. Podman removes the containers, volumes, and network
+when the test exits.
 
 From the repository root, run:
 
 ```sh
-bash gitops/nonprod/base/redis/tests/redis-sentinel-rejoin.sh
+bash gitops/nonprod/base/redis-sentinel/tests/redis-sentinel-rejoin.sh
 ```
 
 Success prints `PASS:` messages and exits with status `0` in about two minutes.
 Set `REDIS_TEST_IMAGE` to test another image, or `REDIS_CONFIG_DIRECTORY` to
-test another copy of `base/redis/configs`.
+test another copy of `base/redis-sentinel/configs`.
 
 ### Roll out the change
 

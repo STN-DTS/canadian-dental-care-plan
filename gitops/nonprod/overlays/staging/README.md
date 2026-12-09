@@ -15,7 +15,7 @@ Staging (production-like) environment for the Canadian Dental Care Plan.
 - Error Pages (404)
 - Frontend
 - Fluentd Archiver
-- Redis
+- Redis Sentinel (`base/redis-sentinel`, 3 pods: 1 primary + 2 replicas)
 
 ## Additional Resources
 
@@ -27,13 +27,12 @@ Staging (production-like) environment for the Canadian Dental Care Plan.
 
 - `patches/deployments.yaml` — Adds OAuth proxy and fluentd sidecars to the frontend deployment
 - `patches/services.yaml` — Service customizations
-- `patches/stateful-sets.yaml` — Redis StatefulSet replica count
 
 ## Configuration Overrides
 
 - `configs/frontend/config.conf` — Environment-specific frontend settings
 - `configs/frontend-fluentd/fluentd.conf` — Fluentd forwarding rules
-- `configs/redis/` — Redis configuration overrides
+- `configs/redis/replica.conf`, `configs/redis/sentinel.conf` — Redis Sentinel HA configuration
 - OAuth proxy Secret populated from Vault by External Secrets Operator
 
 ## Notes
