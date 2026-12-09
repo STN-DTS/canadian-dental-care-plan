@@ -10,7 +10,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import type { HandleCallbackArgs, SigninRequest } from '~/.server/auth/auth-client';
-import { DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME, DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_EN, DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_FR, DEFAULT_ISAMS_SCOPE } from '~/.server/auth/auth-provider-config-schema';
+import {
+  DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME,
+  DEFAULT_ISAMS_CLOCK_TOLERANCE_SECONDS,
+  DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_EN,
+  DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_FR,
+  DEFAULT_ISAMS_REQUEST_TIMEOUT_SECONDS,
+  DEFAULT_ISAMS_SCOPE,
+} from '~/.server/auth/auth-provider-config-schema';
 import { IsamsAuthClient } from '~/.server/auth/isams-auth-client';
 import { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
 import type { ServerConfig } from '~/.server/configs';
@@ -64,6 +71,8 @@ type OidcServerConfig = Pick<ServerConfig, 'HTTP_PROXY_URL'> & {
   AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.Redacted<string>;
   AUTH_ISAMS_SCOPE: string;
   AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint' | 'issuer';
+  AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS: number;
+  AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS: number;
   AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN: string;
   AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR: string;
 };
@@ -80,6 +89,8 @@ function createServerConfig(overrides: Partial<OidcServerConfig> = {}) {
     AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.make(clientEncryptionKeys.privateKey),
     AUTH_ISAMS_SCOPE: DEFAULT_ISAMS_SCOPE,
     AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint' as const,
+    AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS: DEFAULT_ISAMS_REQUEST_TIMEOUT_SECONDS,
+    AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS: DEFAULT_ISAMS_CLOCK_TOLERANCE_SECONDS,
     AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN: DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_EN,
     AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR: DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_FR,
     INTEROP_ACCOUNT_MAPPER_PROVIDER: 'default' as const,
@@ -805,6 +816,30 @@ describe('IsamsAuthClient', () => {
       expect(error).toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_TOKEN_RESPONSE_INVALID });
 
       expectNoSensitiveValues(error, request);
+    });
+
+    it('honors configured AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS on ID token expiration', async () => {
+      vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T12:00:00Z') });
+      const nowSeconds = Math.floor(Temporal.Now.instant().epochMilliseconds / 1000);
+      const service = createService({ AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS: 15 });
+
+      const withinToleranceRequest = await startSignin(service);
+      provider.tokenResponse = async (nonce) => Response.json({ access_token: accessToken, token_type: 'Bearer', expires_in: 300, id_token: await createIdToken(nonce, { expiresAt: nowSeconds - 10 }) });
+      await expect(service.handleCallback(callbackArgs(withinToleranceRequest))).resolves.toMatchObject({ outcome: 'authenticated' });
+
+      const beyondToleranceRequest = await startSignin(service);
+      provider.tokenResponse = async (nonce) => Response.json({ access_token: accessToken, token_type: 'Bearer', expires_in: 300, id_token: await createIdToken(nonce, { expiresAt: nowSeconds - 20 }) });
+      await expect(service.handleCallback(callbackArgs(beyondToleranceRequest))).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_TOKEN_RESPONSE_INVALID });
+    });
+
+    it('passes configured AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS to provider requests', async () => {
+      const timeoutSpy = vi.spyOn(AbortSignal, 'timeout');
+      const service = createService({ AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS: 25 });
+      const request = await startSignin(service);
+
+      await service.handleCallback(callbackArgs(request));
+
+      expect(timeoutSpy).toHaveBeenCalledWith(25_000);
     });
 
     it('rejects a token response without an ID token', async () => {

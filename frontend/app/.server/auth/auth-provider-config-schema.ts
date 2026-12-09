@@ -10,6 +10,12 @@ export { ISAMS_CALLBACK_PATHNAME } from '~/.server/auth/auth-provider-config-uti
 /** Default OIDC scopes for iSAMS UserInfo and AccountMapper retrieval. */
 export const DEFAULT_ISAMS_SCOPE = 'openid profile email account-mapper:read';
 
+/** Default HTTP timeout in seconds for iSAMS discovery, token, UserInfo, and JWKS requests. */
+export const DEFAULT_ISAMS_REQUEST_TIMEOUT_SECONDS = 10;
+
+/** Default JWT clock skew tolerance in seconds for iSAMS ID token and nested UserInfo JWT verification (WP-02-M4b Section 10.0.1). */
+export const DEFAULT_ISAMS_CLOCK_TOLERANCE_SECONDS = 30;
+
 /** Default English post-logout redirect URI (override with the environment's iSAMS intermediary SLO URI when provided). */
 export const DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_EN = 'https://www.canada.ca/en/employment-social-development/services/my-account/logout.html';
 
@@ -87,40 +93,34 @@ const isamsAuthProviderConfigSchema = z.object({
   /** Client assertion `aud`: the discovered token endpoint, or the issuer identifier. Confirm against the registration. */
   AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: z.enum(['token-endpoint', 'issuer']).default('token-endpoint'),
 
+  /** HTTP request timeout in seconds for iSAMS discovery, token, UserInfo, and JWKS calls (1-60). */
+  AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS: z.coerce.number().int().positive().max(60).default(DEFAULT_ISAMS_REQUEST_TIMEOUT_SECONDS),
+
+  /** JWT clock skew tolerance in seconds for ID token and nested UserInfo JWT verification (0-120; WP-02-M4b recommends 15-30). */
+  AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS: z.coerce.number().int().nonnegative().max(120).default(DEFAULT_ISAMS_CLOCK_TOLERANCE_SECONDS),
+
   /** Post-logout redirect URI (`post_logout_redirect_uri`) for English RP-initiated logout; override with the platform-supplied intermediary SLO URI when needed. */
-  AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN: z.preprocess(
-    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
-    z.string().trim().refine(isHttpsPostLogoutRedirectUri, { error: 'iSAMS English post-logout redirect URI must be an HTTPS URL without credentials or fragment' }).default(DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_EN),
-  ),
+  AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN: z.string().trim().refine(isHttpsPostLogoutRedirectUri, { error: 'iSAMS English post-logout redirect URI must be an HTTPS URL without credentials or fragment' }).default(DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_EN),
 
   /** Post-logout redirect URI (`post_logout_redirect_uri`) for French RP-initiated logout; override with the platform-supplied intermediary SLO URI when needed. */
-  AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR: z.preprocess(
-    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
-    z.string().trim().refine(isHttpsPostLogoutRedirectUri, { error: 'iSAMS French post-logout redirect URI must be an HTTPS URL without credentials or fragment' }).default(DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_FR),
-  ),
+  AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR: z.string().trim().refine(isHttpsPostLogoutRedirectUri, { error: 'iSAMS French post-logout redirect URI must be an HTTPS URL without credentials or fragment' }).default(DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_FR),
 
   /** AccountMapper repository implementation: `default` calls AccountMapper; `mock` returns a synthetic identity. */
   INTEROP_ACCOUNT_MAPPER_PROVIDER: z.enum(['default', 'mock']).default('default'),
 
   /** HTTPS base URI for the AccountMapper API (required when `INTEROP_ACCOUNT_MAPPER_PROVIDER=default`). */
-  INTEROP_ACCOUNT_MAPPER_BASE_URI: z.preprocess(
-    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
-    z.string().trim().refine(isHttpsBaseUri, { error: 'AccountMapper base URI must be an HTTPS URL without credentials, query, or fragment' }).optional(),
-  ),
+  INTEROP_ACCOUNT_MAPPER_BASE_URI: z.string().trim().refine(isHttpsBaseUri, { error: 'AccountMapper base URI must be an HTTPS URL without credentials, query, or fragment' }).optional(),
 
   /** Pathname appended to `INTEROP_ACCOUNT_MAPPER_BASE_URI` for Service Provider userinfo lookup. */
   INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME: endpointPathname(DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME),
 
   /** Optional APIM subscription key (`Ocp-Apim-Subscription-Key`) for AccountMapper requests. */
-  INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY: z.preprocess(
-    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
-    z
-      .string()
-      .trim()
-      .regex(/^[\x20-\x7E]+$/, { error: 'AccountMapper subscription key must contain only printable ASCII header characters' })
-      .pipe(stringToRedacted)
-      .optional(),
-  ),
+  INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY: z
+    .string()
+    .trim()
+    .regex(/^[\x20-\x7E]+$/, { error: 'AccountMapper subscription key must contain only printable ASCII header characters' })
+    .pipe(stringToRedacted)
+    .optional(),
 });
 
 /**

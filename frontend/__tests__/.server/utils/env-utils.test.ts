@@ -272,6 +272,8 @@ describe('getEnv auth provider', () => {
     vi.stubEnv('INTEROP_DOCUMENT_UPLOAD_PROVIDER', 'mock');
     vi.stubEnv('ENABLED_MOCKS', '');
     vi.stubEnv('AUTH_PROVIDER', '');
+    vi.stubEnv('AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS', undefined);
+    vi.stubEnv('AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS', undefined);
     vi.stubEnv('AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN', undefined);
     vi.stubEnv('AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR', undefined);
     vi.stubEnv('INTEROP_ACCOUNT_MAPPER_PROVIDER', undefined);
@@ -331,6 +333,8 @@ describe('getEnv auth provider', () => {
       AUTH_ISAMS_PRIVATE_KEY_ID: 'cdcp-isams-test-sig',
       AUTH_ISAMS_SCOPE: 'openid profile email account-mapper:read',
       AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
+      AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS: 10,
+      AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS: 30,
       AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN: 'https://www.canada.ca/en/employment-social-development/services/my-account/logout.html',
       AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR: 'https://www.canada.ca/fr/emploi-developpement-social/services/mon-dossier/deconnexion.html',
       INTEROP_ACCOUNT_MAPPER_PROVIDER: 'default',
@@ -375,6 +379,33 @@ describe('getEnv auth provider', () => {
     expect(getEnv()).toMatchObject({ AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 600 });
   });
 
+  it('defaults iSAMS request timeout and clock tolerance when empty and accepts custom overrides', () => {
+    stubOidcEnv();
+    vi.stubEnv('AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS', '');
+    vi.stubEnv('AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS', '');
+    expect(getEnv()).toMatchObject({ AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS: 10, AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS: 30 });
+
+    deleteSingleton('serverEnv');
+    vi.stubEnv('AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS', '25');
+    vi.stubEnv('AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS', '0');
+    expect(getEnv()).toMatchObject({ AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS: 25, AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS: 0 });
+  });
+
+  it.each([
+    ['AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS', '0'],
+    ['AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS', '-5'],
+    ['AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS', '61'],
+    ['AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS', '10.5'],
+    ['AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS', '-1'],
+    ['AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS', '121'],
+    ['AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS', '15.5'],
+  ])('rejects invalid %s=%s', (name, value) => {
+    stubOidcEnv();
+    vi.stubEnv(name, value);
+
+    expect(() => getEnv()).toThrow(name);
+  });
+
   it('preserves verbatim HTTPS intermediary SLO URIs for EN and FR post-logout redirects', () => {
     stubOidcEnv();
     const enUri = 'https://isams.example.test/flows/isams_slo?post_logout_uri=https%3A%2F%2Fcdcp.example.test%2Fen';
@@ -388,10 +419,10 @@ describe('getEnv auth provider', () => {
     expect(env.AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR).toBe(frUri);
   });
 
-  it.each(['', '   '])('falls back to the default Canada.ca MSCA logout URLs when iSAMS post-logout redirect URIs are blank (%j)', (value) => {
+  it('falls back to the default Canada.ca MSCA logout URLs when iSAMS post-logout redirect URIs are empty', () => {
     stubOidcEnv();
-    vi.stubEnv('AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN', value);
-    vi.stubEnv('AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR', value);
+    vi.stubEnv('AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN', '');
+    vi.stubEnv('AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR', '');
 
     const env = getEnv();
     assert(env.AUTH_PROVIDER === 'isams');
@@ -415,10 +446,10 @@ describe('getEnv auth provider', () => {
     expect(() => getEnv()).toThrow(name);
   });
 
-  it.each(['', '   '])('accepts the AccountMapper mock with blank base URI %j and independently of ENABLED_MOCKS', (value) => {
+  it('accepts the AccountMapper mock with empty base URI and independently of ENABLED_MOCKS', () => {
     stubOidcEnv();
     vi.stubEnv('INTEROP_ACCOUNT_MAPPER_PROVIDER', 'mock');
-    vi.stubEnv('INTEROP_ACCOUNT_MAPPER_BASE_URI', value);
+    vi.stubEnv('INTEROP_ACCOUNT_MAPPER_BASE_URI', '');
     vi.stubEnv('ENABLED_MOCKS', 'cct');
 
     expect(getEnv()).toMatchObject({ INTEROP_ACCOUNT_MAPPER_PROVIDER: 'mock', ENABLED_MOCKS: ['cct'] });
@@ -461,9 +492,9 @@ describe('getEnv auth provider', () => {
     expect(Redacted.value(env.INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY!)).toBe('apim-key');
   });
 
-  it.each(['', '   '])('treats blank AccountMapper APIM subscription key %j as omitted', (value) => {
+  it('treats empty AccountMapper APIM subscription key as omitted', () => {
     stubOidcEnv();
-    vi.stubEnv('INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY', value);
+    vi.stubEnv('INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY', '');
 
     const env = getEnv();
     assert(env.AUTH_PROVIDER === 'isams');

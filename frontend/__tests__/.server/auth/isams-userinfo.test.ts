@@ -54,12 +54,21 @@ async function encryptPayload(
   return await new CompactEncrypt(bytes).setProtectedHeader(header).encrypt(publicKey);
 }
 
-async function decrypt(jwe: string, fetchJwks = async () => await Promise.resolve(providerJwks)) {
-  return await decryptAndParseIsamsUserInfo({ jwe, encryptionKey: encryptionPrivateKey, expectedSubject: subject, expectedIssuer: issuer, expectedAudience: audience, fetchJwks });
+async function decrypt(jwe: string, fetchJwks = async () => await Promise.resolve(providerJwks), clockToleranceSeconds?: number) {
+  return await decryptAndParseIsamsUserInfo({
+    jwe,
+    encryptionKey: encryptionPrivateKey,
+    expectedSubject: subject,
+    expectedIssuer: issuer,
+    expectedAudience: audience,
+    ...(clockToleranceSeconds !== undefined && { clockToleranceSeconds }),
+    fetchJwks,
+  });
 }
 
-async function signNestedUserInfo(claims: Record<string, unknown>, signingKey = providerSigningKeys.privateKey) {
-  const innerJws = await new SignJWT(claims).setProtectedHeader({ alg: 'RS256', kid: providerJwk.kid }).setIssuer(issuer).setAudience(audience).setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(signingKey);
+async function signNestedUserInfo(claims: Record<string, unknown>, signingKey = providerSigningKeys.privateKey, expiresAt?: number) {
+  const jwt = new SignJWT(claims).setProtectedHeader({ alg: 'RS256', kid: providerJwk.kid }).setIssuer(issuer).setAudience(audience).setSubject(subject).setIssuedAt();
+  const innerJws = await (expiresAt === undefined ? jwt.setExpirationTime('5m') : jwt.setExpirationTime(expiresAt)).sign(signingKey);
   return await encryptPayload(innerJws, { cty: 'JWT' });
 }
 
@@ -139,6 +148,24 @@ describe('decryptAndParseIsamsUserInfo', () => {
     expect(claims.sub).toBe(subject);
     expect(claims.profile.givenName).toBe('Chris');
     expect(hasIloa2VerifiedClaims(claims)).toBe(true);
+  });
+
+  it('honors default and custom clockToleranceSeconds on nested JWS expiration', async () => {
+    vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T12:00:00Z') });
+    const nowSeconds = Math.floor(Temporal.Now.instant().epochMilliseconds / 1000);
+
+    const expiredBy20s = await signNestedUserInfo({ given_name: 'Chris' }, providerSigningKeys.privateKey, nowSeconds - 20);
+    await expect(decrypt(expiredBy20s)).resolves.toMatchObject({ sub: subject, profile: { givenName: 'Chris' } });
+    await expect(decrypt(expiredBy20s, undefined, 15)).rejects.toMatchObject({
+      errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_USERINFO_INVALID,
+      meta: { reason: 'ERR_JWT_EXPIRED' },
+    });
+
+    const expiredBy35s = await signNestedUserInfo({ given_name: 'Chris' }, providerSigningKeys.privateKey, nowSeconds - 35);
+    await expect(decrypt(expiredBy35s)).rejects.toMatchObject({
+      errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_USERINFO_INVALID,
+      meta: { reason: 'ERR_JWT_EXPIRED' },
+    });
   });
 
   it('rejects wrong encryption key and mismatched sub without leaking claims', async () => {

@@ -4,6 +4,8 @@ import type { JSONWebKeySet, JWEContentEncryptionAlgorithm, JWEKeyManagementAlgo
 import { compactDecrypt, createLocalJWKSet, errors as joseErrors, jwtVerify } from 'jose';
 import type { KeyObject } from 'node:crypto';
 
+import { DEFAULT_ISAMS_CLOCK_TOLERANCE_SECONDS } from '~/.server/auth/auth-provider-config-schema';
+
 /** Key wrap and content encryption algorithms allowed for iSAMS `/oauth2/userinfo` JWE responses (WP-02-M4b Table 4). */
 const ALLOWED_USERINFO_JWE_KEY_ALGORITHMS: JWEKeyManagementAlgorithm[] = ['RSA-OAEP', 'RSA-OAEP-256'];
 const ALLOWED_USERINFO_JWE_CONTENT_ALGORITHMS: JWEContentEncryptionAlgorithm[] = ['A256GCM', 'A128CBC-HS256'];
@@ -29,6 +31,8 @@ export interface DecryptIsamsUserInfoPayloadArgs {
   readonly expectedIssuer: string;
   /** Expected `aud` (`client_id`) when verifying a nested signed JWT (`cty: "JWT"`). */
   readonly expectedAudience: string;
+  /** JWT clock skew tolerance in seconds when verifying a nested signed JWT (`cty: "JWT"`). Defaults to `DEFAULT_ISAMS_CLOCK_TOLERANCE_SECONDS`. */
+  readonly clockToleranceSeconds?: number;
   /** Lazily resolves the issuer's JWKS if the JWE wraps a signed nested JWT (`cty: "JWT"`). */
   readonly fetchJwks: () => Promise<JSONWebKeySet>;
 }
@@ -38,7 +42,14 @@ export interface DecryptIsamsUserInfoPayloadArgs {
  * nested signed JWT (`cty: "JWT"`). Returns a bounded failure reason on invalid JWE/JWS/payload input; errors thrown
  * by `fetchJwks` propagate unchanged.
  */
-export async function decryptIsamsUserInfoPayload({ jwe, encryptionKey, expectedIssuer, expectedAudience, fetchJwks }: DecryptIsamsUserInfoPayloadArgs): Promise<Result.Result<RawIsamsUserInfoPayload, IsamsUserInfoDecryptFailureReason>> {
+export async function decryptIsamsUserInfoPayload({
+  jwe,
+  encryptionKey,
+  expectedIssuer,
+  expectedAudience,
+  clockToleranceSeconds = DEFAULT_ISAMS_CLOCK_TOLERANCE_SECONDS,
+  fetchJwks,
+}: DecryptIsamsUserInfoPayloadArgs): Promise<Result.Result<RawIsamsUserInfoPayload, IsamsUserInfoDecryptFailureReason>> {
   const compactJwe = jwe.trim();
 
   if (!compactJwe) {
@@ -84,6 +95,7 @@ export async function decryptIsamsUserInfoPayload({ jwe, encryptionKey, expected
   try {
     const { payload } = await jwtVerify(decodedText, createLocalJWKSet(jwks), {
       algorithms: ALLOWED_USERINFO_JWS_ALGORITHMS,
+      clockTolerance: clockToleranceSeconds,
       issuer: expectedIssuer,
       audience: expectedAudience,
     });

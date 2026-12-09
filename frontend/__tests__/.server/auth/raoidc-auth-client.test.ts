@@ -267,6 +267,8 @@ describe('RaoidcAuthClientConfig', () => {
           AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.make('encryption-private-key'),
           AUTH_ISAMS_SCOPE: 'openid profile email',
           AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
+          AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS: 10,
+          AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS: 30,
           AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN: 'https://www.canada.ca/en/employment-social-development/services/my-account/logout.html',
           AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR: 'https://www.canada.ca/fr/emploi-developpement-social/services/mon-dossier/deconnexion.html',
           INTEROP_ACCOUNT_MAPPER_PROVIDER: 'default',

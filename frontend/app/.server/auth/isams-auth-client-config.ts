@@ -16,6 +16,7 @@ type IsamsAuthClientConfig_ServerConfig = Pick<ServerConfig, 'HTTP_PROXY_URL'> &
 export class IsamsAuthClientConfig {
   readonly clientAssertionAudience: 'token-endpoint' | 'issuer';
   readonly clientId: string;
+  readonly clockToleranceSeconds: number;
   readonly discoveryCacheTtlMs: number;
   readonly encryptionPrivateKey: Redacted.Redacted<string>;
   readonly httpProxyUrl?: string;
@@ -24,6 +25,8 @@ export class IsamsAuthClientConfig {
   readonly postLogoutRedirectUriFr: string;
   readonly privateKey: Redacted.Redacted<string>;
   readonly privateKeyId: string;
+  readonly requestTimeoutMs: number;
+  readonly requestTimeoutSeconds: number;
   readonly scope: string;
 
   constructor(@inject(TYPES.ServerConfig) serverConfig: IsamsAuthClientConfig_ServerConfig) {
@@ -33,6 +36,7 @@ export class IsamsAuthClientConfig {
 
     this.clientAssertionAudience = serverConfig.AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE;
     this.clientId = serverConfig.AUTH_ISAMS_CLIENT_ID;
+    this.clockToleranceSeconds = serverConfig.AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS;
     this.discoveryCacheTtlMs = 1000 * serverConfig.AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS;
     this.encryptionPrivateKey = serverConfig.AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY;
     this.httpProxyUrl = serverConfig.HTTP_PROXY_URL;
@@ -41,6 +45,8 @@ export class IsamsAuthClientConfig {
     this.postLogoutRedirectUriFr = serverConfig.AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR;
     this.privateKey = serverConfig.AUTH_JWT_PRIVATE_KEY;
     this.privateKeyId = serverConfig.AUTH_ISAMS_PRIVATE_KEY_ID;
+    this.requestTimeoutSeconds = serverConfig.AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS;
+    this.requestTimeoutMs = 1000 * serverConfig.AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS;
     this.scope = serverConfig.AUTH_ISAMS_SCOPE;
   }
 }

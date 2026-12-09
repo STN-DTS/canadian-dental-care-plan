@@ -12,6 +12,7 @@ import {
   buildAuthorizationUrl,
   buildEndSessionUrl,
   calculatePKCECodeChallenge,
+  clockTolerance,
   customFetch,
   discovery,
   enableNonRepudiationChecks,
@@ -43,8 +44,6 @@ import { ErrorCodes } from '~/errors/error-codes';
 import type { ErrorCode } from '~/errors/error-codes';
 
 const log = createLogger('IsamsAuthClient');
-
-const REQUEST_TIMEOUT_MS = 10_000;
 
 /** Error codes the provider can return at the callback or token endpoint (RFC 6749 sections 4.1.2.1 and 5.2, OIDC Core 3.1.2.6). */
 const OAUTH_ERROR_CODES = new Set([
@@ -295,7 +294,11 @@ export class IsamsAuthClient implements AuthClient {
     let configuration: Configuration;
 
     try {
-      configuration = await discovery(issuer, clientId, undefined, clientAuthentication, { [customFetch]: this.fetch, timeout: 10, execute: [enableNonRepudiationChecks] });
+      configuration = await discovery(issuer, clientId, { [clockTolerance]: this.config.clockToleranceSeconds }, clientAuthentication, {
+        [customFetch]: this.fetch,
+        timeout: this.config.requestTimeoutSeconds,
+        execute: [enableNonRepudiationChecks],
+      });
     } catch (error) {
       throw discoveryError(libraryErrorType(error));
     }
@@ -342,6 +345,7 @@ export class IsamsAuthClient implements AuthClient {
       expectedSubject,
       expectedIssuer: metadata.issuer,
       expectedAudience: this.config.clientId,
+      clockToleranceSeconds: this.config.clockToleranceSeconds,
       fetchJwks: async () => await this.fetchJwks(metadata.jwks_uri),
     });
   }
@@ -379,7 +383,7 @@ export class IsamsAuthClient implements AuthClient {
         proxyUrl: this.config.httpProxyUrl,
         redirect: 'error',
         retryOptions: { retries: 0, retryConditions: {} },
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(this.config.requestTimeoutMs),
       });
     } catch (error) {
       throw userInfoFetchError(isTimeoutError(error) ? `${label}_request_timeout` : `${label}_request_failed`);
