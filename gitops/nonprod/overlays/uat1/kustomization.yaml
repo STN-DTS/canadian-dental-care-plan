@@ -15,7 +15,7 @@ labels:
 resources:
   - ../../base/frontend/
   - ../../base/maintenance/
-  - ../../base/redis/
+  - ../../base/redis-standalone/
   - ./external-secrets.yaml
   #
   # Note: to enable maintenance mode:
@@ -36,11 +36,6 @@ configMapGenerator:
     behavior: merge
     envs:
       - ./configs/frontend/config.conf
-  - name: redis
-    behavior: merge
-    files:
-      - ./configs/redis/replica.conf
-      - ./configs/redis/sentinel.conf
   - name: oauth-proxy
     behavior: create
     files:

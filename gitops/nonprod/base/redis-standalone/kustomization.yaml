@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: canada-dental-care-plan
+resources:
+  - ./services.yaml
+  - ./stateful-sets.yaml
+configMapGenerator:
+  - name: redis
+    files:
+      - ./configs/init.sh
+      - ./configs/primary.conf
+      - ./configs/start-redis.sh
