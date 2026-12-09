@@ -272,6 +272,8 @@ describe('getEnv auth provider', () => {
     vi.stubEnv('INTEROP_DOCUMENT_UPLOAD_PROVIDER', 'mock');
     vi.stubEnv('ENABLED_MOCKS', '');
     vi.stubEnv('AUTH_PROVIDER', '');
+    vi.stubEnv('AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN', undefined);
+    vi.stubEnv('AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR', undefined);
     vi.stubEnv('INTEROP_ACCOUNT_MAPPER_PROVIDER', undefined);
     vi.stubEnv('INTEROP_ACCOUNT_MAPPER_BASE_URI', undefined);
     vi.stubEnv('INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME', undefined);
@@ -329,6 +331,8 @@ describe('getEnv auth provider', () => {
       AUTH_ISAMS_PRIVATE_KEY_ID: 'cdcp-isams-test-sig',
       AUTH_ISAMS_SCOPE: 'openid profile email account-mapper:read',
       AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
+      AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN: 'https://www.canada.ca/en/employment-social-development/services/my-account/logout.html',
+      AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR: 'https://www.canada.ca/fr/emploi-developpement-social/services/mon-dossier/deconnexion.html',
       INTEROP_ACCOUNT_MAPPER_PROVIDER: 'default',
       INTEROP_ACCOUNT_MAPPER_BASE_URI: 'https://am-api-dev.dev-dp.dts-stn.com',
       INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME: '/api/v1/sp/userinfo',
@@ -369,6 +373,46 @@ describe('getEnv auth provider', () => {
     vi.stubEnv('AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS', '600');
 
     expect(getEnv()).toMatchObject({ AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 600 });
+  });
+
+  it('preserves verbatim HTTPS intermediary SLO URIs for EN and FR post-logout redirects', () => {
+    stubOidcEnv();
+    const enUri = 'https://isams.example.test/flows/isams_slo?post_logout_uri=https%3A%2F%2Fcdcp.example.test%2Fen';
+    const frUri = 'https://isams.example.test/flows/isams_slo?post_logout_uri=https%3A%2F%2Fcdcp.example.test%2Ffr';
+    vi.stubEnv('AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN', `  ${enUri}  `);
+    vi.stubEnv('AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR', `  ${frUri}  `);
+
+    const env = getEnv();
+    assert(env.AUTH_PROVIDER === 'isams');
+    expect(env.AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN).toBe(enUri);
+    expect(env.AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR).toBe(frUri);
+  });
+
+  it.each(['', '   '])('falls back to the default Canada.ca MSCA logout URLs when iSAMS post-logout redirect URIs are blank (%j)', (value) => {
+    stubOidcEnv();
+    vi.stubEnv('AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN', value);
+    vi.stubEnv('AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR', value);
+
+    const env = getEnv();
+    assert(env.AUTH_PROVIDER === 'isams');
+    expect(env.AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN).toBe('https://www.canada.ca/en/employment-social-development/services/my-account/logout.html');
+    expect(env.AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR).toBe('https://www.canada.ca/fr/emploi-developpement-social/services/mon-dossier/deconnexion.html');
+  });
+
+  it.each([
+    ['unparseable EN URI', 'AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN', 'not-a-url'],
+    ['non-HTTPS EN URI', 'AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN', 'http://isams.example.test/flows/isams_slo'],
+    ['credential-bearing EN URI', 'AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN', 'https://user:pass@isams.example.test/flows/isams_slo'],
+    ['fragment-bearing EN URI', 'AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN', 'https://isams.example.test/flows/isams_slo#frag'],
+    ['newline-bearing EN URI', 'AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN', 'https://isams.example.test/flows/isams_slo\n?post_logout_uri=x'],
+    ['space-bearing EN URI', 'AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN', 'https://isams.example.test/flows/isams slo'],
+    ['non-HTTPS FR URI', 'AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR', 'http://isams.example.test/flows/isams_slo'],
+    ['fragment-bearing FR URI', 'AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR', 'https://isams.example.test/flows/isams_slo#'],
+  ])('rejects an invalid iSAMS post-logout redirect URI (%s)', (_label, name, value) => {
+    stubOidcEnv();
+    vi.stubEnv(name, value);
+
+    expect(() => getEnv()).toThrow(name);
   });
 
   it.each(['', '   '])('accepts the AccountMapper mock with blank base URI %j and independently of ENABLED_MOCKS', (value) => {

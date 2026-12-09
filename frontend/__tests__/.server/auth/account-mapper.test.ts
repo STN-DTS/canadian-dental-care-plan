@@ -9,7 +9,7 @@ import type { AccountMapperRepository } from '~/.server/auth/account-mapper-repo
 import { AccountMapperRepositoryDefaultConfig } from '~/.server/auth/account-mapper-repository-default-config';
 import type { AccountMapperRepositoryDefaultConfigServerConfig } from '~/.server/auth/account-mapper-repository-default-config';
 import { DefaultAccountMapperService } from '~/.server/auth/account-mapper-service';
-import { DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME, DEFAULT_ISAMS_SCOPE } from '~/.server/auth/auth-provider-config-schema';
+import { DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME, DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_EN, DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_FR, DEFAULT_ISAMS_SCOPE } from '~/.server/auth/auth-provider-config-schema';
 import { DefaultAccountMapperDtoMapper } from '~/.server/domain/mappers';
 import { AccountMapperHealthCheck } from '~/.server/health';
 import type { HttpClient } from '~/.server/http';
@@ -46,6 +46,8 @@ function createServerConfig(overrides: Partial<OidcAccountMapperConfig> = {}): O
     AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.make('synthetic-encryption-key'),
     AUTH_ISAMS_SCOPE: DEFAULT_ISAMS_SCOPE,
     AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
+    AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN: DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_EN,
+    AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR: DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_FR,
     INTEROP_ACCOUNT_MAPPER_PROVIDER: 'default',
     INTEROP_ACCOUNT_MAPPER_BASE_URI: baseUri,
     INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME: DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME,

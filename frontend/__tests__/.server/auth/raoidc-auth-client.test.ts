@@ -135,16 +135,23 @@ describe('RaoidcAuthClient', () => {
   });
 
   describe('generateSignoutRequest', () => {
-    it('should generate a signout request', () => {
+    it('should generate a signout request', async () => {
       const sessionId = 'mock_session_id';
       const locale: AppLocale = 'en';
       const expectedSignoutUrl = 'mock_signout_url';
 
       vi.mocked(expandTemplate).mockReturnValue(expectedSignoutUrl);
 
-      const signoutUrl = service.generateSignoutRequest({ sessionId, locale });
+      const signoutUrl = await service.generateSignoutRequest({ provider: 'raoidc', sessionId, locale });
 
+      expect(expandTemplate).toHaveBeenCalledWith(mockServerConfig.AUTH_LOGOUT_REDIRECT_URL, { clientId: mockServerConfig.AUTH_RAOIDC_CLIENT_ID, sharedSessionId: sessionId, uiLocales: locale });
       expect(signoutUrl).toBe(expectedSignoutUrl);
+    });
+
+    it('rejects sign-out args for another provider', async () => {
+      await expect(service.generateSignoutRequest({ provider: 'isams', locale: 'en' })).rejects.toMatchObject({
+        errorCode: ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID,
+      });
     });
   });
 
@@ -260,6 +267,8 @@ describe('RaoidcAuthClientConfig', () => {
           AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.make('encryption-private-key'),
           AUTH_ISAMS_SCOPE: 'openid profile email',
           AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
+          AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN: 'https://www.canada.ca/en/employment-social-development/services/my-account/logout.html',
+          AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR: 'https://www.canada.ca/fr/emploi-developpement-social/services/mon-dossier/deconnexion.html',
           INTEROP_ACCOUNT_MAPPER_PROVIDER: 'default',
           INTEROP_ACCOUNT_MAPPER_BASE_URI: 'https://am-api-dev.dev-dp.dts-stn.com',
           INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME: '/api/v1/sp/userinfo',

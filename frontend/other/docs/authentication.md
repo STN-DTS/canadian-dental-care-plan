@@ -46,8 +46,8 @@ between providers.
 `AUTH_PROVIDER=isams` completes an iSAMS authorization code exchange, decrypts
 the encrypted `/oauth2/userinfo` JWE response, resolves the user's SIN and
 `applicationGuid` from AccountMapper, stores the authenticated session
-server-side, and redirects back to the validated `returnto` URL. Token refresh,
-RP-initiated logout, and back-channel logout remain follow-up work.
+server-side, supports RP-initiated logout, and redirects back to the validated
+`returnto` URL. Token refresh and back-channel logout remain follow-up work.
 
 - `/auth/login` discovers the issuer's endpoints, stores a fresh state,
   nonce and PKCE verifier in the server-side session, and redirects with an S256
@@ -99,24 +99,37 @@ RP-initiated logout, and back-channel logout remain follow-up work.
   `applicationGuid` in server-side session storage, emits
   `auth.session-created`, and redirects to `returnUrl`.
   Protected routes validate iSAMS sessions via `IsamsSessionValidator`.
+- On `/auth/logout{?locale=(en|fr)}`, CDCP audits `auth.session-destroyed` and
+  destroys the local Express session (and its session-scoped storage) **first**,
+  before building the provider sign-out URL. For `isams`, it discovers the
+  HTTPS `end_session_endpoint`, sends `client_id`, `id_token_hint` (from the
+  stored `idTokenRaw` when present), and the locale-matched intermediary SLO
+  URI (`AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN` or
+  `AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR`, passed verbatim so query
+  serialization encodes it once without double-encoding its embedded landing
+  URI). If discovery fails or `end_session_endpoint` is missing/invalid, the
+  local session remains destroyed, a warning with a bounded `error.type` is
+  logged, and the user is redirected to `AUTH_RASCL_LOGOUT_URL`.
 - Failures propagate as `AppError`s to the standard React Router error handler.
   Logs record a bounded reason, never tokens, codes, verifiers, keys, claims or
   provider text.
 
-| Setting                                    | Description                                                                                            |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `AUTH_ISAMS_ISSUER_URL`                    | HTTPS issuer identifier; endpoints come from its discovery document.                                   |
-| `AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS`   | Lifetime of cached discovery configuration, from 0 to 600 seconds. Default: 0 (uncached).              |
-| `AUTH_ISAMS_CLIENT_ID`                     | Client ID from the iSAMS registration.                                                                 |
-| `AUTH_JWT_PRIVATE_KEY`                     | RSA (2048-bit or larger) signing key (`-sig`) registered for `private_key_jwt`; from secrets.          |
-| `AUTH_ISAMS_PRIVATE_KEY_ID`                | `kid` of the registered signing key (`-sig`).                                                          |
-| `AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY`        | Separate RSA (2048-bit or larger) encryption key (`-enc`) for `/oauth2/userinfo` JWE decryption.       |
-| `AUTH_ISAMS_SCOPE`                         | Space-delimited OAuth scopes including `openid` (default: `openid profile email account-mapper:read`). |
-| `AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE`     | `token-endpoint` (default) or `issuer`; confirm against the registration.                              |
-| `INTEROP_ACCOUNT_MAPPER_PROVIDER`          | AccountMapper repository: `default` (calls AccountMapper) or `mock` (synthetic identity).              |
-| `INTEROP_ACCOUNT_MAPPER_BASE_URI`          | HTTPS base URI for AccountMapper (required when `INTEROP_ACCOUNT_MAPPER_PROVIDER=default`).            |
-| `INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME` | Pathname appended to `INTEROP_ACCOUNT_MAPPER_BASE_URI` (default: `/api/v1/sp/userinfo`).               |
-| `INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY`  | Optional APIM subscription key (`Ocp-Apim-Subscription-Key`) sent when configured.                     |
+| Setting                                    | Description                                                                                                                                              |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AUTH_ISAMS_ISSUER_URL`                    | HTTPS issuer identifier; endpoints come from its discovery document.                                                                                     |
+| `AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS`   | Lifetime of cached discovery configuration, from 0 to 600 seconds. Default: 0 (uncached).                                                                |
+| `AUTH_ISAMS_CLIENT_ID`                     | Client ID from the iSAMS registration.                                                                                                                   |
+| `AUTH_JWT_PRIVATE_KEY`                     | RSA (2048-bit or larger) signing key (`-sig`) registered for `private_key_jwt`; from secrets.                                                            |
+| `AUTH_ISAMS_PRIVATE_KEY_ID`                | `kid` of the registered signing key (`-sig`).                                                                                                            |
+| `AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY`        | Separate RSA (2048-bit or larger) encryption key (`-enc`) for `/oauth2/userinfo` JWE decryption.                                                         |
+| `AUTH_ISAMS_SCOPE`                         | Space-delimited OAuth scopes including `openid` (default: `openid profile email account-mapper:read`).                                                   |
+| `AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE`     | `token-endpoint` (default) or `issuer`; confirm against the registration.                                                                                |
+| `AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN`   | HTTPS `post_logout_redirect_uri` for English RP-initiated logout (default: Canada.ca MSCA EN logout page; override with intermediary SLO URI if needed). |
+| `AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR`   | HTTPS `post_logout_redirect_uri` for French RP-initiated logout (default: Canada.ca MSCA FR logout page; override with intermediary SLO URI if needed).  |
+| `INTEROP_ACCOUNT_MAPPER_PROVIDER`          | AccountMapper repository: `default` (calls AccountMapper) or `mock` (synthetic identity).                                                                |
+| `INTEROP_ACCOUNT_MAPPER_BASE_URI`          | HTTPS base URI for AccountMapper (required when `INTEROP_ACCOUNT_MAPPER_PROVIDER=default`).                                                              |
+| `INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME` | Pathname appended to `INTEROP_ACCOUNT_MAPPER_BASE_URI` (default: `/api/v1/sp/userinfo`).                                                                 |
+| `INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY`  | Optional APIM subscription key (`Ocp-Apim-Subscription-Key`) sent when configured.                                                                       |
 
 ## Authentication routes
 

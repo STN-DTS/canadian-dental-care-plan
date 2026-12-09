@@ -10,6 +10,7 @@ import {
   ResponseBodyError,
   authorizationCodeGrant,
   buildAuthorizationUrl,
+  buildEndSessionUrl,
   calculatePKCECodeChallenge,
   customFetch,
   discovery,
@@ -21,7 +22,7 @@ import {
 } from 'openid-client';
 import type { Configuration, CustomFetch } from 'openid-client';
 
-import type { AuthClient, HandleCallbackArgs, IsamsAuthenticatedCallbackResult, SigninRequest } from '~/.server/auth/auth-client';
+import type { AuthClient, GenerateSignoutRequestArgs, HandleCallbackArgs, IsamsAuthenticatedCallbackResult, SigninRequest } from '~/.server/auth/auth-client';
 import { isValidIsamsRedirectUri } from '~/.server/auth/auth-provider-config-utils';
 import type { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
 import { decryptAndParseIsamsUserInfo } from '~/.server/auth/isams-userinfo';
@@ -74,9 +75,9 @@ type DiscoveredConfiguration = { configuration: Configuration; userinfoEndpoint:
 
 /**
  * iSAMS OIDC authentication client: authorization code flow with PKCE (S256), `private_key_jwt` (RS256) client
- * authentication (`-sig`), and encrypted `/oauth2/userinfo` JWE decryption (`-enc`).
+ * authentication (`-sig`), encrypted `/oauth2/userinfo` JWE decryption (`-enc`), and RP-initiated logout.
  *
- * Sessions, token refresh, and logout are follow-up work (8845).
+ * Token refresh and back-channel logout are follow-up work (8845).
  */
 @injectable()
 export class IsamsAuthClient implements AuthClient {
@@ -123,10 +124,48 @@ export class IsamsAuthClient implements AuthClient {
   }
 
   /**
-   * RP-initiated logout is follow-up work (8845).
+   * Builds an RP-initiated logout URL against the discovered `end_session_endpoint`,
+   * sending `id_token_hint` (when available) and the locale-specific intermediary SLO URI
+   * (`post_logout_redirect_uri`, encoded once by query serialization).
    */
-  generateSignoutRequest(): string {
-    throwAppError('RP-initiated logout is not implemented for AUTH_PROVIDER=isams.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_NOT_IMPLEMENTED);
+  @Traced()
+  async generateSignoutRequest(args: GenerateSignoutRequestArgs): Promise<string> {
+    if (args.provider !== 'isams') {
+      throw connectivityError('iSAMS auth client requires provider=isams for sign-out.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID, HttpStatusCodes.INTERNAL_SERVER_ERROR, 'provider_mismatch');
+    }
+
+    log.debug('Generating iSAMS RP-initiated sign-out request');
+    const { configuration } = await this.getConfiguration();
+    const metadata = configuration.serverMetadata();
+
+    if (!metadata.end_session_endpoint) {
+      await this.discoveryCache.clear();
+      throw discoveryError('end_session_endpoint_missing');
+    }
+
+    if (!isHttpsEndpoint(metadata.end_session_endpoint)) {
+      await this.discoveryCache.clear();
+      throw discoveryError('end_session_endpoint_invalid');
+    }
+
+    const parameters: Record<string, string> = {
+      post_logout_redirect_uri: args.locale === 'fr' ? this.config.postLogoutRedirectUriFr : this.config.postLogoutRedirectUriEn,
+    };
+
+    if (args.idTokenRaw) {
+      parameters.id_token_hint = args.idTokenRaw;
+    }
+
+    let endSessionUrl: URL;
+
+    try {
+      endSessionUrl = buildEndSessionUrl(configuration, parameters);
+    } catch (error) {
+      await this.discoveryCache.clear();
+      throw discoveryError(libraryErrorType(error));
+    }
+
+    return endSessionUrl.href;
   }
 
   @Traced()
@@ -385,8 +424,8 @@ async function importSigningKey(privateKey: Redacted.Redacted<string>): Promise<
   return await globalThis.crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
 }
 
-function isHttpsEndpoint(value: string): boolean {
-  if (!URL.canParse(value)) {
+function isHttpsEndpoint(value: unknown): value is string {
+  if (typeof value !== 'string' || value.includes('#') || !URL.canParse(value)) {
     return false;
   }
 

@@ -59,10 +59,14 @@ export class RaoidcAuthClient implements AuthClient {
   }
 
   @Traced()
-  generateSignoutRequest({ sessionId, locale }: GenerateSignoutRequestArgs): string {
+  async generateSignoutRequest(args: GenerateSignoutRequestArgs): Promise<string> {
+    if (args.provider !== 'raoidc') {
+      throwAppError('RAOIDC auth client requires provider=raoidc for sign-out.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID);
+    }
+
     this.log.debug('Generating OIDC signout request');
     const { clientId, logoutRedirectUrl } = this.config;
-    return expandTemplate(logoutRedirectUrl, { clientId, sharedSessionId: sessionId, uiLocales: locale });
+    return await Promise.resolve(expandTemplate(logoutRedirectUrl, { clientId, sharedSessionId: args.sessionId, uiLocales: args.locale }));
   }
 
   @Traced()

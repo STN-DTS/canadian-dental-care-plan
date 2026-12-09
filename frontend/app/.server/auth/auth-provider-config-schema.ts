@@ -10,6 +10,12 @@ export { ISAMS_CALLBACK_PATHNAME } from '~/.server/auth/auth-provider-config-uti
 /** Default OIDC scopes for iSAMS UserInfo and AccountMapper retrieval. */
 export const DEFAULT_ISAMS_SCOPE = 'openid profile email account-mapper:read';
 
+/** Default English post-logout redirect URI (override with the environment's iSAMS intermediary SLO URI when provided). */
+export const DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_EN = 'https://www.canada.ca/en/employment-social-development/services/my-account/logout.html';
+
+/** Default French post-logout redirect URI (override with the environment's iSAMS intermediary SLO URI when provided). */
+export const DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_FR = 'https://www.canada.ca/fr/emploi-developpement-social/services/mon-dossier/deconnexion.html';
+
 /** Default pathname for the AccountMapper Service Provider userinfo endpoint. */
 export const DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME = '/api/v1/sp/userinfo';
 
@@ -20,6 +26,15 @@ function isHttpsBaseUri(value: string): boolean {
 
   const url = new URL(value);
   return url.protocol === 'https:' && url.username === '' && url.password === '' && url.search === '' && url.hash === '';
+}
+
+function isHttpsPostLogoutRedirectUri(value: string): boolean {
+  if (!/^[\x21-\x7E]+$/.test(value) || value.includes('#') || !URL.canParse(value)) {
+    return false;
+  }
+
+  const url = new URL(value);
+  return url.protocol === 'https:' && url.username === '' && url.password === '' && url.hash === '';
 }
 
 /** The RAOIDC (ECAS) sign-in service. The default when `AUTH_PROVIDER` is omitted. */
@@ -71,6 +86,18 @@ const isamsAuthProviderConfigSchema = z.object({
 
   /** Client assertion `aud`: the discovered token endpoint, or the issuer identifier. Confirm against the registration. */
   AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: z.enum(['token-endpoint', 'issuer']).default('token-endpoint'),
+
+  /** Post-logout redirect URI (`post_logout_redirect_uri`) for English RP-initiated logout; override with the platform-supplied intermediary SLO URI when needed. */
+  AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN: z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+    z.string().trim().refine(isHttpsPostLogoutRedirectUri, { error: 'iSAMS English post-logout redirect URI must be an HTTPS URL without credentials or fragment' }).default(DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_EN),
+  ),
+
+  /** Post-logout redirect URI (`post_logout_redirect_uri`) for French RP-initiated logout; override with the platform-supplied intermediary SLO URI when needed. */
+  AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR: z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+    z.string().trim().refine(isHttpsPostLogoutRedirectUri, { error: 'iSAMS French post-logout redirect URI must be an HTTPS URL without credentials or fragment' }).default(DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_FR),
+  ),
 
   /** AccountMapper repository implementation: `default` calls AccountMapper; `mock` returns a synthetic identity. */
   INTEROP_ACCOUNT_MAPPER_PROVIDER: z.enum(['default', 'mock']).default('default'),

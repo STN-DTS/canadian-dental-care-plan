@@ -18,10 +18,10 @@ export interface AuthClient {
   /**
    * Generates a sign-out request.
    *
-   * @param args - Parameters for the sign-out request.
+   * @param args - Provider-specific parameters for the sign-out request, discriminated by `provider`.
    * @returns A URL to redirect the user to for signing out.
    */
-  generateSignoutRequest(args: GenerateSignoutRequestArgs): string;
+  generateSignoutRequest(args: GenerateSignoutRequestArgs): Promise<string>;
 
   /**
    * Handles the provider callback.
@@ -33,14 +33,33 @@ export interface AuthClient {
 }
 
 /**
- * Parameters for generating a sign-out request.
+ * Parameters for generating a RAOIDC sign-out request.
  */
-export interface GenerateSignoutRequestArgs {
-  /** The provider session ID to end. */
-  sessionId: string;
+export interface RaoidcGenerateSignoutRequestArgs {
+  /** Identifies the target authentication provider. */
+  readonly provider: 'raoidc';
+  /** The provider session ID to end (`shared_session_id`). */
+  readonly sessionId: string;
   /** The locale for the sign-out pages. */
-  locale: AppLocale;
+  readonly locale: AppLocale;
 }
+
+/**
+ * Parameters for generating an iSAMS RP-initiated sign-out request.
+ */
+export interface IsamsGenerateSignoutRequestArgs {
+  /** Identifies the target authentication provider. */
+  readonly provider: 'isams';
+  /** The raw signed ID token JWT (`id_token_hint`), when stored in the session. */
+  readonly idTokenRaw?: string;
+  /** The locale for selecting the post-logout intermediary SLO URI. */
+  readonly locale: AppLocale;
+}
+
+/**
+ * Parameters for generating a sign-out request, discriminated by `provider`.
+ */
+export type GenerateSignoutRequestArgs = RaoidcGenerateSignoutRequestArgs | IsamsGenerateSignoutRequestArgs;
 
 /**
  * Parameters for handling the provider callback.

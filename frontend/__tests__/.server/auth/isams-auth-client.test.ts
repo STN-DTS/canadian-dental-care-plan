@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import type { HandleCallbackArgs, SigninRequest } from '~/.server/auth/auth-client';
-import { DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME, DEFAULT_ISAMS_SCOPE } from '~/.server/auth/auth-provider-config-schema';
+import { DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME, DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_EN, DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_FR, DEFAULT_ISAMS_SCOPE } from '~/.server/auth/auth-provider-config-schema';
 import { IsamsAuthClient } from '~/.server/auth/isams-auth-client';
 import { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
 import type { ServerConfig } from '~/.server/configs';
@@ -36,8 +36,11 @@ const keyId = 'cdcp-isams-test-sig';
 const redirectUri = 'https://cdcp.example.test/auth/callback';
 const proxyUrl = 'http://proxy.example.test:3128';
 const authorizationEndpoint = `${issuer}/authorize`;
+const endSessionEndpoint = `${issuer}/rplogout`;
 const tokenEndpoint = `${issuer}/token`;
 const userinfoEndpoint = `${issuer}/userinfo`;
+const postLogoutRedirectUriEn = 'https://isams.example.test/flows/isams_slo?post_logout_uri=https%3A%2F%2Fcdcp.example.test%2Fen';
+const postLogoutRedirectUriFr = 'https://isams.example.test/flows/isams_slo?post_logout_uri=https%3A%2F%2Fcdcp.example.test%2Ffr';
 const accountMapperBaseUri = 'https://am-api-dev.dev-dp.dts-stn.com';
 const jwksUri = `${issuer}/jwks`;
 const authCode = 'synthetic-authorization-code';
@@ -61,6 +64,8 @@ type OidcServerConfig = Pick<ServerConfig, 'HTTP_PROXY_URL'> & {
   AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.Redacted<string>;
   AUTH_ISAMS_SCOPE: string;
   AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint' | 'issuer';
+  AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN: string;
+  AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR: string;
 };
 
 function createServerConfig(overrides: Partial<OidcServerConfig> = {}) {
@@ -75,6 +80,8 @@ function createServerConfig(overrides: Partial<OidcServerConfig> = {}) {
     AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.make(clientEncryptionKeys.privateKey),
     AUTH_ISAMS_SCOPE: DEFAULT_ISAMS_SCOPE,
     AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint' as const,
+    AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN: DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_EN,
+    AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR: DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_FR,
     INTEROP_ACCOUNT_MAPPER_PROVIDER: 'default' as const,
     INTEROP_ACCOUNT_MAPPER_BASE_URI: accountMapperBaseUri,
     INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME: DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME,
@@ -125,6 +132,7 @@ class FakeProvider {
     Response.json({
       issuer,
       authorization_endpoint: authorizationEndpoint,
+      end_session_endpoint: endSessionEndpoint,
       token_endpoint: tokenEndpoint,
       userinfo_endpoint: userinfoEndpoint,
       jwks_uri: jwksUri,
@@ -270,10 +278,6 @@ describe('IsamsAuthClient', () => {
       expect(httpClient.instrumentedFetch).toHaveBeenCalledWith('http.client.oidc-connectivity.gets', expect.anything(), expect.objectContaining({ proxyUrl, redirect: 'error', retryOptions: { retries: 0, retryConditions: {} } }));
     });
 
-    it('does not provide RP-initiated logout', () => {
-      expect(() => createService().generateSignoutRequest()).toThrow(expect.objectContaining({ errorCode: ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_NOT_IMPLEMENTED }));
-    });
-
     it('fails when discovery is unavailable', async () => {
       provider.discovery = () => new Response('unavailable', { status: 503 });
 
@@ -342,6 +346,93 @@ describe('IsamsAuthClient', () => {
       provider.discovery = () => Response.json({ ...metadata, issuer: 'https://other.example.test/oauth2' });
 
       await expect(createService().generateSigninRequest(redirectUri)).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED });
+    });
+  });
+
+  describe('generateSignoutRequest', () => {
+    it.each([
+      ['en' as const, postLogoutRedirectUriEn],
+      ['fr' as const, postLogoutRedirectUriFr],
+    ])('builds the RP-initiated logout URL for %s with id_token_hint and a single-encoded intermediary SLO URI', async (locale, expectedPostLogoutUri) => {
+      const idTokenRaw = 'synthetic-id-token-jwt-canary';
+      const service = createService({
+        AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN: postLogoutRedirectUriEn,
+        AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR: postLogoutRedirectUriFr,
+      });
+
+      const signoutHref = await service.generateSignoutRequest({ provider: 'isams', idTokenRaw, locale });
+      const signoutUrl = new URL(signoutHref);
+
+      expect(`${signoutUrl.origin}${signoutUrl.pathname}`).toBe(endSessionEndpoint);
+      expect(signoutUrl.searchParams.get('client_id')).toBe(clientId);
+      expect(signoutUrl.searchParams.get('id_token_hint')).toBe(idTokenRaw);
+      // Decoding the query parameter once must yield the verbatim platform intermediary SLO URI (with its embedded post_logout_uri still encoded once).
+      expect(signoutUrl.searchParams.get('post_logout_redirect_uri')).toBe(expectedPostLogoutUri);
+      expect(signoutHref).toContain(`post_logout_redirect_uri=${encodeURIComponent(expectedPostLogoutUri)}`);
+      expect(JSON.stringify(Object.values(logger).map((fn) => fn.mock.calls))).not.toContain(idTokenRaw);
+    });
+
+    it('rejects sign-out args for another provider without contacting iSAMS', async () => {
+      await expect(createService().generateSignoutRequest({ provider: 'raoidc', sessionId: 'raoidc-sid', locale: 'en' })).rejects.toMatchObject({
+        errorCode: ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID,
+        meta: { reason: 'provider_mismatch' },
+      });
+
+      expect(httpClient.instrumentedFetch).not.toHaveBeenCalled();
+    });
+
+    it('omits id_token_hint when idTokenRaw is not provided', async () => {
+      const service = createService({ AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN: postLogoutRedirectUriEn });
+
+      const signoutUrl = new URL(await service.generateSignoutRequest({ provider: 'isams', locale: 'en' }));
+
+      expect(signoutUrl.searchParams.get('client_id')).toBe(clientId);
+      expect(signoutUrl.searchParams.has('id_token_hint')).toBe(false);
+      expect(signoutUrl.searchParams.get('post_logout_redirect_uri')).toBe(postLogoutRedirectUriEn);
+    });
+
+    it('uses the configured default EN and FR post-logout redirect URIs when no overrides are set', async () => {
+      const service = createService();
+
+      const enUrl = new URL(await service.generateSignoutRequest({ provider: 'isams', idTokenRaw: 'synthetic-id-token-jwt', locale: 'en' }));
+      const frUrl = new URL(await service.generateSignoutRequest({ provider: 'isams', idTokenRaw: 'synthetic-id-token-jwt', locale: 'fr' }));
+
+      expect(enUrl.searchParams.get('post_logout_redirect_uri')).toBe(DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_EN);
+      expect(frUrl.searchParams.get('post_logout_redirect_uri')).toBe(DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_FR);
+    });
+
+    it.each([
+      ['is missing', undefined, 'end_session_endpoint_missing'],
+      ['is not HTTPS', 'http://isams.example.test/oauth2/rplogout', 'end_session_endpoint_invalid'],
+      ['contains credentials', 'https://user:pass@isams.example.test/oauth2/rplogout', 'end_session_endpoint_invalid'],
+      ['contains a fragment', 'https://isams.example.test/oauth2/rplogout#frag', 'end_session_endpoint_invalid'],
+      ['contains a trailing empty fragment', 'https://isams.example.test/oauth2/rplogout#', 'end_session_endpoint_invalid'],
+    ])('fails as a discovery error and clears cache when end_session_endpoint %s', async (_label, endpoint, reason) => {
+      const originalDiscovery = provider.discovery;
+      const metadata = (await originalDiscovery().json()) as Record<string, unknown>;
+      const service = createService({ AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 10 });
+      provider.discovery = () => Response.json({ ...metadata, end_session_endpoint: endpoint });
+
+      await expect(service.generateSignoutRequest({ provider: 'isams', idTokenRaw: 'synthetic-id-token-jwt-canary', locale: 'en' })).rejects.toMatchObject({
+        errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED,
+        httpStatusCode: 502,
+        meta: { reason },
+      });
+
+      expect(JSON.stringify(Object.values(logger).map((fn) => fn.mock.calls))).not.toContain('synthetic-id-token-jwt-canary');
+
+      provider.discovery = originalDiscovery;
+      await expect(service.generateSignoutRequest({ provider: 'isams', locale: 'en' })).resolves.toContain(endSessionEndpoint);
+    });
+
+    it('fails as a discovery error when discovery is unavailable without leaking idTokenRaw', async () => {
+      provider.discovery = () => new Response('unavailable', { status: 503 });
+      const idTokenRaw = 'synthetic-id-token-jwt-canary';
+
+      const error = await rejectionOf(createService().generateSignoutRequest({ provider: 'isams', idTokenRaw, locale: 'en' }));
+
+      expect(error).toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED, httpStatusCode: 502, meta: { reason: expect.stringMatching(/^OAUTH_/) } });
+      expect(`${inspect(error, { depth: 5 })} ${JSON.stringify(Object.values(logger).map((fn) => fn.mock.calls))}`).not.toContain(idTokenRaw);
     });
   });
 
