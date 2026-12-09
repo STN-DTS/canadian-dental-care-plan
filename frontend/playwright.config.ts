@@ -5,6 +5,12 @@ const isCI = Boolean(process.env.CI);
 const defaultPort = process.env.PORT ?? '3000';
 const errorCorrelationPort = '3100';
 const sessionStoragePort = '3101';
+const intakeApplicationPort = '3102';
+const renewalApplicationPort = '3103';
+
+// hCaptcha has no offline mock and its widget never resolves without the external script, so application
+// journeys that submit run without it.
+const applicationFeatures = 'view-letters,status,show-prototype-banner,doc-upload';
 
 // Playwright's localhost readiness check can hang on IPv4 in WSL, so probe IPv6 loopback instead.
 const webServerHost = process.env.WSL_DISTRO_NAME ? '[::1]' : 'localhost';
@@ -66,7 +72,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: ['**/error-correlation.spec.ts', '**/session-storage.spec.ts'],
+      testIgnore: ['**/error-correlation.spec.ts', '**/session-storage.spec.ts', '**/application/**'],
       use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${defaultPort}/` },
     },
     {
@@ -80,6 +86,18 @@ export default defineConfig({
       testMatch: '**/session-storage.spec.ts',
       outputDir: './test-results/session-storage',
       use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${sessionStoragePort}/` },
+    },
+    {
+      name: 'application-intake',
+      testMatch: '**/application/intake/**/*.spec.ts',
+      outputDir: './test-results/application-intake',
+      use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${intakeApplicationPort}/`, actionTimeout: 10 * 1000 },
+    },
+    {
+      name: 'application-renewal',
+      testMatch: '**/application/renewal/**/*.spec.ts',
+      outputDir: './test-results/application-renewal',
+      use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${renewalApplicationPort}/`, actionTimeout: 10 * 1000 },
     },
   ],
   webServer: [
@@ -117,6 +135,38 @@ export default defineConfig({
         ENABLED_FEATURES: 'view-letters,status,show-prototype-banner,doc-upload',
         SESSION_EXPIRES_SECONDS: '15',
         SESSION_STORAGE_TTL_OFFSET_SECONDS: '0',
+        AUDIT_LOG_ENABLED: 'false',
+        OTEL_SDK_DISABLED: 'true',
+      }),
+    },
+    {
+      name: 'application-intake',
+      command: 'pnpm run start',
+      url: `http://${webServerHost}:${intakeApplicationPort}/`,
+      reuseExistingServer: false,
+      stdout: 'ignore',
+      stderr: 'pipe',
+      env: createServerEnv(intakeApplicationPort, {
+        ENABLED_FEATURES: applicationFeatures,
+        // A past renewal period makes every new application an intake.
+        RENEWAL_PERIOD_START_DATE: '2000-01-01T00:00:00.000Z',
+        RENEWAL_PERIOD_END_DATE: '2000-01-01T23:59:59.999Z',
+        AUDIT_LOG_ENABLED: 'false',
+        OTEL_SDK_DISABLED: 'true',
+      }),
+    },
+    {
+      name: 'application-renewal',
+      command: 'pnpm run start',
+      url: `http://${webServerHost}:${renewalApplicationPort}/`,
+      reuseExistingServer: false,
+      stdout: 'ignore',
+      stderr: 'pipe',
+      env: createServerEnv(renewalApplicationPort, {
+        ENABLED_FEATURES: applicationFeatures,
+        // An open-ended renewal period makes every new application a renewal.
+        RENEWAL_PERIOD_START_DATE: '2000-01-01T00:00:00.000Z',
+        RENEWAL_PERIOD_END_DATE: '2099-12-31T23:59:59.999Z',
         AUDIT_LOG_ENABLED: 'false',
         OTEL_SDK_DISABLED: 'true',
       }),
