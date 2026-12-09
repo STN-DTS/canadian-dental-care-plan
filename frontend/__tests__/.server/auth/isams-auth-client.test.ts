@@ -234,7 +234,7 @@ describe('IsamsAuthClient', () => {
   }
 
   describe('generateSigninRequest', () => {
-    it('uses the discovered authorization endpoint with S256 PKCE, state, nonce and the exact redirect URI', async () => {
+    it('uses the discovered authorization endpoint with S256 PKCE, state, nonce, userinfo-only claims, and the exact redirect URI', async () => {
       const { authUrl, codeVerifier, nonce, state } = await createService().generateSigninRequest(redirectUri);
 
       expect(`${authUrl.origin}${authUrl.pathname}`).toBe(authorizationEndpoint);
@@ -247,13 +247,24 @@ describe('IsamsAuthClient', () => {
         code_challenge_method: 'S256',
         state,
         nonce,
+        claims: JSON.stringify({ userinfo: { given_name: null, family_name: null, locale: null, email: null } }),
       });
+      expect(JSON.parse(authUrl.searchParams.get('claims') ?? '{}')).not.toHaveProperty('id_token');
     });
 
-    it('sends the configured OIDC scopes on the authorization request', async () => {
+    it('sends the configured OIDC scopes and includes verified_claims under userinfo in the claims parameter', async () => {
       const { authUrl } = await createService({ AUTH_ISAMS_SCOPE: 'openid profile email verified_claims' }).generateSigninRequest(redirectUri);
 
       expect(authUrl.searchParams.get('scope')).toBe('openid profile email verified_claims');
+      expect(JSON.parse(authUrl.searchParams.get('claims') ?? '{}')).toEqual({
+        userinfo: { given_name: null, family_name: null, locale: null, email: null, verified_claims: null },
+      });
+    });
+
+    it('omits the claims parameter when only openid and non-attribute scopes are configured', async () => {
+      const { authUrl } = await createService({ AUTH_ISAMS_SCOPE: 'openid account-mapper:read' }).generateSigninRequest(redirectUri);
+
+      expect(authUrl.searchParams.has('claims')).toBe(false);
     });
 
     it('rejects a redirect URI other than the registered one without contacting the provider', async () => {

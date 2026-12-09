@@ -103,6 +103,7 @@ export class IsamsAuthClient implements AuthClient {
     const nonce = randomNonce();
     const codeVerifier = randomPKCECodeVerifier();
     const codeChallenge = await calculatePKCECodeChallenge(codeVerifier);
+    const claims = buildUserInfoClaimsParameter(this.config.scope);
     let authUrl: URL;
 
     try {
@@ -113,6 +114,7 @@ export class IsamsAuthClient implements AuthClient {
         code_challenge_method: 'S256',
         state,
         nonce,
+        ...(claims ? { claims } : {}),
       });
     } catch (error) {
       // A missing or non-HTTPS authorization_endpoint in the discovered metadata.
@@ -422,6 +424,31 @@ export class IsamsAuthClient implements AuthClient {
 async function importSigningKey(privateKey: Redacted.Redacted<string>): Promise<CryptoKey> {
   const der = parsePrivateKey(Redacted.value(privateKey)).export({ format: 'der', type: 'pkcs8' });
   return await globalThis.crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+}
+
+/**
+ * Builds the OIDC `claims` JSON parameter requesting user attributes exclusively under the `userinfo` member
+ * so sensitive user claims remain in the encrypted UserInfo response and out of the ID token (WP-02-M4b Section 8.0.5).
+ */
+function buildUserInfoClaimsParameter(scope: string): string | undefined {
+  const scopes = new Set(scope.split(' '));
+  const userinfo: Record<string, null> = {};
+
+  if (scopes.has('profile')) {
+    userinfo.given_name = null;
+    userinfo.family_name = null;
+    userinfo.locale = null;
+  }
+
+  if (scopes.has('email')) {
+    userinfo.email = null;
+  }
+
+  if (scopes.has('verified_claims')) {
+    userinfo.verified_claims = null;
+  }
+
+  return Object.keys(userinfo).length > 0 ? JSON.stringify({ userinfo }) : undefined;
 }
 
 function isHttpsEndpoint(value: unknown): value is string {

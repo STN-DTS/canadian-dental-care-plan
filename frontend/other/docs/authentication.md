@@ -51,8 +51,10 @@ server-side, supports RP-initiated logout, and redirects back to the validated
 
 - `/auth/login` discovers the issuer's endpoints, stores a fresh state,
   nonce and PKCE verifier in the server-side session, and redirects with an S256
-  challenge, the configured scopes (`AUTH_ISAMS_SCOPE`), and a callback URI
-  derived from the request origin (`<origin>/auth/callback`).
+  challenge, the configured scopes (`AUTH_ISAMS_SCOPE`), a `claims` JSON
+  parameter requesting user attributes exclusively under `userinfo` (never
+  `id_token`), and a callback URI derived from the request origin
+  (`<origin>/auth/callback`).
 - Discovery runs live on login and callback by default. To reuse discovery
   between requests in the same process, set a positive
   `AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS`. The cache holds the provider
