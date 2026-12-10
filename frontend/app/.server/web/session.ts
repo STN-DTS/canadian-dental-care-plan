@@ -26,11 +26,17 @@ type SessionTypeMap = {
   accessToken: string;
   accessTokenExpiresAt: number;
   applicationGuid: string;
+  /** Immutable epoch timestamp in milliseconds (`min(login + maxLifetime, initial id_token exp)`) after which the iSAMS session must end. */
+  authCeilingAt: number;
   authCodeVerifier: string;
+  /** Epoch timestamp in milliseconds of the last validated activity on an iSAMS session. */
+  authLastActivityAt: number;
   /** The `max_age` in seconds sent on an authentication sign-in attempt; removed at the callback. */
   authMaxAge: number;
   /** The nonce for an authentication sign-in attempt; removed at the callback. */
   authNonce: string;
+  /** Server-only one-shot flag instructing `/auth/login` to omit `max_age` after a failed refresh (`invalid_grant`). */
+  authOmitMaxAge: boolean;
   authReturnUrl: string;
   /** Epoch timestamp in milliseconds when the back-channel logout reverse-index TTL was last refreshed. */
   authSessionIndexTouchedAt: number;

@@ -6,6 +6,7 @@ import { Option, Redacted } from 'effect';
 
 import { AUDIT_EVENT_AUTH_SESSION_CREATED } from '~/.server/audit/audit-event-ids';
 import type { AuthUserInfo } from '~/.server/auth/auth-contracts';
+import { DEFAULT_ISAMS_SESSION_MAX_LIFETIME_SECONDS } from '~/.server/auth/auth-provider-config-schema';
 import { ISAMS_CALLBACK_PATHNAME, RAOIDC_CALLBACK_PATHNAME, buildCallbackUri } from '~/.server/auth/auth-provider-config-utils';
 import { TYPES } from '~/.server/constants';
 import { getAppContext } from '~/.server/context/app-context';
@@ -26,7 +27,8 @@ const defaultReturnUrl = '/';
  */
 export async function loader({ url }: Route.LoaderArgs) {
   const { appContainer, session } = getAppContext();
-  const { AUTH_PROVIDER } = appContainer.get(TYPES.ServerConfig);
+  const serverConfig = appContainer.get(TYPES.ServerConfig);
+  const { AUTH_PROVIDER } = serverConfig;
   const expectedPath = AUTH_PROVIDER === 'isams' ? ISAMS_CALLBACK_PATHNAME : RAOIDC_CALLBACK_PATHNAME;
 
   if (url.pathname !== expectedPath) {
@@ -179,7 +181,14 @@ export async function loader({ url }: Route.LoaderArgs) {
       session.set('refreshToken', callbackResult.refreshToken);
     }
 
-    session.set('authSessionIndexTouchedAt', Temporal.Now.instant().epochMilliseconds);
+    const loginTimeMs = Temporal.Now.instant().epochMilliseconds;
+    const maxLifetimeSeconds = serverConfig.AUTH_PROVIDER === 'isams' ? serverConfig.AUTH_ISAMS_SESSION_MAX_LIFETIME_SECONDS : DEFAULT_ISAMS_SESSION_MAX_LIFETIME_SECONDS;
+    const maxCeilingAt = loginTimeMs + maxLifetimeSeconds * 1000;
+    const ceilingAt = callbackResult.idTokenExpiresAt !== undefined ? Math.min(maxCeilingAt, callbackResult.idTokenExpiresAt) : maxCeilingAt;
+
+    session.set('authLastActivityAt', loginTimeMs);
+    session.set('authCeilingAt', ceilingAt);
+    session.set('authSessionIndexTouchedAt', loginTimeMs);
 
     // Persist the rotated session before indexing it so a concurrent back-channel logout
     // cannot miss an unsaved session and have Express resurrect it on response end.

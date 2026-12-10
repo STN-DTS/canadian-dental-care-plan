@@ -19,6 +19,9 @@ export const DEFAULT_ISAMS_REQUEST_TIMEOUT_SECONDS = 10;
 /** Default JWT clock skew tolerance in seconds for iSAMS ID token and nested UserInfo JWT verification (WP-02-M4b Section 10.0.1). */
 export const DEFAULT_ISAMS_CLOCK_TOLERANCE_SECONDS = 30;
 
+/** Default absolute server-side session ceiling in seconds for iSAMS sessions (WP-02-M4b Section 9.2: 12 hours, further capped by initial ID token `exp`). */
+export const DEFAULT_ISAMS_SESSION_MAX_LIFETIME_SECONDS = 43_200;
+
 /** Default English post-logout redirect URI (override with the environment's iSAMS intermediary SLO URI when provided). */
 export const DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_EN = 'https://www.canada.ca/en/employment-social-development/services/my-account/logout.html';
 
@@ -104,6 +107,9 @@ const isamsAuthProviderConfigSchema = z.object({
 
   /** JWT clock skew tolerance in seconds for ID token and nested UserInfo JWT verification (0-120; WP-02-M4b recommends 15-30). */
   AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS: z.coerce.number().int().nonnegative().max(120).default(DEFAULT_ISAMS_CLOCK_TOLERANCE_SECONDS),
+
+  /** Maximum absolute lifetime in seconds for an iSAMS server-side session before forced re-authentication (60-86400, default 43200 = 12h). */
+  AUTH_ISAMS_SESSION_MAX_LIFETIME_SECONDS: z.coerce.number().int().min(60).max(86_400).default(DEFAULT_ISAMS_SESSION_MAX_LIFETIME_SECONDS),
 
   /** Post-logout redirect URI (`post_logout_redirect_uri`) for English RP-initiated logout; override with the platform-supplied intermediary SLO URI when needed. */
   AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN: z.string().trim().refine(isHttpsPostLogoutRedirectUri, { error: 'iSAMS English post-logout redirect URI must be an HTTPS URL without credentials or fragment' }).default(DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_EN),

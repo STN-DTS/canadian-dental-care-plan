@@ -16,10 +16,10 @@ function createSession(values: Record<string, unknown>) {
   return session;
 }
 
-function createValidator(provider: 'isams' | 'raoidc' = 'isams') {
+function createValidator(provider: 'isams' | 'raoidc' = 'isams', sessionExpiresSeconds = 1200) {
   const authSessionIndex = mock<AuthSessionIndex>();
   authSessionIndex.touchSession.mockResolvedValue(undefined);
-  const validator = new IsamsSessionValidator({ AUTH_PROVIDER: provider }, authSessionIndex);
+  const validator = new IsamsSessionValidator({ AUTH_PROVIDER: provider, SESSION_EXPIRES_SECONDS: sessionExpiresSeconds }, authSessionIndex);
   return { authSessionIndex, validator };
 }
 
@@ -49,6 +49,44 @@ describe('IsamsSessionValidator', () => {
 
     await expect(validator.validateAuthSession({ session })).resolves.toEqual({ isValid: true });
     expect(authSessionIndex.touchSession).not.toHaveBeenCalled();
+    expect(session.set).toHaveBeenCalledWith('authLastActivityAt', now);
+  });
+
+  it('rejects a session when idle timeout, idTokenExpiresAt, or authCeilingAt is exceeded', async () => {
+    const now = Temporal.Instant.from('2026-07-01T01:00:00Z').epochMilliseconds;
+    vi.useFakeTimers({ now });
+    const { validator } = createValidator('isams', 1200);
+
+    // Tier 1: idle timeout exceeded (> 1200s since lastActivityAt).
+    const idleSession = createSession({
+      idToken,
+      userInfoToken,
+      accessToken: 'synthetic-access-token',
+      authLastActivityAt: now - 1201 * 1000,
+    });
+    await expect(validator.validateAuthSession({ session: idleSession })).resolves.toMatchObject({ isValid: false });
+
+    // Tier 2: stored idTokenExpiresAt expired.
+    const expiredIdTokenSession = createSession({
+      idToken,
+      userInfoToken,
+      accessToken: 'synthetic-access-token',
+      authLastActivityAt: now - 60 * 1000,
+      idTokenExpiresAt: now,
+    });
+    await expect(validator.validateAuthSession({ session: expiredIdTokenSession })).resolves.toMatchObject({ isValid: false });
+
+    // Tier 3: immutable authCeilingAt reached even when activity and tokens are fresh.
+    const ceilingReachedSession = createSession({
+      idToken,
+      userInfoToken,
+      accessToken: 'synthetic-access-token',
+      accessTokenExpiresAt: now + 600 * 1000,
+      idTokenExpiresAt: now + 600 * 1000,
+      authLastActivityAt: now - 10 * 1000,
+      authCeilingAt: now,
+    });
+    await expect(validator.validateAuthSession({ session: ceilingReachedSession })).resolves.toMatchObject({ isValid: false });
   });
 
   it('refreshes the back-channel logout index TTL when more than 15 minutes elapsed since last touch', async () => {

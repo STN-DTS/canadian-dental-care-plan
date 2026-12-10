@@ -4,8 +4,8 @@ import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating'
 import { Option } from 'effect';
 import { inject, injectable } from 'inversify';
 
-import type { AuthProviderConfig } from '~/.server/auth/auth-provider-config-schema';
 import type { AuthSessionIndex } from '~/.server/auth/auth-session-index';
+import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
@@ -14,17 +14,20 @@ import type { AuthSessionValidator, ValidateAuthSessionParams, ValidateAuthSessi
 
 const SESSION_INDEX_TOUCH_INTERVAL_MS = 15 * 60 * 1000;
 
+type IsamsSessionValidator_ServerConfig = Pick<ServerConfig, 'AUTH_PROVIDER' | 'SESSION_EXPIRES_SECONDS'>;
+
 /**
- * Validates authenticated iSAMS application sessions stored in server-side session storage.
+ * Validates authenticated iSAMS application sessions using the 3-tier lifecycle model
+ * (idle activity timeout, stored token expiry, and immutable absolute ceiling).
  * Only bound when `AUTH_PROVIDER=isams`.
  */
 @injectable()
 export class IsamsSessionValidator implements AuthSessionValidator {
   private readonly log: Logger;
-  private readonly serverConfig: Pick<AuthProviderConfig, 'AUTH_PROVIDER'>;
+  private readonly serverConfig: IsamsSessionValidator_ServerConfig;
   private readonly authSessionIndex: AuthSessionIndex;
 
-  constructor(@inject(TYPES.ServerConfig) serverConfig: Pick<AuthProviderConfig, 'AUTH_PROVIDER'>, @inject(TYPES.AuthSessionIndex) authSessionIndex: AuthSessionIndex) {
+  constructor(@inject(TYPES.ServerConfig) serverConfig: IsamsSessionValidator_ServerConfig, @inject(TYPES.AuthSessionIndex) authSessionIndex: AuthSessionIndex) {
     this.log = createLogger('IsamsSessionValidator');
     this.serverConfig = serverConfig;
     this.authSessionIndex = authSessionIndex;
@@ -77,10 +80,36 @@ export class IsamsSessionValidator implements AuthSessionValidator {
 
     const nowMs = Temporal.Now.instant().epochMilliseconds;
 
+    // Tier 1: idle activity timeout (`SESSION_EXPIRES_SECONDS`).
+    const lastActivityAtOption = session.find('authLastActivityAt');
+
+    if (Option.isSome(lastActivityAtOption) && nowMs - lastActivityAtOption.value > this.serverConfig.SESSION_EXPIRES_SECONDS * 1000) {
+      this.log.debug('iSAMS session idle timeout exceeded', { [ATTR_SESSION_ID]: session.id });
+      return { isValid: false, errorMessage: `iSAMS session validation failed; session [${session.id}] exceeded idle timeout` };
+    }
+
+    // Tier 2: stored token expiration (`id_token` exp and `access_token` exp).
+    const idTokenExpiresAtOption = session.find('idTokenExpiresAt');
+
+    if (Option.isSome(idTokenExpiresAtOption) && nowMs >= idTokenExpiresAtOption.value) {
+      this.log.debug('iSAMS ID token has expired', { [ATTR_SESSION_ID]: session.id });
+      return { isValid: false, errorMessage: `iSAMS session validation failed; session [${session.id}] ID token has expired` };
+    }
+
     if (Option.isSome(accessTokenExpiresAtOption) && nowMs >= accessTokenExpiresAtOption.value) {
       this.log.debug('iSAMS access token has expired', { [ATTR_SESSION_ID]: session.id });
       return { isValid: false, errorMessage: `iSAMS session validation failed; session [${session.id}] access token has expired` };
     }
+
+    // Tier 3: immutable absolute session ceiling (`min(login + maxLifetime, initial id_token exp)`).
+    const ceilingAtOption = session.find('authCeilingAt');
+
+    if (Option.isSome(ceilingAtOption) && nowMs >= ceilingAtOption.value) {
+      this.log.debug('iSAMS session absolute ceiling reached', { [ATTR_SESSION_ID]: session.id });
+      return { isValid: false, errorMessage: `iSAMS session validation failed; session [${session.id}] reached absolute lifetime ceiling` };
+    }
+
+    session.set('authLastActivityAt', nowMs);
 
     const lastTouchedAt = Option.getOrElse(session.find('authSessionIndexTouchedAt'), () => 0);
 

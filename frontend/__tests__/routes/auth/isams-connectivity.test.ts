@@ -49,7 +49,7 @@ const isamsCallbackResult: IsamsAuthenticatedCallbackResult = {
 };
 
 function createArgs(provider: 'raoidc' | 'isams', path: string, search = '') {
-  const serverConfig = { AUTH_PROVIDER: provider } as unknown as ServerConfig;
+  const serverConfig = { AUTH_PROVIDER: provider, AUTH_ISAMS_SESSION_MAX_LIFETIME_SECONDS: 43_200 } as unknown as ServerConfig;
   const auditService = mock<AuditService>();
   const authClient = mock<AuthClient>();
   const authSessionIndex = mock<AuthSessionIndex>();
@@ -165,6 +165,18 @@ describe('auth loader', () => {
       expect(session.set).toHaveBeenCalledWith('authState', signinValues.state);
     });
 
+    it('consumes authOmitMaxAge once and forwards omitMaxAge: true to generateSigninRequest', async () => {
+      const { args, authClient, session } = createArgs('isams', 'login', '?returnto=/en/protected');
+      session.find.mockImplementation(((key: string) => (key === 'authOmitMaxAge' ? Option.some(true) : Option.none())) as Session['find']);
+      session.has.mockImplementation(((key: string) => key === 'authOmitMaxAge') as Session['has']);
+      authClient.generateSigninRequest.mockResolvedValue({ authUrl, ...signinValues });
+
+      await runLoginLoader(args);
+
+      expect(session.unset).toHaveBeenCalledWith('authOmitMaxAge');
+      expect(authClient.generateSigninRequest).toHaveBeenCalledExactlyOnceWith(redirectUri, { omitMaxAge: true });
+    });
+
     it('rejects an unsafe returnto URL with 400 without calling the provider', async () => {
       const { args, authClient, session } = createArgs('isams', 'login', '?returnto=//evil.example.test');
 
@@ -229,6 +241,8 @@ describe('auth loader', () => {
       expect(session.set).toHaveBeenCalledWith('idTokenRaw', isamsCallbackResult.idTokenRaw);
       expect(session.set).toHaveBeenCalledWith('idTokenExpiresAt', isamsCallbackResult.idTokenExpiresAt);
       expect(session.set).toHaveBeenCalledWith('authTime', isamsCallbackResult.authTime);
+      expect(session.set).toHaveBeenCalledWith('authLastActivityAt', expect.any(Number));
+      expect(session.set).toHaveBeenCalledWith('authCeilingAt', expect.any(Number));
       expect(session.set).toHaveBeenCalledWith('userInfoToken', { sub: 'synthetic-sub', sin: '900000001', locale: 'en-CA', birthdate: '1996-12-19' });
       expect(session.set).toHaveBeenCalledWith('accessToken', 'synthetic-access-token');
       expect(session.set).toHaveBeenCalledWith('accessTokenExpiresAt', isamsCallbackResult.accessTokenExpiresAt);

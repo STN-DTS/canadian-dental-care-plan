@@ -1,6 +1,7 @@
 import { redirectDocument } from 'react-router';
 
 import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions';
+import { Option } from 'effect';
 
 import { buildCallbackUri } from '~/.server/auth/auth-provider-config-utils';
 import { TYPES } from '~/.server/constants';
@@ -37,7 +38,15 @@ export async function loader({ url }: Route.LoaderArgs) {
 
   const authClient = appContainer.get(TYPES.AuthClient);
   const redirectUri = buildCallbackUri(url.origin, AUTH_PROVIDER);
-  const { authUrl, codeVerifier, maxAge, nonce, state } = await authClient.generateSigninRequest(redirectUri);
+  const omitMaxAge = AUTH_PROVIDER === 'isams' && Option.getOrElse(session.find('authOmitMaxAge'), () => false);
+
+  if (session.has('authOmitMaxAge')) {
+    session.unset('authOmitMaxAge');
+  }
+
+  const { authUrl, codeVerifier, maxAge, nonce, state } = omitMaxAge //
+    ? await authClient.generateSigninRequest(redirectUri, { omitMaxAge: true })
+    : await authClient.generateSigninRequest(redirectUri);
 
   log.debug('Storing pending sign-in values in session for callback validation');
   session.set('authCodeVerifier', codeVerifier);
