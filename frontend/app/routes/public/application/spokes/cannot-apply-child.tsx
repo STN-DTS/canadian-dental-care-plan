@@ -4,14 +4,16 @@ import { invariant } from '@dts-stn/invariant';
 import { useTranslation } from 'react-i18next';
 
 import { getAgeCategoryFromDateString } from '~/.server/routes/helpers/base-application-route-helpers';
-import { clearPublicApplicationState, getSingleChildState } from '~/.server/routes/helpers/public-application-route-helpers';
-import { getFixedT } from '~/.server/utils/locale-utils';
+import { clearPublicApplicationState, getPublicApplicationState, getSingleChildState } from '~/.server/routes/helpers/public-application-route-helpers';
+import { getCoveragePeriodFromTaxYear } from '~/.server/utils/coverage-utils';
+import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { AppPageTitle } from '~/components/app-page-title';
 import { ButtonLink } from '~/components/buttons';
 import { CsrfTokenInput } from '~/components/csrf-token-input';
 import { LoadingButton } from '~/components/loading-button';
 import { useFetcherSubmissionState } from '~/hooks';
 import { pageIds } from '~/page-ids';
+import { toLocaleDateString } from '~/utils/date-utils';
 import { mergeMeta } from '~/utils/meta-utils';
 import type { RouteHandleData } from '~/utils/route-utils';
 import { getTitleMetaTags } from '~/utils/seo-utils';
@@ -25,7 +27,9 @@ export const handle = {
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
 export async function loader({ params, url }: Route.LoaderArgs) {
+  const state = await getPublicApplicationState({ params });
   const childState = await getSingleChildState({ params });
+  const locale = getLocale(url);
   const t = await getFixedT(url, ['applicationSpokes', 'gcweb']);
 
   const meta = {
@@ -40,7 +44,10 @@ export async function loader({ params, url }: Route.LoaderArgs) {
   // - Otherwise, show content indicating they are not eligible to apply because they are an adult.
   const isChildrenOrYouth = ageCategory === 'children' || ageCategory === 'youth';
 
-  return { isChildrenOrYouth, meta };
+  const coveragePeriod = getCoveragePeriodFromTaxYear(state.applicationYear.taxYear);
+  const cutoffDate = toLocaleDateString(coveragePeriod.startDate, locale, { ordinal: true });
+
+  return { isChildrenOrYouth, cutoffDate, meta };
 }
 
 export async function action({ params, url }: Route.ActionArgs) {
@@ -52,7 +59,7 @@ export async function action({ params, url }: Route.ActionArgs) {
 }
 
 export default function ApplyForYourself({ loaderData, params }: Route.ComponentProps) {
-  const { isChildrenOrYouth } = loaderData;
+  const { isChildrenOrYouth, cutoffDate } = loaderData;
   const { t } = useTranslation('applicationSpokes');
 
   const fetcher = useFetcher<typeof action>();
@@ -65,7 +72,7 @@ export default function ApplyForYourself({ loaderData, params }: Route.Component
         <div className="mb-6 space-y-4">
           <p>
             {isChildrenOrYouth //
-              ? t(($) => $.children.cannotApplyChild.ineligibleToApply.cutoffApplication)
+              ? t(($) => $.children.cannotApplyChild.ineligibleToApply.cutoffApplication, { cutoffDate })
               : t(($) => $.children.cannotApplyChild.ineligibleToApply.adultApplication)}
           </p>
           <p>{t(($) => $.children.cannotApplyChild.eligibilityInfo)}</p>

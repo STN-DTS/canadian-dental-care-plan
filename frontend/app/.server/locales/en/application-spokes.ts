@@ -217,8 +217,14 @@ const ns = {
   },
   personalInformation: {
     pageTitle: "Personal information",
-    formInstructionsSin: "Enter your name exactly as shown on your Social Insurance Number (SIN) record or Canadian Dental Care Plan (CDCP) letters.",
-    formInstructionsInfo: "We'll use the information you provide to confirm your identity. Any information that does not match the information on your SIN or CDCP record may cause a delay in the processing of your application.",
+    formInstructionsSin: {
+      intake: "Enter your name exactly as shown on your Social Insurance Number (SIN) record or Canadian Dental Care Plan (CDCP) letters.",
+      renewal: "Enter your name exactly as shown on your Social Insurance Number (SIN) record or Canadian Dental Care Plan (CDCP) letters. We'll use the information you provide to confirm your identity.",
+    },
+    formInstructionsInfo: {
+      intake: "We'll use the information you provide to confirm your identity. Any information that does not match the information on your SIN or CDCP record may cause a delay in the processing of your application.",
+      renewal: "If any information on your SIN or CDCP record has changed, <contactServiceCanada>contact Service Canada</contactServiceCanada> to update it. Entering incorrect information may cause a delay in the processing of your application.",
+    },
     memberId: "Member ID",
     sin: "Social Insurance Number (SIN)",
     lastName: "Last name",
@@ -420,7 +426,9 @@ const ns = {
     childNumber: "Child {{childNumber}}",
     information: {
       pageTitle: "{{childName}}: information",
-      formInstructionsSin: "Provide the child's legal name as indicated on their Social Insurance Number (SIN) record, or other government documentation.",
+      formInstructionsSin: "Provide the child's legal name as shown on their Social Insurance Number (SIN) record, or other government documentation.",
+      formInstructionsInfo:
+        "If any information on your child's SIN or CDCP record has changed, <contactServiceCanada>contact Service Canada</contactServiceCanada> to update it. Entering incorrect information may cause a delay in the processing of your application.",
       singleLegalName: "If the child has one legal name",
       nameInstructions: "If the child uses one legal name, please enter that name in BOTH the first name and last name fields.",
       lastName: "Last name",
@@ -467,7 +475,7 @@ const ns = {
           heading: "We couldn't find your child's Canadian Dental Care Plan (CDCP) account with the information you entered",
           detail: "Check that the child's information is correct and try again. If the problem continues, call us at 1\u2011833\u2011537\u20114342 to update your information.",
           detailAdultMustApply: "If the child is 18, they must submit their own application.",
-          applyDate: "Note: only current CDCP members can renew benefits now. If your child is not enrolled, you can apply for the upcoming benefit year starting June 2, 2026.",
+          applyDate: "<strong>Note:</strong> Only current CDCP members can renew benefits now. If your child is not enrolled, you can apply for the upcoming benefit year starting <startDate />.",
         },
       },
     },
@@ -483,7 +491,7 @@ const ns = {
       pageTitle: "Your child must apply",
       ineligibleToApply: {
         adultApplication: "Your child is 18 years or older. Your child must submit their own application to the Canadian Dental Care Plan.",
-        cutoffApplication: "Your child will turn 18 by July 1, 2026. Once they turn 18, they must submit their own application.",
+        cutoffApplication: "Your child will turn 18 by {{cutoffDate}}. Once they turn 18, they must submit their own application.",
       },
       eligibilityInfo:
         "If your child is a dependant adult and you are their legal delegate or Power of Attorney, you must speak to a Service Canada representative to apply on their behalf. You can contact Service Canada by calling 1\u2011833\u2011537\u20114342.",

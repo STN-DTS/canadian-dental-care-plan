@@ -7,19 +7,23 @@ import { invariant } from '@dts-stn/invariant';
 import { Trans, useTranslation } from 'react-i18next';
 import * as z from 'zod';
 
+import { TYPES } from '~/.server/constants';
+import { appContext } from '~/.server/context/app-context';
 import { isChildOrYouth, isSinReserved } from '~/.server/routes/helpers/base-application-route-helpers';
 import { getPublicApplicantSin, getPublicApplicationState, getPublicChildrenSins, getPublicPartnerSin, getSingleChildState, savePublicApplicationState, validateApplicationFlow } from '~/.server/routes/helpers/public-application-route-helpers';
 import type { PublicApplicationChildInformationState, PublicApplicationChildSinState } from '~/.server/routes/helpers/public-application-route-helpers';
-import { getFixedT } from '~/.server/utils/locale-utils';
+import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { transformFlattenedError } from '~/.server/utils/zod-utils';
 import { AppPageTitle } from '~/components/app-page-title';
 import { ButtonLink } from '~/components/buttons';
 import { Collapsible } from '~/components/collapsible';
 import { CsrfTokenInput } from '~/components/csrf-token-input';
 import { DatePickerField } from '~/components/date-picker-field';
+import { DateTimeDisplay } from '~/components/date-time-display';
 import { useErrorAlert } from '~/components/error-alert';
 import { ErrorSummary } from '~/components/error-summary';
 import { ErrorSummaryProvider } from '~/components/error-summary-provider';
+import { InlineLink } from '~/components/inline-link';
 import { InputPatternField } from '~/components/input-pattern-field';
 import type { InputRadiosProps } from '~/components/input-radios';
 import { InputRadios } from '~/components/input-radios';
@@ -28,7 +32,7 @@ import { LoadingButton } from '~/components/loading-button';
 import { useFetcherSubmissionState } from '~/hooks';
 import { pageIds } from '~/page-ids';
 import { isValidClientNumberRenewal, renewalCodeInputPatternFormat } from '~/utils/application-code-utils';
-import { extractDateParts, getAgeFromDate, isPastDate, isValidDateString } from '~/utils/date-utils';
+import { extractDateParts, getAgeFromDate, isPastDate, isValidDateString, parseDateTimeString, toLocaleDateString, toLocaleString } from '~/utils/date-utils';
 import { mergeMeta } from '~/utils/meta-utils';
 import type { RouteHandleData } from '~/utils/route-utils';
 import { getPathById } from '~/utils/route-utils';
@@ -285,7 +289,19 @@ export async function action({ context, params, request, url }: Route.ActionArgs
         );
       })
     ) {
-      return { status: 'not-eligible' } as const;
+      const { appContainer } = context.get(appContext);
+      const locale = getLocale(url);
+      const { RENEWAL_PERIOD_END_DATE, TIME_ZONE } = appContainer.get(TYPES.ServerConfig);
+      const renewalPeriodEndDate = parseDateTimeString(RENEWAL_PERIOD_END_DATE);
+      // Move one hour past the renewal period end, then normalize the timestamp to the start of that hour.
+      const intakeStartDate = renewalPeriodEndDate.toZonedDateTimeISO('UTC').add({ hours: 1 }).round({ smallestUnit: 'hour', roundingMode: 'floor' }).toInstant();
+
+      return {
+        status: 'not-eligible',
+        intakeStartIsoTimestamp: intakeStartDate.toString(),
+        intakeStartDisplay: toLocaleDateString(intakeStartDate, locale, { timeZone: TIME_ZONE }),
+        intakeStartTooltip: toLocaleString(intakeStartDate, locale, { timeZone: TIME_ZONE }),
+      } as const;
     }
   }
 
@@ -321,10 +337,11 @@ export default function ApplyFlowChildInformation({ loaderData, params }: Route.
   const fetcher = useFetcher<typeof action>();
   const { isSubmitting } = useFetcherSubmissionState(fetcher);
 
-  const fetcherStatus = typeof fetcher.data === 'object' && 'status' in fetcher.data ? fetcher.data.status : undefined;
+  const fetcherDataWithStatus = typeof fetcher.data === 'object' && 'status' in fetcher.data ? fetcher.data : undefined;
   const errors = typeof fetcher.data === 'object' && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
 
-  const { ErrorAlert } = useErrorAlert(fetcherStatus === 'not-eligible');
+  const { ErrorAlert } = useErrorAlert(fetcherDataWithStatus?.status === 'not-eligible');
+  const contactServiceCanada = <InlineLink to={t(($) => $.termsConditions.links.serviceCanada)} className="external-link" newTabIndicator target="_blank" />;
 
   const [hasSocialInsuranceNumberValue, setHasSocialInsuranceNumberValue] = useState(defaultState?.hasSocialInsuranceNumber ?? true);
 
@@ -368,10 +385,30 @@ export default function ApplyFlowChildInformation({ loaderData, params }: Route.
         <ErrorAlert>
           <h2 className="mb-2 font-bold">{t(($) => $.children.information.errorMessage.alert.heading)}</h2>
           <p className="mb-2">{t(($) => $.children.information.errorMessage.alert.detail)}</p>
-          <p className="mb-2">{t(($) => $.children.information.errorMessage.alert.detailAdultMustApply)}</p>
-          <p className="mb-2">{t(($) => $.children.information.errorMessage.alert.applyDate)}</p>
+          <p className="mb-2 font-bold">{t(($) => $.children.information.errorMessage.alert.detailAdultMustApply)}</p>
+          {fetcherDataWithStatus?.intakeStartIsoTimestamp !== undefined && (
+            <p className="mb-2">
+              <Trans
+                ns="applicationSpokes"
+                i18nKey={($) => $.children.information.errorMessage.alert.applyDate}
+                components={{
+                  strong: <strong />,
+                  startDate: (
+                    <DateTimeDisplay isoTimestamp={fetcherDataWithStatus.intakeStartIsoTimestamp} tooltipText={fetcherDataWithStatus.intakeStartTooltip}>
+                      {fetcherDataWithStatus.intakeStartDisplay}
+                    </DateTimeDisplay>
+                  ),
+                }}
+              />
+            </p>
+          )}
         </ErrorAlert>
         <p className="mb-4">{t(($) => $.children.information.formInstructionsSin)}</p>
+        {isRenewalContext && (
+          <p className="mb-4">
+            <Trans ns="applicationSpokes" i18nKey={($) => $.children.information.formInstructionsInfo} components={{ contactServiceCanada }} />
+          </p>
+        )}
         <p className="mb-4 italic">{t(($) => $.requiredLabel, { ns: 'application' })}</p>
         <ErrorSummary />
         <fetcher.Form method="post" noValidate>
