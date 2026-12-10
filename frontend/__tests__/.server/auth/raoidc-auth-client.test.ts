@@ -45,6 +45,7 @@ describe('RaoidcAuthClient', () => {
     AUTH_RAOIDC_CLIENT_ID: 'mock_client_id',
     AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS: 10,
     AUTH_JWT_PRIVATE_KEY: Redacted.make('mock_private_key'),
+    AUTH_JWT_PUBLIC_KEY: 'mock_public_key',
     AUTH_LOGOUT_REDIRECT_URL: 'https://example.com/auth/logout',
     HTTP_PROXY_URL: 'https://example.com/proxy',
   };
@@ -152,6 +153,22 @@ describe('RaoidcAuthClient', () => {
       await expect(service.generateSignoutRequest({ provider: 'isams', locale: 'en' })).rejects.toMatchObject({
         errorCode: ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID,
       });
+    });
+  });
+
+  describe('getJwks', () => {
+    it('returns the legacy single-key RAOIDC public JWK', async () => {
+      const mockPublicKey = mock<CryptoKey>();
+      const exportedJwk: JsonWebKey = { kty: 'RSA', n: 'mock-modulus', e: 'AQAB' };
+      vi.mocked(generateCryptoKey).mockResolvedValueOnce(mockPublicKey);
+      vi.mocked(subtle.exportKey).mockResolvedValueOnce(exportedJwk);
+      vi.mocked(generateJwkId).mockReturnValueOnce('mock-kid');
+
+      const jwks = await service.getJwks();
+
+      expect(generateCryptoKey).toHaveBeenCalledWith(mockServerConfig.AUTH_JWT_PUBLIC_KEY, 'encrypt');
+      expect(subtle.exportKey).toHaveBeenCalledWith('jwk', mockPublicKey);
+      expect(jwks).toEqual({ keys: [{ ...exportedJwk, kid: 'mock-kid' }] });
     });
   });
 
@@ -263,6 +280,7 @@ describe('RaoidcAuthClientConfig', () => {
           AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 0,
           AUTH_ISAMS_CLIENT_ID: 'client',
           AUTH_JWT_PRIVATE_KEY: Redacted.make('private-key'),
+          AUTH_JWT_PUBLIC_KEY: 'public-key',
           AUTH_ISAMS_PRIVATE_KEY_ID: 'kid',
           AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.make('encryption-private-key'),
           AUTH_ISAMS_SCOPE: 'openid profile email',

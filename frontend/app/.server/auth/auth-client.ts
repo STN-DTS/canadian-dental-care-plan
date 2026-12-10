@@ -25,12 +25,31 @@ export interface AuthClient {
   generateSignoutRequest(args: GenerateSignoutRequestArgs): Promise<string>;
 
   /**
+   * Returns the public JSON Web Key Set (`/.well-known/jwks.json`) for this authentication provider.
+   */
+  getJwks(): Promise<PublicJwks>;
+
+  /**
    * Handles the provider callback.
    *
    * @param args - Parameters for handling the callback.
    * @returns The authenticated callback result, discriminated by `provider`.
    */
   handleCallback(args: HandleCallbackArgs): Promise<HandleCallbackResult>;
+}
+
+/**
+ * Public JsonWebKey published on `/.well-known/jwks.json`, always including a `kid`.
+ */
+export interface PublicJwk extends JsonWebKey {
+  kid: string;
+}
+
+/**
+ * RFC 7517 JSON Web Key Set containing the application's public keys.
+ */
+export interface PublicJwks {
+  readonly keys: readonly PublicJwk[];
 }
 
 /**

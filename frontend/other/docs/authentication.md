@@ -154,6 +154,7 @@ authentication process:
 - `/auth/callback`: handles the OAuth 2.0 / OIDC callback when `AUTH_PROVIDER=isams`
 - `/auth/callback/raoidc`: handles the OAuth 2.0 / OIDC callback when `AUTH_PROVIDER=raoidc`
 - `/auth/logout{?locale=(en|fr)}`: destroys the application session (and its session-scoped storage) and initiates provider logout
+- `/.well-known/jwks.json`: publishes the application's public JWKS (`Cache-Control: public, max-age=3600`). For `isams`, it derives strictly public RSA coordinates from `AUTH_JWT_PRIVATE_KEY` (`use: "sig"`, `alg: "RS256"`, `kid: AUTH_ISAMS_PRIVATE_KEY_ID`) and `AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY` (`use: "enc"`, `alg: "RSA-OAEP-256"`, RFC 7638 SHA-256 thumbprint `kid`); for `raoidc`, it publishes `AUTH_JWT_PUBLIC_KEY` with its legacy key ID.
 
 ## Login Process
 

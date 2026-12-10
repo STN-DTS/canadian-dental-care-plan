@@ -1,7 +1,9 @@
 import { ATTR_ERROR_TYPE, ERROR_TYPE_VALUE_OTHER } from '@opentelemetry/semantic-conventions';
 import { Redacted } from 'effect';
 import { inject, injectable } from 'inversify';
+import { calculateJwkThumbprint } from 'jose';
 import type { JSONWebKeySet } from 'jose';
+import { createPublicKey } from 'node:crypto';
 import type { KeyObject } from 'node:crypto';
 import {
   AuthorizationResponseError,
@@ -23,7 +25,7 @@ import {
 } from 'openid-client';
 import type { Configuration, CustomFetch } from 'openid-client';
 
-import type { AuthClient, GenerateSigninRequestOptions, GenerateSignoutRequestArgs, HandleCallbackArgs, IsamsAuthenticatedCallbackResult, SigninRequest } from '~/.server/auth/auth-client';
+import type { AuthClient, GenerateSigninRequestOptions, GenerateSignoutRequestArgs, HandleCallbackArgs, IsamsAuthenticatedCallbackResult, PublicJwks, SigninRequest } from '~/.server/auth/auth-client';
 import { isValidIsamsRedirectUri, isValidSsoCorrelationId } from '~/.server/auth/auth-provider-config-utils';
 import type { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
 import { decryptAndParseIsamsUserInfo } from '~/.server/auth/isams-userinfo';
@@ -169,6 +171,24 @@ export class IsamsAuthClient implements AuthClient {
     }
 
     return endSessionUrl.href;
+  }
+
+  /**
+   * Returns the public signing (`-sig`) and encryption (`-enc`) RSA JWKs derived strictly from
+   * public key coordinates, ensuring private key parameters are never exposed.
+   */
+  @Traced()
+  async getJwks(): Promise<PublicJwks> {
+    const signingJwk = exportPublicRsaJwk(parsePrivateKey(Redacted.value(this.config.privateKey)));
+    const encryptionJwk = exportPublicRsaJwk(this.getEncryptionKey());
+    const encryptionKeyId = await calculateJwkThumbprint(encryptionJwk, 'sha256');
+
+    return {
+      keys: [
+        { ...signingJwk, kid: this.config.privateKeyId, use: 'sig', alg: 'RS256' },
+        { ...encryptionJwk, kid: encryptionKeyId, use: 'enc', alg: 'RSA-OAEP-256' },
+      ],
+    };
   }
 
   @Traced()
@@ -441,6 +461,17 @@ export class IsamsAuthClient implements AuthClient {
 async function importSigningKey(privateKey: Redacted.Redacted<string>): Promise<CryptoKey> {
   const der = parsePrivateKey(Redacted.value(privateKey)).export({ format: 'der', type: 'pkcs8' });
   return await globalThis.crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+}
+
+/** Exports strictly public RSA coordinates (`kty`, `n`, `e`) so private key parameters (`d`, `p`, `q`, `dp`, `dq`, `qi`) cannot be serialized. */
+function exportPublicRsaJwk(privateKey: KeyObject): { readonly kty: 'RSA'; readonly n: string; readonly e: string } {
+  const { e, kty, n } = createPublicKey(privateKey).export({ format: 'jwk' });
+
+  if (kty !== 'RSA' || !n || !e) {
+    throw new Error('Expected an RSA public key when building JWKS');
+  }
+
+  return { kty: 'RSA', n, e };
 }
 
 /**

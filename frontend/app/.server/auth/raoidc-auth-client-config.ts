@@ -7,7 +7,7 @@ import { TYPES } from '~/.server/constants/types-constant';
 import { throwAppError } from '~/.server/utils/error-utils';
 import { ErrorCodes } from '~/errors/error-codes';
 
-type RaoidcAuthClientConfig_ServerConfig = Pick<ServerConfig, 'HTTP_PROXY_URL'> & AuthProviderConfig;
+type RaoidcAuthClientConfig_ServerConfig = Pick<ServerConfig, 'AUTH_JWT_PUBLIC_KEY' | 'HTTP_PROXY_URL'> & AuthProviderConfig;
 
 /**
  * Settings for the RAOIDC sign-in service, read from the validated server config.
@@ -20,6 +20,7 @@ export class RaoidcAuthClientConfig {
   readonly logoutRedirectUrl: string;
   readonly metadataCacheTtlMs: number;
   readonly privateKey: Redacted.Redacted<string>;
+  readonly publicKey: string;
 
   constructor(@inject(TYPES.ServerConfig) serverConfig: RaoidcAuthClientConfig_ServerConfig) {
     if (serverConfig.AUTH_PROVIDER !== 'raoidc') {
@@ -32,5 +33,6 @@ export class RaoidcAuthClientConfig {
     this.logoutRedirectUrl = serverConfig.AUTH_LOGOUT_REDIRECT_URL;
     this.metadataCacheTtlMs = 1000 * serverConfig.AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS;
     this.privateKey = serverConfig.AUTH_JWT_PRIVATE_KEY;
+    this.publicKey = serverConfig.AUTH_JWT_PUBLIC_KEY;
   }
 }

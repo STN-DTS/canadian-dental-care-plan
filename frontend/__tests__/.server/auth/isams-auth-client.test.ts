@@ -1,12 +1,12 @@
 import { RouterContextProvider } from 'react-router';
 
 import { Redacted } from 'effect';
-import { CompactEncrypt, SignJWT, decodeProtectedHeader, exportJWK, generateKeyPair, jwtVerify } from 'jose';
-import type { JWTPayload } from 'jose';
-import { createHash, createPublicKey, generateKeyPairSync } from 'node:crypto';
+import { CompactEncrypt, SignJWT, calculateJwkThumbprint, compactDecrypt, createLocalJWKSet, decodeProtectedHeader, exportJWK, generateKeyPair, importJWK, jwtVerify } from 'jose';
+import type { JWK, JWTPayload } from 'jose';
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto';
 import { inspect } from 'node:util';
 import { Headers, Response } from 'undici';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import type { HandleCallbackArgs, SigninRequest } from '~/.server/auth/auth-client';
@@ -476,6 +476,47 @@ describe('IsamsAuthClient', () => {
 
       expect(error).toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED, httpStatusCode: 502, meta: { reason: expect.stringMatching(/^OAUTH_/) } });
       expect(`${inspect(error, { depth: 5 })} ${JSON.stringify(Object.values(logger).map((fn) => fn.mock.calls))}`).not.toContain(idTokenRaw);
+    });
+  });
+
+  describe('getJwks', () => {
+    it('returns distinct public sig and enc RSA JWKs without leaking private key fields', async () => {
+      const { keys } = await createService().getJwks();
+      expect(keys).toHaveLength(2);
+
+      const [sigKey, encKey] = keys;
+      assert(sigKey && encKey);
+      expect(sigKey).toEqual({
+        kty: 'RSA',
+        n: expect.any(String),
+        e: 'AQAB',
+        kid: keyId,
+        use: 'sig',
+        alg: 'RS256',
+      });
+      expect(encKey).toEqual({
+        kty: 'RSA',
+        n: expect.any(String),
+        e: 'AQAB',
+        kid: await calculateJwkThumbprint(encKey as JWK, 'sha256'),
+        use: 'enc',
+        alg: 'RSA-OAEP-256',
+      });
+
+      for (const key of keys) {
+        for (const privateParam of ['d', 'p', 'q', 'dp', 'dq', 'qi']) {
+          expect(key).not.toHaveProperty(privateParam);
+        }
+      }
+
+      // Verify cryptographic round-trip using the published public JWKs.
+      const jwt = await new SignJWT({ sub: 'client' }).setProtectedHeader({ alg: 'RS256', kid: keyId }).sign(createPrivateKey(clientKeys.privateKey));
+      await expect(jwtVerify(jwt, createLocalJWKSet({ keys: keys as JWK[] }))).resolves.toMatchObject({ payload: { sub: 'client' } });
+
+      const encPublicKey = await importJWK(encKey as JWK, 'RSA-OAEP-256');
+      const jwe = await new CompactEncrypt(new TextEncoder().encode('hello')).setProtectedHeader({ alg: 'RSA-OAEP-256', enc: 'A256GCM', kid: encKey.kid }).encrypt(encPublicKey);
+      const decrypted = await compactDecrypt(jwe, createPrivateKey(clientEncryptionKeys.privateKey));
+      expect(new TextDecoder().decode(decrypted.plaintext)).toBe('hello');
     });
   });
 

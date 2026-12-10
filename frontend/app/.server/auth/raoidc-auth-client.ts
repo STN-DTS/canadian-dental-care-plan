@@ -2,7 +2,7 @@ import { Redacted } from 'effect';
 import { inject, injectable } from 'inversify';
 import { subtle } from 'node:crypto';
 
-import type { AuthClient, GenerateSignoutRequestArgs, HandleCallbackArgs, HandleCallbackResult, SigninRequest } from '~/.server/auth/auth-client';
+import type { AuthClient, GenerateSignoutRequestArgs, HandleCallbackArgs, HandleCallbackResult, PublicJwks, SigninRequest } from '~/.server/auth/auth-client';
 import type { RaoidcAuthClientConfig } from '~/.server/auth/raoidc-auth-client-config';
 import { cacheKey, getOrSet } from '~/.server/caching/cache';
 import type { GlobalCache } from '~/.server/caching/cache';
@@ -67,6 +67,12 @@ export class RaoidcAuthClient implements AuthClient {
     this.log.debug('Generating OIDC signout request');
     const { clientId, logoutRedirectUrl } = this.config;
     return await Promise.resolve(expandTemplate(logoutRedirectUrl, { clientId, sharedSessionId: args.sessionId, uiLocales: args.locale }));
+  }
+
+  @Traced()
+  async getJwks(): Promise<PublicJwks> {
+    const jwk = await subtle.exportKey('jwk', await generateCryptoKey(this.config.publicKey, 'encrypt'));
+    return { keys: [{ ...jwk, kid: generateJwkId(jwk) }] };
   }
 
   @Traced()
