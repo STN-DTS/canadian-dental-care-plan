@@ -7,6 +7,7 @@ import { AppIdentityDiscoveryCacheConfig } from '~/.server/auth/app-identity-dis
 import { AppIdentityTokenCache } from '~/.server/auth/app-identity-token-cache';
 import { AppIdentityTokenCacheConfig } from '~/.server/auth/app-identity-token-cache-config';
 import type { AuthProvider } from '~/.server/auth/auth-provider-config-schema';
+import { DefaultAuthSessionIndex } from '~/.server/auth/auth-session-index';
 import { IsamsAuthClient } from '~/.server/auth/isams-auth-client';
 import { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
 import { OpenIdAppIdentityClient } from '~/.server/auth/openid-app-identity-client';
@@ -91,6 +92,7 @@ export function createServicesContainerModule(serverConfig: Pick<ServerConfig, '
     // AuthClient bindings depend on the AUTH_PROVIDER configuration string
     options.bind(TYPES.AuthClient).to(RaoidcAuthClient).inSingletonScope().when(authProviderIs(serverConfig, 'raoidc'));
     options.bind(TYPES.AuthClient).to(IsamsAuthClient).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
+    options.bind(TYPES.AuthSessionIndex).to(DefaultAuthSessionIndex).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
     options.bind(TYPES.BenefitApplicationService).to(DefaultBenefitApplicationService);
     options.bind(TYPES.BenefitRenewalService).to(DefaultBenefitRenewalService);
     options.bind(TYPES.BuildInfoService).to(DefaultBuildInfoService);

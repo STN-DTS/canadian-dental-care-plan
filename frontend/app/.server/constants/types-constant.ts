@@ -11,6 +11,7 @@ import type { AppIdentityDiscoveryCacheConfig } from '~/.server/auth/app-identit
 import type { AppIdentityTokenCache } from '~/.server/auth/app-identity-token-cache';
 import type { AppIdentityTokenCacheConfig } from '~/.server/auth/app-identity-token-cache-config';
 import type { AuthClient } from '~/.server/auth/auth-client';
+import type { AuthSessionIndex } from '~/.server/auth/auth-session-index';
 import type { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
 import type { RaoidcAuthClientConfig } from '~/.server/auth/raoidc-auth-client-config';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
@@ -194,6 +195,7 @@ export const TYPES = assignServiceIdentifiers({
   ApplicationYearService: serviceId<ApplicationYearService>(),
   AuditService: serviceId<AuditService>(),
   AuthClient: serviceId<AuthClient>(),
+  AuthSessionIndex: serviceId<AuthSessionIndex>(),
   AuthSessionValidator: serviceId<AuthSessionValidator>(),
   BearerTokenResolver: serviceId<BearerTokenResolver>(),
   BenefitApplicationDtoMapper: serviceId<BenefitApplicationDtoMapper>(),

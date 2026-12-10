@@ -10,6 +10,7 @@ import type { ServerConfig } from '~/.server/configs';
 import { createMemoryStore, createRedisStore } from '~/.server/express-server/session';
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_HTTP_RESPONSE_CONTENT_LENGTH_BYTES, ATTR_CDCP_HTTP_RESPONSE_TIME_MS } from '~/.server/logging/log-attributes';
+import { setSingleton } from '~/.server/utils/instance-registry';
 
 /**
  * Checks if a given path should be ignored based on a list of ignore patterns.
@@ -155,6 +156,8 @@ export async function createSessionMiddleware(isProduction: boolean, serverConfi
     SESSION_STORAGE_TYPE === 'redis' //
       ? await createRedisStore(serverConfig)
       : createMemoryStore();
+
+  setSingleton('expressSessionStore', sessionStore);
 
   const generatedSessionMiddleware = expressSession({
     store: sessionStore,

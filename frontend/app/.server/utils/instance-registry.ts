@@ -8,6 +8,7 @@
  */
 import type { RouteObject, ServerBuild } from 'react-router';
 
+import type { Store as ExpressSessionStore } from 'express-session';
 import type { Logger } from 'winston';
 
 import type { GlobalCacheRegistry } from '~/.server/caching/global-cache';
@@ -28,6 +29,7 @@ import type { ClientEnv } from '~/utils/env-utils';
 interface InstanceTypeMap {
   agnosticRoutes: ReadonlyArray<RouteObject>;
   clientEnv: ClientEnv;
+  expressSessionStore: ExpressSessionStore;
   globalCacheRegistry: GlobalCacheRegistry;
   loggingConfig: LoggingConfig;
   redisClient: RedisClient;
