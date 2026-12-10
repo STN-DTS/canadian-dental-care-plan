@@ -46,13 +46,18 @@ function joseErrorReason(error: unknown): string {
   return ERROR_TYPE_VALUE_OTHER;
 }
 
+export function isWellFormedCompactJws(token: string): boolean {
+  return Boolean(token) && token.length <= MAX_LOGOUT_TOKEN_LENGTH && !/\s/.test(token) && token.split('.').length === 3;
+}
+
 /**
  * Verifies an OIDC Back-Channel Logout 1.0 `logout_token` JWS against the issuer's JWKS.
  *
  * Enforces:
  * - Compact 3-segment JWS signed with `RS256` (no `alg: none` or symmetric algorithms)
  * - Optional `typ` header restricted to `logout+jwt` or `JWT`
- * - `iss` and `aud` match the configured issuer and client ID
+ * - `iss` and single-audience `aud` match the configured issuer and client ID
+ * - `exp` is present and valid (OIDC Back-Channel Logout 1.0 Section 2.4)
  * - `iat` is a finite numeric timestamp within `[now - maxAge - skew, now + skew]`
  * - `jti` is a non-empty string
  * - `events` contains `"http://schemas.openid.net/event/backchannel-logout": {}`
@@ -67,7 +72,7 @@ export async function verifyIsamsLogoutToken({
   clockToleranceSeconds,
   maxAgeSeconds = MAX_LOGOUT_TOKEN_AGE_SECONDS,
 }: VerifyIsamsLogoutTokenArgs): Promise<Result.Result<VerifiedBackchannelLogoutToken, string>> {
-  if (!logoutToken || logoutToken.length > MAX_LOGOUT_TOKEN_LENGTH || /\s/.test(logoutToken) || logoutToken.split('.').length !== 3) {
+  if (!isWellFormedCompactJws(logoutToken)) {
     return Result.fail('logout_token_malformed');
   }
 
@@ -97,6 +102,17 @@ export async function verifyIsamsLogoutToken({
 
   if ('nonce' in payload) {
     return Result.fail('logout_token_nonce_present');
+  }
+
+  // Reject untrusted multi-audience logout tokens (OIDC BCL 1.0 tokens have no `azp` claim).
+  const isSingleExpectedAudience = payload.aud === expectedAudience || (Array.isArray(payload.aud) && payload.aud.length === 1 && payload.aud[0] === expectedAudience);
+
+  if (!isSingleExpectedAudience) {
+    return Result.fail('logout_token_aud_invalid');
+  }
+
+  if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) {
+    return Result.fail('logout_token_exp_missing');
   }
 
   if (typeof payload.iat !== 'number' || !Number.isFinite(payload.iat)) {
@@ -139,6 +155,7 @@ export async function verifyIsamsLogoutToken({
     iat: payload.iat,
     ...(sid ? { sid } : {}),
     ...(sub ? { sub } : {}),
-    dedupTtlSeconds: maxAgeSeconds + clockToleranceSeconds,
+    // Cover the full `[iat - skew, iat + maxAge + skew]` acceptance window even when `iat` is future-skewed by `+skew`.
+    dedupTtlSeconds: maxAgeSeconds + 2 * clockToleranceSeconds,
   });
 }

@@ -41,6 +41,7 @@ async function signLogoutToken(payloadOverrides: Record<string, unknown> = {}, h
   const payload: Record<string, unknown> = {
     iss: ISSUER,
     aud: CLIENT_ID,
+    exp: FIXED_NOW_SECONDS + 300,
     iat: FIXED_NOW_SECONDS,
     jti: 'jti-12345',
     sid: 'sid-abc',
@@ -92,7 +93,7 @@ describe('verifyIsamsLogoutToken', () => {
       iat: FIXED_NOW_SECONDS,
       sid: 'sid-abc',
       sub: 'user-123',
-      dedupTtlSeconds: MAX_LOGOUT_TOKEN_AGE_SECONDS + CLOCK_TOLERANCE_SECONDS,
+      dedupTtlSeconds: MAX_LOGOUT_TOKEN_AGE_SECONDS + 2 * CLOCK_TOLERANCE_SECONDS,
     });
   });
 
@@ -231,6 +232,8 @@ describe('verifyIsamsLogoutToken', () => {
   });
 
   it.each([
+    ['missing exp', { exp: undefined }, 'logout_token_exp_missing'],
+    ['multi-audience aud', { aud: [CLIENT_ID, 'other-client'] }, 'logout_token_aud_invalid'],
     ['missing jti', { jti: undefined }, 'logout_token_jti_missing'],
     ['empty jti', { jti: '   ' }, 'logout_token_jti_missing'],
     ['missing events', { events: undefined }, 'logout_token_events_invalid'],

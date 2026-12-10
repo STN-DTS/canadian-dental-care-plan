@@ -264,6 +264,7 @@ describe('auth loader', () => {
       await runCallbackLoader(sameUser.args);
 
       expect(sameUser.session.regenerate).toHaveBeenCalledExactlyOnceWith({ preserveOriginalId: true });
+      expect(sameUser.session.save).toHaveBeenCalledBefore(sameUser.authSessionIndex.registerSession);
       expect(sameUser.authSessionIndex.registerSession).toHaveBeenCalledExactlyOnceWith({
         sessionId: 'session-id',
         storageId: 'session-id',
@@ -309,6 +310,19 @@ describe('auth loader', () => {
 
       await expect(runCallbackLoader(args)).rejects.toBe(regenerateError);
       expect(session.set).not.toHaveBeenCalled();
+    });
+
+    it('fails closed and destroys the saved session when back-channel logout index registration fails', async () => {
+      const { args, authClient, authSessionIndex, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
+      withSigninValues(session);
+      authClient.handleCallback.mockResolvedValue(isamsCallbackResult);
+      const indexError = new Error('redis index write failed');
+      authSessionIndex.registerSession.mockRejectedValueOnce(indexError);
+      session.destroy.mockResolvedValueOnce(undefined);
+
+      await expect(runCallbackLoader(args)).rejects.toBe(indexError);
+      expect(session.save).toHaveBeenCalledOnce();
+      expect(session.destroy).toHaveBeenCalledOnce();
     });
 
     it('restarts login when iSAMS callback state does not match without clearing the active handshake', async () => {

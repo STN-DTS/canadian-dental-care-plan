@@ -179,19 +179,29 @@ export async function loader({ url }: Route.LoaderArgs) {
       session.set('refreshToken', callbackResult.refreshToken);
     }
 
+    session.set('authSessionIndexTouchedAt', Temporal.Now.instant().epochMilliseconds);
+
+    // Persist the rotated session before indexing it so a concurrent back-channel logout
+    // cannot miss an unsaved session and have Express resurrect it on response end.
+    await session.save();
+
+    const authSessionIndex = appContainer.get(TYPES.AuthSessionIndex);
+
     try {
-      const authSessionIndex = appContainer.get(TYPES.AuthSessionIndex);
       await authSessionIndex.registerSession({
         sessionId: session.id,
         storageId: getSessionStorageId(session),
         sub: callbackResult.idToken.sub,
         ...(callbackResult.idToken.sid ? { sid: callbackResult.idToken.sid } : {}),
       });
-    } catch {
-      log.warn('Failed to register session in back-channel logout index', {
-        [ATTR_ERROR_TYPE]: 'auth_session_index_register_failed',
-        [ATTR_SESSION_ID]: session.id,
+    } catch (error) {
+      await session.destroy().catch(() => {
+        log.warn('Failed to roll back session after back-channel logout index registration error', {
+          [ATTR_ERROR_TYPE]: 'auth_session_rollback_failed',
+          [ATTR_SESSION_ID]: session.id,
+        });
       });
+      throw error;
     }
   }
 

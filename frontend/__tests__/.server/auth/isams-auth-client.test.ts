@@ -1042,6 +1042,7 @@ describe('IsamsAuthClient', () => {
         await new SignJWT({
           iss: issuer,
           aud: clientId,
+          exp: nowSeconds + 300,
           iat: nowSeconds,
           jti,
           sid: 'sid-123',
@@ -1054,20 +1055,28 @@ describe('IsamsAuthClient', () => {
       const token1 = await signLogout(providerJwk.kid!, providerKeys.privateKey, 'jti-1');
       const token2 = await signLogout(providerJwk.kid!, providerKeys.privateKey, 'jti-2');
       const rotatedToken = await signLogout('provider-key-2', createPrivateKey(rotatedKeys.privateKey), 'jti-3');
+      const unknownToken = await signLogout('unknown-kid', createPrivateKey(rotatedKeys.privateKey), 'jti-4');
 
       expect(Result.getOrThrow(await service.verifyBackchannelLogoutToken(token1))).toMatchObject({ jti: 'jti-1', sid: 'sid-123', sub: 'synthetic-subject' });
       expect(Result.getOrThrow(await service.verifyBackchannelLogoutToken(token2))).toMatchObject({ jti: 'jti-2', sid: 'sid-123', sub: 'synthetic-subject' });
       expect(jwksFetches).toBe(1);
 
-      // Unknown kid busts the JWKS cache once and succeeds against the rotated key.
+      // Within the 30s cooldown, an unknown kid does not bust the JWKS cache.
+      await expect(service.verifyBackchannelLogoutToken(unknownToken)).resolves.toEqual(Result.fail(new InvalidLogoutTokenError({ reason: 'ERR_JWKS_NO_MATCHING_KEY' })));
+      expect(jwksFetches).toBe(1);
+
+      // After the 30s cooldown elapses, unknown kid busts the JWKS cache once and succeeds against the rotated key.
+      vi.advanceTimersByTime(31_000);
       expect(Result.getOrThrow(await service.verifyBackchannelLogoutToken(rotatedToken))).toMatchObject({ jti: 'jti-3', sid: 'sid-123', sub: 'synthetic-subject' });
       expect(jwksFetches).toBe(2);
     });
 
-    it('returns InvalidLogoutTokenError failure Result on an invalid logout_token', async () => {
+    it('returns InvalidLogoutTokenError immediately on malformed logout_token without contacting the provider', async () => {
       const service = createService();
+      httpClient.instrumentedFetch.mockClear();
 
       await expect(service.verifyBackchannelLogoutToken('not-a-valid-jwt')).resolves.toEqual(Result.fail(new InvalidLogoutTokenError({ reason: 'logout_token_malformed' })));
+      expect(httpClient.instrumentedFetch).not.toHaveBeenCalled();
     });
   });
 });

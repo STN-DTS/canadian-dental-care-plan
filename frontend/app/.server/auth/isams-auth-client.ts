@@ -39,7 +39,7 @@ import type {
 } from '~/.server/auth/auth-client';
 import { isValidIsamsRedirectUri, isValidSsoCorrelationId } from '~/.server/auth/auth-provider-config-utils';
 import type { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
-import { verifyIsamsLogoutToken } from '~/.server/auth/isams-logout-token';
+import { isWellFormedCompactJws, verifyIsamsLogoutToken } from '~/.server/auth/isams-logout-token';
 import { decryptAndParseIsamsUserInfo } from '~/.server/auth/isams-userinfo';
 import { hasIloa2VerifiedClaims } from '~/.server/auth/isams-userinfo-schema';
 import type { IsamsUserInfoClaims } from '~/.server/auth/isams-userinfo-schema';
@@ -87,6 +87,8 @@ const VALIDATION_ERROR_CODES = new Set(['OAUTH_INVALID_RESPONSE', 'OAUTH_JSON_AT
 
 type DiscoveredConfiguration = { configuration: Configuration; userinfoEndpoint: string };
 
+const JWKS_REFRESH_COOLDOWN_MS = 30_000;
+
 /**
  * iSAMS OIDC authentication client: authorization code flow with PKCE (S256), `private_key_jwt` (RS256) client
  * authentication (`-sig`), encrypted `/oauth2/userinfo` JWE decryption (`-enc`), RP-initiated logout, and
@@ -100,6 +102,7 @@ export class IsamsAuthClient implements AuthClient {
   private readonly httpClient: HttpClient;
   private readonly discoveryCache: LocalCache<DiscoveredConfiguration>;
   private readonly jwksCache: LocalCache<JSONWebKeySet>;
+  private lastJwksFetchAtMs = 0;
   private signingKey?: Promise<CryptoKey>;
   private encryptionKey?: KeyObject;
 
@@ -209,10 +212,15 @@ export class IsamsAuthClient implements AuthClient {
 
   /**
    * Verifies an OIDC Back-Channel Logout `logout_token` against the issuer's discovered JWKS.
-   * Refreshes cached JWKS once on `ERR_JWKS_NO_MATCHING_KEY` to support zero-downtime IdP key rotation.
+   * Refreshes cached JWKS once on `ERR_JWKS_NO_MATCHING_KEY` (subject to a 30s cooldown) to
+   * support zero-downtime IdP key rotation without enabling unauthenticated cache-busting.
    */
   @Traced()
   async verifyBackchannelLogoutToken(logoutToken: string): Promise<Result.Result<VerifiedBackchannelLogoutToken, VerifyBackchannelLogoutTokenError>> {
+    if (!isWellFormedCompactJws(logoutToken)) {
+      return Result.fail(new InvalidLogoutTokenError({ reason: 'logout_token_malformed' }));
+    }
+
     try {
       const { configuration } = await this.getConfiguration();
       const metadata = configuration.serverMetadata();
@@ -231,7 +239,7 @@ export class IsamsAuthClient implements AuthClient {
 
       let result = await verifyWithJwks(false);
 
-      if (Result.isFailure(result) && result.failure === 'ERR_JWKS_NO_MATCHING_KEY') {
+      if (Result.isFailure(result) && result.failure === 'ERR_JWKS_NO_MATCHING_KEY' && this.canForceRefreshJwks()) {
         result = await verifyWithJwks(true);
       }
 
@@ -438,6 +446,14 @@ export class IsamsAuthClient implements AuthClient {
     });
   }
 
+  private canForceRefreshJwks(): boolean {
+    if (this.config.discoveryCacheTtlMs <= 0) {
+      return false;
+    }
+
+    return Temporal.Now.instant().epochMilliseconds - this.lastJwksFetchAtMs >= JWKS_REFRESH_COOLDOWN_MS;
+  }
+
   /** Returns cached issuer JWKS, optionally clearing the cache first to pick up rotated keys. */
   private async getCachedJwks(jwksUri: string | undefined, forceRefresh: boolean): Promise<JSONWebKeySet> {
     if (!jwksUri || !isHttpsEndpoint(jwksUri)) {
@@ -448,7 +464,11 @@ export class IsamsAuthClient implements AuthClient {
       await this.jwksCache.clear();
     }
 
-    return await this.jwksCache.getOrSet(jwksUri, async () => await this.fetchJwks(jwksUri));
+    return await this.jwksCache.getOrSet(jwksUri, async () => {
+      const jwks = await this.fetchJwks(jwksUri);
+      this.lastJwksFetchAtMs = Temporal.Now.instant().epochMilliseconds;
+      return jwks;
+    });
   }
 
   /** Fetches the issuer's JWKS if `/oauth2/userinfo` returns a nested signed+encrypted JWT (`cty: "JWT"`). */

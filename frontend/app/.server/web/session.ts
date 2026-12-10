@@ -32,6 +32,8 @@ type SessionTypeMap = {
   /** The nonce for an authentication sign-in attempt; removed at the callback. */
   authNonce: string;
   authReturnUrl: string;
+  /** Epoch timestamp in milliseconds when the back-channel logout reverse-index TTL was last refreshed. */
+  authSessionIndexTouchedAt: number;
   authState: string;
   /** Epoch timestamp in milliseconds when the user authenticated at iSAMS (`auth_time * 1000`). */
   authTime: number;

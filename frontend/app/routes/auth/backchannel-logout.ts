@@ -10,6 +10,7 @@ import type { Route } from './+types/backchannel-logout';
 
 const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' } as const;
 const METHOD_NOT_ALLOWED_HEADERS = { 'Cache-Control': 'no-store', Allow: 'POST' } as const;
+const MAX_FORM_BODY_BYTES = 32_768;
 
 function emptyResponse(status: number, headers: HeadersInit = NO_STORE_HEADERS): Response {
   return new Response(null, { status, headers });
@@ -57,6 +58,18 @@ export async function action({ context, request }: Route.ActionArgs) {
     return emptyResponse(400);
   }
 
+  const contentLengthHeader = request.headers.get('content-length');
+
+  if (contentLengthHeader !== null) {
+    const declaredLength = Number(contentLengthHeader);
+
+    if (!Number.isFinite(declaredLength) || declaredLength < 0 || declaredLength > MAX_FORM_BODY_BYTES) {
+      log.debug('Back-channel logout rejected due to oversized request body', { [ATTR_ERROR_TYPE]: 'backchannel_logout_body_too_large' });
+      instrumentationService.createCounter('auth.backchannel-logout.requests.invalid').add(1);
+      return emptyResponse(400);
+    }
+  }
+
   let formData: FormData;
 
   try {
@@ -82,6 +95,12 @@ export async function action({ context, request }: Route.ActionArgs) {
   if (Result.isFailure(verificationResult)) {
     if (verificationResult.failure._tag === 'BackchannelLogoutUnsupportedError') {
       return emptyResponse(404);
+    }
+
+    if (verificationResult.failure._tag === 'LogoutTokenVerificationFailedError') {
+      log.error('Back-channel logout verification failed due to downstream provider error', { [ATTR_ERROR_TYPE]: verificationResult.failure.reason });
+      instrumentationService.createCounter('auth.backchannel-logout.requests.failed').add(1);
+      return emptyResponse(400);
     }
 
     log.warn('Back-channel logout token verification failed', { [ATTR_ERROR_TYPE]: verificationResult.failure.reason });

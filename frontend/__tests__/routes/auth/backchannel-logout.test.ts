@@ -8,7 +8,7 @@ import { mock } from 'vitest-mock-extended';
 import type { AppContainerProvider } from '~/.server/app-container-provider';
 import { AUDIT_EVENT_AUTH_BACKCHANNEL_LOGOUT } from '~/.server/audit/audit-event-ids';
 import type { AuditService } from '~/.server/audit/audit-service';
-import { BackchannelLogoutUnsupportedError, InvalidLogoutTokenError } from '~/.server/auth/auth-client';
+import { BackchannelLogoutUnsupportedError, InvalidLogoutTokenError, LogoutTokenVerificationFailedError } from '~/.server/auth/auth-client';
 import type { AuthClient } from '~/.server/auth/auth-client';
 import type { AuthSessionIndex } from '~/.server/auth/auth-session-index';
 import type { ServerConfig } from '~/.server/configs';
@@ -71,7 +71,7 @@ function createFixture(provider: 'isams' | 'raoidc' = 'isams') {
     })) as Response;
   };
 
-  return { auditService, authClient, authSessionIndex, buildRequest, runAction: runRoute };
+  return { auditService, authClient, authSessionIndex, buildRequest, instrumentationService, runAction: runRoute };
 }
 
 describe('POST /auth/backchannel-logout', () => {
@@ -137,18 +137,24 @@ describe('POST /auth/backchannel-logout', () => {
     expect(auditService.createAudit).not.toHaveBeenCalled();
   });
 
-  it('returns 400 on invalid content type, missing/duplicate logout_token, or invalid token', async () => {
-    const { authClient, buildRequest, runAction } = createFixture('isams');
+  it('returns 400 on invalid content type, missing/duplicate logout_token, oversized body, invalid token, or provider failure', async () => {
+    const { authClient, buildRequest, instrumentationService, runAction } = createFixture('isams');
 
     expect((await runAction(buildRequest({ headers: { 'content-type': 'application/json' }, body: '{}' }))).status).toBe(400);
     expect((await runAction(buildRequest({ body: 'other=value' }))).status).toBe(400);
     expect((await runAction(buildRequest({ body: 'logout_token=a&logout_token=b' }))).status).toBe(400);
+    expect((await runAction(buildRequest({ headers: { 'content-type': 'application/x-www-form-urlencoded', 'content-length': '40000' }, body: 'logout_token=abc' }))).status).toBe(400);
 
     authClient.verifyBackchannelLogoutToken.mockResolvedValue(Result.fail(new InvalidLogoutTokenError({ reason: 'logout_token_nonce_present' })));
 
     const invalidTokenResponse = await runAction();
     expect(invalidTokenResponse.status).toBe(400);
     expect(invalidTokenResponse.headers.get('cache-control')).toBe('no-store');
+
+    authClient.verifyBackchannelLogoutToken.mockResolvedValue(Result.fail(new LogoutTokenVerificationFailedError({ reason: 'jwks_request_timeout' })));
+    const downstreamFailureResponse = await runAction();
+    expect(downstreamFailureResponse.status).toBe(400);
+    expect(instrumentationService.createCounter).toHaveBeenCalledWith('auth.backchannel-logout.requests.failed');
 
     authClient.verifyBackchannelLogoutToken.mockResolvedValue(Result.fail(new BackchannelLogoutUnsupportedError()));
     const unsupportedResponse = await runAction();

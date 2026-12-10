@@ -42,7 +42,7 @@ export interface AuthClient {
 
   /**
    * Verifies an OIDC Back-Channel Logout `logout_token` JWT.
-   * Providers that do not support back-channel logout return `Result.fail({ _tag: 'BackchannelLogoutUnsupported' })`.
+   * Providers that do not support back-channel logout return `Result.fail(new BackchannelLogoutUnsupportedError())`.
    */
   verifyBackchannelLogoutToken(logoutToken: string): Promise<Result.Result<VerifiedBackchannelLogoutToken, VerifyBackchannelLogoutTokenError>>;
 }

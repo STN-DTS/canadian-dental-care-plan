@@ -9,20 +9,21 @@ import { getRedisClient } from '~/.server/data/redis/redis-client';
 import type { RedisClient } from '~/.server/data/redis/redis-client';
 import { calculateSessionTtlSeconds } from '~/.server/data/session-storage';
 import type { Store } from '~/.server/data/store/store';
-import { MemoryStore } from '~/.server/data/store/store-memory';
-import { RedisStore } from '~/.server/data/store/store-redis';
 import { createLogger } from '~/.server/logging';
 import { Traced } from '~/.server/observability/decorator';
 import { deleteSessionStorage } from '~/.server/routes/data/session-storage';
+import { throwAppError } from '~/.server/utils/error-utils';
 import { hasSingleton, singleton } from '~/.server/utils/instance-registry';
+import { ErrorCodes } from '~/errors/error-codes';
 
 const log = createLogger('AuthSessionIndex');
 
 const AUTH_BCL_SEGMENT = 'AUTH_BCL';
+export const AUTH_BCL_JTI_SEGMENT = `${AUTH_BCL_SEGMENT}:JTI`;
 const MIN_SESSION_INDEX_TTL_SECONDS = 3600;
 const DEFAULT_MEMORY_MAX_SIZE = 1000;
 
-type IndexKind = 'SID' | 'SUB';
+export type AuthSessionIndexKind = 'SID' | 'SUB';
 
 /**
  * Opaque session coordinates stored in the reverse index (no PII).
@@ -51,13 +52,40 @@ export interface DestroyMatchingSessionsResult {
 }
 
 /**
+ * Stored reverse-index metadata per session (no PII).
+ */
+export type StoredAuthSessionMetadata = {
+  readonly storageId: string;
+  readonly sub: string;
+  readonly sid?: string;
+};
+
+/**
+ * Storage backend for the `sid`/`sub` → session reverse index.
+ */
+export interface AuthSessionIndexBackend {
+  put(kind: AuthSessionIndexKind, key: string, sessionId: string, metadata: StoredAuthSessionMetadata, ttlMs: number): Promise<void> | void;
+  touch(kind: AuthSessionIndexKind, key: string, sessionId: string, ttlMs: number): Promise<void> | void;
+  remove(kind: AuthSessionIndexKind, key: string, sessionId: string): Promise<void> | void;
+  list(kind: AuthSessionIndexKind, key: string): Promise<readonly IndexedAuthSession[]> | readonly IndexedAuthSession[];
+}
+
+/**
+ * Destroys Express sessions and session-scoped feature storage by identifier.
+ */
+export interface AuthSessionTerminator {
+  destroyExpressSession(sessionId: string): Promise<void>;
+  deleteSessionStorage(storageId: string): Promise<void>;
+}
+
+/**
  * Reverse session index and `jti` deduplication store for OIDC Back-Channel Logout.
  */
 export interface AuthSessionIndex {
   /** Indexes an authenticated session under its `sub` and optional `sid`. */
   registerSession(entry: IndexedAuthSession): Promise<void>;
 
-  /** Refreshes the reverse-index TTL for an active session (for example on session extend). */
+  /** Refreshes the reverse-index TTL for an active session (for example on session extend or rolling validation). */
   touchSession(entry: Pick<IndexedAuthSession, 'sessionId' | 'sub' | 'sid'>): Promise<void>;
 
   /** Removes an indexed session (for example on user-initiated logout or session regeneration). */
@@ -69,7 +97,8 @@ export interface AuthSessionIndex {
    *
    * Matching rules (OIDC Back-Channel Logout 1.0 Section 2.6):
    * - When `sid` is provided, matches sessions indexed under `sid` (and if `sub` is also provided,
-   *   requires `entry.sub === sub`).
+   *   requires `entry.sub === sub`). Shared `storageId`s still owned by another live session for
+   *   that subject are preserved.
    * - When only `sub` is provided, matches all sessions indexed under `sub`.
    */
   destroyMatchingSessions(target: BackchannelLogoutMatch): Promise<DestroyMatchingSessionsResult>;
@@ -81,20 +110,7 @@ export interface AuthSessionIndex {
   markLogoutTokenProcessed(jti: string, ttlSeconds: number): Promise<void>;
 }
 
-type StoredSessionMetadata = {
-  readonly storageId: string;
-  readonly sub: string;
-  readonly sid?: string;
-};
-
-interface SessionIndexBackend {
-  put(kind: IndexKind, key: string, sessionId: string, metadata: StoredSessionMetadata, ttlMs: number): Promise<void> | void;
-  touch(kind: IndexKind, key: string, sessionId: string, ttlMs: number): Promise<void> | void;
-  remove(kind: IndexKind, key: string, sessionId: string): Promise<void> | void;
-  list(kind: IndexKind, key: string): Promise<readonly IndexedAuthSession[]> | readonly IndexedAuthSession[];
-}
-
-function parseStoredMetadata(raw: string): StoredSessionMetadata | undefined {
+function parseStoredMetadata(raw: string): StoredAuthSessionMetadata | undefined {
   try {
     const parsed: unknown = JSON.parse(raw);
 
@@ -122,40 +138,46 @@ function parseStoredMetadata(raw: string): StoredSessionMetadata | undefined {
   }
 }
 
-class RedisSessionIndexBackend implements SessionIndexBackend {
+type RedisAuthSessionIndexBackend_ServerConfig = Pick<ServerConfig, 'SESSION_KEY_PREFIX'>;
+
+/**
+ * Redis 8.0+ reverse session index backed by per-field expiring hashes (`HSETEX ... PX`).
+ */
+@injectable()
+export class RedisAuthSessionIndexBackend implements AuthSessionIndexBackend {
   private readonly baseNamespace: string;
   private readonly getClient: () => Promise<RedisClient>;
 
-  constructor(baseNamespace: string, getClient: () => Promise<RedisClient>) {
-    this.baseNamespace = baseNamespace;
+  constructor(@inject(TYPES.ServerConfig) serverConfig: RedisAuthSessionIndexBackend_ServerConfig, getClient: () => Promise<RedisClient> = getRedisClient) {
+    this.baseNamespace = serverConfig.SESSION_KEY_PREFIX.replace(/:+$/, '') || 'SESSION';
     this.getClient = getClient;
   }
 
-  private hashKey(kind: IndexKind, key: string): string {
+  private hashKey(kind: AuthSessionIndexKind, key: string): string {
     return `${this.baseNamespace}:${AUTH_BCL_SEGMENT}:${kind}:${encodeURIComponent(key)}`;
   }
 
-  async put(kind: IndexKind, key: string, sessionId: string, metadata: StoredSessionMetadata, ttlMs: number): Promise<void> {
+  async put(kind: AuthSessionIndexKind, key: string, sessionId: string, metadata: StoredAuthSessionMetadata, ttlMs: number): Promise<void> {
     const client = await this.getClient();
     const serialized = JSON.stringify(metadata);
     const reply = await client.hSetEx(this.hashKey(kind, key), [sessionId, serialized], { expiration: { type: 'PX', value: ttlMs } });
 
     if (reply !== 1) {
-      throw new Error('Auth session index entry could not be written.');
+      throwAppError('Auth session index entry could not be written.', ErrorCodes.PLT_SESS_STORAGE_OPERATION_FAILED);
     }
   }
 
-  async touch(kind: IndexKind, key: string, sessionId: string, ttlMs: number): Promise<void> {
+  async touch(kind: AuthSessionIndexKind, key: string, sessionId: string, ttlMs: number): Promise<void> {
     const client = await this.getClient();
     await client.hpExpire(this.hashKey(kind, key), sessionId, ttlMs);
   }
 
-  async remove(kind: IndexKind, key: string, sessionId: string): Promise<void> {
+  async remove(kind: AuthSessionIndexKind, key: string, sessionId: string): Promise<void> {
     const client = await this.getClient();
     await client.hDel(this.hashKey(kind, key), sessionId);
   }
 
-  async list(kind: IndexKind, key: string): Promise<readonly IndexedAuthSession[]> {
+  async list(kind: AuthSessionIndexKind, key: string): Promise<readonly IndexedAuthSession[]> {
     const client = await this.getClient();
     const fields = await client.hGetAll(this.hashKey(kind, key));
     const results: IndexedAuthSession[] = [];
@@ -178,20 +200,27 @@ class RedisSessionIndexBackend implements SessionIndexBackend {
 type MemoryIndexEntry = {
   readonly bucketKey: string;
   readonly sessionId: string;
-  readonly metadata: StoredSessionMetadata;
+  readonly metadata: StoredAuthSessionMetadata;
   expiresAt: number;
 };
 
-class MemorySessionIndexBackend implements SessionIndexBackend {
+type MemoryAuthSessionIndexBackend_ServerConfig = Pick<ServerConfig, 'SESSION_STORAGE_MEMORY_MAX_SIZE'>;
+
+/**
+ * In-memory reverse session index for local development and tests, using `Temporal.Now` expiry.
+ */
+@injectable()
+export class MemoryAuthSessionIndexBackend implements AuthSessionIndexBackend {
   private readonly entries = new Map<string, MemoryIndexEntry>();
   private readonly buckets = new Map<string, Set<string>>();
   private readonly maxSize: number;
 
-  constructor(maxSize: number) {
+  constructor(@inject(TYPES.ServerConfig) serverConfig: MemoryAuthSessionIndexBackend_ServerConfig) {
+    const maxSize = serverConfig.SESSION_STORAGE_MEMORY_MAX_SIZE;
     this.maxSize = Number.isSafeInteger(maxSize) && maxSize >= 1 ? maxSize : DEFAULT_MEMORY_MAX_SIZE;
   }
 
-  private bucketKey(kind: IndexKind, key: string): string {
+  private bucketKey(kind: AuthSessionIndexKind, key: string): string {
     return `${kind}:${encodeURIComponent(key)}`;
   }
 
@@ -226,7 +255,7 @@ class MemorySessionIndexBackend implements SessionIndexBackend {
     }
   }
 
-  put(kind: IndexKind, key: string, sessionId: string, metadata: StoredSessionMetadata, ttlMs: number): void {
+  put(kind: AuthSessionIndexKind, key: string, sessionId: string, metadata: StoredAuthSessionMetadata, ttlMs: number): void {
     const now = Temporal.Now.instant().epochMilliseconds;
     const bucketKey = this.bucketKey(kind, key);
     const entryKey = this.entryKey(bucketKey, sessionId);
@@ -258,7 +287,7 @@ class MemorySessionIndexBackend implements SessionIndexBackend {
     bucket.add(entryKey);
   }
 
-  touch(kind: IndexKind, key: string, sessionId: string, ttlMs: number): void {
+  touch(kind: AuthSessionIndexKind, key: string, sessionId: string, ttlMs: number): void {
     const now = Temporal.Now.instant().epochMilliseconds;
     const bucketKey = this.bucketKey(kind, key);
     const entryKey = this.entryKey(bucketKey, sessionId);
@@ -273,15 +302,18 @@ class MemorySessionIndexBackend implements SessionIndexBackend {
       return;
     }
 
+    // Refresh both expiry and LRU recency order.
+    this.entries.delete(entryKey);
     existing.expiresAt = now + ttlMs;
+    this.entries.set(entryKey, existing);
   }
 
-  remove(kind: IndexKind, key: string, sessionId: string): void {
+  remove(kind: AuthSessionIndexKind, key: string, sessionId: string): void {
     const bucketKey = this.bucketKey(kind, key);
     this.deleteEntry(this.entryKey(bucketKey, sessionId));
   }
 
-  list(kind: IndexKind, key: string): readonly IndexedAuthSession[] {
+  list(kind: AuthSessionIndexKind, key: string): readonly IndexedAuthSession[] {
     const now = Temporal.Now.instant().epochMilliseconds;
     const bucketKey = this.bucketKey(kind, key);
     const bucket = this.buckets.get(bucketKey);
@@ -307,63 +339,63 @@ class MemorySessionIndexBackend implements SessionIndexBackend {
   }
 }
 
-export interface CreateAuthSessionIndexOptions {
-  readonly backend: 'redis' | 'memory';
-  readonly keyPrefix: string;
-  readonly ttlSeconds: number;
-  readonly memoryMaxSize?: number;
-  readonly getRedisClient?: () => Promise<RedisClient>;
-  readonly destroyExpressSession?: (sessionId: string) => Promise<void>;
-  readonly deleteSessionStorage?: (storageId: string) => Promise<void>;
-}
+/**
+ * Default {@link AuthSessionTerminator} using the registered Express session store and feature session storage.
+ */
+@injectable()
+export class DefaultAuthSessionTerminator implements AuthSessionTerminator {
+  async destroyExpressSession(sessionId: string): Promise<void> {
+    if (!hasSingleton('expressSessionStore')) {
+      throwAppError('Express session store is unavailable.', ErrorCodes.PLT_SESS_EXPRESS_SESSION_UNAVAILABLE);
+    }
 
-async function defaultDestroyExpressSession(sessionId: string): Promise<void> {
-  if (!hasSingleton('expressSessionStore')) {
-    throw new Error('Express session store is unavailable.');
+    const expressSessionStore = singleton('expressSessionStore');
+
+    await new Promise<void>((resolve, reject) => {
+      expressSessionStore.destroy(sessionId, (error) => {
+        if (error) {
+          reject(error instanceof Error ? error : new Error(String(error)));
+          return;
+        }
+
+        resolve();
+      });
+    });
   }
 
-  const expressSessionStore = singleton('expressSessionStore');
-
-  await new Promise<void>((resolve, reject) => {
-    expressSessionStore.destroy(sessionId, (error) => {
-      if (error) {
-        reject(error);
-        return;
-      }
-
-      resolve();
-    });
-  });
+  async deleteSessionStorage(storageId: string): Promise<void> {
+    await deleteSessionStorage(storageId);
+  }
 }
 
-class AuthSessionIndexImpl implements AuthSessionIndex {
-  private readonly indexBackend: SessionIndexBackend;
+type DefaultAuthSessionIndex_ServerConfig = Pick<ServerConfig, 'SESSION_EXPIRES_SECONDS' | 'SESSION_STORAGE_TTL_OFFSET_SECONDS'>;
+
+/**
+ * Inversify-managed {@link AuthSessionIndex} with injected reverse-index backend, `jti` store, and session terminator.
+ */
+@injectable()
+export class DefaultAuthSessionIndex implements AuthSessionIndex {
+  private readonly indexBackend: AuthSessionIndexBackend;
   private readonly jtiStore: Store<boolean>;
+  private readonly terminator: AuthSessionTerminator;
   private readonly ttlMs: number;
-  private readonly destroyExpressSessionFn: (sessionId: string) => Promise<void>;
-  private readonly deleteSessionStorageFn: (storageId: string) => Promise<void>;
 
-  constructor(options: CreateAuthSessionIndexOptions) {
-    const baseNamespace = options.keyPrefix.replace(/:+$/, '') || 'SESSION';
-    const redisClientFactory = options.getRedisClient ?? getRedisClient;
-    const jtiNamespace = `${baseNamespace}:${AUTH_BCL_SEGMENT}:JTI`;
-
-    this.ttlMs = Math.max(options.ttlSeconds, MIN_SESSION_INDEX_TTL_SECONDS) * 1000;
-    this.indexBackend =
-      options.backend === 'redis' //
-        ? new RedisSessionIndexBackend(baseNamespace, redisClientFactory)
-        : new MemorySessionIndexBackend(options.memoryMaxSize ?? DEFAULT_MEMORY_MAX_SIZE);
-    this.jtiStore =
-      options.backend === 'redis' //
-        ? new RedisStore<boolean>(jtiNamespace, { client: redisClientFactory })
-        : new MemoryStore<boolean>({ maxSize: options.memoryMaxSize ?? DEFAULT_MEMORY_MAX_SIZE });
-    this.destroyExpressSessionFn = options.destroyExpressSession ?? defaultDestroyExpressSession;
-    this.deleteSessionStorageFn = options.deleteSessionStorage ?? deleteSessionStorage;
+  constructor(
+    @inject(TYPES.AuthSessionIndexBackend) indexBackend: AuthSessionIndexBackend,
+    @inject(TYPES.AuthLogoutTokenStore) jtiStore: Store<boolean>,
+    @inject(TYPES.AuthSessionTerminator) terminator: AuthSessionTerminator,
+    @inject(TYPES.ServerConfig) serverConfig: DefaultAuthSessionIndex_ServerConfig,
+  ) {
+    const ttlSeconds = calculateSessionTtlSeconds(serverConfig.SESSION_EXPIRES_SECONDS, serverConfig.SESSION_STORAGE_TTL_OFFSET_SECONDS);
+    this.indexBackend = indexBackend;
+    this.jtiStore = jtiStore;
+    this.terminator = terminator;
+    this.ttlMs = Math.max(ttlSeconds, MIN_SESSION_INDEX_TTL_SECONDS) * 1000;
   }
 
   @Traced()
   async registerSession(entry: IndexedAuthSession): Promise<void> {
-    const metadata: StoredSessionMetadata = {
+    const metadata: StoredAuthSessionMetadata = {
       storageId: entry.storageId,
       sub: entry.sub,
       ...(entry.sid ? { sid: entry.sid } : {}),
@@ -427,13 +459,36 @@ class AuthSessionIndexImpl implements AuthSessionIndex {
       return { destroyedSessionCount: 0, subjects: [] };
     }
 
+    // When targeting by `sid`, preserve any `storageId` still owned by another live session
+    // for the same subject (for example after `regenerate({ preserveOriginalId: true })`).
+    const preservedStorageIds = new Set<string>();
+
+    if (normalizedSid) {
+      const matchedSubjects = [...new Set(matchedEntries.map((entry) => entry.sub))];
+      const subjectEntries = await Promise.all(matchedSubjects.map(async (subject) => await this.indexBackend.list('SUB', subject)));
+
+      for (const entries of subjectEntries) {
+        for (const surviving of entries) {
+          if (!uniqueEntries.has(surviving.sessionId)) {
+            preservedStorageIds.add(surviving.storageId);
+          }
+        }
+      }
+    }
+
     const subjects = new Set<string>();
     let destroyedSessionCount = 0;
     let firstError: unknown;
 
     const outcomes = await Promise.allSettled(
       matchedEntries.map(async (entry) => {
-        await Promise.all([this.destroyExpressSessionFn(entry.sessionId), this.deleteSessionStorageFn(entry.storageId)]);
+        const teardownSteps: Promise<void>[] = [this.terminator.destroyExpressSession(entry.sessionId)];
+
+        if (!preservedStorageIds.has(entry.storageId)) {
+          teardownSteps.push(this.terminator.deleteSessionStorage(entry.storageId));
+        }
+
+        await Promise.all(teardownSteps);
         return entry;
       }),
     );
@@ -480,56 +535,5 @@ class AuthSessionIndexImpl implements AuthSessionIndex {
   @Traced()
   async markLogoutTokenProcessed(jti: string, ttlSeconds: number): Promise<void> {
     await this.jtiStore.set({ key: jti, value: true, ttlSeconds });
-  }
-}
-
-/**
- * Creates a standalone {@link AuthSessionIndex} instance (used by {@link DefaultAuthSessionIndex} and tests).
- */
-export function createAuthSessionIndex(options: CreateAuthSessionIndexOptions): AuthSessionIndex {
-  return new AuthSessionIndexImpl(options);
-}
-
-type DefaultAuthSessionIndex_ServerConfig = Pick<ServerConfig, 'SESSION_EXPIRES_SECONDS' | 'SESSION_KEY_PREFIX' | 'SESSION_STORAGE_MEMORY_MAX_SIZE' | 'SESSION_STORAGE_TTL_OFFSET_SECONDS' | 'SESSION_STORAGE_TYPE'>;
-
-/**
- * Inversify-managed {@link AuthSessionIndex} configured from application server settings.
- */
-@injectable()
-export class DefaultAuthSessionIndex implements AuthSessionIndex {
-  private readonly delegate: AuthSessionIndex;
-
-  constructor(@inject(TYPES.ServerConfig) serverConfig: DefaultAuthSessionIndex_ServerConfig) {
-    const ttlSeconds = calculateSessionTtlSeconds(serverConfig.SESSION_EXPIRES_SECONDS, serverConfig.SESSION_STORAGE_TTL_OFFSET_SECONDS);
-    this.delegate = createAuthSessionIndex({
-      backend: serverConfig.SESSION_STORAGE_TYPE,
-      keyPrefix: serverConfig.SESSION_KEY_PREFIX,
-      ttlSeconds,
-      memoryMaxSize: serverConfig.SESSION_STORAGE_MEMORY_MAX_SIZE,
-    });
-  }
-
-  async registerSession(entry: IndexedAuthSession): Promise<void> {
-    await this.delegate.registerSession(entry);
-  }
-
-  async touchSession(entry: Pick<IndexedAuthSession, 'sessionId' | 'sub' | 'sid'>): Promise<void> {
-    await this.delegate.touchSession(entry);
-  }
-
-  async unregisterSession(entry: Pick<IndexedAuthSession, 'sessionId' | 'sub' | 'sid'>): Promise<void> {
-    await this.delegate.unregisterSession(entry);
-  }
-
-  async destroyMatchingSessions(target: BackchannelLogoutMatch): Promise<DestroyMatchingSessionsResult> {
-    return await this.delegate.destroyMatchingSessions(target);
-  }
-
-  async hasProcessedLogoutToken(jti: string): Promise<boolean> {
-    return await this.delegate.hasProcessedLogoutToken(jti);
-  }
-
-  async markLogoutTokenProcessed(jti: string, ttlSeconds: number): Promise<void> {
-    await this.delegate.markLogoutTokenProcessed(jti, ttlSeconds);
   }
 }
