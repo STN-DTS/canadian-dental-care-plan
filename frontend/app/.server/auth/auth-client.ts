@@ -36,6 +36,23 @@ export interface AuthClient {
    * @returns The authenticated callback result, discriminated by `provider`.
    */
   handleCallback(args: HandleCallbackArgs): Promise<HandleCallbackResult>;
+
+  /**
+   * Verifies an OIDC Back-Channel Logout `logout_token` JWT (supported by providers such as iSAMS).
+   */
+  verifyBackchannelLogoutToken?(logoutToken: string): Promise<VerifiedBackchannelLogoutToken>;
+}
+
+/**
+ * Validated claims extracted from an OIDC Back-Channel Logout 1.0 `logout_token`.
+ */
+export interface VerifiedBackchannelLogoutToken {
+  readonly jti: string;
+  readonly iat: number;
+  readonly sid?: string;
+  readonly sub?: string;
+  /** Recommended TTL in seconds for `jti` replay deduplication (`maxAge + clockTolerance`). */
+  readonly dedupTtlSeconds: number;
 }
 
 /**

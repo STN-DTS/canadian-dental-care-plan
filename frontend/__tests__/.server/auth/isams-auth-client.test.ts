@@ -1017,6 +1017,62 @@ describe('IsamsAuthClient', () => {
       expectNoSensitiveValues(error, request);
     });
   });
+
+  describe('verifyBackchannelLogoutToken', () => {
+    it('verifies a valid logout_token, caches issuer JWKS, and refreshes once on key rotation', async () => {
+      vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T12:00:00Z') });
+      const nowSeconds = Math.floor(Temporal.Now.instant().epochMilliseconds / 1000);
+      const service = createService({ AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 60 });
+
+      let jwksFetches = 0;
+      const rotatedKeys = generateKeyPairSync('rsa', {
+        modulusLength: 2048,
+        privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+        publicKeyEncoding: { type: 'spki', format: 'pem' },
+      });
+      const rotatedJwk = { ...(await exportJWK(createPublicKey(rotatedKeys.publicKey))), kid: 'provider-key-2', use: 'sig', alg: 'RS256' };
+
+      provider.jwksResponse = async () => {
+        jwksFetches += 1;
+        return await Promise.resolve(Response.json({ keys: jwksFetches === 1 ? [providerJwk] : [providerJwk, rotatedJwk] }));
+      };
+
+      const signLogout = async (kid: string, key: CryptoKey | ReturnType<typeof createPrivateKey>, jti: string) =>
+        await new SignJWT({
+          iss: issuer,
+          aud: clientId,
+          iat: nowSeconds,
+          jti,
+          sid: 'sid-123',
+          sub: 'synthetic-subject',
+          events: { 'http://schemas.openid.net/event/backchannel-logout': {} },
+        })
+          .setProtectedHeader({ alg: 'RS256', kid, typ: 'logout+jwt' })
+          .sign(key);
+
+      const token1 = await signLogout(providerJwk.kid!, providerKeys.privateKey, 'jti-1');
+      const token2 = await signLogout(providerJwk.kid!, providerKeys.privateKey, 'jti-2');
+      const rotatedToken = await signLogout('provider-key-2', createPrivateKey(rotatedKeys.privateKey), 'jti-3');
+
+      await expect(service.verifyBackchannelLogoutToken(token1)).resolves.toMatchObject({ jti: 'jti-1', sid: 'sid-123', sub: 'synthetic-subject' });
+      await expect(service.verifyBackchannelLogoutToken(token2)).resolves.toMatchObject({ jti: 'jti-2', sid: 'sid-123', sub: 'synthetic-subject' });
+      expect(jwksFetches).toBe(1);
+
+      // Unknown kid busts the JWKS cache once and succeeds against the rotated key.
+      await expect(service.verifyBackchannelLogoutToken(rotatedToken)).resolves.toMatchObject({ jti: 'jti-3', sid: 'sid-123', sub: 'synthetic-subject' });
+      expect(jwksFetches).toBe(2);
+    });
+
+    it('rejects an invalid logout_token with HTTP 400 and AUTH_OIDC_BACKCHANNEL_LOGOUT_TOKEN_INVALID', async () => {
+      const service = createService();
+
+      await expect(service.verifyBackchannelLogoutToken('not-a-valid-jwt')).rejects.toMatchObject({
+        errorCode: ErrorCodes.AUTH_OIDC_BACKCHANNEL_LOGOUT_TOKEN_INVALID,
+        httpStatusCode: 400,
+        meta: { reason: 'logout_token_malformed' },
+      });
+    });
+  });
 });
 
 describe('IsamsAuthClientConfig', () => {

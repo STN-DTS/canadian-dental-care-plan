@@ -1,5 +1,5 @@
 import { ATTR_ERROR_TYPE, ERROR_TYPE_VALUE_OTHER } from '@opentelemetry/semantic-conventions';
-import { Redacted } from 'effect';
+import { Redacted, Result } from 'effect';
 import { inject, injectable } from 'inversify';
 import { calculateJwkThumbprint } from 'jose';
 import type { JSONWebKeySet } from 'jose';
@@ -25,9 +25,10 @@ import {
 } from 'openid-client';
 import type { Configuration, CustomFetch } from 'openid-client';
 
-import type { AuthClient, GenerateSigninRequestOptions, GenerateSignoutRequestArgs, HandleCallbackArgs, IsamsAuthenticatedCallbackResult, PublicJwks, SigninRequest } from '~/.server/auth/auth-client';
+import type { AuthClient, GenerateSigninRequestOptions, GenerateSignoutRequestArgs, HandleCallbackArgs, IsamsAuthenticatedCallbackResult, PublicJwks, SigninRequest, VerifiedBackchannelLogoutToken } from '~/.server/auth/auth-client';
 import { isValidIsamsRedirectUri, isValidSsoCorrelationId } from '~/.server/auth/auth-provider-config-utils';
 import type { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
+import { verifyIsamsLogoutToken } from '~/.server/auth/isams-logout-token';
 import { decryptAndParseIsamsUserInfo } from '~/.server/auth/isams-userinfo';
 import { hasIloa2VerifiedClaims } from '~/.server/auth/isams-userinfo-schema';
 import type { IsamsUserInfoClaims } from '~/.server/auth/isams-userinfo-schema';
@@ -76,15 +77,17 @@ type DiscoveredConfiguration = { configuration: Configuration; userinfoEndpoint:
 
 /**
  * iSAMS OIDC authentication client: authorization code flow with PKCE (S256), `private_key_jwt` (RS256) client
- * authentication (`-sig`), encrypted `/oauth2/userinfo` JWE decryption (`-enc`), and RP-initiated logout.
+ * authentication (`-sig`), encrypted `/oauth2/userinfo` JWE decryption (`-enc`), RP-initiated logout, and
+ * back-channel logout `logout_token` verification.
  *
- * Token refresh and back-channel logout are follow-up work (8845).
+ * Token refresh is follow-up work (8845).
  */
 @injectable()
 export class IsamsAuthClient implements AuthClient {
   private readonly config: IsamsAuthClientConfig;
   private readonly httpClient: HttpClient;
   private readonly discoveryCache: LocalCache<DiscoveredConfiguration>;
+  private readonly jwksCache: LocalCache<JSONWebKeySet>;
   private signingKey?: Promise<CryptoKey>;
   private encryptionKey?: KeyObject;
 
@@ -92,6 +95,7 @@ export class IsamsAuthClient implements AuthClient {
     this.config = config;
     this.httpClient = httpClient;
     this.discoveryCache = cacheFactory.createLocalCache({ maxItems: 1, ttlMilliseconds: config.discoveryCacheTtlMs });
+    this.jwksCache = cacheFactory.createLocalCache({ maxItems: 1, ttlMilliseconds: config.discoveryCacheTtlMs });
   }
 
   @Traced()
@@ -189,6 +193,40 @@ export class IsamsAuthClient implements AuthClient {
         { ...encryptionJwk, kid: encryptionKeyId, use: 'enc', alg: 'RSA-OAEP-256' },
       ],
     };
+  }
+
+  /**
+   * Verifies an OIDC Back-Channel Logout `logout_token` against the issuer's discovered JWKS.
+   * Refreshes cached JWKS once on `ERR_JWKS_NO_MATCHING_KEY` to support zero-downtime IdP key rotation.
+   */
+  @Traced()
+  async verifyBackchannelLogoutToken(logoutToken: string): Promise<VerifiedBackchannelLogoutToken> {
+    const { configuration } = await this.getConfiguration();
+    const metadata = configuration.serverMetadata();
+
+    const verifyWithJwks = async (forceRefresh: boolean) => {
+      const jwks = await this.getCachedJwks(metadata.jwks_uri, forceRefresh);
+
+      return await verifyIsamsLogoutToken({
+        logoutToken,
+        jwks,
+        expectedIssuer: metadata.issuer,
+        expectedAudience: this.config.clientId,
+        clockToleranceSeconds: this.config.clockToleranceSeconds,
+      });
+    };
+
+    let result = await verifyWithJwks(false);
+
+    if (Result.isFailure(result) && result.failure === 'ERR_JWKS_NO_MATCHING_KEY') {
+      result = await verifyWithJwks(true);
+    }
+
+    if (Result.isFailure(result)) {
+      throw connectivityError('OIDC back-channel logout token is invalid.', ErrorCodes.AUTH_OIDC_BACKCHANNEL_LOGOUT_TOKEN_INVALID, HttpStatusCodes.BAD_REQUEST, result.failure);
+    }
+
+    return result.success;
   }
 
   @Traced()
@@ -381,6 +419,19 @@ export class IsamsAuthClient implements AuthClient {
       clockToleranceSeconds: this.config.clockToleranceSeconds,
       fetchJwks: async () => await this.fetchJwks(metadata.jwks_uri),
     });
+  }
+
+  /** Returns cached issuer JWKS, optionally clearing the cache first to pick up rotated keys. */
+  private async getCachedJwks(jwksUri: string | undefined, forceRefresh: boolean): Promise<JSONWebKeySet> {
+    if (!jwksUri || !isHttpsEndpoint(jwksUri)) {
+      throw discoveryError('jwks_uri_invalid');
+    }
+
+    if (forceRefresh) {
+      await this.jwksCache.clear();
+    }
+
+    return await this.jwksCache.getOrSet(jwksUri, async () => await this.fetchJwks(jwksUri));
   }
 
   /** Fetches the issuer's JWKS if `/oauth2/userinfo` returns a nested signed+encrypted JWT (`cty: "JWT"`). */
