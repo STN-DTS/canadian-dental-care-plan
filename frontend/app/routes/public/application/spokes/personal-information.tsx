@@ -53,6 +53,7 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   };
   return {
     state: state.applicantInformation,
+    applicationContext: state.context,
     isRenewalContext: state.context === 'renewal',
     meta,
   };
@@ -258,7 +259,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
 export default function ApplicationPersonalInformation({ loaderData, params }: Route.ComponentProps) {
   const { t } = useTranslation(['applicationSpokes', 'application']);
-  const { state, isRenewalContext } = loaderData;
+  const { state, applicationContext, isRenewalContext } = loaderData;
 
   const fetcher = useFetcher<typeof action>();
   const { isSubmitting } = useFetcherSubmissionState(fetcher);
@@ -294,8 +295,10 @@ export default function ApplicationPersonalInformation({ loaderData, params }: R
         </ErrorAlert>
         <ErrorSummaryProvider actionData={fetcher.data}>
           <ErrorSummary />
-          <p className="mb-4">{isRenewalContext ? t(($) => $.personalInformation.formInstructionsSin.renewal) : t(($) => $.personalInformation.formInstructionsSin.intake)}</p>
-          <p className="mb-6">{isRenewalContext ? <Trans ns="applicationSpokes" i18nKey={($) => $.personalInformation.formInstructionsInfo.renewal} components={{ contactServiceCanada }} /> : t(($) => $.personalInformation.formInstructionsInfo.intake)}</p>
+          <p className="mb-4">{t(($) => $.personalInformation.formInstructionsSin, { context: applicationContext })}</p>
+          <p className="mb-6">
+            <Trans ns="applicationSpokes" i18nKey={($) => $.personalInformation.formInstructionsInfo} context={applicationContext} components={{ contactServiceCanada }} />
+          </p>
           <p className="mb-4 italic">{t(($) => $.requiredLabel, { ns: 'application' })}</p>
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />
