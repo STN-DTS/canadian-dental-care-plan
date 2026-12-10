@@ -5,7 +5,7 @@ import { areSamePrivateKey, isValidIsamsRsaPrivateKey, isValidIsamsScope, isVali
 import { validateOAuthIssuer } from '~/.server/utils/url-utils';
 import { endpointPathname, stringToRedacted } from '~/.server/utils/zod-utils';
 
-export { ISAMS_CALLBACK_PATHNAME } from '~/.server/auth/auth-provider-config-utils';
+export { OIDC_CALLBACK_PATHNAME } from '~/.server/auth/auth-provider-config-utils';
 
 /** Default OIDC scopes for iSAMS UserInfo and AccountMapper retrieval. */
 export const DEFAULT_ISAMS_SCOPE = 'openid profile email account-mapper:read';

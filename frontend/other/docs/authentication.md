@@ -24,7 +24,7 @@ To sign in to a local frontend with the real nonprod RAOIDC service, see
 through the shared `AuthClient` contract in
 [`auth-client.ts`](../../app/.server/auth/auth-client.ts).
 Protected routes use the provider-neutral `AuthSessionValidator` contract,
-bound to `RaoidcSessionValidator` for `raoidc` and `IsamsSessionValidator` for
+bound to `RaoidcSessionValidator` for `raoidc` and `OidcSessionValidator` for
 `isams`.
 
 | Value              | Sign-in                                                                                                                          |
@@ -114,8 +114,8 @@ supports RP-initiated logout and OIDC Back-Channel Logout 1.0
   `cdcp.auth.sso_correlation_id` when present, kept strictly separate from
   per-request `cdcp.correlation_id` and not persisted in session), and redirects
   to `returnUrl`.
-  Protected routes validate iSAMS sessions via `IsamsSessionValidator` and the
-  shared [`isams-session-lifecycle.ts`](../../app/.server/auth/isams-session-lifecycle.ts)
+  Protected routes validate iSAMS sessions via `OidcSessionValidator` and the
+  shared [`auth-session-lifecycle.ts`](../../app/.server/auth/auth-session-lifecycle.ts)
   policy, which enforces all three lifecycle tiers (Tier 1 idle timeout via
   `authLastActivityAt` and `SESSION_EXPIRES_SECONDS`, Tier 2 stored
   `idTokenExpiresAt` and `accessTokenExpiresAt`, and Tier 3 immutable
@@ -123,7 +123,7 @@ supports RP-initiated logout and OIDC Back-Channel Logout 1.0
   to preserve Express `resave: false`, and refreshes the `AuthSessionIndex` TTL
   at most once every 15 minutes during rolling navigation.
 - On `POST /api/session` (`{ action: 'extend' }`) — and **never** on `GET`
-  requests — `DefaultIsamsSessionRefreshService` (bound only for
+  requests — `DefaultAuthSessionRefreshService` (bound only for
   `AUTH_PROVIDER=isams`) enforces the idle timeout and immutable
   `authCeilingAt`, acquires a per-session `SessionRefreshLock` (Redis atomic
   `SET ... NX PX` + Lua compare-and-delete release, or memory lock, TTL derived

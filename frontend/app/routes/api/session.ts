@@ -65,7 +65,7 @@ export async function action({ context, request, url }: Route.ActionArgs) {
 
     case 'extend': {
       log.debug('Extending server-side session lifetime', { [ATTR_SESSION_ID]: sessionId });
-      const refreshService = appContainer.find(TYPES.IsamsSessionRefreshService);
+      const refreshService = appContainer.find(TYPES.AuthSessionRefreshService);
 
       if (refreshService) {
         const outcome = await refreshService.extendSession(session);

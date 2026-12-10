@@ -3,7 +3,7 @@ import { createPublicKey } from 'node:crypto';
 import { isPrivateKey, parsePrivateKey } from '~/.server/utils/crypto-utils';
 
 /** The provider-agnostic callback path used by standard OIDC providers (such as iSAMS). */
-export const ISAMS_CALLBACK_PATHNAME = '/auth/callback';
+export const OIDC_CALLBACK_PATHNAME = '/auth/callback';
 
 /** The legacy callback path registered for AUTH_PROVIDER=raoidc. */
 export const RAOIDC_CALLBACK_PATHNAME = '/auth/callback/raoidc';
@@ -43,7 +43,7 @@ export function isValidIsamsRedirectUri(value: string): boolean {
 
   const url = new URL(value);
   const isSecure = url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK_HOSTNAMES.has(url.hostname));
-  return isSecure && url.href === value && url.pathname === ISAMS_CALLBACK_PATHNAME && url.search === '' && url.hash === '' && !value.includes('?') && !value.includes('#') && url.username === '' && url.password === '';
+  return isSecure && url.href === value && url.pathname === OIDC_CALLBACK_PATHNAME && url.search === '' && url.hash === '' && !value.includes('?') && !value.includes('#') && url.username === '' && url.password === '';
 }
 
 /** RAOIDC imports the key via `atob()` as RSA PKCS#8 DER (base64 without PEM headers). */

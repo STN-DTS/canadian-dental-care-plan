@@ -12,8 +12,8 @@ import type { AppIdentityTokenCache } from '~/.server/auth/app-identity-token-ca
 import type { AppIdentityTokenCacheConfig } from '~/.server/auth/app-identity-token-cache-config';
 import type { AuthClient } from '~/.server/auth/auth-client';
 import type { AuthSessionIndex, AuthSessionIndexBackend, AuthSessionTerminator } from '~/.server/auth/auth-session-index';
+import type { AuthSessionRefreshService, SessionRefreshLock } from '~/.server/auth/auth-session-refresh-service';
 import type { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
-import type { IsamsSessionRefreshService, SessionRefreshLock } from '~/.server/auth/isams-session-refresh-service';
 import type { RaoidcAuthClientConfig } from '~/.server/auth/raoidc-auth-client-config';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ClientConfig, ServerConfig } from '~/.server/configs';
@@ -200,6 +200,7 @@ export const TYPES = assignServiceIdentifiers({
   AuthLogoutTokenStore: serviceId<Store<boolean>>(),
   AuthSessionIndex: serviceId<AuthSessionIndex>(),
   AuthSessionIndexBackend: serviceId<AuthSessionIndexBackend>(),
+  AuthSessionRefreshService: serviceId<AuthSessionRefreshService>(),
   AuthSessionTerminator: serviceId<AuthSessionTerminator>(),
   AuthSessionValidator: serviceId<AuthSessionValidator>(),
   BearerTokenResolver: serviceId<BearerTokenResolver>(),
@@ -260,7 +261,6 @@ export const TYPES = assignServiceIdentifiers({
   HttpClient: serviceId<HttpClient>(),
   InstrumentationService: serviceId<InstrumentationService>(),
   IsamsAuthClientConfig: serviceId<IsamsAuthClientConfig>(),
-  IsamsSessionRefreshService: serviceId<IsamsSessionRefreshService>(),
   LanguageDtoMapper: serviceId<LanguageDtoMapper>(),
   LanguageService: serviceId<LanguageService>(),
   LetterDtoMapper: serviceId<LetterDtoMapper>(),

@@ -4,7 +4,7 @@ import type { JWK } from 'jose';
 import { createPrivateKey, generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 
-import { BACKCHANNEL_LOGOUT_EVENT_URI, MAX_LOGOUT_TOKEN_AGE_SECONDS, verifyIsamsLogoutToken } from '~/.server/auth/isams-logout-token';
+import { BACKCHANNEL_LOGOUT_EVENT_URI, MAX_LOGOUT_TOKEN_AGE_SECONDS, verifyOidcLogoutToken } from '~/.server/auth/oidc-logout-token';
 
 const ISSUER = 'https://isams.example.test/oauth2';
 const CLIENT_ID = 'cdcp-client';
@@ -74,12 +74,12 @@ async function signLogoutToken(payloadOverrides: Record<string, unknown> = {}, h
   return await new SignJWT(payload).setProtectedHeader(header as { alg: string; kid?: string; typ?: string }).sign(createPrivateKey(signingKeyPem));
 }
 
-describe('verifyIsamsLogoutToken', () => {
+describe('verifyOidcLogoutToken', () => {
   it('accepts a valid RS256 logout_token with sid, sub, and typ=logout+jwt', async () => {
     vi.useFakeTimers({ now: FIXED_NOW });
     const token = await signLogoutToken();
 
-    const result = await verifyIsamsLogoutToken({
+    const result = await verifyOidcLogoutToken({
       logoutToken: token,
       jwks: { keys: [issuerPublicJwk] },
       expectedIssuer: ISSUER,
@@ -101,7 +101,7 @@ describe('verifyIsamsLogoutToken', () => {
     vi.useFakeTimers({ now: FIXED_NOW });
 
     const sidOnly = await signLogoutToken({ sub: undefined }, { typ: undefined });
-    const sidResult = await verifyIsamsLogoutToken({
+    const sidResult = await verifyOidcLogoutToken({
       logoutToken: sidOnly,
       jwks: { keys: [issuerPublicJwk] },
       expectedIssuer: ISSUER,
@@ -112,7 +112,7 @@ describe('verifyIsamsLogoutToken', () => {
     expect(Result.getOrThrow(sidResult).sub).toBeUndefined();
 
     const subOnly = await signLogoutToken({ sid: undefined }, { typ: 'JWT' });
-    const subResult = await verifyIsamsLogoutToken({
+    const subResult = await verifyOidcLogoutToken({
       logoutToken: subOnly,
       jwks: { keys: [issuerPublicJwk] },
       expectedIssuer: ISSUER,
@@ -124,7 +124,7 @@ describe('verifyIsamsLogoutToken', () => {
   });
 
   it.each(['', 'not-a-jwt', 'a.b', 'a.b.c.d.e', `a.${'b'.repeat(20_000)}.c`])('rejects malformed or oversized token (%j) before verification', async (bad) => {
-    const result = await verifyIsamsLogoutToken({
+    const result = await verifyOidcLogoutToken({
       logoutToken: bad,
       jwks: { keys: [issuerPublicJwk] },
       expectedIssuer: ISSUER,
@@ -139,7 +139,7 @@ describe('verifyIsamsLogoutToken', () => {
     vi.useFakeTimers({ now: FIXED_NOW });
 
     const wrongKey = await signLogoutToken({}, {}, attackerKeys.privateKey);
-    const wrongKeyResult = await verifyIsamsLogoutToken({
+    const wrongKeyResult = await verifyOidcLogoutToken({
       logoutToken: wrongKey,
       jwks: { keys: [issuerPublicJwk] },
       expectedIssuer: ISSUER,
@@ -149,7 +149,7 @@ describe('verifyIsamsLogoutToken', () => {
     expect(Result.isFailure(wrongKeyResult)).toBe(true);
 
     const unknownKid = await signLogoutToken({}, { kid: 'rotated-key-2' });
-    const unknownKidResult = await verifyIsamsLogoutToken({
+    const unknownKidResult = await verifyOidcLogoutToken({
       logoutToken: unknownKid,
       jwks: { keys: [issuerPublicJwk] },
       expectedIssuer: ISSUER,
@@ -163,7 +163,7 @@ describe('verifyIsamsLogoutToken', () => {
     vi.useFakeTimers({ now: FIXED_NOW });
     const token = await signLogoutToken({}, { typ: 'at+jwt' });
 
-    const result = await verifyIsamsLogoutToken({
+    const result = await verifyOidcLogoutToken({
       logoutToken: token,
       jwks: { keys: [issuerPublicJwk] },
       expectedIssuer: ISSUER,
@@ -178,7 +178,7 @@ describe('verifyIsamsLogoutToken', () => {
     vi.useFakeTimers({ now: FIXED_NOW });
     const token = await signLogoutToken({ nonce: '' });
 
-    const result = await verifyIsamsLogoutToken({
+    const result = await verifyOidcLogoutToken({
       logoutToken: token,
       jwks: { keys: [issuerPublicJwk] },
       expectedIssuer: ISSUER,
@@ -196,7 +196,7 @@ describe('verifyIsamsLogoutToken', () => {
     const slightlyFuture = await signLogoutToken({ iat: FIXED_NOW_SECONDS + 20 });
     expect(
       Result.isSuccess(
-        await verifyIsamsLogoutToken({
+        await verifyOidcLogoutToken({
           logoutToken: slightlyFuture,
           jwks: { keys: [issuerPublicJwk] },
           expectedIssuer: ISSUER,
@@ -209,7 +209,7 @@ describe('verifyIsamsLogoutToken', () => {
     // Beyond skew in the future (40s > 30s) fails.
     const tooFuture = await signLogoutToken({ iat: FIXED_NOW_SECONDS + 40 });
     expect(
-      await verifyIsamsLogoutToken({
+      await verifyOidcLogoutToken({
         logoutToken: tooFuture,
         jwks: { keys: [issuerPublicJwk] },
         expectedIssuer: ISSUER,
@@ -221,7 +221,7 @@ describe('verifyIsamsLogoutToken', () => {
     // Older than maxAge + clockTolerance (300 + 30 = 330s) fails.
     const stale = await signLogoutToken({ iat: FIXED_NOW_SECONDS - 331 });
     expect(
-      await verifyIsamsLogoutToken({
+      await verifyOidcLogoutToken({
         logoutToken: stale,
         jwks: { keys: [issuerPublicJwk] },
         expectedIssuer: ISSUER,
@@ -247,7 +247,7 @@ describe('verifyIsamsLogoutToken', () => {
     vi.useFakeTimers({ now: FIXED_NOW });
     const token = await signLogoutToken(overrides);
 
-    const result = await verifyIsamsLogoutToken({
+    const result = await verifyOidcLogoutToken({
       logoutToken: token,
       jwks: { keys: [issuerPublicJwk] },
       expectedIssuer: ISSUER,

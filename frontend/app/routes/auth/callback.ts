@@ -6,7 +6,7 @@ import { Option, Redacted } from 'effect';
 
 import { AUDIT_EVENT_AUTH_SESSION_CREATED } from '~/.server/audit/audit-event-ids';
 import type { AuthUserInfo } from '~/.server/auth/auth-contracts';
-import { calculateIsamsSessionCeiling } from '~/.server/auth/isams-session-lifecycle';
+import { calculateAuthSessionCeiling } from '~/.server/auth/auth-session-lifecycle';
 import { TYPES } from '~/.server/constants';
 import { getAppContext } from '~/.server/context/app-context';
 import { getSessionStorageId } from '~/.server/data/session-storage';
@@ -150,7 +150,7 @@ export async function loader({ url }: Route.LoaderArgs) {
 
   if (callbackResult.sessionMaxLifetimeSeconds !== undefined) {
     loginTimeMs = Temporal.Now.instant().epochMilliseconds;
-    ceilingAt = calculateIsamsSessionCeiling({
+    ceilingAt = calculateAuthSessionCeiling({
       loginTimeMs,
       maxLifetimeSeconds: callbackResult.sessionMaxLifetimeSeconds,
       ...(callbackResult.authTime !== undefined && { authTimeMs: callbackResult.authTime }),

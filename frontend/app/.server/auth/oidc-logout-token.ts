@@ -13,7 +13,7 @@ const ALLOWED_LOGOUT_TOKEN_TYPES = new Set(['logout+jwt', 'application/logout+jw
 const MAX_LOGOUT_TOKEN_LENGTH = 16_384;
 const JOSE_ERROR_CODE = /^ERR_[A-Z0-9_]+$/;
 
-export type VerifyIsamsLogoutTokenArgs = {
+export type VerifyOidcLogoutTokenArgs = {
   readonly logoutToken: string;
   readonly jwks: JSONWebKeySet;
   readonly expectedIssuer: string;
@@ -64,14 +64,14 @@ export function isWellFormedCompactJws(token: string): boolean {
  * - `nonce` is absent
  * - At least one of `sid` or `sub` is a non-empty string
  */
-export async function verifyIsamsLogoutToken({
+export async function verifyOidcLogoutToken({
   logoutToken,
   jwks,
   expectedIssuer,
   expectedAudience,
   clockToleranceSeconds,
   maxAgeSeconds = MAX_LOGOUT_TOKEN_AGE_SECONDS,
-}: VerifyIsamsLogoutTokenArgs): Promise<Result.Result<VerifiedBackchannelLogoutToken, string>> {
+}: VerifyOidcLogoutTokenArgs): Promise<Result.Result<VerifiedBackchannelLogoutToken, string>> {
   if (!isWellFormedCompactJws(logoutToken)) {
     return Result.fail('logout_token_malformed');
   }

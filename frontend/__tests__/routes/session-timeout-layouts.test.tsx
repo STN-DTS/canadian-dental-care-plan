@@ -6,7 +6,7 @@ import { Option } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
-import type { IsamsSessionRefreshService } from '~/.server/auth/isams-session-refresh-service';
+import type { AuthSessionRefreshService } from '~/.server/auth/auth-session-refresh-service';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import type { AppContext } from '~/.server/context/app-context';
@@ -150,9 +150,9 @@ describe('/api/session extend action', () => {
   });
 
   it('returns 401 no-store without touching storage when iSAMS refresh service reports expired or reauth_required', async () => {
-    const refreshService = mock<IsamsSessionRefreshService>();
+    const refreshService = mock<AuthSessionRefreshService>();
     refreshService.extendSession.mockResolvedValue('reauth_required');
-    appContainer.find.calledWith(TYPES.IsamsSessionRefreshService).mockReturnValue(refreshService);
+    appContainer.find.calledWith(TYPES.AuthSessionRefreshService).mockReturnValue(refreshService);
 
     const context = new RouterContextProvider();
     context.set(appContext, { appContainer, session });

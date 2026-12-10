@@ -41,12 +41,12 @@ import type {
   VerifiedBackchannelLogoutToken,
   VerifyBackchannelLogoutTokenError,
 } from '~/.server/auth/auth-client';
-import { ISAMS_CALLBACK_PATHNAME, isValidIsamsRedirectUri, isValidSsoCorrelationId } from '~/.server/auth/auth-provider-config-utils';
+import { OIDC_CALLBACK_PATHNAME, isValidIsamsRedirectUri, isValidSsoCorrelationId } from '~/.server/auth/auth-provider-config-utils';
 import type { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
-import { isWellFormedCompactJws, verifyIsamsLogoutToken } from '~/.server/auth/isams-logout-token';
 import { decryptAndParseIsamsUserInfo } from '~/.server/auth/isams-userinfo';
 import { hasIloa2VerifiedClaims } from '~/.server/auth/isams-userinfo-schema';
 import type { IsamsUserInfoClaims } from '~/.server/auth/isams-userinfo-schema';
+import { isWellFormedCompactJws, verifyOidcLogoutToken } from '~/.server/auth/oidc-logout-token';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { LocalCache } from '~/.server/caching/local-cache';
 import { TYPES } from '~/.server/constants';
@@ -112,7 +112,7 @@ const JWKS_REFRESH_COOLDOWN_MS = 30_000;
  */
 @injectable()
 export class IsamsAuthClient implements AuthClient {
-  readonly callbackPathname = ISAMS_CALLBACK_PATHNAME;
+  readonly callbackPathname = OIDC_CALLBACK_PATHNAME;
   private readonly config: IsamsAuthClientConfig;
   private readonly httpClient: HttpClient;
   private readonly discoveryCache: LocalCache<DiscoveredConfiguration>;
@@ -239,7 +239,7 @@ export class IsamsAuthClient implements AuthClient {
       const verifyWithJwks = async (forceRefresh: boolean) => {
         const jwks = await this.getCachedJwks(metadata.jwks_uri, forceRefresh);
 
-        return await verifyIsamsLogoutToken({
+        return await verifyOidcLogoutToken({
           logoutToken,
           jwks,
           expectedIssuer: metadata.issuer,

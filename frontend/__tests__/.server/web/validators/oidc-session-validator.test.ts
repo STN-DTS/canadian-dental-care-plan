@@ -5,7 +5,7 @@ import { mock } from 'vitest-mock-extended';
 import type { AuthIdToken, AuthUserInfo } from '~/.server/auth/auth-contracts';
 import type { AuthSessionIndex } from '~/.server/auth/auth-session-index';
 import type { Session } from '~/.server/web/session';
-import { IsamsSessionValidator } from '~/.server/web/validators/isams-session-validator';
+import { OidcSessionValidator } from '~/.server/web/validators/oidc-session-validator';
 
 const idToken: AuthIdToken = { sid: 'synthetic-sid', sub: 'synthetic-sub' };
 const userInfoToken: AuthUserInfo = { sub: 'synthetic-sub', sin: '900000001' };
@@ -19,11 +19,11 @@ function createSession(values: Record<string, unknown>) {
 function createValidator(provider: 'isams' | 'raoidc' = 'isams', sessionExpiresSeconds = 1200) {
   const authSessionIndex = mock<AuthSessionIndex>();
   authSessionIndex.touchSession.mockResolvedValue(undefined);
-  const validator = new IsamsSessionValidator({ AUTH_PROVIDER: provider, SESSION_EXPIRES_SECONDS: sessionExpiresSeconds }, authSessionIndex);
+  const validator = new OidcSessionValidator({ AUTH_PROVIDER: provider, SESSION_EXPIRES_SECONDS: sessionExpiresSeconds }, authSessionIndex);
   return { authSessionIndex, validator };
 }
 
-describe('IsamsSessionValidator', () => {
+describe('OidcSessionValidator', () => {
   afterEach(() => {
     vi.useRealTimers();
   });

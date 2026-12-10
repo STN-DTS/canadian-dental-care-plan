@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import type { AuthClient, RefreshedSessionResult } from '~/.server/auth/auth-client';
 import type { AuthIdToken } from '~/.server/auth/auth-contracts';
 import type { AuthSessionIndex } from '~/.server/auth/auth-session-index';
-import { areIsamsSessionTokensExpired, isIsamsSessionCeilingReached, isIsamsSessionIdleExpired } from '~/.server/auth/isams-session-lifecycle';
+import { areAuthSessionTokensExpired, isAuthSessionCeilingReached, isAuthSessionIdleExpired, touchAuthSessionIndexSafely } from '~/.server/auth/auth-session-lifecycle';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { getRedisClient } from '~/.server/data/redis/redis-client';
@@ -17,14 +17,14 @@ import { createLogger } from '~/.server/logging';
 import { Traced } from '~/.server/observability/decorator';
 import type { Session } from '~/.server/web/session';
 
-const log = createLogger('IsamsSessionRefreshService');
+const log = createLogger('AuthSessionRefreshService');
 
 const REFRESH_LOCK_SEGMENT = 'AUTH_REFRESH_LOCK';
 const MIN_REFRESH_LOCK_TTL_MS = 30_000;
 const RELEASE_LOCK_LUA = 'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end';
 const PERMANENT_REFRESH_FAILURE_REASONS = new Set(['id_token_subject_mismatch', 'id_token_auth_time_regression']);
 
-export type ExtendIsamsSessionResult = 'extended' | 'in_progress' | 'expired' | 'reauth_required';
+export type ExtendAuthSessionResult = 'extended' | 'in_progress' | 'expired' | 'reauth_required';
 
 /**
  * Per-session mutual exclusion lock preventing concurrent refresh token rotation requests
@@ -39,11 +39,11 @@ export interface SessionRefreshLock {
 }
 
 /**
- * Coordinates iSAMS session extension, rotating refresh token exchange, concurrency locking,
+ * Coordinates OIDC session extension, rotating refresh token exchange, concurrency locking,
  * and 3-tier lifecycle enforcement on explicit `POST /api/session` (`extend`) calls.
  */
-export interface IsamsSessionRefreshService {
-  extendSession(session: Session): Promise<ExtendIsamsSessionResult>;
+export interface AuthSessionRefreshService {
+  extendSession(session: Session): Promise<ExtendAuthSessionResult>;
 }
 
 type RedisSessionRefreshLock_ServerConfig = Pick<ServerConfig, 'SESSION_KEY_PREFIX'>;
@@ -107,15 +107,15 @@ export class MemorySessionRefreshLock implements SessionRefreshLock {
   }
 }
 
-type DefaultIsamsSessionRefreshService_ServerConfig = Pick<ServerConfig, 'SESSION_EXPIRES_SECONDS'> & {
+type DefaultAuthSessionRefreshService_ServerConfig = Pick<ServerConfig, 'SESSION_EXPIRES_SECONDS'> & {
   readonly AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS?: number;
 };
 
 /**
- * Default {@link IsamsSessionRefreshService} bound only when `AUTH_PROVIDER=isams`.
+ * Default {@link AuthSessionRefreshService} for standard OIDC providers with rotating refresh tokens.
  */
 @injectable()
-export class DefaultIsamsSessionRefreshService implements IsamsSessionRefreshService {
+export class DefaultAuthSessionRefreshService implements AuthSessionRefreshService {
   private readonly authClient: AuthClient;
   private readonly refreshLock: SessionRefreshLock;
   private readonly authSessionIndex?: AuthSessionIndex;
@@ -125,7 +125,7 @@ export class DefaultIsamsSessionRefreshService implements IsamsSessionRefreshSer
   constructor(
     @inject(TYPES.AuthClient) authClient: AuthClient,
     @inject(TYPES.SessionRefreshLock) refreshLock: SessionRefreshLock,
-    @inject(TYPES.ServerConfig) serverConfig: DefaultIsamsSessionRefreshService_ServerConfig,
+    @inject(TYPES.ServerConfig) serverConfig: DefaultAuthSessionRefreshService_ServerConfig,
     @inject(TYPES.AuthSessionIndex) @optional() authSessionIndex?: AuthSessionIndex,
   ) {
     this.authClient = authClient;
@@ -137,7 +137,7 @@ export class DefaultIsamsSessionRefreshService implements IsamsSessionRefreshSer
   }
 
   @Traced()
-  async extendSession(session: Session): Promise<ExtendIsamsSessionResult> {
+  async extendSession(session: Session): Promise<ExtendAuthSessionResult> {
     const idTokenOption = session.find('idToken');
 
     if (Option.isNone(idTokenOption)) {
@@ -153,7 +153,7 @@ export class DefaultIsamsSessionRefreshService implements IsamsSessionRefreshSer
     const idToken = idTokenOption.value;
     const nowMs = Temporal.Now.instant().epochMilliseconds;
 
-    if (isIsamsSessionCeilingReached(session, nowMs) || isIsamsSessionIdleExpired(session, nowMs, this.idleTimeoutMs)) {
+    if (isAuthSessionCeilingReached(session, nowMs) || isAuthSessionIdleExpired(session, nowMs, this.idleTimeoutMs)) {
       await session.destroy();
       return 'expired';
     }
@@ -161,7 +161,7 @@ export class DefaultIsamsSessionRefreshService implements IsamsSessionRefreshSer
     const refreshTokenOption = session.find('refreshToken');
 
     if (Option.isNone(refreshTokenOption) || !refreshTokenOption.value.trim()) {
-      return await this.fallbackWithoutRefresh(session, idToken.sub, idToken.sid, nowMs, false);
+      return await this.fallbackWithoutRefresh(session, idToken, nowMs, false);
     }
 
     const sessionId = session.id;
@@ -171,7 +171,7 @@ export class DefaultIsamsSessionRefreshService implements IsamsSessionRefreshSer
       ownerToken = await this.refreshLock.tryAcquire(sessionId, this.lockTtlMs);
     } catch {
       log.warn('Failed to acquire per-session refresh lock', { [ATTR_ERROR_TYPE]: 'session_refresh_lock_acquire_failed', [ATTR_SESSION_ID]: sessionId });
-      return await this.fallbackWithoutRefresh(session, idToken.sub, idToken.sid, nowMs, false);
+      return await this.fallbackWithoutRefresh(session, idToken, nowMs, false);
     }
 
     if (!ownerToken) {
@@ -194,7 +194,7 @@ export class DefaultIsamsSessionRefreshService implements IsamsSessionRefreshSer
    * Reloads the persisted session under the per-session lock, guards against stale pre-lock snapshots
    * and concurrent logouts, performs the refresh token grant, and routes failure outcomes.
    */
-  private async refreshLockedSession(session: Session, preLockRefreshToken: string): Promise<ExtendIsamsSessionResult> {
+  private async refreshLockedSession(session: Session, preLockRefreshToken: string): Promise<ExtendAuthSessionResult> {
     const sessionId = session.id;
 
     try {
@@ -213,7 +213,7 @@ export class DefaultIsamsSessionRefreshService implements IsamsSessionRefreshSer
     const reloadedIdToken = reloadedIdTokenOption.value;
     const lockedNowMs = Temporal.Now.instant().epochMilliseconds;
 
-    if (isIsamsSessionCeilingReached(session, lockedNowMs) || isIsamsSessionIdleExpired(session, lockedNowMs, this.idleTimeoutMs)) {
+    if (isAuthSessionCeilingReached(session, lockedNowMs) || isAuthSessionIdleExpired(session, lockedNowMs, this.idleTimeoutMs)) {
       await session.destroy();
       return 'expired';
     }
@@ -221,7 +221,7 @@ export class DefaultIsamsSessionRefreshService implements IsamsSessionRefreshSer
     const reloadedRefreshTokenOption = session.find('refreshToken');
 
     if (Option.isNone(reloadedRefreshTokenOption) || !reloadedRefreshTokenOption.value.trim()) {
-      return await this.fallbackWithoutRefresh(session, reloadedIdToken.sub, reloadedIdToken.sid, lockedNowMs, true);
+      return await this.fallbackWithoutRefresh(session, reloadedIdToken, lockedNowMs, true);
     }
 
     if (reloadedRefreshTokenOption.value !== preLockRefreshToken) {
@@ -251,13 +251,13 @@ export class DefaultIsamsSessionRefreshService implements IsamsSessionRefreshSer
       const reason = refreshed.failure._tag === 'RefreshTokenFailedError' ? refreshed.failure.reason : 'refresh_unsupported';
 
       if (PERMANENT_REFRESH_FAILURE_REASONS.has(reason)) {
-        log.error('iSAMS refresh token response failed identity integrity check; terminating session', { [ATTR_ERROR_TYPE]: reason, [ATTR_SESSION_ID]: sessionId });
+        log.error('OIDC refresh token response failed identity integrity check; terminating session', { [ATTR_ERROR_TYPE]: reason, [ATTR_SESSION_ID]: sessionId });
         await session.destroy();
         return 'expired';
       }
 
-      log.warn('iSAMS refresh token exchange failed', { [ATTR_ERROR_TYPE]: reason, [ATTR_SESSION_ID]: sessionId });
-      return await this.fallbackWithoutRefresh(session, reloadedIdToken.sub, reloadedIdToken.sid, lockedNowMs, true);
+      log.warn('OIDC refresh token exchange failed', { [ATTR_ERROR_TYPE]: reason, [ATTR_SESSION_ID]: sessionId });
+      return await this.fallbackWithoutRefresh(session, reloadedIdToken, lockedNowMs, true);
     }
 
     return await this.applyRefreshedTokens(session, reloadedIdToken, refreshed.success);
@@ -267,10 +267,10 @@ export class DefaultIsamsSessionRefreshService implements IsamsSessionRefreshSer
    * Persists rotated provider tokens while keeping `authCeilingAt` immutable, then refreshes
    * or rotates the back-channel logout session index before the caller releases the lock.
    */
-  private async applyRefreshedTokens(session: Session, reloadedIdToken: AuthIdToken, tokens: RefreshedSessionResult): Promise<ExtendIsamsSessionResult> {
+  private async applyRefreshedTokens(session: Session, reloadedIdToken: AuthIdToken, tokens: RefreshedSessionResult): Promise<ExtendAuthSessionResult> {
     const updatedNowMs = Temporal.Now.instant().epochMilliseconds;
     const previousSid = reloadedIdToken.sid;
-    const nextSid = tokens.sid ?? previousSid;
+    const updatedIdToken: AuthIdToken = tokens.sid && tokens.sid !== previousSid ? { ...reloadedIdToken, sid: tokens.sid } : reloadedIdToken;
 
     session.set('accessToken', tokens.accessToken);
 
@@ -296,12 +296,12 @@ export class DefaultIsamsSessionRefreshService implements IsamsSessionRefreshSer
       session.set('authTime', tokens.authTime);
     }
 
-    if (tokens.sid && tokens.sid !== previousSid) {
-      session.set('idToken', { ...reloadedIdToken, sid: tokens.sid });
+    if (updatedIdToken !== reloadedIdToken) {
+      session.set('idToken', updatedIdToken);
     }
 
     // Re-check ceiling and freshly applied token expiries only (not pre-click idle time across provider RTT).
-    if (isIsamsSessionCeilingReached(session, updatedNowMs) || areIsamsSessionTokensExpired(session, updatedNowMs)) {
+    if (isAuthSessionCeilingReached(session, updatedNowMs) || areAuthSessionTokensExpired(session, updatedNowMs)) {
       await session.destroy();
       return 'expired';
     }
@@ -315,21 +315,32 @@ export class DefaultIsamsSessionRefreshService implements IsamsSessionRefreshSer
     if (tokens.sid && tokens.sid !== previousSid) {
       await this.rotateSidSafely(session, reloadedIdToken.sub, previousSid, tokens.sid);
     } else {
-      await this.touchIndexSafely(session.id, reloadedIdToken.sub, nextSid);
+      await touchAuthSessionIndexSafely({
+        authSessionIndex: this.authSessionIndex,
+        session,
+        idToken: updatedIdToken,
+        nowMs: updatedNowMs,
+        log,
+      });
     }
 
     return 'extended';
   }
 
-  private async fallbackWithoutRefresh(session: Session, sub: string, sid: string | undefined, nowMs: number, saveBeforeUnlock: boolean): Promise<ExtendIsamsSessionResult> {
-    if (areIsamsSessionTokensExpired(session, nowMs)) {
+  private async fallbackWithoutRefresh(session: Session, idToken: AuthIdToken, nowMs: number, saveBeforeUnlock: boolean): Promise<ExtendAuthSessionResult> {
+    if (areAuthSessionTokensExpired(session, nowMs)) {
       await session.destroy();
       return 'expired';
     }
 
     session.set('authLastActivityAt', nowMs);
-    session.set('authSessionIndexTouchedAt', nowMs);
-    await this.touchIndexSafely(session.id, sub, sid);
+    await touchAuthSessionIndexSafely({
+      authSessionIndex: this.authSessionIndex,
+      session,
+      idToken,
+      nowMs,
+      log,
+    });
 
     if (saveBeforeUnlock) {
       await session.save();
@@ -355,25 +366,6 @@ export class DefaultIsamsSessionRefreshService implements IsamsSessionRefreshSer
       log.warn('Failed to rotate sid in back-channel logout index', {
         [ATTR_ERROR_TYPE]: 'auth_session_index_reindex_failed',
         [ATTR_SESSION_ID]: session.id,
-      });
-    }
-  }
-
-  private async touchIndexSafely(sessionId: string, sub: string, sid: string | undefined): Promise<void> {
-    if (!this.authSessionIndex) {
-      return;
-    }
-
-    try {
-      await this.authSessionIndex.touchSession({
-        sessionId,
-        sub,
-        ...(sid ? { sid } : {}),
-      });
-    } catch {
-      log.warn('Failed to refresh back-channel logout index TTL on session extend', {
-        [ATTR_ERROR_TYPE]: 'auth_session_index_touch_failed',
-        [ATTR_SESSION_ID]: sessionId,
       });
     }
   }

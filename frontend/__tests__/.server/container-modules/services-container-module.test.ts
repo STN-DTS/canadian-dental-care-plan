@@ -7,8 +7,8 @@ import { DefaultAccountMapperRepository, MockAccountMapperRepository } from '~/.
 import { AccountMapperRepositoryDefaultConfig } from '~/.server/auth/account-mapper-repository-default-config';
 import type { AuthProvider } from '~/.server/auth/auth-provider-config-schema';
 import { DefaultAuthSessionIndex } from '~/.server/auth/auth-session-index';
+import { DefaultAuthSessionRefreshService } from '~/.server/auth/auth-session-refresh-service';
 import { IsamsAuthClient } from '~/.server/auth/isams-auth-client';
-import { DefaultIsamsSessionRefreshService } from '~/.server/auth/isams-session-refresh-service';
 import { RaoidcAuthClient } from '~/.server/auth/raoidc-auth-client';
 import { RaoidcAuthClientConfig } from '~/.server/auth/raoidc-auth-client-config';
 import type { ServerConfig } from '~/.server/configs';
@@ -20,7 +20,7 @@ import { createServicesContainerModule } from '~/.server/container-modules/servi
 import { createWebContainerModule } from '~/.server/container-modules/web-container-module';
 import { AccountMapperHealthCheck } from '~/.server/health';
 import type { HttpClient } from '~/.server/http';
-import { IsamsSessionValidator, RaoidcSessionValidator } from '~/.server/web/validators';
+import { OidcSessionValidator, RaoidcSessionValidator } from '~/.server/web/validators';
 
 import { createTestCacheFactory } from '../caching/fixtures/test-cache-factory';
 
@@ -74,7 +74,7 @@ describe('services container module auth provider bindings', () => {
     expect(container.get(TYPES.RaoidcAuthClientConfig)).toBe(container.get(TYPES.RaoidcAuthClientConfig));
     expect(container.isBound(TYPES.IsamsAuthClientConfig)).toBe(false);
     expect(container.isBound(TYPES.AuthSessionIndex)).toBe(false);
-    expect(container.isBound(TYPES.IsamsSessionRefreshService)).toBe(false);
+    expect(container.isBound(TYPES.AuthSessionRefreshService)).toBe(false);
     expect(container.isBound(TYPES.AccountMapperService)).toBe(false);
     expect(container.isBound(TYPES.AccountMapperRepository)).toBe(false);
     expect(container.isBound(TYPES.AccountMapperRepositoryDefaultConfig)).toBe(false);
@@ -86,9 +86,9 @@ describe('services container module auth provider bindings', () => {
 
     expect(container.get(TYPES.AuthClient)).toBeInstanceOf(IsamsAuthClient);
     expect(container.get(TYPES.AuthClient)).toBe(container.get(TYPES.AuthClient));
-    expect(container.get(TYPES.AuthSessionValidator)).toBeInstanceOf(IsamsSessionValidator);
+    expect(container.get(TYPES.AuthSessionValidator)).toBeInstanceOf(OidcSessionValidator);
     expect(container.get(TYPES.AuthSessionIndex)).toBeInstanceOf(DefaultAuthSessionIndex);
-    expect(container.get(TYPES.IsamsSessionRefreshService)).toBeInstanceOf(DefaultIsamsSessionRefreshService);
+    expect(container.get(TYPES.AuthSessionRefreshService)).toBeInstanceOf(DefaultAuthSessionRefreshService);
     expect(container.isBound(TYPES.IsamsAuthClientConfig)).toBe(true);
     expect(container.isBound(TYPES.RaoidcAuthClientConfig)).toBe(false);
     expect(container.get(TYPES.AccountMapperService)).toBe(container.get(TYPES.AccountMapperService));

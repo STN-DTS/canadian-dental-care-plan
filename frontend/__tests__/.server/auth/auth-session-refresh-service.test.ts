@@ -5,7 +5,7 @@ import { mock } from 'vitest-mock-extended';
 import { RefreshTokenFailedError, RefreshTokenInvalidGrantError } from '~/.server/auth/auth-client';
 import type { AuthClient } from '~/.server/auth/auth-client';
 import type { AuthSessionIndex } from '~/.server/auth/auth-session-index';
-import { DefaultIsamsSessionRefreshService, MemorySessionRefreshLock, RedisSessionRefreshLock } from '~/.server/auth/isams-session-refresh-service';
+import { DefaultAuthSessionRefreshService, MemorySessionRefreshLock, RedisSessionRefreshLock } from '~/.server/auth/auth-session-refresh-service';
 import type { RedisClient } from '~/.server/data/redis/redis-client';
 import type { Session } from '~/.server/web/session';
 
@@ -33,7 +33,7 @@ function createService() {
   authSessionIndex.touchSession.mockResolvedValue(undefined);
   authSessionIndex.rotateSessionSid.mockResolvedValue(undefined);
   const refreshLock = new MemorySessionRefreshLock();
-  const service = new DefaultIsamsSessionRefreshService(
+  const service = new DefaultAuthSessionRefreshService(
     authClient,
     refreshLock,
     {
@@ -45,7 +45,7 @@ function createService() {
   return { authClient, authSessionIndex, refreshLock, service };
 }
 
-describe('DefaultIsamsSessionRefreshService', () => {
+describe('DefaultAuthSessionRefreshService', () => {
   it('rotates tokens under the per-session lock, saves before releasing lock, and keeps authCeilingAt immutable', async () => {
     vi.useFakeTimers({ now: FIXED_NOW });
     const { authClient, authSessionIndex, refreshLock, service } = createService();
