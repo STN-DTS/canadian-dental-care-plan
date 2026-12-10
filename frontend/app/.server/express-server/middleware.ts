@@ -1,12 +1,14 @@
 import { ATTR_ERROR_TYPE, ATTR_HTTP_REQUEST_METHOD, ATTR_HTTP_RESPONSE_STATUS_CODE, ATTR_OTEL_EVENT_NAME, ATTR_URL_PATH } from '@opentelemetry/semantic-conventions';
 import { Redacted } from 'effect';
-import type { RequestHandler } from 'express';
+import type { Request, RequestHandler } from 'express';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import expressSession from 'express-session';
 import { minimatch } from 'minimatch';
 import morgan from 'morgan';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import type { ServerConfig } from '~/.server/configs';
+import { RedisRateLimitStore } from '~/.server/express-server/rate-limit-store';
 import { createMemoryStore, createRedisStore } from '~/.server/express-server/session';
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_HTTP_RESPONSE_CONTENT_LENGTH_BYTES, ATTR_CDCP_HTTP_RESPONSE_TIME_MS } from '~/.server/logging/log-attributes';
@@ -185,5 +187,99 @@ export async function createSessionMiddleware(isProduction: boolean, serverConfi
     }
 
     return await generatedSessionMiddleware(request, response, next);
+  };
+}
+
+/**
+ * Resolves a rate-limiting identity key for an incoming Express request.
+ *
+ * Uses `session:<sessionID>` only when an established session with persisted application data
+ * is present (ignoring uninitialized sessions so cookie-rejecting clients cannot bypass limits
+ * with a fresh UUID per request). Falls back to a SHA-256 hash of the normalized client IP so
+ * raw IP addresses are not stored in Redis keys and rotating `User-Agent` headers cannot bypass limits.
+ */
+function resolveRateLimitKey(request: Request): string {
+  // oxlint-disable-next-line typescript/no-unnecessary-condition
+  if (request.session !== undefined && Object.keys(request.session).some((key) => key !== 'cookie')) {
+    return `session:${request.sessionID}`;
+  }
+
+  const rawIp = request.ip ?? request.socket.remoteAddress ?? 'unknown';
+  const normalizedIp = rawIp === 'unknown' ? rawIp : ipKeyGenerator(rawIp);
+  const digest = createHash('sha256').update(normalizedIp).digest('hex');
+  return `anon:${digest}`;
+}
+
+type RateLimitMiddleware_ServerConfig = Pick<ServerConfig, 'RATE_LIMIT_ENABLED' | 'RATE_LIMIT_MAX_REQUESTS' | 'RATE_LIMIT_WINDOW_SECONDS' | 'SESSION_KEY_PREFIX' | 'SESSION_STORAGE_TYPE'>;
+
+/**
+ * Creates named global rate-limiting middleware backed by `express-rate-limit`.
+ *
+ * Active in production when `RATE_LIMIT_ENABLED` is true. Uses Redis across pods when
+ * `SESSION_STORAGE_TYPE=redis` (with `passOnStoreError: true` so transient Redis outages fail open)
+ * and `express-rate-limit`'s built-in memory store otherwise.
+ */
+export function createRateLimitMiddleware(isProduction: boolean, serverConfig: RateLimitMiddleware_ServerConfig): RequestHandler {
+  const log = createLogger('express/middleware/rateLimitMiddleware');
+
+  if (!isProduction || !serverConfig.RATE_LIMIT_ENABLED) {
+    log.info(!isProduction ? 'Rate limiting is disabled in non-production environments' : 'Rate limiting is disabled by configuration');
+
+    return function rateLimitMiddleware(_request, _response, next) {
+      next();
+    };
+  }
+
+  const ignorePatterns = [
+    '/__manifest', //
+    '/api/buildinfo',
+    '/api/health',
+    '/api/livez',
+    '/api/readyz',
+    '/assets/**',
+    '/auth/backchannel-logout',
+    '/favicon.ico',
+    '/.well-known/jwks.json',
+  ];
+
+  const windowMs = serverConfig.RATE_LIMIT_WINDOW_SECONDS * 1000;
+  const store = serverConfig.SESSION_STORAGE_TYPE === 'redis' ? new RedisRateLimitStore(serverConfig.SESSION_KEY_PREFIX) : undefined;
+
+  const generatedRateLimitMiddleware = rateLimit({
+    windowMs,
+    limit: serverConfig.RATE_LIMIT_MAX_REQUESTS,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    passOnStoreError: true,
+    // CDCP intentionally runs `trust proxy: true` behind Azure Application Gateway / NGINX Ingress.
+    validate: { trustProxy: false },
+    ...(store ? { store } : {}),
+    logger: {
+      error: (error) => {
+        log.error(error instanceof Error ? error : 'Rate limit store error', {
+          [ATTR_ERROR_TYPE]: 'rate_limit_store_error',
+        });
+      },
+      warn: (error) => {
+        log.warn(error instanceof Error ? error : 'Rate limit validation warning', {
+          [ATTR_ERROR_TYPE]: 'rate_limit_warning',
+        });
+      },
+    },
+    skip: (request) => shouldIgnore(ignorePatterns, request.path),
+    keyGenerator: resolveRateLimitKey,
+    handler: (request, response) => {
+      log.warn('Request rate limit exceeded', {
+        [ATTR_ERROR_TYPE]: 'rate_limit_exceeded',
+        [ATTR_URL_PATH]: request.path,
+      });
+      response.setHeader('Cache-Control', 'no-store');
+      response.status(429).json({ error: 'Too many requests. Please try again later.' });
+    },
+  });
+
+  // Named wrapper preserves a stable Express OpenTelemetry middleware span name.
+  return function rateLimitMiddleware(request, response, next) {
+    return generatedRateLimitMiddleware(request, response, next);
   };
 }

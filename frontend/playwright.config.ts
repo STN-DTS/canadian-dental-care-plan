@@ -37,6 +37,7 @@ function createServerEnv(port: string, overrides: Record<string, string> = {}): 
     INTEROP_DOCUMENT_UPLOAD_PROVIDER: 'mock',
     MOCK_AUTH_ALLOWED_REDIRECTS: `http://localhost:${port}/auth/callback/raoidc`,
     PORT: port,
+    RATE_LIMIT_ENABLED: 'false',
     SESSION_COOKIE_SECURE: 'false',
     SESSION_STORAGE_TYPE: process.env.SESSION_STORAGE_TYPE ?? 'memory',
     ...overrides,
