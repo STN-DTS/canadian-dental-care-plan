@@ -6,8 +6,6 @@ import type { JSONWebKeySet } from 'jose';
 import { createPublicKey } from 'node:crypto';
 import type { KeyObject } from 'node:crypto';
 import {
-  AuthorizationResponseError,
-  ClientError,
   PrivateKeyJwt,
   ResponseBodyError,
   authorizationCodeGrant,
@@ -46,6 +44,22 @@ import type { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-con
 import { decryptAndParseIsamsUserInfo } from '~/.server/auth/isams-userinfo';
 import { hasIloa2VerifiedClaims } from '~/.server/auth/isams-userinfo-schema';
 import type { IsamsUserInfoClaims } from '~/.server/auth/isams-userinfo-schema';
+import {
+  OAUTH_ERROR_CODES,
+  classifyOidcTokenRequestError,
+  createOidcCustomFetch,
+  isHttpsEndpoint,
+  isTimeoutError,
+  libraryErrorType,
+  oidcCallbackInvalidError,
+  oidcConnectivityError,
+  oidcDiscoveryError,
+  oidcProviderError,
+  oidcTokenResponseInvalidError,
+  oidcUserInfoFetchError,
+  oidcUserInfoInvalidError,
+  parseBearerError,
+} from '~/.server/auth/oidc-client-errors';
 import { isWellFormedCompactJws, verifyOidcLogoutToken } from '~/.server/auth/oidc-logout-token';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { LocalCache } from '~/.server/caching/local-cache';
@@ -54,40 +68,12 @@ import type { HttpClient } from '~/.server/http';
 import { createLogger } from '~/.server/logging';
 import { Traced } from '~/.server/observability/decorator';
 import { parsePrivateKey } from '~/.server/utils/crypto-utils';
-import { createAppError, throwAppError } from '~/.server/utils/error-utils';
+import { throwAppError } from '~/.server/utils/error-utils';
 import { HttpStatusCodes } from '~/constants/http-status-codes';
-import type { HttpStatusCode } from '~/constants/http-status-codes';
-import type { AppError } from '~/errors/app-error';
 import { isAppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
-import type { ErrorCode } from '~/errors/error-codes';
 
 const log = createLogger('IsamsAuthClient');
-
-/** Error codes the provider can return at the callback or token endpoint (RFC 6749 sections 4.1.2.1 and 5.2, OIDC Core 3.1.2.6). */
-const OAUTH_ERROR_CODES = new Set([
-  'access_denied',
-  'account_selection_required',
-  'consent_required',
-  'interaction_required',
-  'invalid_client',
-  'invalid_grant',
-  'invalid_request',
-  'invalid_scope',
-  'login_required',
-  'server_error',
-  'temporarily_unavailable',
-  'unauthorized_client',
-  'unsupported_grant_type',
-  'unsupported_response_type',
-]);
-
-/** Allowlisted RFC 6750 Bearer error codes from `WWW-Authenticate` headers on `/oauth2/userinfo`. */
-const BEARER_ERROR_CODES = new Set(['invalid_request', 'invalid_token', 'insufficient_scope']);
-const UNDICI_TIMEOUT_CODES = new Set(['UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_BODY_TIMEOUT']);
-
-/** Library failures meaning the token response, including the ID token signature and claims, failed validation. */
-const VALIDATION_ERROR_CODES = new Set(['OAUTH_INVALID_RESPONSE', 'OAUTH_JSON_ATTRIBUTE_COMPARISON_FAILED', 'OAUTH_JWT_CLAIM_COMPARISON_FAILED', 'OAUTH_JWT_TIMESTAMP_CHECK_FAILED', 'OAUTH_KEY_SELECTION_FAILED', 'OAUTH_PARSE_ERROR']);
 
 type DiscoveredConfiguration = { configuration: Configuration; userinfoEndpoint: string };
 
@@ -115,6 +101,7 @@ export class IsamsAuthClient implements AuthClient {
   readonly callbackPathname = OIDC_CALLBACK_PATHNAME;
   private readonly config: IsamsAuthClientConfig;
   private readonly httpClient: HttpClient;
+  private readonly fetch: CustomFetch;
   private readonly discoveryCache: LocalCache<DiscoveredConfiguration>;
   private readonly jwksCache: LocalCache<JSONWebKeySet>;
   private lastJwksFetchAtMs = 0;
@@ -124,6 +111,7 @@ export class IsamsAuthClient implements AuthClient {
   constructor(@inject(TYPES.IsamsAuthClientConfig) config: IsamsAuthClientConfig, @inject(TYPES.HttpClient) httpClient: HttpClient, @inject(TYPES.CacheFactory) cacheFactory: CacheFactory) {
     this.config = config;
     this.httpClient = httpClient;
+    this.fetch = createOidcCustomFetch(httpClient, config.httpProxyUrl);
     this.discoveryCache = cacheFactory.createLocalCache({ maxItems: 1, ttlMilliseconds: config.discoveryCacheTtlMs });
     this.jwksCache = cacheFactory.createLocalCache({ maxItems: 1, ttlMilliseconds: config.discoveryCacheTtlMs });
   }
@@ -156,7 +144,7 @@ export class IsamsAuthClient implements AuthClient {
     } catch (error) {
       // A missing or non-HTTPS authorization_endpoint in the discovered metadata.
       await this.discoveryCache.clear();
-      throw discoveryError(libraryErrorType(error));
+      throw oidcDiscoveryError(log, libraryErrorType(error));
     }
 
     return { authUrl, codeVerifier, ...(maxAge !== undefined && { maxAge }), state, nonce };
@@ -175,12 +163,12 @@ export class IsamsAuthClient implements AuthClient {
 
     if (!metadata.end_session_endpoint) {
       await this.discoveryCache.clear();
-      throw discoveryError('end_session_endpoint_missing');
+      throw oidcDiscoveryError(log, 'end_session_endpoint_missing');
     }
 
     if (!isHttpsEndpoint(metadata.end_session_endpoint)) {
       await this.discoveryCache.clear();
-      throw discoveryError('end_session_endpoint_invalid');
+      throw oidcDiscoveryError(log, 'end_session_endpoint_invalid');
     }
 
     const parameters: Record<string, string> = {
@@ -197,7 +185,7 @@ export class IsamsAuthClient implements AuthClient {
       endSessionUrl = buildEndSessionUrl(configuration, parameters);
     } catch (error) {
       await this.discoveryCache.clear();
-      throw discoveryError(libraryErrorType(error));
+      throw oidcDiscoveryError(log, libraryErrorType(error));
     }
 
     return endSessionUrl.href;
@@ -348,21 +336,21 @@ export class IsamsAuthClient implements AuthClient {
     const { searchParams } = requestUrl;
 
     if (!expectedNonce) {
-      throw callbackInvalidError('nonce_missing');
+      throw oidcCallbackInvalidError(log, 'nonce_missing');
     }
 
     if (expectedMaxAge !== undefined && (!Number.isInteger(expectedMaxAge) || expectedMaxAge <= 0)) {
-      throw callbackInvalidError('max_age_invalid');
+      throw oidcCallbackInvalidError(log, 'max_age_invalid');
     }
 
     if (requestUrl.pathname !== new URL(redirectUri).pathname) {
-      throw callbackInvalidError('unexpected_callback_path');
+      throw oidcCallbackInvalidError(log, 'unexpected_callback_path');
     }
 
     const states = searchParams.getAll('state');
 
     if (states.length !== 1 || !states[0]) {
-      throw callbackInvalidError('state_missing_or_duplicated');
+      throw oidcCallbackInvalidError(log, 'state_missing_or_duplicated');
     }
 
     if (states[0] !== expectedState) {
@@ -372,11 +360,11 @@ export class IsamsAuthClient implements AuthClient {
     }
 
     if (searchParams.has('error')) {
-      throw providerError(searchParams.get('error'));
+      throw oidcProviderError(log, searchParams.get('error'));
     }
 
     if (searchParams.getAll('code').length !== 1 || !searchParams.get('code')) {
-      throw callbackInvalidError('authorization_code_missing_or_duplicated');
+      throw oidcCallbackInvalidError(log, 'authorization_code_missing_or_duplicated');
     }
 
     const { configuration, userinfoEndpoint } = await this.getConfiguration();
@@ -396,7 +384,7 @@ export class IsamsAuthClient implements AuthClient {
         pkceCodeVerifier: codeVerifier,
       });
     } catch (error) {
-      throw tokenRequestError(error);
+      throw classifyOidcTokenRequestError(log, error);
     }
 
     const tokenReceivedAt = Temporal.Now.instant().epochMilliseconds;
@@ -404,15 +392,15 @@ export class IsamsAuthClient implements AuthClient {
     const idTokenRaw = tokens.id_token;
 
     if (idTokenClaims === undefined || !idTokenRaw) {
-      throw tokenResponseInvalidError('id_token_missing');
+      throw oidcTokenResponseInvalidError(log, 'id_token_missing');
     }
 
     if (typeof idTokenClaims.sub !== 'string' || !idTokenClaims.sub) {
-      throw tokenResponseInvalidError('id_token_subject_missing');
+      throw oidcTokenResponseInvalidError(log, 'id_token_subject_missing');
     }
 
     if (!tokens.access_token) {
-      throw tokenResponseInvalidError('access_token_missing');
+      throw oidcTokenResponseInvalidError(log, 'access_token_missing');
     }
 
     const metadata = configuration.serverMetadata();
@@ -457,7 +445,7 @@ export class IsamsAuthClient implements AuthClient {
   /** Ensures the redirect URI derived from the active ingress is HTTPS (or loopback HTTP) and targets `/auth/callback`. */
   private assertValidRedirectUri(redirectUri: string): void {
     if (!isValidIsamsRedirectUri(redirectUri)) {
-      throw connectivityError('iSAMS redirect URI is invalid.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID, HttpStatusCodes.INTERNAL_SERVER_ERROR, 'redirect_uri_invalid');
+      throw oidcConnectivityError(log, 'iSAMS redirect URI is invalid.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID, HttpStatusCodes.INTERNAL_SERVER_ERROR, 'redirect_uri_invalid');
     }
   }
 
@@ -491,22 +479,22 @@ export class IsamsAuthClient implements AuthClient {
         execute: [enableNonRepudiationChecks],
       });
     } catch (error) {
-      throw discoveryError(libraryErrorType(error));
+      throw oidcDiscoveryError(log, libraryErrorType(error));
     }
 
     const metadata = configuration.serverMetadata();
     audience = clientAssertionAudience === 'issuer' ? metadata.issuer : metadata.token_endpoint;
 
     if (!audience) {
-      throw discoveryError('token_endpoint_missing');
+      throw oidcDiscoveryError(log, 'token_endpoint_missing');
     }
 
     if (!metadata.userinfo_endpoint) {
-      throw discoveryError('userinfo_endpoint_missing');
+      throw oidcDiscoveryError(log, 'userinfo_endpoint_missing');
     }
 
     if (!isHttpsEndpoint(metadata.userinfo_endpoint)) {
-      throw discoveryError('userinfo_endpoint_invalid');
+      throw oidcDiscoveryError(log, 'userinfo_endpoint_invalid');
     }
 
     return { configuration, userinfoEndpoint: metadata.userinfo_endpoint };
@@ -519,7 +507,7 @@ export class IsamsAuthClient implements AuthClient {
 
     if (mediaType !== 'application/jwt') {
       await response.body?.cancel().catch(() => {});
-      throw userInfoInvalidError('userinfo_content_type_invalid');
+      throw oidcUserInfoInvalidError(log, 'userinfo_content_type_invalid');
     }
 
     let jwe: string;
@@ -527,7 +515,7 @@ export class IsamsAuthClient implements AuthClient {
     try {
       jwe = await response.text();
     } catch (error) {
-      throw userInfoFetchError(isTimeoutError(error) ? 'userinfo_request_timeout' : 'userinfo_body_read_failed');
+      throw oidcUserInfoFetchError(log, isTimeoutError(error) ? 'userinfo_request_timeout' : 'userinfo_body_read_failed');
     }
 
     return await decryptAndParseIsamsUserInfo({
@@ -552,7 +540,7 @@ export class IsamsAuthClient implements AuthClient {
   /** Returns cached issuer JWKS, optionally clearing the cache first to pick up rotated keys. */
   private async getCachedJwks(jwksUri: string | undefined, forceRefresh: boolean): Promise<JSONWebKeySet> {
     if (!jwksUri || !isHttpsEndpoint(jwksUri)) {
-      throw discoveryError('jwks_uri_invalid');
+      throw oidcDiscoveryError(log, 'jwks_uri_invalid');
     }
 
     if (forceRefresh) {
@@ -569,7 +557,7 @@ export class IsamsAuthClient implements AuthClient {
   /** Fetches the issuer's JWKS if `/oauth2/userinfo` returns a nested signed+encrypted JWT (`cty: "JWT"`). */
   private async fetchJwks(jwksUri: string | undefined): Promise<JSONWebKeySet> {
     if (!jwksUri || !isHttpsEndpoint(jwksUri)) {
-      throw discoveryError('jwks_uri_invalid');
+      throw oidcDiscoveryError(log, 'jwks_uri_invalid');
     }
 
     const response = await this.getEndpoint(jwksUri, { Accept: 'application/json' }, 'jwks');
@@ -578,11 +566,11 @@ export class IsamsAuthClient implements AuthClient {
     try {
       payload = await response.json();
     } catch (error) {
-      throw isTimeoutError(error) ? userInfoFetchError('jwks_request_timeout') : userInfoInvalidError('jwks_invalid_json');
+      throw isTimeoutError(error) ? oidcUserInfoFetchError(log, 'jwks_request_timeout') : oidcUserInfoInvalidError(log, 'jwks_invalid_json');
     }
 
     if (typeof payload !== 'object' || payload === null || !('keys' in payload) || !Array.isArray(payload.keys) || payload.keys.length === 0) {
-      throw userInfoInvalidError('jwks_invalid_shape');
+      throw oidcUserInfoInvalidError(log, 'jwks_invalid_shape');
     }
 
     return payload as JSONWebKeySet;
@@ -602,13 +590,13 @@ export class IsamsAuthClient implements AuthClient {
         signal: AbortSignal.timeout(this.config.requestTimeoutMs),
       });
     } catch (error) {
-      throw userInfoFetchError(isTimeoutError(error) ? `${label}_request_timeout` : `${label}_request_failed`);
+      throw oidcUserInfoFetchError(log, isTimeoutError(error) ? `${label}_request_timeout` : `${label}_request_failed`);
     }
 
     if (response.status !== HttpStatusCodes.OK) {
       const bearerError = label === 'userinfo' ? parseBearerError(response.headers.get('www-authenticate')) : undefined;
       await response.body?.cancel().catch(() => {});
-      throw userInfoFetchError(bearerError ?? (label === 'userinfo' ? `http_${response.status}` : `jwks_http_${response.status}`));
+      throw oidcUserInfoFetchError(log, bearerError ?? (label === 'userinfo' ? `http_${response.status}` : `jwks_http_${response.status}`));
     }
 
     return response;
@@ -632,21 +620,6 @@ export class IsamsAuthClient implements AuthClient {
     this.encryptionKey ??= parsePrivateKey(Redacted.value(this.config.encryptionPrivateKey));
     return this.encryptionKey;
   }
-
-  /**
-   * `fetch` for openid-client so discovery, JWKS and token requests use the instrumented HTTP client and proxy.
-   * Redirects are refused and retries are disabled so the client assertion and code are only sent once.
-   */
-  private readonly fetch: CustomFetch = async (url, options) => {
-    const response = await this.httpClient.instrumentedFetch(`http.client.oidc-connectivity.${options.method === 'GET' ? 'gets' : 'posts'}`, url, {
-      ...options,
-      proxyUrl: this.config.httpProxyUrl,
-      redirect: 'error',
-      retryOptions: { retries: 0, retryConditions: {} },
-    });
-
-    return new globalThis.Response(await response.arrayBuffer(), { status: response.status, statusText: response.statusText, headers: [...response.headers] });
-  };
 }
 
 /** Imports the registered key for RS256 (RSASSA-PKCS1-v1_5 with SHA-256); the key is not extractable. */
@@ -705,108 +678,4 @@ function extractSsoCorrelationId(idTokenValue: unknown, userInfoValue: unknown):
   }
 
   return fromIdToken ?? fromUserInfo;
-}
-
-function isHttpsEndpoint(value: unknown): value is string {
-  if (typeof value !== 'string' || value.includes('#') || !URL.canParse(value)) {
-    return false;
-  }
-
-  const url = new URL(value);
-  return url.protocol === 'https:' && url.username === '' && url.password === '' && url.hash === '';
-}
-
-/** Extracts an allowlisted RFC 6750 Bearer error code from `WWW-Authenticate`, ignoring descriptions and arbitrary text. */
-function parseBearerError(header: string | null): string | undefined {
-  const match = header ? /\berror=(?:"([^"]+)"|([!#$%&'*+\-.^_`|~0-9A-Za-z]+))/i.exec(header) : null;
-  const code = match?.[1] ?? match?.[2];
-  return code && BEARER_ERROR_CODES.has(code) ? code : undefined;
-}
-
-/** Walks `cause` because `DefaultHttpClient` wraps fetch rejections in an `AppError` carrying the timeout cause. */
-function isTimeoutError(error: unknown): boolean {
-  const visited = new Set<unknown>();
-
-  for (let current = error; current instanceof Error && !visited.has(current); current = current.cause) {
-    visited.add(current);
-    const code = 'code' in current ? current.code : undefined;
-
-    if (current.name === 'TimeoutError' || current.name === 'AbortError' || (typeof code === 'string' && UNDICI_TIMEOUT_CODES.has(code))) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-/** Only allowlisted OAuth codes are logged; provider descriptions and URIs can carry arbitrary text. */
-function oauthErrorType(code: unknown): string {
-  return typeof code === 'string' && OAUTH_ERROR_CODES.has(code) ? code : ERROR_TYPE_VALUE_OTHER;
-}
-
-/**
- * openid-client and oauth4webapi error codes are library constants, so they are safe to log; messages and causes are
- * not. Some failures, such as missing server metadata, come straight from oauth4webapi rather than as a `ClientError`.
- */
-function libraryErrorType(error: unknown): string {
-  if (error instanceof ClientError && typeof error.code === 'string') {
-    return error.code;
-  }
-
-  const code = error instanceof Error && 'code' in error ? error.code : undefined;
-  return typeof code === 'string' && /^OAUTH_[A-Z_]+$/.test(code) ? code : ERROR_TYPE_VALUE_OTHER;
-}
-
-/**
- * Creates a connectivity error carrying a bounded failure reason in `meta.reason` (a fixed string, allowlisted OAuth
- * code or library error code, never provider text). The auth route logs it once with that reason; here it is only a
- * debug breadcrumb.
- */
-function connectivityError(message: string, errorCode: ErrorCode, httpStatusCode: HttpStatusCode, reason: string): AppError {
-  log.debug('OIDC connectivity check failed', { [ATTR_ERROR_TYPE]: reason });
-  return createAppError(message, errorCode, { httpStatusCode, meta: { reason } });
-}
-
-function discoveryError(reason: string): AppError {
-  return connectivityError('OIDC discovery failed.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED, HttpStatusCodes.BAD_GATEWAY, reason);
-}
-
-function callbackInvalidError(reason: string): AppError {
-  return connectivityError('OIDC callback is invalid.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_CALLBACK_INVALID, HttpStatusCodes.BAD_REQUEST, reason);
-}
-
-function providerError(code: unknown): AppError {
-  return connectivityError('OIDC provider returned an error.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_PROVIDER_ERROR, HttpStatusCodes.BAD_REQUEST, oauthErrorType(code));
-}
-
-function tokenResponseInvalidError(reason: string): AppError {
-  return connectivityError('OIDC token response is invalid.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_TOKEN_RESPONSE_INVALID, HttpStatusCodes.BAD_GATEWAY, reason);
-}
-
-function userInfoFetchError(reason: string): AppError {
-  return connectivityError('OIDC UserInfo request failed.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_USERINFO_FETCH_FAILED, HttpStatusCodes.BAD_GATEWAY, reason);
-}
-
-function userInfoInvalidError(reason: string): AppError {
-  return connectivityError('OIDC UserInfo response is invalid.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_USERINFO_INVALID, HttpStatusCodes.BAD_GATEWAY, reason);
-}
-
-/**
- * Classifies a failed code exchange without exposing tokens, codes or provider text: validation failures mean the
- * response or ID token was rejected; provider rejections, transport failures and anything else are exchange failures.
- */
-function tokenRequestError(error: unknown): AppError {
-  if (error instanceof ResponseBodyError) {
-    return connectivityError('OIDC token exchange failed.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_TOKEN_EXCHANGE_FAILED, HttpStatusCodes.BAD_GATEWAY, oauthErrorType(error.error));
-  }
-
-  if (error instanceof AuthorizationResponseError) {
-    return providerError(error.error);
-  }
-
-  if (error instanceof ClientError && VALIDATION_ERROR_CODES.has(error.code ?? '')) {
-    return tokenResponseInvalidError(libraryErrorType(error));
-  }
-
-  return connectivityError('OIDC token exchange failed.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_TOKEN_EXCHANGE_FAILED, HttpStatusCodes.BAD_GATEWAY, libraryErrorType(error));
 }
