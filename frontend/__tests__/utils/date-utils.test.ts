@@ -267,6 +267,52 @@ describe('useMonths', () => {
       // 2024-01-15 23:00 UTC is Jan 16 in Asia/Tokyo (UTC+9)
       expect(toLocaleDateString(Temporal.Instant.from('2024-01-15T23:00:00.000Z'), 'fr', { timeZone: 'Asia/Tokyo' })).toEqual('16 janvier 2024');
     });
+
+    it.each([
+      ['2024-01-01', 'January 1st, 2024'],
+      ['2024-01-02', 'January 2nd, 2024'],
+      ['2024-01-03', 'January 3rd, 2024'],
+      ['2024-01-04', 'January 4th, 2024'],
+      ['2024-01-11', 'January 11th, 2024'],
+      ['2024-01-12', 'January 12th, 2024'],
+      ['2024-01-13', 'January 13th, 2024'],
+      ['2024-01-21', 'January 21st, 2024'],
+      ['2024-01-22', 'January 22nd, 2024'],
+      ['2024-01-23', 'January 23rd, 2024'],
+      ['2024-01-31', 'January 31st, 2024'],
+    ])('should format %s with English ordinal suffix as %s', (isoDate, expected) => {
+      expect(toLocaleDateString(Temporal.PlainDate.from(isoDate), 'en', { ordinal: true })).toEqual(expected);
+    });
+
+    it.each([
+      ['2024-01-01', '1er janvier 2024'],
+      ['2024-01-02', '2 janvier 2024'],
+      ['2024-01-03', '3 janvier 2024'],
+      ['2024-01-11', '11 janvier 2024'],
+      ['2024-01-21', '21 janvier 2024'],
+      ['2024-01-22', '22 janvier 2024'],
+      ['2024-01-31', '31 janvier 2024'],
+    ])('should format %s with French ordinal suffix only for the 1st as %s', (isoDate, expected) => {
+      expect(toLocaleDateString(Temporal.PlainDate.from(isoDate), 'fr', { ordinal: true })).toEqual(expected);
+    });
+
+    it('should omit ordinal suffixes when ordinal is false', () => {
+      expect(toLocaleDateString(Temporal.PlainDate.from('2024-01-01'), 'en', { ordinal: false })).toEqual('January 1, 2024');
+      expect(toLocaleDateString(Temporal.PlainDate.from('2024-01-01'), 'fr', { ordinal: false })).toEqual('1 janvier 2024');
+    });
+
+    it('should normalize uppercase locale codes when applying ordinal suffixes', () => {
+      expect(toLocaleDateString(Temporal.PlainDate.from('2024-01-01'), 'EN', { ordinal: true })).toEqual('January 1st, 2024');
+      expect(toLocaleDateString(Temporal.PlainDate.from('2024-01-01'), 'FR', { ordinal: true })).toEqual('1er janvier 2024');
+    });
+
+    it('should resolve Instant timeZone before applying ordinal suffixes', () => {
+      const instant = Temporal.Instant.from('2024-01-02T03:00:00Z');
+      expect(toLocaleDateString(instant, 'en', { timeZone: 'America/Toronto', ordinal: true })).toEqual('January 1st, 2024');
+      expect(toLocaleDateString(instant, 'fr', { timeZone: 'America/Toronto', ordinal: true })).toEqual('1er janvier 2024');
+      expect(toLocaleDateString(instant, 'en', { timeZone: 'UTC', ordinal: true })).toEqual('January 2nd, 2024');
+      expect(toLocaleDateString(instant, 'fr', { timeZone: 'UTC', ordinal: true })).toEqual('2 janvier 2024');
+    });
   });
 
   describe('toLocaleString', () => {

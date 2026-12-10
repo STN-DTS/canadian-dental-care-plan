@@ -25,7 +25,9 @@
       // Native Error.isError is available in the Node.js 26 server runtime.
       "ESNext.Error",
       // Runtime Temporal users import temporal-polyfill/global for older browsers.
-      "ESNext.Temporal"
+      "ESNext.Temporal",
+      // Temporal-aware Intl.DateTimeFormat overloads (format, formatToParts, etc.).
+      "ESNext.Intl"
     ],
     "jsx": "react-jsx",
     // Enable decorator syntax and emit design-type metadata for InversifyJS dependency injection.

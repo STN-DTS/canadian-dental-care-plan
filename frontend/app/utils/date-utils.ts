@@ -4,10 +4,84 @@ import { invariant } from '@dts-stn/invariant';
 
 import { padWithZero } from '~/utils/string-utils';
 
+// ---------------------------------------------------------------------------
+// Validation & Parsing
+// ---------------------------------------------------------------------------
+
 /**
- * Parses a date string in the format "YYYY-MM-DD" and returns an object with the parsed components.
+ * Validates and parses an ISO calendar date string (`YYYY-MM-DD`) using Temporal.
+ * Rejects nonexistent calendar dates (such as `2024-02-30`) instead of clamping.
+ */
+export function isValidDateString(date: string): { valid: true; date: Temporal.PlainDate } | { valid: false; error: RangeError } {
+  try {
+    return { valid: true, date: Temporal.PlainDate.from(date, { overflow: 'reject' }) };
+  } catch (error) {
+    if (!(error instanceof RangeError)) {
+      throw error;
+    }
+
+    return { valid: false, error };
+  }
+}
+
+/**
+ * Validates and parses an ISO timestamp string with an explicit UTC offset or `Z` using Temporal.
+ */
+export function isValidDateTimeString(dateTime: string): { valid: true; date: Temporal.Instant } | { valid: false; error: RangeError } {
+  try {
+    return { valid: true, date: Temporal.Instant.from(dateTime) };
+  } catch (error) {
+    if (!(error instanceof RangeError)) {
+      throw error;
+    }
+
+    return { valid: false, error };
+  }
+}
+
+/**
+ * Validates whether a given string is a recognized IANA time zone identifier.
+ *
+ * @param timeZone Time zone identifier to validate (e.g. `America/Toronto`, `UTC`, `Canada/Eastern`).
+ * @returns `true` if the time zone is valid; otherwise `false`.
+ */
+export function isValidTimeZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Parses a validated `YYYY-MM-DD` calendar date string without applying a time zone.
+ *
+ * @throws {Error} If `date` is not a valid calendar date.
+ */
+export function parseDateString(date: string) {
+  const result = isValidDateString(date);
+  invariant(result.valid, `date is invalid [${date}]`);
+  return result.date;
+}
+
+/**
+ * Parses a validated ISO timestamp string without changing its precision.
+ *
+ * @throws {Error} If `dateTime` is not a valid ISO timestamp.
+ */
+export function parseDateTimeString(dateTime: string) {
+  const result = isValidDateTimeString(dateTime);
+  invariant(result.valid, `dateTime is invalid [${dateTime}]`);
+  return result.date;
+}
+
+/**
+ * Parses a date string in `YYYY-MM-DD` format (zero-padding short numeric segments)
+ * and returns its zero-padded `year`, `month`, and `day` parts.
+ *
  * @param date The date string to parse.
- * @returns An object containing the parsed components (year, month, day). Returns an empty object if parsing fails or if the date does not exist.
+ * @returns An object with `{ year, month, day }`, or an empty object if parsing fails or the date does not exist.
  */
 export function extractDateParts(date: string) {
   const normalized = date
@@ -28,14 +102,56 @@ export function extractDateParts(date: string) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Comparisons & Age Calculations
+// ---------------------------------------------------------------------------
+
 /**
- * Calculates the age in full years based on a given date string.
- * The age is determined by comparing the provided date to the current date or to an optional reference date.
+ * Returns `true` if the given calendar date is earlier than the current UTC date-time.
+ */
+export function isPastDate(date: Temporal.PlainDate) {
+  return Temporal.PlainDateTime.compare(date.toPlainDateTime(), Temporal.Now.plainDateTimeISO('UTC')) < 0;
+}
+
+/**
+ * Returns `true` if the given `YYYY-MM-DD` calendar date string is in the past (UTC).
  *
- * @param date string representing the date (ex. '2024-01-01')
- * @param referenceDate optional string representing the reference date (ex. '2025-01-01'). If not provided, the current date is used.
- * @returns difference in full years from the current date and the input. This operation rounds the year down for fractional time differences.
- * @throws Error if the provided `date` or `referenceDate` is invalid.
+ * @throws {Error} If `date` is not a valid calendar date.
+ */
+export function isPastDateString(date: string) {
+  return isPastDate(parseDateString(date));
+}
+
+/**
+ * Returns `true` if the given ISO timestamp string is earlier than the current instant.
+ *
+ * @throws {Error} If `dateTime` is not a valid ISO timestamp.
+ */
+export function isPastDateTimeString(dateTime: string) {
+  return Temporal.Instant.compare(parseDateTimeString(dateTime), Temporal.Now.instant()) < 0;
+}
+
+/**
+ * Calculates the difference in completed years between a past calendar date and a reference date.
+ *
+ * @param date Calendar date of birth.
+ * @param referenceDate Calendar reference date. Defaults to today's UTC date.
+ * @returns Difference in completed years.
+ * @throws {Error} If `date` is in the future or `referenceDate` precedes it.
+ */
+export function getAgeFromDate(date: Temporal.PlainDate, referenceDate: Temporal.PlainDate = Temporal.Now.plainDateISO('UTC')) {
+  invariant(isPastDate(date), `date must be in past [${date}]`);
+  invariant(Temporal.PlainDate.compare(referenceDate, date) >= 0, `referenceDate [${referenceDate}] must not be earlier than date [${date}]`);
+  return date.until(referenceDate, { largestUnit: 'years' }).years;
+}
+
+/**
+ * Calculates the age in completed years from a `YYYY-MM-DD` date string.
+ *
+ * @param date Calendar date string (e.g. `2024-01-01`).
+ * @param referenceDate Optional reference calendar date string (e.g. `2025-01-01`). Defaults to today's UTC date.
+ * @returns Difference in completed years, rounded down.
+ * @throws {Error} If `date` or `referenceDate` is invalid, `date` is in the future, or `referenceDate` precedes `date`.
  */
 export function getAgeFromDateString(date: string, referenceDate?: string) {
   const result = isValidDateString(date);
@@ -51,13 +167,12 @@ export function getAgeFromDateString(date: string, referenceDate?: string) {
 }
 
 /**
- * Calculates the age in full years based on a given date-time string.
- * The age is determined by comparing the provided date-time to the current date-time or to an optional reference date-time.
+ * Calculates the age in completed years from an ISO timestamp string.
  *
- * @param dateTime string representing the datetime (ex. '2024-01-01T00:00:00Z')
- * @param referenceDateTime (optional) string representing the reference datetime (ex. '2025-01-01T00:00:00Z'). If not provided, the current date-time is used.
- * @returns difference in full years from the current date and the input. This operation rounds the year down for fractional time differences.
- * @throws Error if the provided `dateTime` or `referenceDateTime` is invalid.
+ * @param dateTime ISO timestamp string (e.g. `2024-01-01T00:00:00Z`).
+ * @param referenceDateTime Optional reference ISO timestamp string. Defaults to the current instant.
+ * @returns Difference in completed years in UTC, rounded down.
+ * @throws {Error} If `dateTime` or `referenceDateTime` is invalid, `dateTime` is in the future, or `referenceDateTime` precedes `dateTime`.
  */
 export function getAgeFromDateTimeString(dateTime: string, referenceDateTime?: string) {
   const date = parseDateTimeString(dateTime);
@@ -67,91 +182,92 @@ export function getAgeFromDateTimeString(dateTime: string, referenceDateTime?: s
   return date.toZonedDateTimeISO('UTC').until(reference.toZonedDateTimeISO('UTC'), { largestUnit: 'years' }).years;
 }
 
-/**
- * Calculates the difference in full years between two dates.
- * If no specific date is provided, it defaults to today's date.
- *
- * @param date Calendar date of birth.
- * @param referenceDate Calendar reference date. Defaults to today's UTC date.
- * @returns Difference in completed years.
- * @throws Error if the birthdate is in the future or the reference date precedes it.
- */
-export function getAgeFromDate(date: Temporal.PlainDate, referenceDate: Temporal.PlainDate = Temporal.Now.plainDateISO('UTC')) {
-  invariant(isPastDate(date), `date must be in past [${date}]`);
-  invariant(Temporal.PlainDate.compare(referenceDate, date) >= 0, `referenceDate [${referenceDate}] must not be earlier than date [${date}]`);
-  return date.until(referenceDate, { largestUnit: 'years' }).years;
-}
+// ---------------------------------------------------------------------------
+// Formatting
+// ---------------------------------------------------------------------------
 
-export function isPastDateString(date: string) {
-  return isPastDate(parseDateString(date));
-}
+const ORDINAL_SUFFIXES: Record<AppLocale, Partial<Record<Intl.LDMLPluralRule, string>>> = {
+  en: { one: 'st', two: 'nd', few: 'rd', other: 'th' },
+  fr: { one: 'er' },
+};
 
-export function isPastDateTimeString(dateTime: string) {
-  return Temporal.Instant.compare(parseDateTimeString(dateTime), Temporal.Now.instant()) < 0;
-}
+const longDateFormatters = new Map<AppLocale, Intl.DateTimeFormat>();
+const ordinalPluralRules = new Map<AppLocale, Intl.PluralRules>();
 
-export function isPastDate(date: Temporal.PlainDate) {
-  return Temporal.PlainDateTime.compare(date.toPlainDateTime(), Temporal.Now.plainDateTimeISO('UTC')) < 0;
-}
+function getLongDateFormatter(lang: AppLocale) {
+  let formatter = longDateFormatters.get(lang);
 
-/** Validates and parses a calendar date with Temporal. */
-export function isValidDateString(date: string): { valid: true; date: Temporal.PlainDate } | { valid: false; error: RangeError } {
-  try {
-    return { valid: true, date: Temporal.PlainDate.from(date, { overflow: 'reject' }) };
-  } catch (error) {
-    if (!(error instanceof RangeError)) {
-      throw error;
-    }
-
-    return { valid: false, error };
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(`${lang}-CA`, { dateStyle: 'long' });
+    longDateFormatters.set(lang, formatter);
   }
+
+  return formatter;
 }
 
-/** Validates and parses a timestamp with Temporal. */
-export function isValidDateTimeString(dateTime: string): { valid: true; date: Temporal.Instant } | { valid: false; error: RangeError } {
-  try {
-    return { valid: true, date: Temporal.Instant.from(dateTime) };
-  } catch (error) {
-    if (!(error instanceof RangeError)) {
-      throw error;
-    }
+function getOrdinalPluralRules(lang: AppLocale) {
+  let rules = ordinalPluralRules.get(lang);
 
-    return { valid: false, error };
+  if (!rules) {
+    rules = new Intl.PluralRules(`${lang}-CA`, { type: 'ordinal' });
+    ordinalPluralRules.set(lang, rules);
   }
+
+  return rules;
 }
 
-/** Parses a validated YYYY-MM-DD calendar date without applying a timezone. */
-export function parseDateString(date: string) {
-  const result = isValidDateString(date);
-  invariant(result.valid, `date is invalid [${date}]`);
-  return result.date;
+/** Returns the day with its localized ordinal suffix. */
+function applyOrdinalSuffix(day: string, lang: AppLocale) {
+  const category = getOrdinalPluralRules(lang).select(Number(day));
+  return day + (ORDINAL_SUFFIXES[lang][category] ?? '');
 }
 
-/** Parses a validated timestamp without changing its precision. */
-export function parseDateTimeString(dateTime: string) {
-  const result = isValidDateTimeString(dateTime);
-  invariant(result.valid, `dateTime is invalid [${dateTime}]`);
-  return result.date;
-}
+export type ToLocaleDateStringOptions = {
+  /** IANA time zone (e.g. `UTC`, `America/Toronto`) used to resolve an `Instant` to a calendar date. Ignored for `PlainDate`. */
+  timeZone?: string;
+  /** When `true`, adds an ordinal suffix to the day (`January 1st, 2024`, `1er janvier 2024`). French only applies it to the 1st. */
+  ordinal?: boolean;
+};
 
 /**
  * Formats a calendar date or an instant as a long Canadian date.
  *
- * @param date Calendar date or instant to format. Calendar dates never shift timezones.
- * @param locale Language code. Supported values are `en` and `fr`.
- * @param options Optional Intl time zone option. Use an IANA time zone such as `UTC` or `America/Toronto`.
+ * @param date Calendar date or instant to format. Calendar dates never shift time zones.
+ * @param locale Language code. Supported values are `en` and `fr` (case-insensitive).
+ * @param options Optional `timeZone` and `ordinal` settings.
  * @returns Localized long date, such as `January 15, 2024` or `15 janvier 2024`.
  * @throws {Error} If `locale` is not `en` or `fr`.
  * @example
- * const date = Temporal.PlainDate.from('2024-01-15');
- * const result = toLocaleDateString(date, 'en', { timeZone: 'UTC' }); // "January 15, 2024"
+ * const date = Temporal.PlainDate.from('2024-01-01');
+ * toLocaleDateString(date, 'en'); // "January 1, 2024"
+ * toLocaleDateString(date, 'en', { ordinal: true }); // "January 1st, 2024"
+ * toLocaleDateString(date, 'fr', { ordinal: true }); // "1er janvier 2024"
  */
-export function toLocaleDateString(date: Temporal.PlainDate | Temporal.Instant, locale: string, options?: Pick<Intl.DateTimeFormatOptions, 'timeZone'>) {
+export function toLocaleDateString(date: Temporal.PlainDate | Temporal.Instant, locale: string, options?: ToLocaleDateStringOptions) {
   invariant(/^(en|fr)$/i.test(locale), `Canadian locale is invalid [${locale}]`);
+  const lang = locale.toLowerCase() as AppLocale;
   const calendarDate = date instanceof Temporal.Instant ? date.toZonedDateTimeISO(options?.timeZone ?? 'UTC').toPlainDate() : date;
-  return calendarDate.toLocaleString(`${locale}-CA`, { dateStyle: 'long' });
+  const formatter = getLongDateFormatter(lang);
+
+  if (!options?.ordinal) {
+    return formatter.format(calendarDate);
+  }
+
+  return formatter
+    .formatToParts(calendarDate)
+    .map((part) => (part.type === 'day' ? applyOrdinalSuffix(part.value, lang) : part.value))
+    .join('');
 }
 
+/**
+ * Formats an instant as a localized Canadian date and time with a short time zone abbreviation.
+ *
+ * @param date Instant to format.
+ * @param locale Language code. Supported values are `en` and `fr` (case-insensitive).
+ * @param options Optional `timeZone` setting. Defaults to `UTC`.
+ * @returns Localized date and time string, such as `July 15, 2024 at 7:15 p.m. EDT`.
+ * @throws {Error} If `locale` is not `en` or `fr`.
+ */
 export function toLocaleString(date: Temporal.Instant, locale: string, options?: Pick<Intl.DateTimeFormatOptions, 'timeZone'>) {
   invariant(/^(en|fr)$/i.test(locale), `Canadian locale is invalid [${locale}]`);
 
@@ -166,10 +282,18 @@ export function toLocaleString(date: Temporal.Instant, locale: string, options?:
 }
 
 /**
- * Custom hook to retrieve an array of months based on the provided locale and format.
- * @param locale - The locale to use for formatting the months.
- * @param format - The format for displaying the months.
- * @returns An array containing objects with month index and formatted month text.
+ * Returns the current UTC calendar date formatted for the given Canadian locale (e.g. `2020-12-30`).
+ */
+export function getCurrentDateString(locale: AppLocale = 'en'): string {
+  return Temporal.Now.plainDateISO('UTC').toLocaleString(`${locale}-CA`);
+}
+
+/**
+ * React hook that returns the 12 months of the year formatted for the given Canadian locale.
+ *
+ * @param locale Language code (e.g. `en`, `fr`).
+ * @param format Month display format (`long` by default).
+ * @returns Array of `{ index, text }` entries for months 1 through 12.
  */
 export function useMonths(locale: string, format: 'numeric' | '2-digit' | 'long' | 'short' | 'narrow' | undefined = 'long') {
   return useMemo(() => {
@@ -183,32 +307,9 @@ export function useMonths(locale: string, format: 'numeric' | '2-digit' | 'long'
   }, [format, locale]);
 }
 
-/**
- * Custom function that returns the current date formatted ex.: 2020-12-30.
- * @returns the current date as a string.
- */
-export function getCurrentDateString(locale: AppLocale = 'en'): string {
-  return Temporal.Now.plainDateISO('UTC').toLocaleString(`${locale}-CA`);
-}
-
-/**
- * Validates whether a given timezone string is a valid IANA timezone.
- *
- * This function attempts to create a new `Intl.DateTimeFormat` object with the provided timezone.
- * If the timezone is valid, the function returns `true`. If an error is thrown, it indicates that
- * the timezone is invalid, and the function returns `false`.
- *
- * @param timeZone - The timezone string to be validated (e.g., "Canada/Eastern", "UTC", "Canada/Pacific").
- * @returns Returns `true` if the timezone is valid, otherwise `false`.
- */
-export function isValidTimeZone(timeZone: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en-CA', { timeZone });
-    return true;
-  } catch {
-    return false;
-  }
-}
+// ---------------------------------------------------------------------------
+// Clock
+// ---------------------------------------------------------------------------
 
 /**
  * Returns the current time in milliseconds since the Unix epoch.
