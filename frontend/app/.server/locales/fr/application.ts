@@ -13,14 +13,14 @@ const ns = {
     pageHeading: "Avant de commencer votre demande",
     nextButton: "Votre demande",
     termsConditionsSection: {
-      title: "Conditions générales d'utilisation et énoncé de confidentialité",
-      instructions: "Veuillez lire les conditions générales d'utilisation et l'énoncé de confidentialité.",
+      title: "Conditions d'utilisation et énoncé de confidentialité",
+      instructions: "Vous devez lire les conditions et l'énoncé et indiquer si vous les acceptez avant de pouvoir remplir la demande.",
       acknowledgeTerms: "J'ai lu les conditions générales d'utilisation",
       acknowledgePrivacy: "J'ai lu l'énoncé de confidentialité",
       shareData: "Je consens à l'échange des données",
-      addButton: "Veuillez accepter les conditions générales d'utilisation et l'énoncé de confidentialité",
+      addButton: "Lire et accepter les conditions et l'énoncé",
       editButton: "Modifier la réponse",
-      editButtonAria: "Modifier la réponse pour les conditions générales d'utilisation et l'énoncé de confidentialité",
+      editButtonAria: "Modifier la réponse pour les conditions d'utilisation et l'énoncé de confidentialité",
     },
     taxFilingSection: {
       title: "Déclaration de revenus",

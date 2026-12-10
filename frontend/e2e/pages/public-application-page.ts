@@ -31,7 +31,7 @@ export class PublicApplicationPage extends BasePage {
   async acceptTermsAndConditions() {
     await this.page
       .getByRole('main')
-      .getByRole('link', { name: /agree to the terms and conditions/i })
+      .getByRole('link', { name: /read and accept the terms and statement/i })
       .click();
     await this.page.getByRole('checkbox', { name: 'I have read, understood and agree to the Terms and Conditions.' }).check();
     await this.page.getByRole('checkbox', { name: 'I have read, understood and agree with the Privacy Notice Statement.' }).check();
