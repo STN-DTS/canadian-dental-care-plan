@@ -1,3 +1,6 @@
+import { Data } from 'effect';
+import type { Result } from 'effect';
+
 import type { AuthIdToken, AuthUserInfo } from '~/.server/auth/auth-contracts';
 import type { IsamsUserInfoClaims } from '~/.server/auth/isams-userinfo-schema';
 
@@ -38,9 +41,10 @@ export interface AuthClient {
   handleCallback(args: HandleCallbackArgs): Promise<HandleCallbackResult>;
 
   /**
-   * Verifies an OIDC Back-Channel Logout `logout_token` JWT (supported by providers such as iSAMS).
+   * Verifies an OIDC Back-Channel Logout `logout_token` JWT.
+   * Providers that do not support back-channel logout return `Result.fail({ _tag: 'BackchannelLogoutUnsupported' })`.
    */
-  verifyBackchannelLogoutToken?(logoutToken: string): Promise<VerifiedBackchannelLogoutToken>;
+  verifyBackchannelLogoutToken(logoutToken: string): Promise<Result.Result<VerifiedBackchannelLogoutToken, VerifyBackchannelLogoutTokenError>>;
 }
 
 /**
@@ -54,6 +58,30 @@ export interface VerifiedBackchannelLogoutToken {
   /** Recommended TTL in seconds for `jti` replay deduplication (`maxAge + clockTolerance`). */
   readonly dedupTtlSeconds: number;
 }
+
+/**
+ * Error returned when the active {@link AuthClient} does not support OIDC Back-Channel Logout.
+ */
+export class BackchannelLogoutUnsupportedError extends Data.TaggedError('BackchannelLogoutUnsupportedError') {}
+
+/**
+ * Error returned when a `logout_token` fails OIDC Back-Channel Logout 1.0 signature or claim validation.
+ */
+export class InvalidLogoutTokenError extends Data.TaggedError('InvalidLogoutTokenError')<{
+  readonly reason: string;
+}> {}
+
+/**
+ * Error returned when discovery or JWKS retrieval prevents verifying a `logout_token`.
+ */
+export class LogoutTokenVerificationFailedError extends Data.TaggedError('LogoutTokenVerificationFailedError')<{
+  readonly reason: string;
+}> {}
+
+/**
+ * Typed failure reasons returned by {@link AuthClient.verifyBackchannelLogoutToken}.
+ */
+export type VerifyBackchannelLogoutTokenError = BackchannelLogoutUnsupportedError | InvalidLogoutTokenError | LogoutTokenVerificationFailedError;
 
 /**
  * Public JsonWebKey published on `/.well-known/jwks.json`, always including a `kid`.

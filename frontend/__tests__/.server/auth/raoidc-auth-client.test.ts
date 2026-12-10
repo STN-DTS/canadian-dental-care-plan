@@ -1,6 +1,6 @@
 import type { redirect } from 'react-router';
 
-import { Redacted } from 'effect';
+import { Redacted, Result } from 'effect';
 import type { JWTPayload } from 'jose';
 import { subtle } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,7 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 
 import type { AuthClient } from '~/.server/auth/auth-client';
+import { BackchannelLogoutUnsupportedError } from '~/.server/auth/auth-client';
 import { RaoidcAuthClient } from '~/.server/auth/raoidc-auth-client';
 import { RaoidcAuthClientConfig } from '~/.server/auth/raoidc-auth-client-config';
 import type { HttpClient } from '~/.server/http';
@@ -169,6 +170,12 @@ describe('RaoidcAuthClient', () => {
       expect(generateCryptoKey).toHaveBeenCalledWith(mockServerConfig.AUTH_JWT_PUBLIC_KEY, 'encrypt');
       expect(subtle.exportKey).toHaveBeenCalledWith('jwk', mockPublicKey);
       expect(jwks).toEqual({ keys: [{ ...exportedJwk, kid: 'mock-kid' }] });
+    });
+  });
+
+  describe('verifyBackchannelLogoutToken', () => {
+    it('returns BackchannelLogoutUnsupportedError failure Result', async () => {
+      await expect(service.verifyBackchannelLogoutToken('logout-token')).resolves.toEqual(Result.fail(new BackchannelLogoutUnsupportedError()));
     });
   });
 

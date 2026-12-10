@@ -30,9 +30,10 @@ generates the `oauth-proxy-base` ConfigMap with shared `OAUTH2_PROXY_*` defaults
 
 Each consuming overlay keeps only its environment-specific overrides (such as
 `OAUTH2_PROXY_COOKIE_DOMAINS`, plus `OAUTH2_PROXY_SKIP_AUTH_ROUTES` for
-`GET /.well-known/jwks.json` in `isams`) in `configs/oauth-proxy/config.conf`,
-which Kubernetes loads after `oauth-proxy-base` via `envFrom` so overlay values
-take precedence. `otto`, `training`, and `shared` do not include this component.
+`GET /.well-known/jwks.json` and `POST /auth/backchannel-logout` in `isams`) in
+`configs/oauth-proxy/config.conf`, which Kubernetes loads after
+`oauth-proxy-base` via `envFrom` so overlay values take precedence. `otto`,
+`training`, and `shared` do not include this component.
 
 ## Fluentd archiver rollouts
 

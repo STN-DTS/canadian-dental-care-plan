@@ -1,8 +1,9 @@
-import { Redacted } from 'effect';
+import { Redacted, Result } from 'effect';
 import { inject, injectable } from 'inversify';
 import { subtle } from 'node:crypto';
 
-import type { AuthClient, GenerateSignoutRequestArgs, HandleCallbackArgs, HandleCallbackResult, PublicJwks, SigninRequest } from '~/.server/auth/auth-client';
+import { BackchannelLogoutUnsupportedError } from '~/.server/auth/auth-client';
+import type { AuthClient, GenerateSignoutRequestArgs, HandleCallbackArgs, HandleCallbackResult, PublicJwks, SigninRequest, VerifiedBackchannelLogoutToken, VerifyBackchannelLogoutTokenError } from '~/.server/auth/auth-client';
 import type { RaoidcAuthClientConfig } from '~/.server/auth/raoidc-auth-client-config';
 import { cacheKey, getOrSet } from '~/.server/caching/cache';
 import type { GlobalCache } from '~/.server/caching/cache';
@@ -73,6 +74,11 @@ export class RaoidcAuthClient implements AuthClient {
   async getJwks(): Promise<PublicJwks> {
     const jwk = await subtle.exportKey('jwk', await generateCryptoKey(this.config.publicKey, 'encrypt'));
     return { keys: [{ ...jwk, kid: generateJwkId(jwk) }] };
+  }
+
+  @Traced()
+  async verifyBackchannelLogoutToken(_logoutToken: string): Promise<Result.Result<VerifiedBackchannelLogoutToken, VerifyBackchannelLogoutTokenError>> {
+    return await Promise.resolve(Result.fail(new BackchannelLogoutUnsupportedError()));
   }
 
   @Traced()

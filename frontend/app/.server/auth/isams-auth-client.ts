@@ -25,7 +25,18 @@ import {
 } from 'openid-client';
 import type { Configuration, CustomFetch } from 'openid-client';
 
-import type { AuthClient, GenerateSigninRequestOptions, GenerateSignoutRequestArgs, HandleCallbackArgs, IsamsAuthenticatedCallbackResult, PublicJwks, SigninRequest, VerifiedBackchannelLogoutToken } from '~/.server/auth/auth-client';
+import { InvalidLogoutTokenError, LogoutTokenVerificationFailedError } from '~/.server/auth/auth-client';
+import type {
+  AuthClient,
+  GenerateSigninRequestOptions,
+  GenerateSignoutRequestArgs,
+  HandleCallbackArgs,
+  IsamsAuthenticatedCallbackResult,
+  PublicJwks,
+  SigninRequest,
+  VerifiedBackchannelLogoutToken,
+  VerifyBackchannelLogoutTokenError,
+} from '~/.server/auth/auth-client';
 import { isValidIsamsRedirectUri, isValidSsoCorrelationId } from '~/.server/auth/auth-provider-config-utils';
 import type { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
 import { verifyIsamsLogoutToken } from '~/.server/auth/isams-logout-token';
@@ -43,6 +54,7 @@ import { createAppError, throwAppError } from '~/.server/utils/error-utils';
 import { HttpStatusCodes } from '~/constants/http-status-codes';
 import type { HttpStatusCode } from '~/constants/http-status-codes';
 import type { AppError } from '~/errors/app-error';
+import { isAppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
 import type { ErrorCode } from '~/errors/error-codes';
 
@@ -200,33 +212,38 @@ export class IsamsAuthClient implements AuthClient {
    * Refreshes cached JWKS once on `ERR_JWKS_NO_MATCHING_KEY` to support zero-downtime IdP key rotation.
    */
   @Traced()
-  async verifyBackchannelLogoutToken(logoutToken: string): Promise<VerifiedBackchannelLogoutToken> {
-    const { configuration } = await this.getConfiguration();
-    const metadata = configuration.serverMetadata();
+  async verifyBackchannelLogoutToken(logoutToken: string): Promise<Result.Result<VerifiedBackchannelLogoutToken, VerifyBackchannelLogoutTokenError>> {
+    try {
+      const { configuration } = await this.getConfiguration();
+      const metadata = configuration.serverMetadata();
 
-    const verifyWithJwks = async (forceRefresh: boolean) => {
-      const jwks = await this.getCachedJwks(metadata.jwks_uri, forceRefresh);
+      const verifyWithJwks = async (forceRefresh: boolean) => {
+        const jwks = await this.getCachedJwks(metadata.jwks_uri, forceRefresh);
 
-      return await verifyIsamsLogoutToken({
-        logoutToken,
-        jwks,
-        expectedIssuer: metadata.issuer,
-        expectedAudience: this.config.clientId,
-        clockToleranceSeconds: this.config.clockToleranceSeconds,
-      });
-    };
+        return await verifyIsamsLogoutToken({
+          logoutToken,
+          jwks,
+          expectedIssuer: metadata.issuer,
+          expectedAudience: this.config.clientId,
+          clockToleranceSeconds: this.config.clockToleranceSeconds,
+        });
+      };
 
-    let result = await verifyWithJwks(false);
+      let result = await verifyWithJwks(false);
 
-    if (Result.isFailure(result) && result.failure === 'ERR_JWKS_NO_MATCHING_KEY') {
-      result = await verifyWithJwks(true);
+      if (Result.isFailure(result) && result.failure === 'ERR_JWKS_NO_MATCHING_KEY') {
+        result = await verifyWithJwks(true);
+      }
+
+      if (Result.isFailure(result)) {
+        return Result.fail(new InvalidLogoutTokenError({ reason: result.failure }));
+      }
+
+      return Result.succeed(result.success);
+    } catch (error) {
+      const reason = isAppError(error) && typeof error.meta?.reason === 'string' && /^[A-Za-z0-9_]+$/.test(error.meta.reason) ? error.meta.reason : ERROR_TYPE_VALUE_OTHER;
+      return Result.fail(new LogoutTokenVerificationFailedError({ reason }));
     }
-
-    if (Result.isFailure(result)) {
-      throw connectivityError('OIDC back-channel logout token is invalid.', ErrorCodes.AUTH_OIDC_BACKCHANNEL_LOGOUT_TOKEN_INVALID, HttpStatusCodes.BAD_REQUEST, result.failure);
-    }
-
-    return result.success;
   }
 
   @Traced()

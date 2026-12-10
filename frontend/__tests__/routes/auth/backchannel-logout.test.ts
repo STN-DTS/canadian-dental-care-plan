@@ -1,12 +1,14 @@
 // @vitest-environment node
 import { RouterContextProvider } from 'react-router';
 
+import { Result } from 'effect';
 import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import type { AppContainerProvider } from '~/.server/app-container-provider';
 import { AUDIT_EVENT_AUTH_BACKCHANNEL_LOGOUT } from '~/.server/audit/audit-event-ids';
 import type { AuditService } from '~/.server/audit/audit-service';
+import { BackchannelLogoutUnsupportedError, InvalidLogoutTokenError } from '~/.server/auth/auth-client';
 import type { AuthClient } from '~/.server/auth/auth-client';
 import type { AuthSessionIndex } from '~/.server/auth/auth-session-index';
 import type { ServerConfig } from '~/.server/configs';
@@ -14,10 +16,7 @@ import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
 import type { InstrumentationService } from '~/.server/observability/instrumentation-service';
-import { createAppError } from '~/.server/utils/error-utils';
 import { NoopSession } from '~/.server/web/session';
-import { HttpStatusCodes } from '~/constants/http-status-codes';
-import { ErrorCodes } from '~/errors/error-codes';
 import { action as backchannelLogoutAction, middleware as backchannelLogoutMiddlewares } from '~/routes/auth/backchannel-logout';
 
 function createFixture(provider: 'isams' | 'raoidc' = 'isams') {
@@ -30,13 +29,15 @@ function createFixture(provider: 'isams' | 'raoidc' = 'isams') {
   authSessionIndex.hasProcessedLogoutToken.mockResolvedValue(false);
   authSessionIndex.destroyMatchingSessions.mockResolvedValue({ destroyedSessionCount: 1, subjects: ['user-123'] });
   authSessionIndex.markLogoutTokenProcessed.mockResolvedValue(undefined);
-  authClient.verifyBackchannelLogoutToken = vi.fn().mockResolvedValue({
-    jti: 'jti-1',
-    iat: 1_700_000_000,
-    sid: 'sid-1',
-    sub: 'user-123',
-    dedupTtlSeconds: 330,
-  });
+  authClient.verifyBackchannelLogoutToken.mockResolvedValue(
+    Result.succeed({
+      jti: 'jti-1',
+      iat: 1_700_000_000,
+      sid: 'sid-1',
+      sub: 'user-123',
+      dedupTtlSeconds: 330,
+    }),
+  );
 
   const services = new Map<unknown, unknown>([
     [TYPES.AuditService, auditService],
@@ -143,16 +144,16 @@ describe('POST /auth/backchannel-logout', () => {
     expect((await runAction(buildRequest({ body: 'other=value' }))).status).toBe(400);
     expect((await runAction(buildRequest({ body: 'logout_token=a&logout_token=b' }))).status).toBe(400);
 
-    authClient.verifyBackchannelLogoutToken = vi.fn().mockRejectedValue(
-      createAppError('invalid', ErrorCodes.AUTH_OIDC_BACKCHANNEL_LOGOUT_TOKEN_INVALID, {
-        httpStatusCode: HttpStatusCodes.BAD_REQUEST,
-        meta: { reason: 'logout_token_nonce_present' },
-      }),
-    );
+    authClient.verifyBackchannelLogoutToken.mockResolvedValue(Result.fail(new InvalidLogoutTokenError({ reason: 'logout_token_nonce_present' })));
 
     const invalidTokenResponse = await runAction();
     expect(invalidTokenResponse.status).toBe(400);
     expect(invalidTokenResponse.headers.get('cache-control')).toBe('no-store');
+
+    authClient.verifyBackchannelLogoutToken.mockResolvedValue(Result.fail(new BackchannelLogoutUnsupportedError()));
+    const unsupportedResponse = await runAction();
+    expect(unsupportedResponse.status).toBe(404);
+    expect(unsupportedResponse.headers.get('cache-control')).toBe('no-store');
   });
 
   it('audits using token sub when no active sessions matched, or anonymous for sid-only no-op', async () => {
@@ -162,12 +163,14 @@ describe('POST /auth/backchannel-logout', () => {
     expect((await runAction()).status).toBe(200);
     expect(auditService.createAudit).toHaveBeenLastCalledWith(AUDIT_EVENT_AUTH_BACKCHANNEL_LOGOUT, { userId: 'user-123' });
 
-    authClient.verifyBackchannelLogoutToken = vi.fn().mockResolvedValue({
-      jti: 'jti-2',
-      iat: 1_700_000_000,
-      sid: 'sid-unknown',
-      dedupTtlSeconds: 330,
-    });
+    authClient.verifyBackchannelLogoutToken.mockResolvedValue(
+      Result.succeed({
+        jti: 'jti-2',
+        iat: 1_700_000_000,
+        sid: 'sid-unknown',
+        dedupTtlSeconds: 330,
+      }),
+    );
 
     expect((await runAction()).status).toBe(200);
     expect(auditService.createAudit).toHaveBeenLastCalledWith(AUDIT_EVENT_AUTH_BACKCHANNEL_LOGOUT);

@@ -28,7 +28,7 @@ Nonproduction integration environment for validating iSAMS OIDC (`AUTH_PROVIDER=
 ## Configuration Overrides
 
 - `configs/frontend/config.conf` — Configures `AUTH_PROVIDER=isams`, iSAMS OIDC settings (example issuer host until registration handoff), and `INTEROP_ACCOUNT_MAPPER_PROVIDER=default` pointing to AccountMapper DEV
-- `configs/oauth-proxy/config.conf` — Environment-specific OAuth proxy overrides (cookie domain and `GET /.well-known/jwks.json` bypass)
+- `configs/oauth-proxy/config.conf` — Environment-specific OAuth proxy overrides (cookie domain, `GET /.well-known/jwks.json`, and `POST /auth/backchannel-logout` bypasses)
 - OAuth proxy Secret populated from Vault by External Secrets Operator
 
 ## Required Vault Properties (`overlays/isams`)

@@ -1,6 +1,6 @@
 import { RouterContextProvider } from 'react-router';
 
-import { Redacted } from 'effect';
+import { Redacted, Result } from 'effect';
 import { CompactEncrypt, SignJWT, calculateJwkThumbprint, compactDecrypt, createLocalJWKSet, decodeProtectedHeader, exportJWK, generateKeyPair, importJWK, jwtVerify } from 'jose';
 import type { JWK, JWTPayload } from 'jose';
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto';
@@ -9,6 +9,7 @@ import { Headers, Response } from 'undici';
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
+import { InvalidLogoutTokenError } from '~/.server/auth/auth-client';
 import type { HandleCallbackArgs, SigninRequest } from '~/.server/auth/auth-client';
 import {
   DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME,
@@ -1054,23 +1055,19 @@ describe('IsamsAuthClient', () => {
       const token2 = await signLogout(providerJwk.kid!, providerKeys.privateKey, 'jti-2');
       const rotatedToken = await signLogout('provider-key-2', createPrivateKey(rotatedKeys.privateKey), 'jti-3');
 
-      await expect(service.verifyBackchannelLogoutToken(token1)).resolves.toMatchObject({ jti: 'jti-1', sid: 'sid-123', sub: 'synthetic-subject' });
-      await expect(service.verifyBackchannelLogoutToken(token2)).resolves.toMatchObject({ jti: 'jti-2', sid: 'sid-123', sub: 'synthetic-subject' });
+      expect(Result.getOrThrow(await service.verifyBackchannelLogoutToken(token1))).toMatchObject({ jti: 'jti-1', sid: 'sid-123', sub: 'synthetic-subject' });
+      expect(Result.getOrThrow(await service.verifyBackchannelLogoutToken(token2))).toMatchObject({ jti: 'jti-2', sid: 'sid-123', sub: 'synthetic-subject' });
       expect(jwksFetches).toBe(1);
 
       // Unknown kid busts the JWKS cache once and succeeds against the rotated key.
-      await expect(service.verifyBackchannelLogoutToken(rotatedToken)).resolves.toMatchObject({ jti: 'jti-3', sid: 'sid-123', sub: 'synthetic-subject' });
+      expect(Result.getOrThrow(await service.verifyBackchannelLogoutToken(rotatedToken))).toMatchObject({ jti: 'jti-3', sid: 'sid-123', sub: 'synthetic-subject' });
       expect(jwksFetches).toBe(2);
     });
 
-    it('rejects an invalid logout_token with HTTP 400 and AUTH_OIDC_BACKCHANNEL_LOGOUT_TOKEN_INVALID', async () => {
+    it('returns InvalidLogoutTokenError failure Result on an invalid logout_token', async () => {
       const service = createService();
 
-      await expect(service.verifyBackchannelLogoutToken('not-a-valid-jwt')).rejects.toMatchObject({
-        errorCode: ErrorCodes.AUTH_OIDC_BACKCHANNEL_LOGOUT_TOKEN_INVALID,
-        httpStatusCode: 400,
-        meta: { reason: 'logout_token_malformed' },
-      });
+      await expect(service.verifyBackchannelLogoutToken('not-a-valid-jwt')).resolves.toEqual(Result.fail(new InvalidLogoutTokenError({ reason: 'logout_token_malformed' })));
     });
   });
 });
