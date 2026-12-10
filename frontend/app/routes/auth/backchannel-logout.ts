@@ -1,6 +1,9 @@
+import { createContext } from 'react-router';
+
 import { ATTR_ERROR_TYPE, ERROR_TYPE_VALUE_OTHER } from '@opentelemetry/semantic-conventions';
 
 import { AUDIT_EVENT_AUTH_BACKCHANNEL_LOGOUT } from '~/.server/audit/audit-event-ids';
+import type { AuthClient } from '~/.server/auth/auth-client';
 import { TYPES } from '~/.server/constants';
 import { getAppContext } from '~/.server/context/app-context';
 import { createLogger } from '~/.server/logging';
@@ -10,7 +13,6 @@ import type { Route } from './+types/backchannel-logout';
 
 const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' } as const;
 const METHOD_NOT_ALLOWED_HEADERS = { 'Cache-Control': 'no-store', Allow: 'POST' } as const;
-const MAX_FORM_BODY_BYTES = 32_768;
 
 function getSafeErrorType(error: unknown): string {
   return isAppError(error) && typeof error.meta?.reason === 'string' && /^[A-Za-z0-9_]+$/.test(error.meta.reason) ? error.meta.reason : ERROR_TYPE_VALUE_OTHER;
@@ -20,44 +22,7 @@ function emptyResponse(status: number, headers: HeadersInit = NO_STORE_HEADERS):
   return new Response(null, { status, headers });
 }
 
-async function readBoundedText(request: Request, maxBytes: number): Promise<string | undefined> {
-  const contentLengthHeader = request.headers.get('content-length');
-
-  if (contentLengthHeader !== null) {
-    const declaredLength = Number(contentLengthHeader);
-
-    if (!Number.isFinite(declaredLength) || declaredLength < 0 || declaredLength > maxBytes) {
-      return undefined;
-    }
-  }
-
-  if (!request.body) {
-    return '';
-  }
-
-  const chunks: Uint8Array[] = [];
-  let totalBytes = 0;
-
-  for await (const chunk of request.body) {
-    totalBytes += chunk.byteLength;
-
-    if (totalBytes > maxBytes) {
-      return undefined;
-    }
-
-    chunks.push(chunk);
-  }
-
-  const combined = new Uint8Array(totalBytes);
-  let offset = 0;
-
-  for (const chunk of chunks) {
-    combined.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-
-  return new TextDecoder().decode(combined);
-}
+const backchannelLogoutVerifierContext = createContext<NonNullable<AuthClient['verifyBackchannelLogoutToken']>>();
 
 /**
  * Route middleware that gates `/auth/backchannel-logout` to `AUTH_PROVIDER=isams` (with
@@ -66,8 +31,9 @@ async function readBoundedText(request: Request, maxBytes: number): Promise<stri
 const backchannelLogoutMiddleware: Route.MiddlewareFunction = async ({ context, request }, next) => {
   const { appContainer } = getAppContext(context);
   const { AUTH_PROVIDER } = appContainer.get(TYPES.ServerConfig);
+  const authClient = appContainer.get(TYPES.AuthClient);
 
-  if (AUTH_PROVIDER !== 'isams' || !appContainer.get(TYPES.AuthClient).verifyBackchannelLogoutToken) {
+  if (AUTH_PROVIDER !== 'isams' || !authClient.verifyBackchannelLogoutToken) {
     return emptyResponse(404);
   }
 
@@ -75,6 +41,7 @@ const backchannelLogoutMiddleware: Route.MiddlewareFunction = async ({ context, 
     return emptyResponse(405, METHOD_NOT_ALLOWED_HEADERS);
   }
 
+  context.set(backchannelLogoutVerifierContext, authClient.verifyBackchannelLogoutToken.bind(authClient));
   return await next();
 };
 
@@ -89,15 +56,10 @@ export const middleware: Route.MiddlewareFunction[] = [backchannelLogoutMiddlewa
  */
 export async function action({ context, request }: Route.ActionArgs) {
   const { appContainer } = getAppContext(context);
+  const verifyBackchannelLogoutToken = context.get(backchannelLogoutVerifierContext);
   const log = createLogger('auth.backchannel-logout');
   const instrumentationService = appContainer.get(TYPES.InstrumentationService);
   instrumentationService.createCounter('auth.backchannel-logout.requests').add(1);
-
-  const authClient = appContainer.get(TYPES.AuthClient);
-
-  if (!authClient.verifyBackchannelLogoutToken) {
-    return emptyResponse(404);
-  }
 
   const mediaType = request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
 
@@ -107,27 +69,29 @@ export async function action({ context, request }: Route.ActionArgs) {
     return emptyResponse(400);
   }
 
-  const rawBody = await readBoundedText(request, MAX_FORM_BODY_BYTES);
+  let formData: FormData;
 
-  if (rawBody === undefined) {
-    log.debug('Back-channel logout rejected due to oversized request body', { [ATTR_ERROR_TYPE]: 'backchannel_logout_body_too_large' });
+  try {
+    formData = await request.formData();
+  } catch {
+    log.debug('Back-channel logout rejected due to unreadable form body', { [ATTR_ERROR_TYPE]: 'backchannel_logout_body_invalid' });
     instrumentationService.createCounter('auth.backchannel-logout.requests.invalid').add(1);
     return emptyResponse(400);
   }
 
-  const params = new URLSearchParams(rawBody);
-  const logoutTokens = params.getAll('logout_token');
+  const logoutTokens = formData.getAll('logout_token');
+  const logoutToken = logoutTokens.length === 1 && typeof logoutTokens[0] === 'string' ? logoutTokens[0] : undefined;
 
-  if (logoutTokens.length !== 1 || !logoutTokens[0]?.trim()) {
+  if (!logoutToken?.trim()) {
     log.debug('Back-channel logout rejected due to missing or duplicated logout_token parameter', { [ATTR_ERROR_TYPE]: 'backchannel_logout_token_missing' });
     instrumentationService.createCounter('auth.backchannel-logout.requests.invalid').add(1);
     return emptyResponse(400);
   }
 
-  let verified: Awaited<ReturnType<NonNullable<typeof authClient.verifyBackchannelLogoutToken>>>;
+  let verified: Awaited<ReturnType<typeof verifyBackchannelLogoutToken>>;
 
   try {
-    verified = await authClient.verifyBackchannelLogoutToken(logoutTokens[0]);
+    verified = await verifyBackchannelLogoutToken(logoutToken);
   } catch (error) {
     log.warn('Back-channel logout token verification failed', { [ATTR_ERROR_TYPE]: getSafeErrorType(error) });
     instrumentationService.createCounter('auth.backchannel-logout.requests.invalid').add(1);

@@ -136,13 +136,12 @@ describe('POST /auth/backchannel-logout', () => {
     expect(auditService.createAudit).not.toHaveBeenCalled();
   });
 
-  it('returns 400 on invalid content type, missing/duplicate logout_token, oversized body, or invalid token', async () => {
+  it('returns 400 on invalid content type, missing/duplicate logout_token, or invalid token', async () => {
     const { authClient, buildRequest, runAction } = createFixture('isams');
 
     expect((await runAction(buildRequest({ headers: { 'content-type': 'application/json' }, body: '{}' }))).status).toBe(400);
     expect((await runAction(buildRequest({ body: 'other=value' }))).status).toBe(400);
     expect((await runAction(buildRequest({ body: 'logout_token=a&logout_token=b' }))).status).toBe(400);
-    expect((await runAction(buildRequest({ body: `logout_token=${'x'.repeat(40_000)}` }))).status).toBe(400);
 
     authClient.verifyBackchannelLogoutToken = vi.fn().mockRejectedValue(
       createAppError('invalid', ErrorCodes.AUTH_OIDC_BACKCHANNEL_LOGOUT_TOKEN_INVALID, {
