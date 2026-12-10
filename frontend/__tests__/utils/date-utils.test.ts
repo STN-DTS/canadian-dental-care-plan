@@ -331,6 +331,29 @@ describe('useMonths', () => {
     it('should throw an error for an invalid Canadian locale', () => {
       expect(() => toLocaleString(Temporal.Instant.from('2024-07-15T23:15:00.000Z'), 'xy', { timeZone: 'Canada/Eastern' })).toThrow();
     });
+
+    it('should add English and French ordinal suffixes when ordinal is true', () => {
+      const firstOfMonth = Temporal.Instant.from('2024-07-01T23:15:00.000Z');
+      expect(toLocaleString(firstOfMonth, 'en', { timeZone: 'Canada/Eastern', ordinal: true })).toEqual('July 1st, 2024 at 7:15 p.m. EDT');
+      expect(toLocaleString(firstOfMonth, 'fr', { timeZone: 'Canada/Eastern', ordinal: true })).toEqual('1er juillet 2024 à 19 h 15 HAE');
+
+      const twentySecond = Temporal.Instant.from('2024-07-22T23:15:00.000Z');
+      expect(toLocaleString(twentySecond, 'en', { timeZone: 'Canada/Eastern', ordinal: true })).toEqual('July 22nd, 2024 at 7:15 p.m. EDT');
+      expect(toLocaleString(twentySecond, 'fr', { timeZone: 'Canada/Eastern', ordinal: true })).toEqual('22 juillet 2024 à 19 h 15 HAE');
+    });
+
+    it('should resolve timeZone before applying ordinal suffixes', () => {
+      const instant = Temporal.Instant.from('2024-01-02T03:00:00.000Z');
+      expect(toLocaleString(instant, 'en', { timeZone: 'America/Toronto', ordinal: true })).toEqual('January 1st, 2024 at 10:00 p.m. EST');
+      expect(toLocaleString(instant, 'fr', { timeZone: 'America/Toronto', ordinal: true })).toEqual('1er janvier 2024 à 22 h 00 HNE');
+      expect(toLocaleString(instant, 'en', { timeZone: 'UTC', ordinal: true })).toEqual('January 2nd, 2024 at 3:00 a.m. UTC');
+    });
+
+    it('should omit ordinal suffixes when ordinal is false', () => {
+      const firstOfMonth = Temporal.Instant.from('2024-07-01T23:15:00.000Z');
+      expect(toLocaleString(firstOfMonth, 'en', { timeZone: 'Canada/Eastern', ordinal: false })).toEqual('July 1, 2024 at 7:15 p.m. EDT');
+      expect(toLocaleString(firstOfMonth, 'fr', { timeZone: 'Canada/Eastern', ordinal: false })).toEqual('1 juillet 2024 à 19 h 15 HAE');
+    });
   });
 });
 

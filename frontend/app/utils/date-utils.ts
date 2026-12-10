@@ -186,7 +186,7 @@ export function getAgeFromDateTimeString(dateTime: string, referenceDateTime?: s
 // Formatting
 // ---------------------------------------------------------------------------
 
-const ORDINAL_SUFFIXES: Record<AppLocale, Partial<Record<Intl.LDMLPluralRule, string>>> = {
+const DAY_ORDINAL_SUFFIXES: Record<AppLocale, Partial<Record<Intl.LDMLPluralRule, string>>> = {
   en: { one: 'st', two: 'nd', few: 'rd', other: 'th' },
   fr: { one: 'er' },
 };
@@ -216,10 +216,21 @@ function getOrdinalPluralRules(lang: AppLocale) {
   return rules;
 }
 
-/** Returns the day with its localized ordinal suffix. */
-function applyOrdinalSuffix(day: string, lang: AppLocale) {
-  const category = getOrdinalPluralRules(lang).select(Number(day));
-  return day + (ORDINAL_SUFFIXES[lang][category] ?? '');
+type DayPartType = Extract<keyof Intl.DateTimeFormatPartTypesRegistry, 'day'>;
+type DayPartT = { type: DayPartType; value: string };
+
+/** Returns a formatted `day` part with its localized calendar-day ordinal suffix. */
+function applyDayOrdinalSuffix(part: DayPartT, lang: AppLocale) {
+  const category = getOrdinalPluralRules(lang).select(Number(part.value));
+  return part.value + (DAY_ORDINAL_SUFFIXES[lang][category] ?? '');
+}
+
+/** Formats a Temporal value with a localized ordinal suffix appended to the `day` part. */
+function formatDayWithOrdinal(formatter: Intl.DateTimeFormat, value: Temporal.PlainDate | Temporal.Instant, lang: AppLocale) {
+  return formatter
+    .formatToParts(value)
+    .map((part) => (part.type === 'day' ? applyDayOrdinalSuffix({ ...part, type: part.type }, lang) : part.value))
+    .join('');
 }
 
 export type ToLocaleDateStringOptions = {
@@ -248,37 +259,43 @@ export function toLocaleDateString(date: Temporal.PlainDate | Temporal.Instant, 
   const lang = locale.toLowerCase() as AppLocale;
   const calendarDate = date instanceof Temporal.Instant ? date.toZonedDateTimeISO(options?.timeZone ?? 'UTC').toPlainDate() : date;
   const formatter = getLongDateFormatter(lang);
-
-  if (!options?.ordinal) {
-    return formatter.format(calendarDate);
-  }
-
-  return formatter
-    .formatToParts(calendarDate)
-    .map((part) => (part.type === 'day' ? applyOrdinalSuffix(part.value, lang) : part.value))
-    .join('');
+  return options?.ordinal ? formatDayWithOrdinal(formatter, calendarDate, lang) : formatter.format(calendarDate);
 }
+
+export type ToLocaleStringOptions = {
+  /** IANA time zone (e.g. `UTC`, `Canada/Eastern`). Defaults to `UTC`. */
+  timeZone?: string;
+  /** When `true`, adds an ordinal suffix to the day (`July 1st, 2024 at 7:15 p.m. EDT`, `1er juillet 2024 à 19 h 15 HAE`). French only applies it to the 1st. */
+  ordinal?: boolean;
+};
 
 /**
  * Formats an instant as a localized Canadian date and time with a short time zone abbreviation.
  *
  * @param date Instant to format.
  * @param locale Language code. Supported values are `en` and `fr` (case-insensitive).
- * @param options Optional `timeZone` setting. Defaults to `UTC`.
+ * @param options Optional `timeZone` and `ordinal` settings. `timeZone` defaults to `UTC`.
  * @returns Localized date and time string, such as `July 15, 2024 at 7:15 p.m. EDT`.
  * @throws {Error} If `locale` is not `en` or `fr`.
+ * @example
+ * const instant = Temporal.Instant.from('2024-07-01T23:15:00Z');
+ * toLocaleString(instant, 'en', { timeZone: 'Canada/Eastern' }); // "July 1, 2024 at 7:15 p.m. EDT"
+ * toLocaleString(instant, 'en', { timeZone: 'Canada/Eastern', ordinal: true }); // "July 1st, 2024 at 7:15 p.m. EDT"
+ * toLocaleString(instant, 'fr', { timeZone: 'Canada/Eastern', ordinal: true }); // "1er juillet 2024 à 19 h 15 HAE"
  */
-export function toLocaleString(date: Temporal.Instant, locale: string, options?: Pick<Intl.DateTimeFormatOptions, 'timeZone'>) {
+export function toLocaleString(date: Temporal.Instant, locale: string, options?: ToLocaleStringOptions) {
   invariant(/^(en|fr)$/i.test(locale), `Canadian locale is invalid [${locale}]`);
-
-  return date.toZonedDateTimeISO(options?.timeZone ?? 'UTC').toLocaleString(`${locale}-CA`, {
+  const lang = locale.toLowerCase() as AppLocale;
+  const formatter = new Intl.DateTimeFormat(`${lang}-CA`, {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
     timeZoneName: 'short',
+    timeZone: options?.timeZone ?? 'UTC',
   });
+  return options?.ordinal ? formatDayWithOrdinal(formatter, date, lang) : formatter.format(date);
 }
 
 /**
