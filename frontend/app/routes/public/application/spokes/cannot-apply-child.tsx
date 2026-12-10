@@ -45,8 +45,7 @@ export async function loader({ params, url }: Route.LoaderArgs) {
   const isChildrenOrYouth = ageCategory === 'children' || ageCategory === 'youth';
 
   const coveragePeriod = getCoveragePeriodFromTaxYear(state.applicationYear.taxYear);
-  const localizedStartDate = toLocaleDateString(coveragePeriod.startDate, locale);
-  const cutoffDate = locale === 'fr' ? localizedStartDate.replace(/^1 /, '1er ') : localizedStartDate;
+  const cutoffDate = toLocaleDateString(coveragePeriod.startDate, locale);
 
   return { isChildrenOrYouth, cutoffDate, meta };
 }
