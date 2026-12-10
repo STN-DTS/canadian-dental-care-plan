@@ -66,6 +66,7 @@
     "content-disposition": "catalog:",
     "effect": "catalog:",
     "express": "catalog:",
+    "express-rate-limit": "catalog:",
     "express-session": "catalog:",
     "fast-xml-parser": "catalog:",
     "file-type": "catalog:",

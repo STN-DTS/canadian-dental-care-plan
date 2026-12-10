@@ -193,6 +193,11 @@ const baseServerEnvSchema  = clientEnvSchema.extend({
   SESSION_COOKIE_SECURE: z.string().transform(toBoolean).default(true),
   SESSION_KEY_PREFIX: z.string().trim().nonempty().default('SESSION:'),
 
+  // Express rate-limiting configuration
+  RATE_LIMIT_ENABLED: z.string().transform(toBoolean).default(true),
+  RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().max(3600).default(60),
+  RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().max(10_000).default(300),
+
 
   // redis server configuration
   REDIS_SENTINEL_NAME: z.string().trim().transform(emptyToUndefined).optional(),

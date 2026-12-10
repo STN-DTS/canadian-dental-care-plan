@@ -5,7 +5,7 @@ import sourceMapSupport from 'source-map-support';
 
 import { closeGlobalCaches } from '~/.server/caching/global-cache';
 import { closeRedisClient } from '~/.server/data/redis/redis-client';
-import { createRequestLoggerMiddleware, createResponseMaxListenersMiddleware, createSecurityHeadersMiddleware, createSessionMiddleware } from '~/.server/express-server/middleware';
+import { createRateLimitMiddleware, createRequestLoggerMiddleware, createResponseMaxListenersMiddleware, createSecurityHeadersMiddleware, createSessionMiddleware } from '~/.server/express-server/middleware';
 import { createGlobalErrorHandler } from '~/.server/express-server/request-handlers';
 import { configureDevServer, configureDevStaticAssets } from '~/.server/express-server/server-dev';
 import { configureProductionServer, configureProductionStaticAssets } from '~/.server/express-server/server-prod';
@@ -60,6 +60,9 @@ app.use(createSecurityHeadersMiddleware());
 
 log.info('Configuring session middleware', { [ATTR_CDCP_SESSION_STORAGE]: environment.SESSION_STORAGE_TYPE });
 app.use(await createSessionMiddleware(isProduction, environment));
+
+log.info('Configuring rate limit middleware');
+app.use(createRateLimitMiddleware(isProduction, environment));
 
 /**
  * Redirect Protected Apply

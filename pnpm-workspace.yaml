@@ -86,6 +86,7 @@ catalog:
   connect-redis: 11.0.0
   content-disposition: 3.1.0
   effect: 4.2.1
+  express-rate-limit: 8.7.5
   express-session: 1.19.0
   express: 5.3.0
   fast-xml-parser: 5.12.1
