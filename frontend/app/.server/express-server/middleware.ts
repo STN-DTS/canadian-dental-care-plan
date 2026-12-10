@@ -146,6 +146,7 @@ export async function createSessionMiddleware(isProduction: boolean, serverConfi
     '/api/buildinfo', //
     '/api/health',
     '/api/readyz',
+    '/auth/backchannel-logout',
     '/.well-known/jwks.json',
     '/oidc/**',
   ];

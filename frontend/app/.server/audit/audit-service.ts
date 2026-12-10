@@ -100,7 +100,7 @@ export class DefaultAuditService implements AuditService {
     let rejected = false;
 
     for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(auditDetails))) {
-      const isAuthActor = key === 'userId' && (eventId === auditEventIds.AUDIT_EVENT_AUTH_SESSION_CREATED || eventId === auditEventIds.AUDIT_EVENT_AUTH_SESSION_DESTROYED);
+      const isAuthActor = key === 'userId' && (eventId === auditEventIds.AUDIT_EVENT_AUTH_BACKCHANNEL_LOGOUT || eventId === auditEventIds.AUDIT_EVENT_AUTH_SESSION_CREATED || eventId === auditEventIds.AUDIT_EVENT_AUTH_SESSION_DESTROYED);
       const isSsoCorrelationId = key === 'ssoCorrelationId' && eventId === auditEventIds.AUDIT_EVENT_AUTH_SESSION_CREATED;
       const isLetterId = key === 'letterId' && eventId === auditEventIds.AUDIT_EVENT_PDF_GET;
 

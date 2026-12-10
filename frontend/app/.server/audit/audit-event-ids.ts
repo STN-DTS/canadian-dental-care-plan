@@ -7,6 +7,7 @@ export const AUDIT_EVENT_APPLICANT_BASIC_INFO_GET = 'applicant.basic-info.get';
 export const AUDIT_EVENT_APPLICANT_PERSONAL_INFORMATION_GET = 'applicant.personal-information.get';
 export const AUDIT_EVENT_APPLICATION_STATUS_POST = 'application-status.post';
 export const AUDIT_EVENT_APPLICATION_SUBMIT_POST = 'application-submit.post';
+export const AUDIT_EVENT_AUTH_BACKCHANNEL_LOGOUT = 'auth.backchannel-logout';
 export const AUDIT_EVENT_AUTH_SESSION_CREATED = 'auth.session-created';
 export const AUDIT_EVENT_AUTH_SESSION_DESTROYED = 'auth.session-destroyed';
 export const AUDIT_EVENT_BENEFIT_RENEWAL_SUBMIT_POST = 'benefit-renewal-submit.post';

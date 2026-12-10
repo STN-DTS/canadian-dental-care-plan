@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 
+import type { AuthSessionIndex } from '~/.server/auth/auth-session-index';
 import { getSessionStorageId } from '~/.server/data/session-storage';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
@@ -186,9 +187,48 @@ describe('Session', () => {
         expect(deleteSessionStorage).toHaveBeenCalledWith('original-session-id');
         expect(mockRequest.session.destroy).toHaveBeenCalledOnce();
       });
+
+      it('unregisters an authenticated session from AuthSessionIndex after destruction', async () => {
+        const authSessionIndex = mock<AuthSessionIndex>();
+        authSessionIndex.unregisterSession.mockResolvedValue(undefined);
+        mockRequest.session.idToken = { sub: 'user-123', sid: 'sid-abc' };
+        const session = new ExpressSession(mockRequest, authSessionIndex);
+
+        await session.destroy();
+
+        expect(authSessionIndex.unregisterSession).toHaveBeenCalledExactlyOnceWith({
+          sessionId: 'mockSessionId',
+          sub: 'user-123',
+          sid: 'sid-abc',
+        });
+      });
+
+      it('does not fail destroy when AuthSessionIndex.unregisterSession rejects', async () => {
+        const authSessionIndex = mock<AuthSessionIndex>();
+        authSessionIndex.unregisterSession.mockRejectedValue(new Error('redis blip'));
+        mockRequest.session.idToken = { sub: 'user-123', sid: 'sid-abc' };
+        const session = new ExpressSession(mockRequest, authSessionIndex);
+
+        await expect(session.destroy()).resolves.toBeUndefined();
+      });
     });
 
     describe('regenerate', () => {
+      it('unregisters the previous authenticated session from AuthSessionIndex on regenerate', async () => {
+        const authSessionIndex = mock<AuthSessionIndex>();
+        authSessionIndex.unregisterSession.mockResolvedValue(undefined);
+        mockRequest.session.idToken = { sub: 'user-123', sid: 'old-sid' };
+        const session = new ExpressSession(mockRequest, authSessionIndex);
+
+        await session.regenerate({ preserveOriginalId: true });
+
+        expect(authSessionIndex.unregisterSession).toHaveBeenCalledExactlyOnceWith({
+          sessionId: 'mockSessionId',
+          sub: 'user-123',
+          sid: 'old-sid',
+        });
+      });
+
       it('should regenerate the session and delete previous session storage', async () => {
         const session = new ExpressSession(mockRequest);
         await session.regenerate();

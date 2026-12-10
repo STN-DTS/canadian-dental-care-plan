@@ -1,9 +1,11 @@
+import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions';
 import { ATTR_SESSION_ID, ATTR_SESSION_PREVIOUS_ID } from '@opentelemetry/semantic-conventions/incubating';
 import { Option } from 'effect';
 import type { Request } from 'express';
 import assert from 'node:assert';
 
 import type { AuthIdToken, AuthUserInfo } from '~/.server/auth/auth-contracts';
+import type { AuthSessionIndex } from '~/.server/auth/auth-session-index';
 import { getSessionStorageId } from '~/.server/data/session-storage';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
@@ -177,14 +179,16 @@ export interface Session {
  */
 export class ExpressSession implements Session {
   private readonly req: Pick<Request, 'session'>;
+  private readonly authSessionIndex?: AuthSessionIndex;
   private static readonly SESSION_INITIALIZED_KEY = '__initializedAt';
   static readonly SESSION_RESERVED_KEYS = ['id', 'cookie', 'regenerate', 'destroy', 'reload', 'resetMaxAge', 'save', 'touch'] as const;
 
   private readonly log: Logger;
 
-  constructor(req: Pick<Request, 'session'>) {
+  constructor(req: Pick<Request, 'session'>, authSessionIndex?: AuthSessionIndex) {
     assert.ok(req.session, 'req.session object is undefined. Ensure session middleware is properly configured.');
     this.req = req;
+    this.authSessionIndex = authSessionIndex;
     this.log = createLogger('~/.server/web/ExpressSession');
     this.log.trace('Session initialized', { [ATTR_SESSION_ID]: this.id });
   }
@@ -267,10 +271,30 @@ export class ExpressSession implements Session {
     }
   }
 
+  private async unregisterIndexedSession(sessionId: string, idToken: Option.Option<AuthIdToken>): Promise<void> {
+    if (!this.authSessionIndex || Option.isNone(idToken)) {
+      return;
+    }
+
+    try {
+      await this.authSessionIndex.unregisterSession({
+        sessionId,
+        sub: idToken.value.sub,
+        ...(idToken.value.sid ? { sid: idToken.value.sid } : {}),
+      });
+    } catch {
+      this.log.warn('Failed to remove session from back-channel logout index', {
+        [ATTR_ERROR_TYPE]: 'auth_session_index_unregister_failed',
+        [ATTR_SESSION_ID]: sessionId,
+      });
+    }
+  }
+
   @Traced()
   async destroy(): Promise<void> {
     const id = this.id; // Capture IDs before destruction for logging and storage cleanup
     const storageId = getSessionStorageId(this);
+    const idToken = this.find('idToken');
     this.log.debug('Destroying session', { [ATTR_SESSION_ID]: id });
     const expressSession = this.session;
     await Promise.all([
@@ -286,6 +310,7 @@ export class ExpressSession implements Session {
         });
       }),
     ]);
+    await this.unregisterIndexedSession(id, idToken);
   }
 
   @Traced()
@@ -307,6 +332,7 @@ export class ExpressSession implements Session {
   async regenerate(options?: SessionRegenerateOptions): Promise<void> {
     const previousId = this.id;
     const originalId = getSessionStorageId(this);
+    const previousIdToken = this.find('idToken');
     this.log.debug('Regenerating session', { [ATTR_SESSION_ID]: previousId });
     const expressSession = this.session;
 
@@ -331,10 +357,12 @@ export class ExpressSession implements Session {
       // leaves a rotated unauthenticated session pointing at `originalId`.
       await touchSessionStorage(originalId);
       await regenerateExpressSession();
+      await this.unregisterIndexedSession(previousId, previousIdToken);
       return;
     }
 
     await Promise.all([deleteSessionStorage(originalId), regenerateExpressSession()]);
+    await this.unregisterIndexedSession(previousId, previousIdToken);
   }
 
   protected sanitizeKey(key: string): string {

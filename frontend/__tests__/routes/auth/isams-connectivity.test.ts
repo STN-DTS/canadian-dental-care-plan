@@ -10,6 +10,7 @@ import { AUDIT_EVENT_AUTH_SESSION_CREATED } from '~/.server/audit/audit-event-id
 import type { AuditService } from '~/.server/audit/audit-service';
 import type { AccountMapperService } from '~/.server/auth/account-mapper-service';
 import type { AuthClient, IsamsAuthenticatedCallbackResult } from '~/.server/auth/auth-client';
+import type { AuthSessionIndex } from '~/.server/auth/auth-session-index';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
@@ -51,6 +52,9 @@ function createArgs(provider: 'raoidc' | 'isams', path: string, search = '') {
   const serverConfig = { AUTH_PROVIDER: provider } as unknown as ServerConfig;
   const auditService = mock<AuditService>();
   const authClient = mock<AuthClient>();
+  const authSessionIndex = mock<AuthSessionIndex>();
+  authSessionIndex.registerSession.mockResolvedValue(undefined);
+  authSessionIndex.unregisterSession.mockResolvedValue(undefined);
   const accountMapperService = mock<AccountMapperService>();
   accountMapperService.getUserInfo.mockResolvedValue({
     applicationGuid: 'synthetic-app-guid',
@@ -64,6 +68,7 @@ function createArgs(provider: 'raoidc' | 'isams', path: string, search = '') {
     [TYPES.AuditService, auditService],
     [TYPES.ServerConfig, serverConfig],
     [TYPES.AuthClient, authClient],
+    [TYPES.AuthSessionIndex, authSessionIndex],
     [TYPES.AccountMapperService, accountMapperService],
     [TYPES.InstrumentationService, instrumentationService],
   ]);
@@ -79,7 +84,7 @@ function createArgs(provider: 'raoidc' | 'isams', path: string, search = '') {
   const url = new URL(`https://cdcp.example.test/auth/${path}${search}`);
   const args = { context, params: {}, request: new Request(url), url, pattern: `/auth/${path}` };
 
-  return { args, auditService, authClient, accountMapperService, session };
+  return { args, auditService, authClient, authSessionIndex, accountMapperService, session };
 }
 
 async function runLoginLoader(args: ReturnType<typeof createArgs>['args']) {
@@ -115,6 +120,7 @@ describe('auth loader', () => {
       { path: '/auth/callback', file: 'routes/auth/callback.ts' },
       { path: '/auth/callback/raoidc', file: 'routes/auth/callback.ts' },
       { path: '/auth/logout', file: 'routes/auth/logout.ts' },
+      { path: '/auth/backchannel-logout', file: 'routes/auth/backchannel-logout.ts' },
     ]);
   });
 
@@ -258,6 +264,12 @@ describe('auth loader', () => {
       await runCallbackLoader(sameUser.args);
 
       expect(sameUser.session.regenerate).toHaveBeenCalledExactlyOnceWith({ preserveOriginalId: true });
+      expect(sameUser.authSessionIndex.registerSession).toHaveBeenCalledExactlyOnceWith({
+        sessionId: 'session-id',
+        storageId: 'session-id',
+        sub: 'synthetic-sub',
+        sid: 'synthetic-sid',
+      });
 
       const differentUser = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
       vi.mocked(differentUser.session.find).mockImplementation(((key: string) => {

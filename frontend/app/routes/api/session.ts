@@ -2,6 +2,7 @@ import { redirectDocument } from 'react-router';
 
 import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions';
 import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating';
+import { Option } from 'effect';
 import * as z from 'zod';
 
 import { TYPES } from '~/.server/constants';
@@ -67,6 +68,25 @@ export async function action({ context, request, url }: Route.ActionArgs) {
       log.debug('Extending server-side session lifetime', { [ATTR_SESSION_ID]: sessionId });
       // Express rolling sessions refresh the session record automatically; refresh separate session-storage entries alongside it.
       await touchSessionStorage(getSessionStorageId(session));
+
+      const authSessionIndex = appContainer.find(TYPES.AuthSessionIndex);
+      const idToken = session.find('idToken');
+
+      if (authSessionIndex && Option.isSome(idToken)) {
+        try {
+          await authSessionIndex.touchSession({
+            sessionId,
+            sub: idToken.value.sub,
+            ...(idToken.value.sid ? { sid: idToken.value.sid } : {}),
+          });
+        } catch {
+          log.warn('Failed to refresh back-channel logout index TTL on session extend', {
+            [ATTR_ERROR_TYPE]: 'auth_session_index_touch_failed',
+            [ATTR_SESSION_ID]: sessionId,
+          });
+        }
+      }
+
       return Response.json({
         status: 'success',
         message: 'Session extended successfully.',

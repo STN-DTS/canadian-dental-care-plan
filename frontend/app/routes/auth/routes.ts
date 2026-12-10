@@ -26,4 +26,9 @@ export const routes = [
     file: 'routes/auth/logout.ts',
     path: '/auth/logout',
   },
+  {
+    id: 'auth/backchannel-logout',
+    file: 'routes/auth/backchannel-logout.ts',
+    path: '/auth/backchannel-logout',
+  },
 ] as const satisfies RouteConfig;

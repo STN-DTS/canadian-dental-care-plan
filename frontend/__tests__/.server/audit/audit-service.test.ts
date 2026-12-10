@@ -81,7 +81,7 @@ describe('DefaultAuditService', () => {
     });
   });
 
-  it.each(['auth.session-created', 'auth.session-destroyed'] as const)('uses the supplied token subject for %s without a request user', (eventId) => {
+  it.each(['auth.backchannel-logout', 'auth.session-created', 'auth.session-destroyed'] as const)('uses the supplied token subject for %s without a request user', (eventId) => {
     new DefaultAuditService().createAudit(eventId, { userId: 'token-user' });
 
     expect(logger.audit).toHaveBeenCalledExactlyOnceWith('Audit event recorded', {

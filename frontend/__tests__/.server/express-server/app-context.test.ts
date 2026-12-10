@@ -4,7 +4,7 @@ import { mock } from 'vitest-mock-extended';
 
 import { getAppContext } from '~/.server/express-server/app-context';
 
-vi.mock('~/.server/app-container', () => ({ appContainer: vi.fn(() => ({ get: vi.fn() })) }));
+vi.mock('~/.server/app-container', () => ({ appContainer: vi.fn(() => ({ find: vi.fn(), get: vi.fn() })) }));
 
 describe('getAppContext', () => {
   beforeEach(() => {

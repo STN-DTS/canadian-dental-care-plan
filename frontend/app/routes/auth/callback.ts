@@ -9,6 +9,7 @@ import type { AuthUserInfo } from '~/.server/auth/auth-contracts';
 import { ISAMS_CALLBACK_PATHNAME, RAOIDC_CALLBACK_PATHNAME, buildCallbackUri } from '~/.server/auth/auth-provider-config-utils';
 import { TYPES } from '~/.server/constants';
 import { getAppContext } from '~/.server/context/app-context';
+import { getSessionStorageId } from '~/.server/data/session-storage';
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_AUTH_MISSING_SESSION_FIELDS } from '~/.server/logging/log-attributes';
 import { throwAppError } from '~/.server/utils/error-utils';
@@ -176,6 +177,21 @@ export async function loader({ url }: Route.LoaderArgs) {
 
     if (callbackResult.refreshToken) {
       session.set('refreshToken', callbackResult.refreshToken);
+    }
+
+    try {
+      const authSessionIndex = appContainer.get(TYPES.AuthSessionIndex);
+      await authSessionIndex.registerSession({
+        sessionId: session.id,
+        storageId: getSessionStorageId(session),
+        sub: callbackResult.idToken.sub,
+        ...(callbackResult.idToken.sid ? { sid: callbackResult.idToken.sid } : {}),
+      });
+    } catch {
+      log.warn('Failed to register session in back-channel logout index', {
+        [ATTR_ERROR_TYPE]: 'auth_session_index_register_failed',
+        [ATTR_SESSION_ID]: session.id,
+      });
     }
   }
 
