@@ -10,6 +10,7 @@ import type { AuthProvider } from '~/.server/auth/auth-provider-config-schema';
 import { DefaultAuthSessionIndex, DefaultAuthSessionTerminator, MemoryAuthSessionIndexBackend, RedisAuthSessionIndexBackend, createAuthLogoutTokenStore } from '~/.server/auth/auth-session-index';
 import { IsamsAuthClient } from '~/.server/auth/isams-auth-client';
 import { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
+import { DefaultIsamsSessionRefreshService, MemorySessionRefreshLock, RedisSessionRefreshLock } from '~/.server/auth/isams-session-refresh-service';
 import { OpenIdAppIdentityClient } from '~/.server/auth/openid-app-identity-client';
 import { RaoidcAuthClient } from '~/.server/auth/raoidc-auth-client';
 import { RaoidcAuthClientConfig } from '~/.server/auth/raoidc-auth-client-config';
@@ -97,6 +98,9 @@ export function createServicesContainerModule(serverConfig: Pick<ServerConfig, '
     options.bind(TYPES.AuthSessionIndexBackend).to(MemoryAuthSessionIndexBackend).inSingletonScope().when(() => serverConfig.AUTH_PROVIDER === 'isams' && serverConfig.SESSION_STORAGE_TYPE === 'memory');
     options.bind(TYPES.AuthSessionTerminator).to(DefaultAuthSessionTerminator).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
     options.bind(TYPES.AuthSessionIndex).to(DefaultAuthSessionIndex).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
+    options.bind(TYPES.SessionRefreshLock).to(RedisSessionRefreshLock).inSingletonScope().when(() => serverConfig.AUTH_PROVIDER === 'isams' && serverConfig.SESSION_STORAGE_TYPE === 'redis');
+    options.bind(TYPES.SessionRefreshLock).to(MemorySessionRefreshLock).inSingletonScope().when(() => serverConfig.AUTH_PROVIDER === 'isams' && serverConfig.SESSION_STORAGE_TYPE === 'memory');
+    options.bind(TYPES.IsamsSessionRefreshService).to(DefaultIsamsSessionRefreshService).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
     options.bind(TYPES.BenefitApplicationService).to(DefaultBenefitApplicationService);
     options.bind(TYPES.BenefitRenewalService).to(DefaultBenefitRenewalService);
     options.bind(TYPES.BuildInfoService).to(DefaultBuildInfoService);

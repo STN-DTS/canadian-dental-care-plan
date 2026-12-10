@@ -6,6 +6,7 @@ import { Option } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
+import type { IsamsSessionRefreshService } from '~/.server/auth/isams-session-refresh-service';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import type { AppContext } from '~/.server/context/app-context';
@@ -134,5 +135,22 @@ describe('/api/session extend action', () => {
 
     expect(response.status).toBe(200);
     expect(touchSessionStorage).toHaveBeenCalledExactlyOnceWith('original-session');
+  });
+
+  it('returns 401 no-store without touching storage when iSAMS refresh service reports expired or reauth_required', async () => {
+    const refreshService = mock<IsamsSessionRefreshService>();
+    refreshService.extendSession.mockResolvedValue('reauth_required');
+    appContainer.find.calledWith(TYPES.IsamsSessionRefreshService).mockReturnValue(refreshService);
+
+    const context = new RouterContextProvider();
+    context.set(appContext, { appContainer, session });
+    const url = new URL('https://example.test/api/session');
+    const request = new Request(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'extend' }) });
+
+    const response = await apiSessionAction({ context, request, url, params: {}, pattern: '/api/session' });
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(touchSessionStorage).not.toHaveBeenCalled();
   });
 });

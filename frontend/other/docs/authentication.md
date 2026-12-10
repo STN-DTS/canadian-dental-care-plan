@@ -46,9 +46,10 @@ between providers.
 `AUTH_PROVIDER=isams` completes an iSAMS authorization code exchange, decrypts
 the encrypted `/oauth2/userinfo` JWE response, resolves the user's SIN and
 `applicationGuid` from AccountMapper, stores and indexes the authenticated
-session server-side, supports RP-initiated logout and OIDC Back-Channel Logout
-1.0 (`POST /auth/backchannel-logout`), and redirects back to the validated
-`returnto` URL. Token refresh remains follow-up work.
+session server-side with a 3-tier session lifecycle and rotating refresh tokens,
+supports RP-initiated logout and OIDC Back-Channel Logout 1.0
+(`POST /auth/backchannel-logout`), and redirects back to the validated
+`returnto` URL.
 
 - `/auth/login` discovers the issuer's endpoints, stores a fresh state,
   nonce, `max_age` (when sent), and PKCE verifier in the server-side session,
@@ -104,8 +105,9 @@ session server-side, supports RP-initiated logout and OIDC Back-Channel Logout
   optional `sid` when emitted by iSAMS), `idTokenRaw`, `idTokenExpiresAt`,
   `authTime` (when present), `userInfoToken` (with AccountMapper's SIN and
   ILoA2-verified `birthdate` when present), `accessToken`,
-  `accessTokenExpiresAt`, `refreshToken` (if issued), `applicationGuid`, and
-  `authSessionIndexTouchedAt` in server-side session storage, persists the
+  `accessTokenExpiresAt`, `refreshToken` (if issued), `applicationGuid`,
+  `authLastActivityAt`, immutable `authCeilingAt = min(login + AUTH_ISAMS_SESSION_MAX_LIFETIME_SECONDS, initial id_token exp)`,
+  and `authSessionIndexTouchedAt` in server-side session storage, persists the
   session (`await session.save()`), registers it in `AuthSessionIndex` (rolling
   back via `session.destroy()` if registration fails so unrevocable sessions
   are never issued), emits `auth.session-created` (with
@@ -113,9 +115,25 @@ session server-side, supports RP-initiated logout and OIDC Back-Channel Logout
   per-request `cdcp.correlation_id` and not persisted in session), and redirects
   to `returnUrl`.
   Protected routes validate iSAMS sessions via `IsamsSessionValidator`, which
-  also refreshes the `AuthSessionIndex` TTL at most once every 15 minutes
-  during rolling navigation so active sessions never outlive their reverse
-  index.
+  enforces all three lifecycle tiers (Tier 1 idle timeout via
+  `authLastActivityAt` and `SESSION_EXPIRES_SECONDS`, Tier 2 stored
+  `idTokenExpiresAt` and `accessTokenExpiresAt`, and Tier 3 immutable
+  `authCeilingAt`), slides `authLastActivityAt` on valid activity, and
+  refreshes the `AuthSessionIndex` TTL at most once every 15 minutes during
+  rolling navigation.
+- On `POST /api/session` (`{ action: 'extend' }`) — and **never** on `GET`
+  requests — `DefaultIsamsSessionRefreshService` (bound only for
+  `AUTH_PROVIDER=isams`) enforces the idle timeout and immutable
+  `authCeilingAt`, acquires a per-session `SessionRefreshLock` (Redis atomic
+  `SET ... NX PX` + Lua compare-and-delete release, or memory lock) so
+  concurrent tabs cannot double-spend a single-use rotating refresh token, and
+  calls `AuthClient.refreshSession()` (`grant_type=refresh_token` with
+  `private_key_jwt`, subject match, and monotonic `auth_time` checks). Rotated
+  tokens are persisted via `session.save()` before releasing the lock while
+  keeping `authCeilingAt` immutable. On `RefreshTokenInvalidGrantError`, the
+  local session is regenerated empty (without calling `end_session_endpoint`),
+  server-only `authOmitMaxAge: true` is saved so the next `/auth/login` omits
+  `max_age` once, and `/api/session` returns `401` (`Cache-Control: no-store`).
 - On `/auth/logout{?locale=(en|fr)}`, CDCP destroys the local Express session
   (and its session-scoped storage) **first**, automatically unregistering the
   session from `AuthSessionIndex` inside `ExpressSession.destroy()`, audits
@@ -179,25 +197,26 @@ session server-side, supports RP-initiated logout and OIDC Back-Channel Logout
   responses (`200`, `400`, `404`, `405`). Logs record a bounded reason, never
   tokens, codes, verifiers, keys, claims or provider text.
 
-| Setting                                    | Description                                                                                                                                              |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AUTH_ISAMS_ISSUER_URL`                    | HTTPS issuer identifier; endpoints come from its discovery document.                                                                                     |
-| `AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS`   | Lifetime of cached discovery configuration, from 0 to 600 seconds. Default: 0 (uncached).                                                                |
-| `AUTH_ISAMS_CLIENT_ID`                     | Client ID from the iSAMS registration.                                                                                                                   |
-| `AUTH_JWT_PRIVATE_KEY`                     | RSA (2048-bit or larger) signing key (`-sig`) registered for `private_key_jwt`; from secrets.                                                            |
-| `AUTH_ISAMS_SIGNING_KEY_ID`                | Optional `kid` of the registered signing key (`-sig`, used with static signer certs); defaults to its RFC 7638 SHA-256 JWK thumbprint when omitted.      |
-| `AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY`        | Separate RSA (2048-bit or larger) encryption key (`-enc`) for `/oauth2/userinfo` JWE decryption.                                                         |
-| `AUTH_ISAMS_SCOPE`                         | Space-delimited OAuth scopes including `openid` (default: `openid profile email account-mapper:read`).                                                   |
-| `AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE`     | `token-endpoint` (default) or `issuer`; confirm against the registration.                                                                                |
-| `AUTH_ISAMS_MAX_AGE_SECONDS`               | Positive integer `max_age` (seconds) sent on `/oauth2/authorize` for authentication freshness (default: `1200`; never `0`).                              |
-| `AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS`       | HTTP request timeout in seconds for iSAMS discovery, token, UserInfo, and JWKS requests (`1`–`60`, default: `10`).                                       |
-| `AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS`       | JWT clock skew tolerance in seconds for ID token, nested UserInfo JWT, and back-channel `logout_token` verification (`0`–`120`, default: `30`).          |
-| `AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN`   | HTTPS `post_logout_redirect_uri` for English RP-initiated logout (default: Canada.ca MSCA EN logout page; override with intermediary SLO URI if needed). |
-| `AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR`   | HTTPS `post_logout_redirect_uri` for French RP-initiated logout (default: Canada.ca MSCA FR logout page; override with intermediary SLO URI if needed).  |
-| `INTEROP_ACCOUNT_MAPPER_PROVIDER`          | AccountMapper repository: `default` (calls AccountMapper) or `mock` (synthetic identity).                                                                |
-| `INTEROP_ACCOUNT_MAPPER_BASE_URI`          | HTTPS base URI for AccountMapper (required when `INTEROP_ACCOUNT_MAPPER_PROVIDER=default`).                                                              |
-| `INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME` | Pathname appended to `INTEROP_ACCOUNT_MAPPER_BASE_URI` (default: `/api/v1/sp/userinfo`).                                                                 |
-| `INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY`  | Optional APIM subscription key (`Ocp-Apim-Subscription-Key`) sent when configured.                                                                       |
+| Setting                                    | Description                                                                                                                                               |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AUTH_ISAMS_ISSUER_URL`                    | HTTPS issuer identifier; endpoints come from its discovery document.                                                                                      |
+| `AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS`   | Lifetime of cached discovery configuration, from 0 to 600 seconds. Default: 0 (uncached).                                                                 |
+| `AUTH_ISAMS_CLIENT_ID`                     | Client ID from the iSAMS registration.                                                                                                                    |
+| `AUTH_JWT_PRIVATE_KEY`                     | RSA (2048-bit or larger) signing key (`-sig`) registered for `private_key_jwt`; from secrets.                                                             |
+| `AUTH_ISAMS_SIGNING_KEY_ID`                | Optional `kid` of the registered signing key (`-sig`, used with static signer certs); defaults to its RFC 7638 SHA-256 JWK thumbprint when omitted.       |
+| `AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY`        | Separate RSA (2048-bit or larger) encryption key (`-enc`) for `/oauth2/userinfo` JWE decryption.                                                          |
+| `AUTH_ISAMS_SCOPE`                         | Space-delimited OAuth scopes including `openid` (default: `openid profile email account-mapper:read`).                                                    |
+| `AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE`     | `token-endpoint` (default) or `issuer`; confirm against the registration.                                                                                 |
+| `AUTH_ISAMS_MAX_AGE_SECONDS`               | Positive integer `max_age` (seconds) sent on `/oauth2/authorize` for authentication freshness (default: `1200`; never `0`).                               |
+| `AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS`       | HTTP request timeout in seconds for iSAMS discovery, token, UserInfo, and JWKS requests (`1`–`60`, default: `10`).                                        |
+| `AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS`       | JWT clock skew tolerance in seconds for ID token, nested UserInfo JWT, and back-channel `logout_token` verification (`0`–`120`, default: `30`).           |
+| `AUTH_ISAMS_SESSION_MAX_LIFETIME_SECONDS`  | Maximum absolute server-side lifetime in seconds for an iSAMS session (`60`–`86400`, default: `43200` = 12h), further capped by initial `id_token` `exp`. |
+| `AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN`   | HTTPS `post_logout_redirect_uri` for English RP-initiated logout (default: Canada.ca MSCA EN logout page; override with intermediary SLO URI if needed).  |
+| `AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR`   | HTTPS `post_logout_redirect_uri` for French RP-initiated logout (default: Canada.ca MSCA FR logout page; override with intermediary SLO URI if needed).   |
+| `INTEROP_ACCOUNT_MAPPER_PROVIDER`          | AccountMapper repository: `default` (calls AccountMapper) or `mock` (synthetic identity).                                                                 |
+| `INTEROP_ACCOUNT_MAPPER_BASE_URI`          | HTTPS base URI for AccountMapper (required when `INTEROP_ACCOUNT_MAPPER_PROVIDER=default`).                                                               |
+| `INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME` | Pathname appended to `INTEROP_ACCOUNT_MAPPER_BASE_URI` (default: `/api/v1/sp/userinfo`).                                                                  |
+| `INTEROP_ACCOUNT_MAPPER_SUBSCRIPTION_KEY`  | Optional APIM subscription key (`Ocp-Apim-Subscription-Key`) sent when configured.                                                                        |
 
 ## Authentication routes
 
