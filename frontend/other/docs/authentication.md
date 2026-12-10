@@ -41,13 +41,14 @@ RSA key pair from `AUTH_JWT_PRIVATE_KEY`. Callback routes are gated by
 `raoidc`) and return `404` for the inactive provider, so there is no fallback
 between providers.
 
-### iSAMS OIDC sign-in, encrypted UserInfo, and AccountMapper
+### iSAMS OIDC sign-in, encrypted UserInfo, AccountMapper, and Back-Channel Logout
 
 `AUTH_PROVIDER=isams` completes an iSAMS authorization code exchange, decrypts
 the encrypted `/oauth2/userinfo` JWE response, resolves the user's SIN and
-`applicationGuid` from AccountMapper, stores the authenticated session
-server-side, supports RP-initiated logout, and redirects back to the validated
-`returnto` URL. Token refresh and back-channel logout remain follow-up work.
+`applicationGuid` from AccountMapper, stores and indexes the authenticated
+session server-side, supports RP-initiated logout and OIDC Back-Channel Logout
+1.0 (`POST /auth/backchannel-logout`), and redirects back to the validated
+`returnto` URL. Token refresh remains follow-up work.
 
 - `/auth/login` discovers the issuer's endpoints, stores a fresh state,
   nonce, `max_age` (when sent), and PKCE verifier in the server-side session,
@@ -103,26 +104,80 @@ server-side, supports RP-initiated logout, and redirects back to the validated
   optional `sid` when emitted by iSAMS), `idTokenRaw`, `idTokenExpiresAt`,
   `authTime` (when present), `userInfoToken` (with AccountMapper's SIN and
   ILoA2-verified `birthdate` when present), `accessToken`,
-  `accessTokenExpiresAt`, `refreshToken` (if issued), and `applicationGuid` in
-  server-side session storage, emits `auth.session-created` (with
+  `accessTokenExpiresAt`, `refreshToken` (if issued), `applicationGuid`, and
+  `authSessionIndexTouchedAt` in server-side session storage, persists the
+  session (`await session.save()`), registers it in `AuthSessionIndex` (rolling
+  back via `session.destroy()` if registration fails so unrevocable sessions
+  are never issued), emits `auth.session-created` (with
   `cdcp.auth.sso_correlation_id` when present, kept strictly separate from
   per-request `cdcp.correlation_id` and not persisted in session), and redirects
   to `returnUrl`.
-  Protected routes validate iSAMS sessions via `IsamsSessionValidator`.
-- On `/auth/logout{?locale=(en|fr)}`, CDCP audits `auth.session-destroyed` and
-  destroys the local Express session (and its session-scoped storage) **first**,
-  before building the provider sign-out URL. For `isams`, it discovers the
-  HTTPS `end_session_endpoint`, sends `client_id`, `id_token_hint` (from the
-  stored `idTokenRaw` when present), and the locale-matched intermediary SLO
-  URI (`AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN` or
-  `AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR`, passed verbatim so query
+  Protected routes validate iSAMS sessions via `IsamsSessionValidator`, which
+  also refreshes the `AuthSessionIndex` TTL at most once every 15 minutes
+  during rolling navigation so active sessions never outlive their reverse
+  index.
+- On `/auth/logout{?locale=(en|fr)}`, CDCP destroys the local Express session
+  (and its session-scoped storage) **first**, automatically unregistering the
+  session from `AuthSessionIndex` inside `ExpressSession.destroy()`, audits
+  `auth.session-destroyed`, and then builds the provider sign-out URL. For
+  `isams`, it discovers the HTTPS `end_session_endpoint`, sends `client_id`,
+  `id_token_hint` (from the stored `idTokenRaw` when present), and the
+  locale-matched intermediary SLO URI (`AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN`
+  or `AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR`, passed verbatim so query
   serialization encodes it once without double-encoding its embedded landing
   URI). If discovery fails or `end_session_endpoint` is missing/invalid, the
   local session remains destroyed, a warning with a bounded `error.type` is
   logged, and the user is redirected to `AUTH_RASCL_LOGOUT_URL`.
-- Failures propagate as `AppError`s to the standard React Router error handler.
-  Logs record a bounded reason, never tokens, codes, verifiers, keys, claims or
-  provider text.
+- On `POST /auth/backchannel-logout`, CDCP implements OIDC Back-Channel Logout
+  1.0 for server-to-server logout notifications from iSAMS:
+  - Express `sessionMiddleware` ignores `/auth/backchannel-logout` so iSAMS
+    never mints a browser session, and browser CSRF middleware does not apply.
+    Route-level `backchannelLogoutMiddleware` returns `404` when
+    `AUTH_PROVIDER !== 'isams'` and `405` (`Allow: POST`) for non-`POST`
+    methods. All responses include `Cache-Control: no-store`.
+  - Requests must use `Content-Type: application/x-www-form-urlencoded`,
+    `Content-Length <= 32 KiB` (when declared), and a single non-empty
+    `logout_token` form field (`formData.getAll('logout_token')`).
+  - `AuthClient.verifyBackchannelLogoutToken(logoutToken)` returns an Effect
+    `Result` with `Data.TaggedError` failures
+    (`BackchannelLogoutUnsupportedError`, `InvalidLogoutTokenError`,
+    `LogoutTokenVerificationFailedError`). `RaoidcAuthClient` always returns
+    `BackchannelLogoutUnsupportedError`. `IsamsAuthClient` fast-fails malformed
+    compact JWS before calling discovery/JWKS, verifies `RS256` against
+    iSAMS's discovered `jwks_uri` (cached in `LocalCache` with one
+    `ERR_JWKS_NO_MATCHING_KEY` rotation refresh gated by a 30-second cooldown),
+    and enforces OIDC Back-Channel Logout 1.0 Section 2.4/2.6: `iss`,
+    single-audience `aud`, required `exp`, `iat` freshness (`300s` +
+    `AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS`), `jti`,
+    `events["http://schemas.openid.net/event/backchannel-logout"]`, optional
+    `typ` (`logout+jwt`/`JWT`), no `nonce`, and at least one of `sid` or `sub`.
+  - `DefaultAuthSessionIndex` (constructor-injected `AuthSessionIndexBackend`,
+    `AuthLogoutTokenStore`, and `AuthSessionTerminator`, bound only for
+    `AUTH_PROVIDER=isams`) maintains reverse indexes by `sid` and `sub` in
+    Redis 8.0+ per-field expiring hashes (`<prefix>:AUTH_BCL:SID:<sid>`,
+    `<prefix>:AUTH_BCL:SUB:<sub>`) or a bounded in-memory LRU (`Temporal.Now`
+    expiry), plus a `Store<boolean>` `jti` deduplication namespace
+    (`<prefix>:AUTH_BCL:JTI`).
+  - Matching by `sid` destroys sessions for that `sid` (requiring `sub` match
+    when both are present) while preserving any shared `storageId` still owned
+    by a newer live session for the same `sub` after `preserveOriginalId`
+    re-authentication; matching by `sub` alone destroys all sessions and
+    feature storage for that `sub`. Partial failures keep failed sessions
+    indexed and return `400` without recording `jti` so retries complete
+    teardown.
+  - After teardown succeeds, `jti` is recorded for
+    `300 + 2 * AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS` seconds (duplicate `jti`
+    retries return idempotent `200` without re-deleting or re-auditing), and
+    `AuditService` records `auth.backchannel-logout` with opaque `userId: sub`
+    (per destroyed subject, or token `sub`, or `anonymous` for a `sid`-only
+    no-op).
+  - Nonproduction `isams` deployments exempt both
+    `GET=^/\.well-known/jwks\.json$` and `POST=^/auth/backchannel-logout$` from
+    `oauth2-proxy` in `gitops/nonprod/overlays/isams/configs/oauth-proxy/config.conf`.
+- Failures on interactive auth routes propagate as `AppError`s to the standard
+  React Router error handler; back-channel logout returns status-only OIDC
+  responses (`200`, `400`, `404`, `405`). Logs record a bounded reason, never
+  tokens, codes, verifiers, keys, claims or provider text.
 
 | Setting                                    | Description                                                                                                                                              |
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -136,7 +191,7 @@ server-side, supports RP-initiated logout, and redirects back to the validated
 | `AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE`     | `token-endpoint` (default) or `issuer`; confirm against the registration.                                                                                |
 | `AUTH_ISAMS_MAX_AGE_SECONDS`               | Positive integer `max_age` (seconds) sent on `/oauth2/authorize` for authentication freshness (default: `1200`; never `0`).                              |
 | `AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS`       | HTTP request timeout in seconds for iSAMS discovery, token, UserInfo, and JWKS requests (`1`–`60`, default: `10`).                                       |
-| `AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS`       | JWT clock skew tolerance in seconds for ID token and nested UserInfo JWT verification (`0`–`120`, default: `30`).                                        |
+| `AUTH_ISAMS_CLOCK_TOLERANCE_SECONDS`       | JWT clock skew tolerance in seconds for ID token, nested UserInfo JWT, and back-channel `logout_token` verification (`0`–`120`, default: `30`).          |
 | `AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN`   | HTTPS `post_logout_redirect_uri` for English RP-initiated logout (default: Canada.ca MSCA EN logout page; override with intermediary SLO URI if needed). |
 | `AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR`   | HTTPS `post_logout_redirect_uri` for French RP-initiated logout (default: Canada.ca MSCA FR logout page; override with intermediary SLO URI if needed).  |
 | `INTEROP_ACCOUNT_MAPPER_PROVIDER`          | AccountMapper repository: `default` (calls AccountMapper) or `mock` (synthetic identity).                                                                |
@@ -154,6 +209,7 @@ authentication process:
 - `/auth/callback`: handles the OAuth 2.0 / OIDC callback when `AUTH_PROVIDER=isams`
 - `/auth/callback/raoidc`: handles the OAuth 2.0 / OIDC callback when `AUTH_PROVIDER=raoidc`
 - `/auth/logout{?locale=(en|fr)}`: destroys the application session (and its session-scoped storage) and initiates provider logout
+- `POST /auth/backchannel-logout`: receives OIDC Back-Channel Logout 1.0 `logout_token` notifications when `AUTH_PROVIDER=isams` (returns `404` for `raoidc`, `405` for non-`POST`, `Cache-Control: no-store`)
 - `/.well-known/jwks.json`: publishes the application's public JWKS (`Cache-Control: public, max-age=3600`). For `isams`, it derives strictly public RSA coordinates from `AUTH_JWT_PRIVATE_KEY` (`use: "sig"`, `alg: "RS256"`, `kid: AUTH_ISAMS_SIGNING_KEY_ID` or its RFC 7638 SHA-256 thumbprint when omitted) and `AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY` (`use: "enc"`, `alg: "RSA-OAEP-256"`, RFC 7638 SHA-256 thumbprint `kid`); for `raoidc`, it publishes `AUTH_JWT_PUBLIC_KEY` with its legacy key ID.
 
 ## Login Process
@@ -211,6 +267,10 @@ The login process consists of four main steps:
      `preserveOriginalId` is `true`, extending sliding session-scoped storage
      and recording `originalId` on the rotated session so active multi-step
      flows continue seamlessly. See [Session storage](./session-storage.md).
+   - For `isams`, the old session ID is unregistered from `AuthSessionIndex`
+     during `session.regenerate()`, and the new session is persisted via
+     `session.save()` before being registered in `AuthSessionIndex` (rolling
+     back the saved session if indexing fails).
 
 ## JWE Decryption
 
