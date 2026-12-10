@@ -9,6 +9,8 @@ import { getRedisClient } from '~/.server/data/redis/redis-client';
 import type { RedisClient } from '~/.server/data/redis/redis-client';
 import { calculateSessionTtlSeconds } from '~/.server/data/session-storage';
 import type { Store } from '~/.server/data/store/store';
+import { MemoryStore } from '~/.server/data/store/store-memory';
+import { RedisStore } from '~/.server/data/store/store-redis';
 import { createLogger } from '~/.server/logging';
 import { Traced } from '~/.server/observability/decorator';
 import { deleteSessionStorage } from '~/.server/routes/data/session-storage';
@@ -19,9 +21,23 @@ import { ErrorCodes } from '~/errors/error-codes';
 const log = createLogger('AuthSessionIndex');
 
 const AUTH_BCL_SEGMENT = 'AUTH_BCL';
-export const AUTH_BCL_JTI_SEGMENT = `${AUTH_BCL_SEGMENT}:JTI`;
+const AUTH_BCL_JTI_SEGMENT = `${AUTH_BCL_SEGMENT}:JTI`;
 const MIN_SESSION_INDEX_TTL_SECONDS = 3600;
 const DEFAULT_MEMORY_MAX_SIZE = 1000;
+
+function resolveSessionBaseNamespace(prefix: string): string {
+  return prefix.replace(/:+$/, '') || 'SESSION';
+}
+
+type AuthLogoutTokenStore_ServerConfig = Pick<ServerConfig, 'SESSION_KEY_PREFIX' | 'SESSION_STORAGE_MEMORY_MAX_SIZE' | 'SESSION_STORAGE_TYPE'>;
+
+/**
+ * Creates the `jti` deduplication store for back-channel logout tokens using the active session storage backend.
+ */
+export function createAuthLogoutTokenStore(serverConfig: AuthLogoutTokenStore_ServerConfig): Store<boolean> {
+  const jtiNamespace = `${resolveSessionBaseNamespace(serverConfig.SESSION_KEY_PREFIX)}:${AUTH_BCL_JTI_SEGMENT}`;
+  return serverConfig.SESSION_STORAGE_TYPE === 'redis' ? new RedisStore<boolean>(jtiNamespace, {}) : new MemoryStore<boolean>({ maxSize: serverConfig.SESSION_STORAGE_MEMORY_MAX_SIZE });
+}
 
 export type AuthSessionIndexKind = 'SID' | 'SUB';
 
@@ -149,7 +165,7 @@ export class RedisAuthSessionIndexBackend implements AuthSessionIndexBackend {
   private readonly getClient: () => Promise<RedisClient>;
 
   constructor(@inject(TYPES.ServerConfig) serverConfig: RedisAuthSessionIndexBackend_ServerConfig, getClient: () => Promise<RedisClient> = getRedisClient) {
-    this.baseNamespace = serverConfig.SESSION_KEY_PREFIX.replace(/:+$/, '') || 'SESSION';
+    this.baseNamespace = resolveSessionBaseNamespace(serverConfig.SESSION_KEY_PREFIX);
     this.getClient = getClient;
   }
 
@@ -447,51 +463,18 @@ export class DefaultAuthSessionIndex implements AuthSessionIndex {
       ? (await this.indexBackend.list('SID', normalizedSid)).filter((entry) => !normalizedSub || entry.sub === normalizedSub)
       : await this.indexBackend.list('SUB', normalizedSub!);
 
-    const uniqueEntries = new Map<string, IndexedAuthSession>();
+    const matchedBySessionId = new Map(candidates.map((entry) => [entry.sessionId, entry]));
 
-    for (const entry of candidates) {
-      uniqueEntries.set(entry.sessionId, entry);
-    }
-
-    const matchedEntries = [...uniqueEntries.values()];
-
-    if (matchedEntries.length === 0) {
+    if (matchedBySessionId.size === 0) {
       return { destroyedSessionCount: 0, subjects: [] };
     }
 
-    // When targeting by `sid`, preserve any `storageId` still owned by another live session
-    // for the same subject (for example after `regenerate({ preserveOriginalId: true })`).
-    const preservedStorageIds = new Set<string>();
-
-    if (normalizedSid) {
-      const matchedSubjects = [...new Set(matchedEntries.map((entry) => entry.sub))];
-      const subjectEntries = await Promise.all(matchedSubjects.map(async (subject) => await this.indexBackend.list('SUB', subject)));
-
-      for (const entries of subjectEntries) {
-        for (const surviving of entries) {
-          if (!uniqueEntries.has(surviving.sessionId)) {
-            preservedStorageIds.add(surviving.storageId);
-          }
-        }
-      }
-    }
-
+    const preservedStorageIds = normalizedSid ? await this.findPreservedStorageIds(matchedBySessionId) : new Set<string>();
     const subjects = new Set<string>();
     let destroyedSessionCount = 0;
     let firstError: unknown;
 
-    const outcomes = await Promise.allSettled(
-      matchedEntries.map(async (entry) => {
-        const teardownSteps: Promise<void>[] = [this.terminator.destroyExpressSession(entry.sessionId)];
-
-        if (!preservedStorageIds.has(entry.storageId)) {
-          teardownSteps.push(this.terminator.deleteSessionStorage(entry.storageId));
-        }
-
-        await Promise.all(teardownSteps);
-        return entry;
-      }),
-    );
+    const outcomes = await Promise.allSettled([...matchedBySessionId.values()].map(async (entry) => await this.teardownSession(entry, preservedStorageIds.has(entry.storageId))));
 
     const cleanupPromises: Promise<void>[] = [];
 
@@ -525,6 +508,37 @@ export class DefaultAuthSessionIndex implements AuthSessionIndex {
       destroyedSessionCount,
       subjects: [...subjects],
     };
+  }
+
+  /**
+   * Collects `storageId`s still owned by surviving sessions for the same subject(s),
+   * preventing a stale `sid` logout from wiping shared storage after `preserveOriginalId` re-authentication.
+   */
+  private async findPreservedStorageIds(matchedBySessionId: ReadonlyMap<string, IndexedAuthSession>): Promise<ReadonlySet<string>> {
+    const matchedSubjects = [...new Set([...matchedBySessionId.values()].map((entry) => entry.sub))];
+    const subjectEntries = await Promise.all(matchedSubjects.map(async (subject) => await this.indexBackend.list('SUB', subject)));
+    const preserved = new Set<string>();
+
+    for (const entries of subjectEntries) {
+      for (const surviving of entries) {
+        if (!matchedBySessionId.has(surviving.sessionId)) {
+          preserved.add(surviving.storageId);
+        }
+      }
+    }
+
+    return preserved;
+  }
+
+  private async teardownSession(entry: IndexedAuthSession, preserveStorage: boolean): Promise<IndexedAuthSession> {
+    const teardownSteps: Promise<void>[] = [this.terminator.destroyExpressSession(entry.sessionId)];
+
+    if (!preserveStorage) {
+      teardownSteps.push(this.terminator.deleteSessionStorage(entry.storageId));
+    }
+
+    await Promise.all(teardownSteps);
+    return entry;
   }
 
   @Traced()

@@ -359,11 +359,10 @@ export class ExpressSession implements Session {
       // leaves a rotated unauthenticated session pointing at `originalId`.
       await touchSessionStorage(originalId);
       await regenerateExpressSession();
-      await this.unregisterIndexedSession(previousId, previousIdToken);
-      return;
+    } else {
+      await Promise.all([deleteSessionStorage(originalId), regenerateExpressSession()]);
     }
 
-    await Promise.all([deleteSessionStorage(originalId), regenerateExpressSession()]);
     await this.unregisterIndexedSession(previousId, previousIdToken);
   }
 

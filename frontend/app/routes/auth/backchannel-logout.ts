@@ -16,6 +16,46 @@ function emptyResponse(status: number, headers: HeadersInit = NO_STORE_HEADERS):
   return new Response(null, { status, headers });
 }
 
+type LogoutTokenExtractionError = {
+  readonly message: string;
+  readonly errorType: string;
+};
+
+async function extractLogoutToken(request: Request): Promise<Result.Result<string, LogoutTokenExtractionError>> {
+  const mediaType = request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
+
+  if (mediaType !== 'application/x-www-form-urlencoded') {
+    return Result.fail({ message: 'Back-channel logout rejected due to invalid content type', errorType: 'backchannel_logout_content_type_invalid' });
+  }
+
+  const contentLengthHeader = request.headers.get('content-length');
+
+  if (contentLengthHeader !== null) {
+    const declaredLength = Number(contentLengthHeader);
+
+    if (!Number.isFinite(declaredLength) || declaredLength < 0 || declaredLength > MAX_FORM_BODY_BYTES) {
+      return Result.fail({ message: 'Back-channel logout rejected due to oversized request body', errorType: 'backchannel_logout_body_too_large' });
+    }
+  }
+
+  let formData: FormData;
+
+  try {
+    formData = await request.formData();
+  } catch {
+    return Result.fail({ message: 'Back-channel logout rejected due to unreadable form body', errorType: 'backchannel_logout_body_invalid' });
+  }
+
+  const logoutTokens = formData.getAll('logout_token');
+  const logoutToken = logoutTokens.length === 1 && typeof logoutTokens[0] === 'string' ? logoutTokens[0] : undefined;
+
+  if (!logoutToken?.trim()) {
+    return Result.fail({ message: 'Back-channel logout rejected due to missing or duplicated logout_token parameter', errorType: 'backchannel_logout_token_missing' });
+  }
+
+  return Result.succeed(logoutToken);
+}
+
 /**
  * Route middleware that gates `/auth/backchannel-logout` to `AUTH_PROVIDER=isams`
  * and restricts incoming requests to `POST`.
@@ -50,47 +90,16 @@ export async function action({ context, request }: Route.ActionArgs) {
   const instrumentationService = appContainer.get(TYPES.InstrumentationService);
   instrumentationService.createCounter('auth.backchannel-logout.requests').add(1);
 
-  const mediaType = request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
+  const extractedToken = await extractLogoutToken(request);
 
-  if (mediaType !== 'application/x-www-form-urlencoded') {
-    log.debug('Back-channel logout rejected due to invalid content type', { [ATTR_ERROR_TYPE]: 'backchannel_logout_content_type_invalid' });
-    instrumentationService.createCounter('auth.backchannel-logout.requests.invalid').add(1);
-    return emptyResponse(400);
-  }
-
-  const contentLengthHeader = request.headers.get('content-length');
-
-  if (contentLengthHeader !== null) {
-    const declaredLength = Number(contentLengthHeader);
-
-    if (!Number.isFinite(declaredLength) || declaredLength < 0 || declaredLength > MAX_FORM_BODY_BYTES) {
-      log.debug('Back-channel logout rejected due to oversized request body', { [ATTR_ERROR_TYPE]: 'backchannel_logout_body_too_large' });
-      instrumentationService.createCounter('auth.backchannel-logout.requests.invalid').add(1);
-      return emptyResponse(400);
-    }
-  }
-
-  let formData: FormData;
-
-  try {
-    formData = await request.formData();
-  } catch {
-    log.debug('Back-channel logout rejected due to unreadable form body', { [ATTR_ERROR_TYPE]: 'backchannel_logout_body_invalid' });
-    instrumentationService.createCounter('auth.backchannel-logout.requests.invalid').add(1);
-    return emptyResponse(400);
-  }
-
-  const logoutTokens = formData.getAll('logout_token');
-  const logoutToken = logoutTokens.length === 1 && typeof logoutTokens[0] === 'string' ? logoutTokens[0] : undefined;
-
-  if (!logoutToken?.trim()) {
-    log.debug('Back-channel logout rejected due to missing or duplicated logout_token parameter', { [ATTR_ERROR_TYPE]: 'backchannel_logout_token_missing' });
+  if (Result.isFailure(extractedToken)) {
+    log.debug(extractedToken.failure.message, { [ATTR_ERROR_TYPE]: extractedToken.failure.errorType });
     instrumentationService.createCounter('auth.backchannel-logout.requests.invalid').add(1);
     return emptyResponse(400);
   }
 
   const authClient = appContainer.get(TYPES.AuthClient);
-  const verificationResult = await authClient.verifyBackchannelLogoutToken(logoutToken);
+  const verificationResult = await authClient.verifyBackchannelLogoutToken(extractedToken.success);
 
   if (Result.isFailure(verificationResult)) {
     if (verificationResult.failure._tag === 'BackchannelLogoutUnsupportedError') {

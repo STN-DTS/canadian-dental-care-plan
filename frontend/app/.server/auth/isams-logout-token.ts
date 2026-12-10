@@ -135,16 +135,17 @@ export async function verifyIsamsLogoutToken({
     return Result.fail('logout_token_events_invalid');
   }
 
-  if ('sid' in payload && payload.sid !== undefined && !isNonEmptyString(payload.sid)) {
+  const sid = payload.sid;
+
+  if (sid !== undefined && !isNonEmptyString(sid)) {
     return Result.fail('logout_token_sid_invalid');
   }
 
-  if ('sub' in payload && payload.sub !== undefined && !isNonEmptyString(payload.sub)) {
+  const sub = payload.sub;
+
+  if (sub !== undefined && !isNonEmptyString(sub)) {
     return Result.fail('logout_token_sub_invalid');
   }
-
-  const sid = isNonEmptyString(payload.sid) ? payload.sid : undefined;
-  const sub = isNonEmptyString(payload.sub) ? payload.sub : undefined;
 
   if (!sid && !sub) {
     return Result.fail('logout_token_subject_and_sid_missing');

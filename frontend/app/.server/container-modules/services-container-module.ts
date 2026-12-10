@@ -7,7 +7,7 @@ import { AppIdentityDiscoveryCacheConfig } from '~/.server/auth/app-identity-dis
 import { AppIdentityTokenCache } from '~/.server/auth/app-identity-token-cache';
 import { AppIdentityTokenCacheConfig } from '~/.server/auth/app-identity-token-cache-config';
 import type { AuthProvider } from '~/.server/auth/auth-provider-config-schema';
-import { AUTH_BCL_JTI_SEGMENT, DefaultAuthSessionIndex, DefaultAuthSessionTerminator, MemoryAuthSessionIndexBackend, RedisAuthSessionIndexBackend } from '~/.server/auth/auth-session-index';
+import { DefaultAuthSessionIndex, DefaultAuthSessionTerminator, MemoryAuthSessionIndexBackend, RedisAuthSessionIndexBackend, createAuthLogoutTokenStore } from '~/.server/auth/auth-session-index';
 import { IsamsAuthClient } from '~/.server/auth/isams-auth-client';
 import { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
 import { OpenIdAppIdentityClient } from '~/.server/auth/openid-app-identity-client';
@@ -17,8 +17,6 @@ import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { DefaultBuildInfoService } from '~/.server/core';
 import { DefaultRedisService } from '~/.server/data/redis/redis-service';
-import { MemoryStore } from '~/.server/data/store/store-memory';
-import { RedisStore } from '~/.server/data/store/store-redis';
 import {
   DefaultAddressValidationService,
   DefaultAppealUploadEligibilityService,
@@ -94,14 +92,7 @@ export function createServicesContainerModule(serverConfig: Pick<ServerConfig, '
     // AuthClient bindings depend on the AUTH_PROVIDER configuration string
     options.bind(TYPES.AuthClient).to(RaoidcAuthClient).inSingletonScope().when(authProviderIs(serverConfig, 'raoidc'));
     options.bind(TYPES.AuthClient).to(IsamsAuthClient).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
-    options.bind(TYPES.AuthLogoutTokenStore).toDynamicValue((context) => {
-      const config = context.get(TYPES.ServerConfig);
-      const baseNamespace = config.SESSION_KEY_PREFIX.replace(/:+$/, '') || 'SESSION';
-      const jtiNamespace = `${baseNamespace}:${AUTH_BCL_JTI_SEGMENT}`;
-      return config.SESSION_STORAGE_TYPE === 'redis'
-        ? new RedisStore<boolean>(jtiNamespace, {})
-        : new MemoryStore<boolean>({ maxSize: config.SESSION_STORAGE_MEMORY_MAX_SIZE });
-    }).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
+    options.bind(TYPES.AuthLogoutTokenStore).toDynamicValue((context) => createAuthLogoutTokenStore(context.get(TYPES.ServerConfig))).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
     options.bind(TYPES.AuthSessionIndexBackend).to(RedisAuthSessionIndexBackend).inSingletonScope().when(() => serverConfig.AUTH_PROVIDER === 'isams' && serverConfig.SESSION_STORAGE_TYPE === 'redis');
     options.bind(TYPES.AuthSessionIndexBackend).to(MemoryAuthSessionIndexBackend).inSingletonScope().when(() => serverConfig.AUTH_PROVIDER === 'isams' && serverConfig.SESSION_STORAGE_TYPE === 'memory');
     options.bind(TYPES.AuthSessionTerminator).to(DefaultAuthSessionTerminator).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
