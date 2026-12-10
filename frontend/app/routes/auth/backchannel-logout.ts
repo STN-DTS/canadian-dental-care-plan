@@ -60,33 +60,14 @@ async function readBoundedText(request: Request, maxBytes: number): Promise<stri
 }
 
 /**
- * Rejects non-POST requests to `/auth/backchannel-logout` (`404` when provider does not support
- * back-channel logout, `405 Method Not Allowed` otherwise).
+ * Route middleware that gates `/auth/backchannel-logout` to `AUTH_PROVIDER=isams` (with
+ * provider support) and restricts incoming requests to `POST`.
  */
-export function loader({ context }: Route.LoaderArgs) {
+const backchannelLogoutMiddleware: Route.MiddlewareFunction = async ({ context, request }, next) => {
   const { appContainer } = getAppContext(context);
   const { AUTH_PROVIDER } = appContainer.get(TYPES.ServerConfig);
 
-  if (AUTH_PROVIDER !== 'isams') {
-    return emptyResponse(404);
-  }
-
-  return emptyResponse(405, METHOD_NOT_ALLOWED_HEADERS);
-}
-
-/**
- * OIDC Back-Channel Logout 1.0 receiver (`POST /auth/backchannel-logout`).
- *
- * Returns `404` when the active auth provider does not support back-channel logout,
- * `400` on invalid requests or failed session teardown, and `200` on success (including
- * idempotent retries and requests with no matching active sessions). All responses include
- * `Cache-Control: no-store`.
- */
-export async function action({ context, request }: Route.ActionArgs) {
-  const { appContainer } = getAppContext(context);
-  const { AUTH_PROVIDER } = appContainer.get(TYPES.ServerConfig);
-
-  if (AUTH_PROVIDER !== 'isams') {
+  if (AUTH_PROVIDER !== 'isams' || !appContainer.get(TYPES.AuthClient).verifyBackchannelLogoutToken) {
     return emptyResponse(404);
   }
 
@@ -94,6 +75,20 @@ export async function action({ context, request }: Route.ActionArgs) {
     return emptyResponse(405, METHOD_NOT_ALLOWED_HEADERS);
   }
 
+  return await next();
+};
+
+export const middleware: Route.MiddlewareFunction[] = [backchannelLogoutMiddleware];
+
+/**
+ * OIDC Back-Channel Logout 1.0 receiver (`POST /auth/backchannel-logout`).
+ *
+ * Returns `400` on invalid requests or failed session teardown, and `200` on success (including
+ * idempotent retries and requests with no matching active sessions). All responses include
+ * `Cache-Control: no-store`.
+ */
+export async function action({ context, request }: Route.ActionArgs) {
+  const { appContainer } = getAppContext(context);
   const log = createLogger('auth.backchannel-logout');
   const instrumentationService = appContainer.get(TYPES.InstrumentationService);
   instrumentationService.createCounter('auth.backchannel-logout.requests').add(1);

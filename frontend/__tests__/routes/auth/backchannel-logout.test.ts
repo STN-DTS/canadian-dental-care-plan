@@ -18,7 +18,7 @@ import { createAppError } from '~/.server/utils/error-utils';
 import { NoopSession } from '~/.server/web/session';
 import { HttpStatusCodes } from '~/constants/http-status-codes';
 import { ErrorCodes } from '~/errors/error-codes';
-import { action as backchannelLogoutAction, loader as backchannelLogoutLoader } from '~/routes/auth/backchannel-logout';
+import { action as backchannelLogoutAction, middleware as backchannelLogoutMiddlewares } from '~/routes/auth/backchannel-logout';
 
 function createFixture(provider: 'isams' | 'raoidc' = 'isams') {
   const auditService = mock<AuditService>();
@@ -60,31 +60,28 @@ function createFixture(provider: 'isams' | 'raoidc' = 'isams') {
       ...init,
     });
 
-  const runAction = async (request = buildRequest()): Promise<Response> => {
+  const runRoute = async (request = buildRequest()): Promise<Response> => {
     const url = new URL(request.url);
     const args = { context, params: {}, request, url, pattern: '/auth/backchannel-logout' };
-    return (await contextStorageMiddleware(args, async () => await backchannelLogoutAction(args))) as Response;
+    const [bclMiddleware] = backchannelLogoutMiddlewares;
+
+    return (await contextStorageMiddleware(args, async () => {
+      return (await bclMiddleware!(args, async () => await backchannelLogoutAction(args))) as Response;
+    })) as Response;
   };
 
-  const runLoader = async (): Promise<Response> => {
-    const request = new Request('https://cdcp.example.test/auth/backchannel-logout', { method: 'GET' });
-    const url = new URL(request.url);
-    const args = { context, params: {}, request, url, pattern: '/auth/backchannel-logout' };
-    return (await contextStorageMiddleware(args, async () => await Promise.resolve(backchannelLogoutLoader(args)))) as Response;
-  };
-
-  return { auditService, authClient, authSessionIndex, buildRequest, runAction, runLoader };
+  return { auditService, authClient, authSessionIndex, buildRequest, runAction: runRoute };
 }
 
 describe('POST /auth/backchannel-logout', () => {
   it('returns 404 with Cache-Control: no-store when AUTH_PROVIDER is raoidc', async () => {
-    const { authClient, authSessionIndex, runAction, runLoader } = createFixture('raoidc');
+    const { authClient, authSessionIndex, runAction } = createFixture('raoidc');
 
     const postResponse = await runAction();
     expect(postResponse.status).toBe(404);
     expect(postResponse.headers.get('cache-control')).toBe('no-store');
 
-    const getResponse = await runLoader();
+    const getResponse = await runAction(new Request('https://cdcp.example.test/auth/backchannel-logout', { method: 'GET' }));
     expect(getResponse.status).toBe(404);
     expect(getResponse.headers.get('cache-control')).toBe('no-store');
 
@@ -93,9 +90,9 @@ describe('POST /auth/backchannel-logout', () => {
   });
 
   it('returns 405 Method Not Allowed on GET when AUTH_PROVIDER is isams', async () => {
-    const { runLoader } = createFixture('isams');
+    const { runAction } = createFixture('isams');
 
-    const response = await runLoader();
+    const response = await runAction(new Request('https://cdcp.example.test/auth/backchannel-logout', { method: 'GET' }));
     expect(response.status).toBe(405);
     expect(response.headers.get('allow')).toBe('POST');
     expect(response.headers.get('cache-control')).toBe('no-store');
