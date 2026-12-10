@@ -217,14 +217,11 @@ const ns = {
   },
   personalInformation: {
     pageTitle: "Personal information",
-    formInstructionsSin: {
-      intake: "Enter your name exactly as shown on your Social Insurance Number (SIN) record or Canadian Dental Care Plan (CDCP) letters.",
-      renewal: "Enter your name exactly as shown on your Social Insurance Number (SIN) record or Canadian Dental Care Plan (CDCP) letters. We'll use the information you provide to confirm your identity.",
-    },
-    formInstructionsInfo: {
-      intake: "We'll use the information you provide to confirm your identity. Any information that does not match the information on your SIN or CDCP record may cause a delay in the processing of your application.",
-      renewal: "If any information on your SIN or CDCP record has changed, <contactServiceCanada>contact Service Canada</contactServiceCanada> to update it. Entering incorrect information may cause a delay in the processing of your application.",
-    },
+    formInstructionsSin_intake: "Enter your name exactly as shown on your Social Insurance Number (SIN) record or Canadian Dental Care Plan (CDCP) letters.",
+    formInstructionsSin_renewal: "Enter your name exactly as shown on your Social Insurance Number (SIN) record or Canadian Dental Care Plan (CDCP) letters. We'll use the information you provide to confirm your identity.",
+    formInstructionsInfo_intake: "We'll use the information you provide to confirm your identity. Any information that does not match the information on your SIN or CDCP record may cause a delay in the processing of your application.",
+    formInstructionsInfo_renewal:
+      "If any information on your SIN or CDCP record has changed, <contactServiceCanada>contact Service Canada</contactServiceCanada> to update it. Entering incorrect information may cause a delay in the processing of your application.",
     memberId: "Member ID",
     sin: "Social Insurance Number (SIN)",
     lastName: "Last name",
