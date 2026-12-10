@@ -503,7 +503,7 @@ const ns = {
       pageTitle: "Votre enfant doit présenter une demande",
       ineligibleToApply: {
         adultApplication: "Votre enfant a 18 ans ou plus. Votre enfant doit présenter sa propre demande au titre du Régime canadien de soins dentaires.",
-        cutoffApplication: "Votre enfant aura 18 ans au plus tard le 1er juillet 2027. Une fois cet âge atteint, il ou elle devra présenter sa propre demande.",
+        cutoffApplication: "Votre enfant aura 18 ans au plus tard le {{cutoffDate}}. Une fois cet âge atteint, il ou elle devra présenter sa propre demande.",
       },
       eligibilityInfo:
         "Si votre enfant est un adulte à charge et que vous êtes son représentant légal ou son mandataire, vous devez vous adresser à un représentant de Service Canada pour présenter une demande en son nom. Vous pouvez contacter Service Canada en composant le 1\u2011833\u2011537\u20114342.",

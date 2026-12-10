@@ -491,7 +491,7 @@ const ns = {
       pageTitle: "Your child must apply",
       ineligibleToApply: {
         adultApplication: "Your child is 18 years or older. Your child must submit their own application to the Canadian Dental Care Plan.",
-        cutoffApplication: "Your child will turn 18 by July 1, 2027. Once they turn 18, they must submit their own application.",
+        cutoffApplication: "Your child will turn 18 by {{cutoffDate}}. Once they turn 18, they must submit their own application.",
       },
       eligibilityInfo:
         "If your child is a dependant adult and you are their legal delegate or Power of Attorney, you must speak to a Service Canada representative to apply on their behalf. You can contact Service Canada by calling 1\u2011833\u2011537\u20114342.",
