@@ -35,7 +35,7 @@ function createContainer(authProvider: AuthProvider, accountMapperProvider: Acco
     AUTH_ISAMS_ISSUER_URL: 'https://isams.example.test/oauth2',
     AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 0,
     AUTH_ISAMS_CLIENT_ID: 'cdcp-isams-client',
-    AUTH_ISAMS_PRIVATE_KEY_ID: 'cdcp-isams-test-sig',
+    AUTH_ISAMS_SIGNING_KEY_ID: 'cdcp-isams-test-sig',
     AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.make('encryption-private-key'),
     AUTH_ISAMS_SCOPE: 'openid profile email',
     AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',

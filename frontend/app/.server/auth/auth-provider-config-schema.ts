@@ -80,8 +80,8 @@ const isamsAuthProviderConfigSchema = z.object({
   AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: z.coerce.number().int().nonnegative().max(600).default(0),
   AUTH_ISAMS_CLIENT_ID: z.string().trim().nonempty(),
 
-  /** Key identifier (`kid`) of the registered signing key (`-sig`), as configured with iSAMS. */
-  AUTH_ISAMS_PRIVATE_KEY_ID: z.string().trim().nonempty(),
+  /** Optional key identifier (`kid`) of the registered signing key (`-sig`); defaults to its RFC 7638 SHA-256 JWK thumbprint when omitted. */
+  AUTH_ISAMS_SIGNING_KEY_ID: z.string().trim().nonempty().optional(),
 
   /** Separate RSA encryption key registered for `/oauth2/userinfo` JWE decryption (`-enc`, PEM or single-line base64 PKCS#8). */
   AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: z.string().refine(isValidIsamsRsaPrivateKey, { error: 'iSAMS encryption private key must be an RSA key of at least 2048 bits' }).pipe(stringToRedacted),

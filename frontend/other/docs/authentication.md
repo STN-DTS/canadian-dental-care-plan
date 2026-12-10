@@ -130,7 +130,7 @@ server-side, supports RP-initiated logout, and redirects back to the validated
 | `AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS`   | Lifetime of cached discovery configuration, from 0 to 600 seconds. Default: 0 (uncached).                                                                |
 | `AUTH_ISAMS_CLIENT_ID`                     | Client ID from the iSAMS registration.                                                                                                                   |
 | `AUTH_JWT_PRIVATE_KEY`                     | RSA (2048-bit or larger) signing key (`-sig`) registered for `private_key_jwt`; from secrets.                                                            |
-| `AUTH_ISAMS_PRIVATE_KEY_ID`                | `kid` of the registered signing key (`-sig`).                                                                                                            |
+| `AUTH_ISAMS_SIGNING_KEY_ID`                | Optional `kid` of the registered signing key (`-sig`, used with static signer certs); defaults to its RFC 7638 SHA-256 JWK thumbprint when omitted.      |
 | `AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY`        | Separate RSA (2048-bit or larger) encryption key (`-enc`) for `/oauth2/userinfo` JWE decryption.                                                         |
 | `AUTH_ISAMS_SCOPE`                         | Space-delimited OAuth scopes including `openid` (default: `openid profile email account-mapper:read`).                                                   |
 | `AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE`     | `token-endpoint` (default) or `issuer`; confirm against the registration.                                                                                |
@@ -154,7 +154,7 @@ authentication process:
 - `/auth/callback`: handles the OAuth 2.0 / OIDC callback when `AUTH_PROVIDER=isams`
 - `/auth/callback/raoidc`: handles the OAuth 2.0 / OIDC callback when `AUTH_PROVIDER=raoidc`
 - `/auth/logout{?locale=(en|fr)}`: destroys the application session (and its session-scoped storage) and initiates provider logout
-- `/.well-known/jwks.json`: publishes the application's public JWKS (`Cache-Control: public, max-age=3600`). For `isams`, it derives strictly public RSA coordinates from `AUTH_JWT_PRIVATE_KEY` (`use: "sig"`, `alg: "RS256"`, `kid: AUTH_ISAMS_PRIVATE_KEY_ID`) and `AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY` (`use: "enc"`, `alg: "RSA-OAEP-256"`, RFC 7638 SHA-256 thumbprint `kid`); for `raoidc`, it publishes `AUTH_JWT_PUBLIC_KEY` with its legacy key ID.
+- `/.well-known/jwks.json`: publishes the application's public JWKS (`Cache-Control: public, max-age=3600`). For `isams`, it derives strictly public RSA coordinates from `AUTH_JWT_PRIVATE_KEY` (`use: "sig"`, `alg: "RS256"`, `kid: AUTH_ISAMS_SIGNING_KEY_ID` or its RFC 7638 SHA-256 thumbprint when omitted) and `AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY` (`use: "enc"`, `alg: "RSA-OAEP-256"`, RFC 7638 SHA-256 thumbprint `kid`); for `raoidc`, it publishes `AUTH_JWT_PUBLIC_KEY` with its legacy key ID.
 
 ## Login Process
 

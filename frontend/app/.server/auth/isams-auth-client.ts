@@ -181,11 +181,11 @@ export class IsamsAuthClient implements AuthClient {
   async getJwks(): Promise<PublicJwks> {
     const signingJwk = exportPublicRsaJwk(parsePrivateKey(Redacted.value(this.config.privateKey)));
     const encryptionJwk = exportPublicRsaJwk(this.getEncryptionKey());
-    const encryptionKeyId = await calculateJwkThumbprint(encryptionJwk, 'sha256');
+    const [signingKeyId, encryptionKeyId] = await Promise.all([this.getSigningKeyId(signingJwk), calculateJwkThumbprint(encryptionJwk, 'sha256')]);
 
     return {
       keys: [
-        { ...signingJwk, kid: this.config.privateKeyId, use: 'sig', alg: 'RS256' },
+        { ...signingJwk, kid: signingKeyId, use: 'sig', alg: 'RS256' },
         { ...encryptionJwk, kid: encryptionKeyId, use: 'enc', alg: 'RSA-OAEP-256' },
       ],
     };
@@ -309,12 +309,12 @@ export class IsamsAuthClient implements AuthClient {
 
   /** Discovers the issuer's endpoints and binds `private_key_jwt`, with ID token signature checks enabled. */
   private async discover(): Promise<DiscoveredConfiguration> {
-    const { clientAssertionAudience, clientId, issuer, privateKeyId } = this.config;
-    const key = await this.getSigningKey();
+    const { clientAssertionAudience, clientId, issuer } = this.config;
+    const [key, kid] = await Promise.all([this.getSigningKey(), this.getSigningKeyId()]);
     let audience: string | undefined;
 
     const clientAuthentication = PrivateKeyJwt(
-      { key, kid: privateKeyId },
+      { key, kid },
       {
         [modifyAssertion]: (_header, payload) => {
           if (audience) {
@@ -434,6 +434,15 @@ export class IsamsAuthClient implements AuthClient {
   private async getSigningKey(): Promise<CryptoKey> {
     this.signingKey ??= importSigningKey(this.config.privateKey);
     return await this.signingKey;
+  }
+
+  private async getSigningKeyId(signingJwk?: { readonly kty: 'RSA'; readonly n: string; readonly e: string }): Promise<string> {
+    if (this.config.signingKeyId) {
+      return this.config.signingKeyId;
+    }
+
+    const jwk = signingJwk ?? exportPublicRsaJwk(parsePrivateKey(Redacted.value(this.config.privateKey)));
+    return await calculateJwkThumbprint(jwk, 'sha256');
   }
 
   private getEncryptionKey(): KeyObject {

@@ -68,7 +68,7 @@ type OidcServerConfig = Pick<ServerConfig, 'HTTP_PROXY_URL'> & {
   AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: number;
   AUTH_ISAMS_CLIENT_ID: string;
   AUTH_JWT_PRIVATE_KEY: Redacted.Redacted<string>;
-  AUTH_ISAMS_PRIVATE_KEY_ID: string;
+  AUTH_ISAMS_SIGNING_KEY_ID?: string;
   AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.Redacted<string>;
   AUTH_ISAMS_SCOPE: string;
   AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint' | 'issuer';
@@ -87,7 +87,7 @@ function createServerConfig(overrides: Partial<OidcServerConfig> = {}) {
     AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 0,
     AUTH_ISAMS_CLIENT_ID: clientId,
     AUTH_JWT_PRIVATE_KEY: Redacted.make(clientKeys.privateKey),
-    AUTH_ISAMS_PRIVATE_KEY_ID: keyId,
+    AUTH_ISAMS_SIGNING_KEY_ID: keyId,
     AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.make(clientEncryptionKeys.privateKey),
     AUTH_ISAMS_SCOPE: DEFAULT_ISAMS_SCOPE,
     AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint' as const,
@@ -517,6 +517,21 @@ describe('IsamsAuthClient', () => {
       const jwe = await new CompactEncrypt(new TextEncoder().encode('hello')).setProtectedHeader({ alg: 'RSA-OAEP-256', enc: 'A256GCM', kid: encKey.kid }).encrypt(encPublicKey);
       const decrypted = await compactDecrypt(jwe, createPrivateKey(clientEncryptionKeys.privateKey));
       expect(new TextDecoder().decode(decrypted.plaintext)).toBe('hello');
+    });
+
+    it('falls back to the RFC 7638 SHA-256 thumbprint for both getJwks() and client_assertion kid when AUTH_ISAMS_SIGNING_KEY_ID is omitted', async () => {
+      const service = createService({ AUTH_ISAMS_SIGNING_KEY_ID: undefined });
+      const { keys } = await service.getJwks();
+      const [sigKey] = keys;
+      assert(sigKey);
+      const expectedThumbprint = await calculateJwkThumbprint(sigKey as JWK, 'sha256');
+      expect(sigKey.kid).toBe(expectedThumbprint);
+
+      const request = await startSignin(service);
+      await service.handleCallback(callbackArgs(request));
+      const clientAssertion = provider.tokenRequests[0]?.get('client_assertion');
+      assert(clientAssertion);
+      expect(decodeProtectedHeader(clientAssertion).kid).toBe(expectedThumbprint);
     });
   });
 

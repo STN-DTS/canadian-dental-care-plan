@@ -281,7 +281,7 @@ describe('RaoidcAuthClientConfig', () => {
           AUTH_ISAMS_CLIENT_ID: 'client',
           AUTH_JWT_PRIVATE_KEY: Redacted.make('private-key'),
           AUTH_JWT_PUBLIC_KEY: 'public-key',
-          AUTH_ISAMS_PRIVATE_KEY_ID: 'kid',
+          AUTH_ISAMS_SIGNING_KEY_ID: 'kid',
           AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.make('encryption-private-key'),
           AUTH_ISAMS_SCOPE: 'openid profile email',
           AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
