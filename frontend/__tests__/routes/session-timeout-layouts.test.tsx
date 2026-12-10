@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react';
 
-import { RouterContextProvider, useMatches, useNavigate } from 'react-router';
+import { RouterContextProvider, useLocation, useMatches, useNavigate } from 'react-router';
 
 import { Option } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +27,7 @@ vi.mock(import('react-router'), async (importOriginal) => {
   return {
     ...actual,
     Outlet: () => null,
+    useLocation: vi.fn(),
     useMatches: vi.fn(),
     useNavigate: vi.fn(),
   };
@@ -62,7 +63,9 @@ describe('layout session timeout dispatch', () => {
     capturedTimeoutProps = undefined;
     vi.mocked(useClientEnv).mockReturnValue({ SESSION_TIMEOUT_PROMPT_SECONDS: 300, SESSION_TIMEOUT_SECONDS: 1140 } as ReturnType<typeof useClientEnv>);
     vi.mocked(useCurrentLanguage).mockReturnValue({ currentLanguage: 'fr', altLanguage: 'en' });
+    vi.mocked(useLocation).mockReturnValue({ pathname: '/fr/protege/profil', search: '?tab=1', hash: '', state: null, key: 'k' });
     vi.mocked(useNavigate).mockReturnValue(navigate);
+    submitSession.mockResolvedValue({ ok: true, status: 200 });
     vi.mocked(useApiSession).mockReturnValue({ submit: submitSession });
   });
 
@@ -93,11 +96,20 @@ describe('layout session timeout dispatch', () => {
 
   it('extends via /api/session and logs out with current locale across protected routes', async () => {
     render(<ProtectedLayoutRoute />);
-    await capturedTimeoutProps!.onSessionExtend();
+    await expect(capturedTimeoutProps!.onSessionExtend()).resolves.toBe(true);
     await capturedTimeoutProps!.onSessionEnd();
 
     expect(submitSession).toHaveBeenCalledExactlyOnceWith({ action: 'extend' });
     expect(navigate).toHaveBeenCalledExactlyOnceWith('/auth/logout?locale=fr');
+  });
+
+  it('redirects to /auth/login and returns false when /api/session extend responds with 401 on protected routes', async () => {
+    submitSession.mockResolvedValueOnce({ ok: false, status: 401 });
+
+    render(<ProtectedLayoutRoute />);
+    await expect(capturedTimeoutProps!.onSessionExtend()).resolves.toBe(false);
+
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/auth/login?returnto=%2Ffr%2Fprotege%2Fprofil%3Ftab%3D1');
   });
 });
 

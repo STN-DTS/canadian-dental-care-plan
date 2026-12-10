@@ -95,10 +95,8 @@ const JWKS_REFRESH_COOLDOWN_MS = 30_000;
 
 /**
  * iSAMS OIDC authentication client: authorization code flow with PKCE (S256), `private_key_jwt` (RS256) client
- * authentication (`-sig`), encrypted `/oauth2/userinfo` JWE decryption (`-enc`), RP-initiated logout, and
- * back-channel logout `logout_token` verification.
- *
- * Token refresh is follow-up work (8845).
+ * authentication (`-sig`), encrypted `/oauth2/userinfo` JWE decryption (`-enc`), RP-initiated logout,
+ * back-channel logout `logout_token` verification, and rotating refresh token exchange.
  */
 @injectable()
 export class IsamsAuthClient implements AuthClient {
@@ -297,6 +295,7 @@ export class IsamsAuthClient implements AuthClient {
     const idTokenClaims = tokens.claims();
     let refreshedAuthTime: number | undefined;
     let idTokenExpiresAt: number | undefined;
+    let refreshedSid: string | undefined;
 
     if (idTokenClaims !== undefined) {
       if (idTokenClaims.sub !== expectedSubject) {
@@ -314,6 +313,10 @@ export class IsamsAuthClient implements AuthClient {
       if (typeof idTokenClaims.exp === 'number' && Number.isFinite(idTokenClaims.exp)) {
         idTokenExpiresAt = idTokenClaims.exp * 1000;
       }
+
+      if (typeof idTokenClaims.sid === 'string' && idTokenClaims.sid) {
+        refreshedSid = idTokenClaims.sid;
+      }
     }
 
     const accessTokenExpiresAt = typeof tokens.expires_in === 'number' && Number.isFinite(tokens.expires_in) && tokens.expires_in >= 0 ? tokenReceivedAt + tokens.expires_in * 1000 : undefined;
@@ -325,6 +328,7 @@ export class IsamsAuthClient implements AuthClient {
       ...(idTokenExpiresAt !== undefined && { idTokenExpiresAt }),
       ...(tokens.id_token ? { idTokenRaw: tokens.id_token } : {}),
       ...(tokens.refresh_token ? { refreshToken: tokens.refresh_token } : {}),
+      ...(refreshedSid ? { sid: refreshedSid } : {}),
     });
   }
 

@@ -171,6 +171,12 @@ export interface Session {
   save(): Promise<void>;
 
   /**
+   * Reloads the current session from the backing store, replacing in-memory session fields
+   * with the latest persisted snapshot.
+   */
+  reload(): Promise<void>;
+
+  /**
    * Regenerates the current session. Once complete, a new SID and Session instance will be initialized.
    *
    * This is useful to avoid session fixation attacks.
@@ -337,6 +343,22 @@ export class ExpressSession implements Session {
   }
 
   @Traced()
+  async reload(): Promise<void> {
+    const id = this.id;
+    this.log.debug('Reloading session from store', { [ATTR_SESSION_ID]: id });
+    return await new Promise((resolve, reject) => {
+      this.session.reload((err) => {
+        if (err) {
+          return reject(err);
+        }
+
+        this.log.debug('Session reloaded successfully', { [ATTR_SESSION_ID]: id });
+        resolve();
+      });
+    });
+  }
+
+  @Traced()
   async regenerate(options?: SessionRegenerateOptions): Promise<void> {
     const previousId = this.id;
     const originalId = getSessionStorageId(this);
@@ -441,6 +463,13 @@ export class NoopSession implements Session {
   async save(): Promise<void> {
     this.log.warn('Called "save" on NoopSession. No operation is performed.');
     // No operation; no session to save in a stateless context.
+    return await Promise.resolve();
+  }
+
+  @Traced()
+  async reload(): Promise<void> {
+    this.log.warn('Called "reload" on NoopSession. No operation is performed.');
+    // No operation; no session to reload in a stateless context.
     return await Promise.resolve();
   }
 

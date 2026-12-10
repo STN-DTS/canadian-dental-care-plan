@@ -13,6 +13,7 @@ import { Traced } from '~/.server/observability/decorator';
 import type { AuthSessionValidator, ValidateAuthSessionParams, ValidateAuthSessionResult } from '~/.server/web/validators/auth-session-validator';
 
 const SESSION_INDEX_TOUCH_INTERVAL_MS = 15 * 60 * 1000;
+const ACTIVITY_UPDATE_INTERVAL_MS = 60 * 1000;
 
 type IsamsSessionValidator_ServerConfig = Pick<ServerConfig, 'AUTH_PROVIDER' | 'SESSION_EXPIRES_SECONDS'>;
 
@@ -109,7 +110,11 @@ export class IsamsSessionValidator implements AuthSessionValidator {
       return { isValid: false, errorMessage: `iSAMS session validation failed; session [${session.id}] reached absolute lifetime ceiling` };
     }
 
-    session.set('authLastActivityAt', nowMs);
+    // Throttle activity timestamp writes so routine GETs do not dirty Express's session blob
+    // on every request (preserving `resave: false` and minimizing overlap with concurrent refresh).
+    if (Option.isNone(lastActivityAtOption) || nowMs - lastActivityAtOption.value >= ACTIVITY_UPDATE_INTERVAL_MS) {
+      session.set('authLastActivityAt', nowMs);
+    }
 
     const lastTouchedAt = Option.getOrElse(session.find('authSessionIndexTouchedAt'), () => 0);
 

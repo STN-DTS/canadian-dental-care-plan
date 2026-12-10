@@ -50,6 +50,18 @@ describe('IsamsSessionValidator', () => {
     await expect(validator.validateAuthSession({ session })).resolves.toEqual({ isValid: true });
     expect(authSessionIndex.touchSession).not.toHaveBeenCalled();
     expect(session.set).toHaveBeenCalledWith('authLastActivityAt', now);
+
+    // Recent activity within 60s skips rewriting authLastActivityAt so Express keeps resave: false untouched.
+    const recentSession = createSession({
+      idToken,
+      userInfoToken,
+      accessToken: 'synthetic-access-token',
+      accessTokenExpiresAt: Temporal.Instant.from('2026-07-01T00:05:00Z').epochMilliseconds,
+      authLastActivityAt: now - 30_000,
+      authSessionIndexTouchedAt: now,
+    });
+    await expect(validator.validateAuthSession({ session: recentSession })).resolves.toEqual({ isValid: true });
+    expect(recentSession.set).not.toHaveBeenCalled();
   });
 
   it('rejects a session when idle timeout, idTokenExpiresAt, or authCeilingAt is exceeded', async () => {

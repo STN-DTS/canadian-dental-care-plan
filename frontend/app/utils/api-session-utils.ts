@@ -17,11 +17,16 @@ interface ApiSessionSubmitExtendFuncArgs {
 
 type ApiSessionSubmitFuncArgs = ApiSessionSubmitEndFuncArgs | ApiSessionSubmitExtendFuncArgs;
 
+export interface ApiSessionExtendResult {
+  readonly ok: boolean;
+  readonly status: number;
+}
+
 /**
  * A custom hook for submitting API requests to the session endpoint.
  */
 export function useApiSession(): {
-  submit: (args: ApiSessionSubmitFuncArgs) => Promise<void>;
+  submit: (args: ApiSessionSubmitFuncArgs) => Promise<ApiSessionExtendResult | undefined>;
 } {
   const rrSubmit = useSubmit();
 
@@ -32,7 +37,7 @@ export function useApiSession(): {
    * submit({ action: ApiSessionAction.Extend });
    */
   const submit = useCallback(
-    async (args: ApiSessionSubmitFuncArgs) => {
+    async (args: ApiSessionSubmitFuncArgs): Promise<ApiSessionExtendResult | undefined> => {
       const { action } = args;
       const defaultSubmitOpts: SubmitOptions = { action: '/api/session', encType: 'application/json', method: 'POST', navigate: false };
 
@@ -40,12 +45,16 @@ export function useApiSession(): {
         case 'end': {
           const { locale, redirectTo } = args;
           await rrSubmit({ action, locale, redirectTo }, defaultSubmitOpts);
-          break;
+          return undefined;
         }
 
         case 'extend': {
-          await rrSubmit({ action }, defaultSubmitOpts);
-          break;
+          const response = await fetch('/api/session', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action }),
+          });
+          return { ok: response.ok, status: response.status };
         }
 
         default: {

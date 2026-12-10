@@ -148,6 +148,8 @@ export async function loader({ url }: Route.LoaderArgs) {
   }
 
   const previousIdToken = session.find('idToken');
+  const previousAuthTime = Option.getOrUndefined(session.find('authTime'));
+  const previousAuthCeilingAt = Option.getOrUndefined(session.find('authCeilingAt'));
   const preserveOriginalId = Option.isSome(previousIdToken) && Boolean(callbackResult.idToken.sub) && previousIdToken.value.sub === callbackResult.idToken.sub;
 
   log.debug('Regenerating session after authentication to rotate session ID and clear prior session data');
@@ -183,8 +185,14 @@ export async function loader({ url }: Route.LoaderArgs) {
 
     const loginTimeMs = Temporal.Now.instant().epochMilliseconds;
     const maxLifetimeSeconds = serverConfig.AUTH_PROVIDER === 'isams' ? serverConfig.AUTH_ISAMS_SESSION_MAX_LIFETIME_SECONDS : DEFAULT_ISAMS_SESSION_MAX_LIFETIME_SECONDS;
-    const maxCeilingAt = loginTimeMs + maxLifetimeSeconds * 1000;
-    const ceilingAt = callbackResult.idTokenExpiresAt !== undefined ? Math.min(maxCeilingAt, callbackResult.idTokenExpiresAt) : maxCeilingAt;
+    const authAnchorMs = callbackResult.authTime !== undefined ? Math.min(loginTimeMs, callbackResult.authTime) : loginTimeMs;
+    const maxCeilingAt = authAnchorMs + maxLifetimeSeconds * 1000;
+    let ceilingAt = callbackResult.idTokenExpiresAt !== undefined ? Math.min(maxCeilingAt, callbackResult.idTokenExpiresAt) : maxCeilingAt;
+
+    // Prevent silent same-user SSO re-auth (no newer auth_time) from pushing the absolute ceiling forward.
+    if (preserveOriginalId && previousAuthCeilingAt !== undefined && (callbackResult.authTime === undefined || (previousAuthTime !== undefined && callbackResult.authTime <= previousAuthTime))) {
+      ceilingAt = Math.min(ceilingAt, previousAuthCeilingAt);
+    }
 
     session.set('authLastActivityAt', loginTimeMs);
     session.set('authCeilingAt', ceilingAt);

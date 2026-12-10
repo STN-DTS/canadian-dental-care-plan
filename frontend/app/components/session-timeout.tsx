@@ -17,8 +17,9 @@ export interface SessionTimeoutProps extends Required<Pick<IIdleTimerProps, 'pro
 
   /**
    * Function to call when the session extend is triggered.
+   * Return `false` to prevent resetting the client idle timer (for example when redirecting on `401`).
    */
-  onSessionExtend: () => Promise<void> | void;
+  onSessionExtend: () => Promise<boolean | void> | boolean | void;
 }
 
 /**
@@ -95,7 +96,11 @@ const SessionTimeout = ({ promptBeforeIdle, timeout, onSessionEnd, onSessionExte
    * Function to extend the session.
    */
   async function extendSession() {
-    await onSessionExtend();
+    const extended = await onSessionExtend();
+
+    if (extended !== false) {
+      activate();
+    }
   }
 
   /**

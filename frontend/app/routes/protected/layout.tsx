@@ -1,4 +1,4 @@
-import { Outlet, isRouteErrorResponse, useNavigate } from 'react-router';
+import { Outlet, isRouteErrorResponse, useLocation, useNavigate } from 'react-router';
 
 import { authMiddleware } from '~/.server/middlewares/auth';
 import { NotFoundError, ProtectedLayout, ServerError } from '~/components/layouts/protected-layout';
@@ -23,6 +23,7 @@ export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => {
 export default function Layout() {
   const { SESSION_TIMEOUT_PROMPT_SECONDS, SESSION_TIMEOUT_SECONDS } = useClientEnv();
   const { currentLanguage } = useCurrentLanguage();
+  const location = useLocation();
   const navigate = useNavigate();
   const apiSession = useApiSession();
 
@@ -31,7 +32,15 @@ export default function Layout() {
   }
 
   async function handleOnSessionExtend() {
-    await apiSession.submit({ action: 'extend' });
+    const result = await apiSession.submit({ action: 'extend' });
+
+    if (result?.status === 401) {
+      const returnTo = encodeURIComponent(`${location.pathname}${location.search}`);
+      await navigate(`/auth/login?returnto=${returnTo}`);
+      return false;
+    }
+
+    return true;
   }
 
   return (

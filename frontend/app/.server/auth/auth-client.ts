@@ -72,6 +72,7 @@ export interface RefreshedSessionResult {
   readonly idTokenExpiresAt?: number;
   readonly idTokenRaw?: string;
   readonly refreshToken?: string;
+  readonly sid?: string;
 }
 
 /**
