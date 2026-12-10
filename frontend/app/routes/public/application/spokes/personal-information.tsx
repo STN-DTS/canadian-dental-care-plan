@@ -21,6 +21,7 @@ import { DateTimeDisplay } from '~/components/date-time-display';
 import { useErrorAlert } from '~/components/error-alert';
 import { ErrorSummary } from '~/components/error-summary';
 import { ErrorSummaryProvider } from '~/components/error-summary-provider';
+import { InlineLink } from '~/components/inline-link';
 import { InputPatternField } from '~/components/input-pattern-field';
 import { InputSanitizeField } from '~/components/input-sanitize-field';
 import { LoadingButton } from '~/components/loading-button';
@@ -265,6 +266,7 @@ export default function ApplicationPersonalInformation({ loaderData, params }: R
   const fetcherDataWithStatus = typeof fetcher.data === 'object' && 'status' in fetcher.data ? fetcher.data : undefined;
 
   const { ErrorAlert } = useErrorAlert(fetcherDataWithStatus?.status === 'client-not-found');
+  const contactServiceCanada = <InlineLink to={t(($) => $.termsConditions.links.serviceCanada)} className="external-link" newTabIndicator target="_blank" />;
 
   return (
     <>
@@ -293,7 +295,9 @@ export default function ApplicationPersonalInformation({ loaderData, params }: R
         <ErrorSummaryProvider actionData={fetcher.data}>
           <ErrorSummary />
           <p className="mb-4">{t(($) => $.personalInformation.formInstructionsSin)}</p>
-          <p className="mb-6">{t(($) => $.personalInformation.formInstructionsInfo)}</p>
+          <p className="mb-6">
+            <Trans ns="applicationSpokes" i18nKey={($) => $.personalInformation.formInstructionsInfo} components={{ contactServiceCanada }} />
+          </p>
           <p className="mb-4 italic">{t(($) => $.requiredLabel, { ns: 'application' })}</p>
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />

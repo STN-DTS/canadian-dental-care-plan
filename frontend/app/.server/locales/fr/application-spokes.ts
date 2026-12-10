@@ -224,9 +224,9 @@ const ns = {
   personalInformation: {
     pageTitle: "Renseignements personnels",
     memberId: "Numéro d'identification du membre",
-    formInstructionsSin: "Entrez votre nom exactement tel qu'il apparaît sur votre carte d'assurance sociale ou sur les lettres du Régime canadien de soins dentaires (RCSD).",
+    formInstructionsSin: "Entrez votre nom exactement tel qu'il apparaît sur votre dossier de numéro d'assurance sociale ou sur les lettres du Régime canadien de soins dentaires (RCSD).",
     formInstructionsInfo:
-      "Nous utiliserons les renseignements que vous avez fournis pour vérifier votre identité. Tout écart entre les renseignements et votre numéro d'assurance sociale ou l'information figurant à votre dossier du RCSD pourrait retarder le traitement de votre demande.",
+      "Si des renseignements sur votre numéro d'assurance sociale ou votre dossier du RCSD ont changé, <contactServiceCanada>communiquez avec Service Canada</contactServiceCanada> pour les mettre à jour. Si vous entrez des renseignements inexacts, le traitement de votre demande pourrait être retardé.",
     sin: "Numéro d'assurance sociale (NAS)",
     lastName: "Nom de famille",
     firstName: "Prénom",
@@ -237,7 +237,7 @@ const ns = {
     saveBtn: "Sauvegarder",
     helpMessage: {
       sin: "Entrez le NAS à 9 chiffres",
-      memberId: "Vous trouverez votre numéro d'identification du member à 11 chiffres dans le coin supérieur droit de la lettre de Service Canada ou sur votre carte de membre du Régime canadien de soins dentaires.",
+      memberId: "Vous trouverez votre numéro d'identification du membre à 11 chiffres dans le coin supérieur droit de la lettre de Service Canada ou sur votre carte de membre du Régime canadien de soins dentaires.",
     },
     errorMessage: {
       memberIdRequired: "Entrez le numéro d'identification du membre à 11 chiffres",
@@ -430,7 +430,9 @@ const ns = {
     childNumber: "Enfant {{childNumber}}",
     information: {
       pageTitle: "Renseignements sur l'enfant {{childName}}",
-      formInstructionsSin: "Veuillez fournir le nom légal de l'enfant tel qu'il apparaît dans les dossiers du numéro d'assurance sociale (NAS) ou sur d'autres documents gouvernementaux.",
+      formInstructionsSin: "Fournissez le nom légal de l'enfant tel qu'il apparaît dans les dossiers du numéro d'assurance sociale (NAS) ou sur d'autres documents gouvernementaux.",
+      formInstructionsInfo:
+        "Si des renseignements sur le NAS ou le RCSD de votre enfant ont changé, <contactServiceCanada>communiquez avec Service Canada</contactServiceCanada> pour les mettre à jour. Si vous entrez des renseignements inexacts, le traitement de votre demande pourrait être retardé.",
       singleLegalName: "Si l'enfant n'a qu'un seul nom légal",
       nameInstructions: "Si l'enfant utilise un seul nom légal, veuillez indiquer ce nom dans les champs «\u00A0Prénom\u00A0» et «\u00A0Nom de famille\u00A0».",
       lastName: "Nom de famille",
@@ -478,7 +480,7 @@ const ns = {
           detail: "Vérifiez que les renseignements concernant l'enfant sont corrects et réessayez. Si le problème persiste, appelez-nous au 1\u2011833\u2011537\u20114342 pour mettre à jour vos renseignements.",
           detailAdultMustApply: "Si l'enfant a 18 ans, la demande doit être présentée en son nom.",
           applyDate:
-            "Remarque \u00A0: seuls les participants actuels de RCSD peuvent renouveler leur adhésion dès maintenant. Si votre enfant ne participe pas déjà au RCSD, vous pourrez présenter une demande d'adhésion pour la prochaine année de couverture à compter du 2 juin 2026.",
+            "<strong>Remarque\u00A0:</strong> Seuls les membres actuels du RCSD peuvent renouveler leur couverture pour le moment. Si votre enfant n'est pas inscrit, vous pourrez faire une demande pour la prochaine année de couverture à compter du <startDate />.",
         },
       },
     },
@@ -494,7 +496,7 @@ const ns = {
       pageTitle: "Votre enfant doit présenter une demande",
       ineligibleToApply: {
         adultApplication: "Votre enfant a 18 ans ou plus. Votre enfant doit présenter sa propre demande au titre du Régime canadien de soins dentaires.",
-        cutoffApplication: "Votre enfant aura 18 ans au plus tard le 1er juillet 2026. Une fois cet âge atteint, il ou elle devra présenter sa propre demande.",
+        cutoffApplication: "Votre enfant aura 18 ans au plus tard le 1er juillet 2027. Une fois cet âge atteint, il ou elle devra présenter sa propre demande.",
       },
       eligibilityInfo:
         "Si votre enfant est un adulte à charge et que vous êtes son représentant légal ou son mandataire, vous devez vous adresser à un représentant de Service Canada pour présenter une demande en son nom. Vous pouvez contacter Service Canada en composant le 1\u2011833\u2011537\u20114342.",

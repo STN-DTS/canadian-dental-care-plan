@@ -224,9 +224,9 @@ const ns = {
   personalInformation: {
     pageTitle: "Renseignements personnels",
     memberId: "Numéro d'identification du membre",
-    formInstructionsSin: "Entrez votre nom exactement tel qu'il apparaît sur votre carte d'assurance sociale ou sur les lettres du Régime canadien de soins dentaires (RCSD).",
+    formInstructionsSin: "Entrez votre nom exactement tel qu'il apparaît sur votre dossier de numéro d'assurance sociale ou sur les lettres du Régime canadien de soins dentaires (RCSD).",
     formInstructionsInfo:
-      "Nous utiliserons les renseignements que vous avez fournis pour vérifier votre identité. Tout écart entre les renseignements et votre numéro d'assurance sociale ou l'information figurant à votre dossier du RCSD pourrait retarder le traitement de votre demande.",
+      "Si des renseignements sur votre numéro d'assurance sociale ou votre dossier du RCSD ont changé, <contactServiceCanada>communiquez avec Service Canada</contactServiceCanada> pour les mettre à jour. Si vous entrez des renseignements inexacts, le traitement de votre demande pourrait être retardé.",
     sin: "Numéro d'assurance sociale (NAS)",
     lastName: "Nom de famille",
     firstName: "Prénom",
@@ -237,7 +237,7 @@ const ns = {
     saveBtn: "Sauvegarder",
     helpMessage: {
       sin: "Entrez le NAS à 9 chiffres",
-      memberId: "Vous trouverez votre numéro d'identification du member à 11 chiffres dans le coin supérieur droit de la lettre de Service Canada ou sur votre carte de membre du Régime canadien de soins dentaires.",
+      memberId: "Vous trouverez votre numéro d'identification du membre à 11 chiffres dans le coin supérieur droit de la lettre de Service Canada ou sur votre carte de membre du Régime canadien de soins dentaires.",
     },
     errorMessage: {
       memberIdRequired: "Entrez le numéro d'identification du membre à 11 chiffres",
