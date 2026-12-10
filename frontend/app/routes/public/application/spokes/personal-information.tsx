@@ -294,10 +294,8 @@ export default function ApplicationPersonalInformation({ loaderData, params }: R
         </ErrorAlert>
         <ErrorSummaryProvider actionData={fetcher.data}>
           <ErrorSummary />
-          <p className="mb-4">{t(($) => $.personalInformation.formInstructionsSin)}</p>
-          <p className="mb-6">
-            <Trans ns="applicationSpokes" i18nKey={($) => $.personalInformation.formInstructionsInfo} components={{ contactServiceCanada }} />
-          </p>
+          <p className="mb-4">{isRenewalContext ? t(($) => $.personalInformation.formInstructionsSin.renewal) : t(($) => $.personalInformation.formInstructionsSin.intake)}</p>
+          <p className="mb-6">{isRenewalContext ? <Trans ns="applicationSpokes" i18nKey={($) => $.personalInformation.formInstructionsInfo.renewal} components={{ contactServiceCanada }} /> : t(($) => $.personalInformation.formInstructionsInfo.intake)}</p>
           <p className="mb-4 italic">{t(($) => $.requiredLabel, { ns: 'application' })}</p>
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />

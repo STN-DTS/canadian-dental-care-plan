@@ -224,9 +224,9 @@ const ns = {
   personalInformation: {
     pageTitle: "Renseignements personnels",
     memberId: "Numéro d'identification du membre",
-    formInstructionsSin: "Entrez votre nom exactement tel qu'il apparaît sur votre dossier de numéro d'assurance sociale ou sur les lettres du Régime canadien de soins dentaires (RCSD).",
+    formInstructionsSin: "Entrez votre nom exactement tel qu'il apparaît sur votre carte d'assurance sociale ou sur les lettres du Régime canadien de soins dentaires (RCSD).",
     formInstructionsInfo:
-      "Si des renseignements sur votre numéro d'assurance sociale ou votre dossier du RCSD ont changé, <contactServiceCanada>communiquez avec Service Canada</contactServiceCanada> pour les mettre à jour. Si vous entrez des renseignements inexacts, le traitement de votre demande pourrait être retardé.",
+      "Nous utiliserons les renseignements que vous avez fournis pour vérifier votre identité. Tout écart entre les renseignements et votre numéro d'assurance sociale ou l'information figurant à votre dossier du RCSD pourrait retarder le traitement de votre demande.",
     sin: "Numéro d'assurance sociale (NAS)",
     lastName: "Nom de famille",
     firstName: "Prénom",
