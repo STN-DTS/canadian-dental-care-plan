@@ -2,8 +2,20 @@ import { Redacted, Result } from 'effect';
 import { inject, injectable } from 'inversify';
 import { subtle } from 'node:crypto';
 
-import { BackchannelLogoutUnsupportedError } from '~/.server/auth/auth-client';
-import type { AuthClient, GenerateSignoutRequestArgs, HandleCallbackArgs, HandleCallbackResult, PublicJwks, SigninRequest, VerifiedBackchannelLogoutToken, VerifyBackchannelLogoutTokenError } from '~/.server/auth/auth-client';
+import { BackchannelLogoutUnsupportedError, RefreshSessionUnsupportedError } from '~/.server/auth/auth-client';
+import type {
+  AuthClient,
+  GenerateSignoutRequestArgs,
+  HandleCallbackArgs,
+  HandleCallbackResult,
+  PublicJwks,
+  RefreshSessionArgs,
+  RefreshSessionError,
+  RefreshedSessionResult,
+  SigninRequest,
+  VerifiedBackchannelLogoutToken,
+  VerifyBackchannelLogoutTokenError,
+} from '~/.server/auth/auth-client';
 import type { RaoidcAuthClientConfig } from '~/.server/auth/raoidc-auth-client-config';
 import { cacheKey, getOrSet } from '~/.server/caching/cache';
 import type { GlobalCache } from '~/.server/caching/cache';
@@ -79,6 +91,11 @@ export class RaoidcAuthClient implements AuthClient {
   @Traced()
   async verifyBackchannelLogoutToken(_logoutToken: string): Promise<Result.Result<VerifiedBackchannelLogoutToken, VerifyBackchannelLogoutTokenError>> {
     return await Promise.resolve(Result.fail(new BackchannelLogoutUnsupportedError()));
+  }
+
+  @Traced()
+  async refreshSession(_args: RefreshSessionArgs): Promise<Result.Result<RefreshedSessionResult, RefreshSessionError>> {
+    return await Promise.resolve(Result.fail(new RefreshSessionUnsupportedError()));
   }
 
   @Traced()

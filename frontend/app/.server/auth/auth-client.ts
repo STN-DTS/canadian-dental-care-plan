@@ -1,5 +1,5 @@
 import { Data } from 'effect';
-import type { Result } from 'effect';
+import type { Redacted, Result } from 'effect';
 
 import type { AuthIdToken, AuthUserInfo } from '~/.server/auth/auth-contracts';
 import type { IsamsUserInfoClaims } from '~/.server/auth/isams-userinfo-schema';
@@ -45,7 +45,56 @@ export interface AuthClient {
    * Providers that do not support back-channel logout return `Result.fail(new BackchannelLogoutUnsupportedError())`.
    */
   verifyBackchannelLogoutToken(logoutToken: string): Promise<Result.Result<VerifiedBackchannelLogoutToken, VerifyBackchannelLogoutTokenError>>;
+
+  /**
+   * Exchanges a rotating refresh token (`grant_type=refresh_token`) for fresh provider tokens.
+   * Providers that do not support refresh return `Result.fail(new RefreshSessionUnsupportedError())`.
+   */
+  refreshSession(args: RefreshSessionArgs): Promise<Result.Result<RefreshedSessionResult, RefreshSessionError>>;
 }
+
+/**
+ * Parameters for refreshing an authenticated session via `grant_type=refresh_token`.
+ */
+export interface RefreshSessionArgs {
+  readonly refreshToken: Redacted.Redacted<string>;
+  readonly expectedSubject: string;
+  readonly expectedAuthTime?: number;
+}
+
+/**
+ * Validated tokens returned by a refresh token exchange.
+ */
+export interface RefreshedSessionResult {
+  readonly accessToken: string;
+  readonly accessTokenExpiresAt?: number;
+  readonly authTime?: number;
+  readonly idTokenExpiresAt?: number;
+  readonly idTokenRaw?: string;
+  readonly refreshToken?: string;
+}
+
+/**
+ * Error returned when the active {@link AuthClient} does not support refresh token rotation.
+ */
+export class RefreshSessionUnsupportedError extends Data.TaggedError('RefreshSessionUnsupportedError') {}
+
+/**
+ * Error returned when the provider rejects a refresh token with `invalid_grant`.
+ */
+export class RefreshTokenInvalidGrantError extends Data.TaggedError('RefreshTokenInvalidGrantError') {}
+
+/**
+ * Error returned when a refresh token exchange fails due to transport, server, or token validation errors.
+ */
+export class RefreshTokenFailedError extends Data.TaggedError('RefreshTokenFailedError')<{
+  readonly reason: string;
+}> {}
+
+/**
+ * Typed failure reasons returned by {@link AuthClient.refreshSession}.
+ */
+export type RefreshSessionError = RefreshSessionUnsupportedError | RefreshTokenInvalidGrantError | RefreshTokenFailedError;
 
 /**
  * Validated claims extracted from an OIDC Back-Channel Logout 1.0 `logout_token`.

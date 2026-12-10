@@ -9,7 +9,7 @@ import { Headers, Response } from 'undici';
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
-import { InvalidLogoutTokenError } from '~/.server/auth/auth-client';
+import { InvalidLogoutTokenError, RefreshTokenFailedError, RefreshTokenInvalidGrantError } from '~/.server/auth/auth-client';
 import type { HandleCallbackArgs, SigninRequest } from '~/.server/auth/auth-client';
 import {
   DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME,
@@ -165,6 +165,7 @@ class FakeProvider {
       id_token_signing_alg_values_supported: ['RS256'],
     });
   tokenResponse = async (nonce: string): Promise<Response> => Response.json({ access_token: accessToken, token_type: 'Bearer', expires_in: 300, id_token: await createIdToken(nonce) });
+  refreshTokenResponse = async (): Promise<Response> => Response.json({ access_token: 'rotated-access-token', token_type: 'Bearer', expires_in: 600, refresh_token: 'rotated-refresh-token', id_token: await createIdToken('unused-nonce') });
   userinfoResponse = async (): Promise<Response> => new Response(await createEncryptedUserInfo(), { status: 200, headers: { 'content-type': 'application/jwt' } });
   jwksResponse = async (): Promise<Response> => await Promise.resolve(Response.json({ keys: [providerJwk] }));
   nonce?: string;
@@ -183,6 +184,11 @@ class FakeProvider {
     if (url === tokenEndpoint && options?.method === 'POST') {
       const body = new URLSearchParams(options.body as string | URLSearchParams);
       this.tokenRequests.push(body);
+
+      if (body.get('grant_type') === 'refresh_token') {
+        return await this.refreshTokenResponse();
+      }
+
       const verifier = body.get('code_verifier') ?? '';
 
       if (createHash('sha256').update(verifier).digest('base64url') !== this.codeChallenge) {
@@ -1080,6 +1086,91 @@ describe('IsamsAuthClient', () => {
 
       await expect(service.verifyBackchannelLogoutToken('not-a-valid-jwt')).resolves.toEqual(Result.fail(new InvalidLogoutTokenError({ reason: 'logout_token_malformed' })));
       expect(httpClient.instrumentedFetch).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('refreshSession', () => {
+    it('exchanges refresh_token with private_key_jwt and returns rotated tokens', async () => {
+      vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T12:00:00Z') });
+      const nowSeconds = Math.floor(Temporal.Now.instant().epochMilliseconds / 1000);
+      const service = createService();
+
+      provider.refreshTokenResponse = async () =>
+        Response.json({
+          access_token: 'rotated-access-token',
+          token_type: 'Bearer',
+          expires_in: 600,
+          refresh_token: 'rotated-refresh-token',
+          id_token: await createIdToken('ignored-on-refresh', { claims: { auth_time: nowSeconds - 60 }, expiresAt: nowSeconds + 3600 }),
+        });
+
+      const result = await service.refreshSession({
+        refreshToken: Redacted.make('initial-refresh-token'),
+        expectedSubject: 'synthetic-subject',
+        expectedAuthTime: (nowSeconds - 120) * 1000,
+      });
+
+      expect(Result.getOrThrow(result)).toMatchObject({
+        accessToken: 'rotated-access-token',
+        accessTokenExpiresAt: (nowSeconds + 600) * 1000,
+        authTime: (nowSeconds - 60) * 1000,
+        idTokenExpiresAt: (nowSeconds + 3600) * 1000,
+        refreshToken: 'rotated-refresh-token',
+      });
+
+      const [body] = provider.tokenRequests;
+      expect(body?.get('grant_type')).toBe('refresh_token');
+      expect(body?.get('refresh_token')).toBe('initial-refresh-token');
+      expect(body?.get('client_assertion_type')).toBe('urn:ietf:params:oauth:client-assertion-type:jwt-bearer');
+    });
+
+    it('returns RefreshTokenInvalidGrantError when the provider responds with invalid_grant', async () => {
+      const service = createService();
+      provider.refreshTokenResponse = async () => await Promise.resolve(Response.json({ error: 'invalid_grant' }, { status: 400 }));
+
+      await expect(
+        service.refreshSession({
+          refreshToken: Redacted.make('expired-refresh-token'),
+          expectedSubject: 'synthetic-subject',
+        }),
+      ).resolves.toEqual(Result.fail(new RefreshTokenInvalidGrantError()));
+    });
+
+    it('rejects a refreshed ID token whose subject mismatches or whose auth_time regresses', async () => {
+      vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T12:00:00Z') });
+      const nowSeconds = Math.floor(Temporal.Now.instant().epochMilliseconds / 1000);
+      const service = createService();
+
+      provider.refreshTokenResponse = async () =>
+        Response.json({
+          access_token: 'rotated-access-token',
+          token_type: 'Bearer',
+          expires_in: 600,
+          id_token: await createIdToken('ignored', { claims: { sub: 'other-subject' } }),
+        });
+
+      await expect(
+        service.refreshSession({
+          refreshToken: Redacted.make('refresh-token'),
+          expectedSubject: 'other-expected-subject',
+        }),
+      ).resolves.toEqual(Result.fail(new RefreshTokenFailedError({ reason: 'id_token_subject_mismatch' })));
+
+      provider.refreshTokenResponse = async () =>
+        Response.json({
+          access_token: 'rotated-access-token',
+          token_type: 'Bearer',
+          expires_in: 600,
+          id_token: await createIdToken('ignored', { claims: { auth_time: nowSeconds - 500 } }),
+        });
+
+      await expect(
+        service.refreshSession({
+          refreshToken: Redacted.make('refresh-token'),
+          expectedSubject: 'synthetic-subject',
+          expectedAuthTime: (nowSeconds - 100) * 1000,
+        }),
+      ).resolves.toEqual(Result.fail(new RefreshTokenFailedError({ reason: 'id_token_auth_time_regression' })));
     });
   });
 });

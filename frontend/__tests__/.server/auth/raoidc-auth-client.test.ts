@@ -8,7 +8,7 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 
 import type { AuthClient } from '~/.server/auth/auth-client';
-import { BackchannelLogoutUnsupportedError } from '~/.server/auth/auth-client';
+import { BackchannelLogoutUnsupportedError, RefreshSessionUnsupportedError } from '~/.server/auth/auth-client';
 import { RaoidcAuthClient } from '~/.server/auth/raoidc-auth-client';
 import { RaoidcAuthClientConfig } from '~/.server/auth/raoidc-auth-client-config';
 import type { HttpClient } from '~/.server/http';
@@ -176,6 +176,12 @@ describe('RaoidcAuthClient', () => {
   describe('verifyBackchannelLogoutToken', () => {
     it('returns BackchannelLogoutUnsupportedError failure Result', async () => {
       await expect(service.verifyBackchannelLogoutToken('logout-token')).resolves.toEqual(Result.fail(new BackchannelLogoutUnsupportedError()));
+    });
+  });
+
+  describe('refreshSession', () => {
+    it('returns RefreshSessionUnsupportedError failure Result', async () => {
+      await expect(service.refreshSession({ refreshToken: Redacted.make('token'), expectedSubject: 'sub' })).resolves.toEqual(Result.fail(new RefreshSessionUnsupportedError()));
     });
   });
 

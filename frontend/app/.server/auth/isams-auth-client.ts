@@ -22,10 +22,11 @@ import {
   randomNonce,
   randomPKCECodeVerifier,
   randomState,
+  refreshTokenGrant,
 } from 'openid-client';
 import type { Configuration, CustomFetch } from 'openid-client';
 
-import { InvalidLogoutTokenError, LogoutTokenVerificationFailedError } from '~/.server/auth/auth-client';
+import { InvalidLogoutTokenError, LogoutTokenVerificationFailedError, RefreshTokenFailedError, RefreshTokenInvalidGrantError } from '~/.server/auth/auth-client';
 import type {
   AuthClient,
   GenerateSigninRequestOptions,
@@ -33,6 +34,9 @@ import type {
   HandleCallbackArgs,
   IsamsAuthenticatedCallbackResult,
   PublicJwks,
+  RefreshSessionArgs,
+  RefreshSessionError,
+  RefreshedSessionResult,
   SigninRequest,
   VerifiedBackchannelLogoutToken,
   VerifyBackchannelLogoutTokenError,
@@ -252,6 +256,76 @@ export class IsamsAuthClient implements AuthClient {
       const reason = isAppError(error) && typeof error.meta?.reason === 'string' && /^[A-Za-z0-9_]+$/.test(error.meta.reason) ? error.meta.reason : ERROR_TYPE_VALUE_OTHER;
       return Result.fail(new LogoutTokenVerificationFailedError({ reason }));
     }
+  }
+
+  /**
+   * Exchanges a rotating refresh token (`grant_type=refresh_token`) using `private_key_jwt` (RS256),
+   * enforcing subject match and monotonic `auth_time` on any returned ID token.
+   */
+  @Traced()
+  async refreshSession({ refreshToken, expectedSubject, expectedAuthTime }: RefreshSessionArgs): Promise<Result.Result<RefreshedSessionResult, RefreshSessionError>> {
+    const rawRefreshToken = Redacted.value(refreshToken).trim();
+
+    if (!rawRefreshToken) {
+      return Result.fail(new RefreshTokenFailedError({ reason: 'refresh_token_missing' }));
+    }
+
+    let tokens: Awaited<ReturnType<typeof refreshTokenGrant>>;
+
+    try {
+      const { configuration } = await this.getConfiguration();
+      tokens = await refreshTokenGrant(configuration, rawRefreshToken);
+    } catch (error) {
+      if (error instanceof ResponseBodyError && error.error === 'invalid_grant') {
+        return Result.fail(new RefreshTokenInvalidGrantError());
+      }
+
+      if (error instanceof ResponseBodyError && OAUTH_ERROR_CODES.has(error.error)) {
+        return Result.fail(new RefreshTokenFailedError({ reason: error.error }));
+      }
+
+      const reason = isAppError(error) && typeof error.meta?.reason === 'string' && /^[A-Za-z0-9_]+$/.test(error.meta.reason) ? error.meta.reason : libraryErrorType(error);
+      return Result.fail(new RefreshTokenFailedError({ reason }));
+    }
+
+    const tokenReceivedAt = Temporal.Now.instant().epochMilliseconds;
+
+    if (!tokens.access_token) {
+      return Result.fail(new RefreshTokenFailedError({ reason: 'access_token_missing' }));
+    }
+
+    const idTokenClaims = tokens.claims();
+    let refreshedAuthTime: number | undefined;
+    let idTokenExpiresAt: number | undefined;
+
+    if (idTokenClaims !== undefined) {
+      if (idTokenClaims.sub !== expectedSubject) {
+        return Result.fail(new RefreshTokenFailedError({ reason: 'id_token_subject_mismatch' }));
+      }
+
+      if (typeof idTokenClaims.auth_time === 'number' && Number.isFinite(idTokenClaims.auth_time)) {
+        refreshedAuthTime = idTokenClaims.auth_time * 1000;
+
+        if (expectedAuthTime !== undefined && refreshedAuthTime < expectedAuthTime) {
+          return Result.fail(new RefreshTokenFailedError({ reason: 'id_token_auth_time_regression' }));
+        }
+      }
+
+      if (typeof idTokenClaims.exp === 'number' && Number.isFinite(idTokenClaims.exp)) {
+        idTokenExpiresAt = idTokenClaims.exp * 1000;
+      }
+    }
+
+    const accessTokenExpiresAt = typeof tokens.expires_in === 'number' && Number.isFinite(tokens.expires_in) && tokens.expires_in >= 0 ? tokenReceivedAt + tokens.expires_in * 1000 : undefined;
+
+    return Result.succeed({
+      accessToken: tokens.access_token,
+      ...(accessTokenExpiresAt !== undefined && { accessTokenExpiresAt }),
+      ...(refreshedAuthTime !== undefined && { authTime: refreshedAuthTime }),
+      ...(idTokenExpiresAt !== undefined && { idTokenExpiresAt }),
+      ...(tokens.id_token ? { idTokenRaw: tokens.id_token } : {}),
+      ...(tokens.refresh_token ? { refreshToken: tokens.refresh_token } : {}),
+    });
   }
 
   @Traced()
