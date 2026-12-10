@@ -9,8 +9,9 @@ import type { AppContainerProvider } from '~/.server/app-container-provider';
 import { AUDIT_EVENT_AUTH_SESSION_CREATED } from '~/.server/audit/audit-event-ids';
 import type { AuditService } from '~/.server/audit/audit-service';
 import type { AccountMapperService } from '~/.server/auth/account-mapper-service';
-import type { AuthClient, IsamsAuthenticatedCallbackResult } from '~/.server/auth/auth-client';
+import type { AuthClient } from '~/.server/auth/auth-client';
 import type { AuthSessionIndex } from '~/.server/auth/auth-session-index';
+import type { IsamsAuthenticatedCallbackResult } from '~/.server/auth/isams-auth-client';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
@@ -29,7 +30,6 @@ const redirectUri = 'https://cdcp.example.test/auth/callback';
 const authUrl = new URL('https://isams.example.test/oauth2/authorize?client_id=cdcp');
 
 const isamsCallbackResult: IsamsAuthenticatedCallbackResult = {
-  provider: 'isams',
   accessToken: 'synthetic-access-token',
   accessTokenExpiresAt: 1_900_000_000_000,
   authTime: 1_899_999_000_000,
@@ -39,11 +39,17 @@ const isamsCallbackResult: IsamsAuthenticatedCallbackResult = {
   idTokenRaw: 'synthetic-id-token-jwt',
   issuer: 'https://isams.example.test/oauth2',
   outcome: 'authenticated',
+  sessionMaxLifetimeSeconds: 43_200,
   ssoCorrelationId: 'synthetic-sso-correlation-id',
   userInfo: {
     sub: 'synthetic-sub',
     profile: { locale: 'en-CA' },
     verifiedClaims: { trustFramework: 'ca_gc_tf', assuranceLevel: 'ILoA2', birthdate: '1996-12-19' },
+  },
+  userInfoToken: {
+    sub: 'synthetic-sub',
+    locale: 'en-CA',
+    birthdate: '1996-12-19',
   },
   userInfoVerified: true,
 };
@@ -51,7 +57,7 @@ const isamsCallbackResult: IsamsAuthenticatedCallbackResult = {
 function createArgs(provider: 'raoidc' | 'isams', path: string, search = '') {
   const serverConfig = { AUTH_PROVIDER: provider, AUTH_ISAMS_SESSION_MAX_LIFETIME_SECONDS: 43_200 } as unknown as ServerConfig;
   const auditService = mock<AuditService>();
-  const authClient = mock<AuthClient>();
+  const authClient = mock<AuthClient>({ callbackPathname: provider === 'isams' ? '/auth/callback' : '/auth/callback/raoidc' });
   const authSessionIndex = mock<AuthSessionIndex>();
   authSessionIndex.registerSession.mockResolvedValue(undefined);
   authSessionIndex.unregisterSession.mockResolvedValue(undefined);
@@ -68,12 +74,17 @@ function createArgs(provider: 'raoidc' | 'isams', path: string, search = '') {
     [TYPES.AuditService, auditService],
     [TYPES.ServerConfig, serverConfig],
     [TYPES.AuthClient, authClient],
-    [TYPES.AuthSessionIndex, authSessionIndex],
-    [TYPES.AccountMapperService, accountMapperService],
+    ...(provider === 'isams'
+      ? ([
+          [TYPES.AuthSessionIndex, authSessionIndex],
+          [TYPES.AccountMapperService, accountMapperService],
+        ] as const)
+      : []),
     [TYPES.InstrumentationService, instrumentationService],
   ]);
   const appContainer = mock<AppContainerProvider>();
   appContainer.get.mockImplementation(((id: unknown) => services.get(id)) as AppContainerProvider['get']);
+  appContainer.find.mockImplementation(((id: unknown) => services.get(id)) as AppContainerProvider['find']);
 
   const session = mock<Session>({ id: 'session-id' });
   session.find.mockReturnValue(Option.none());
@@ -136,15 +147,6 @@ describe('auth loader', () => {
     expect(session.set).toHaveBeenCalledWith('authNonce', signinValues.nonce);
     expect(session.set).not.toHaveBeenCalledWith('authMaxAge', expect.anything());
     expect(session.unset).not.toHaveBeenCalledWith('authMaxAge');
-  });
-
-  it('does not create a session when the RAOIDC callback returns an iSAMS result', async () => {
-    const { args, authClient, session } = createArgs('raoidc', 'callback/raoidc', '?code=synthetic-code&state=synthetic-state');
-    withSigninValues(session);
-    authClient.handleCallback.mockResolvedValue(isamsCallbackResult);
-
-    await expect(runCallbackLoader(args)).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CALLBACK_UNEXPECTED_OUTCOME });
-    expect(session.set).not.toHaveBeenCalled();
   });
 
   describe('login (isams)', () => {
@@ -301,18 +303,32 @@ describe('auth loader', () => {
       expect(differentUser.session.regenerate).toHaveBeenCalledExactlyOnceWith({ preserveOriginalId: false });
     });
 
-    it('omits birthdate from userInfoToken when hasVerifiedClaims is false', async () => {
+    it('preserves normalized userInfoToken without birthdate when provider omits unverified birthdate', async () => {
       const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
       withSigninValues(session);
       authClient.handleCallback.mockResolvedValue({
         ...isamsCallbackResult,
-        hasVerifiedClaims: false,
-        userInfo: { sub: 'synthetic-sub', profile: { locale: 'en-CA' }, verifiedClaims: { trustFramework: 'ca_gc_tf', assuranceLevel: 'ILoA1', birthdate: '1996-12-19' } },
+        userInfoToken: { sub: 'synthetic-sub', locale: 'en-CA' },
       });
 
       await runCallbackLoader(args);
 
       expect(session.set).toHaveBeenCalledWith('userInfoToken', { sub: 'synthetic-sub', sin: '900000001', locale: 'en-CA' });
+    });
+
+    it('fails closed before creating a session when AccountMapper is bound, sin is absent, and accessToken is missing', async () => {
+      const { args, accountMapperService, auditService, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
+      withSigninValues(session);
+      authClient.handleCallback.mockResolvedValue({
+        outcome: 'authenticated',
+        idToken: { sid: 'synthetic-sid', sub: 'synthetic-sub' },
+        userInfoToken: { sub: 'synthetic-sub' },
+      });
+
+      await expect(runCallbackLoader(args)).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_TOKEN_RESPONSE_INVALID });
+      expect(accountMapperService.getUserInfo).not.toHaveBeenCalled();
+      expect(session.regenerate).not.toHaveBeenCalled();
+      expect(auditService.createAudit).not.toHaveBeenCalled();
     });
 
     it('does not write tokens when session.regenerate fails', async () => {
@@ -416,15 +432,6 @@ describe('auth loader', () => {
         meta: { reason: 'account_mapper_http_503' },
       });
       expectSigninValuesCleared(session);
-      expect(session.set).not.toHaveBeenCalled();
-    });
-
-    it('rejects an authenticated RAOIDC outcome instead of treating it as iSAMS', async () => {
-      const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
-      withSigninValues(session);
-      authClient.handleCallback.mockResolvedValue({ outcome: 'authenticated', provider: 'raoidc', accessToken: 'access-token', idToken: {} as never, userInfoToken: {} as never });
-
-      await expect(runCallbackLoader(args)).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CALLBACK_UNEXPECTED_OUTCOME });
       expect(session.set).not.toHaveBeenCalled();
     });
 

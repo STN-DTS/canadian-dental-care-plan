@@ -32,7 +32,7 @@ import type {
   GenerateSigninRequestOptions,
   GenerateSignoutRequestArgs,
   HandleCallbackArgs,
-  IsamsAuthenticatedCallbackResult,
+  HandleCallbackResult,
   PublicJwks,
   RefreshSessionArgs,
   RefreshSessionError,
@@ -41,7 +41,7 @@ import type {
   VerifiedBackchannelLogoutToken,
   VerifyBackchannelLogoutTokenError,
 } from '~/.server/auth/auth-client';
-import { isValidIsamsRedirectUri, isValidSsoCorrelationId } from '~/.server/auth/auth-provider-config-utils';
+import { ISAMS_CALLBACK_PATHNAME, isValidIsamsRedirectUri, isValidSsoCorrelationId } from '~/.server/auth/auth-provider-config-utils';
 import type { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
 import { isWellFormedCompactJws, verifyIsamsLogoutToken } from '~/.server/auth/isams-logout-token';
 import { decryptAndParseIsamsUserInfo } from '~/.server/auth/isams-userinfo';
@@ -91,6 +91,18 @@ const VALIDATION_ERROR_CODES = new Set(['OAUTH_INVALID_RESPONSE', 'OAUTH_JSON_AT
 
 type DiscoveredConfiguration = { configuration: Configuration; userinfoEndpoint: string };
 
+/**
+ * Extended iSAMS callback result exposing decrypted UserInfo details alongside the provider-neutral contract.
+ */
+export interface IsamsAuthenticatedCallbackResult extends HandleCallbackResult {
+  readonly accessToken: string;
+  readonly hasVerifiedClaims: boolean;
+  readonly idTokenRaw: string;
+  readonly issuer: string;
+  readonly userInfo: IsamsUserInfoClaims;
+  readonly userInfoVerified: boolean;
+}
+
 const JWKS_REFRESH_COOLDOWN_MS = 30_000;
 
 /**
@@ -100,6 +112,7 @@ const JWKS_REFRESH_COOLDOWN_MS = 30_000;
  */
 @injectable()
 export class IsamsAuthClient implements AuthClient {
+  readonly callbackPathname = ISAMS_CALLBACK_PATHNAME;
   private readonly config: IsamsAuthClientConfig;
   private readonly httpClient: HttpClient;
   private readonly discoveryCache: LocalCache<DiscoveredConfiguration>;
@@ -155,11 +168,7 @@ export class IsamsAuthClient implements AuthClient {
    * (`post_logout_redirect_uri`, encoded once by query serialization).
    */
   @Traced()
-  async generateSignoutRequest(args: GenerateSignoutRequestArgs): Promise<string> {
-    if (args.provider !== 'isams') {
-      throw connectivityError('iSAMS auth client requires provider=isams for sign-out.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID, HttpStatusCodes.INTERNAL_SERVER_ERROR, 'provider_mismatch');
-    }
-
+  async generateSignoutRequest({ idTokenRaw, locale }: GenerateSignoutRequestArgs): Promise<string> {
     log.debug('Generating iSAMS RP-initiated sign-out request');
     const { configuration } = await this.getConfiguration();
     const metadata = configuration.serverMetadata();
@@ -175,11 +184,11 @@ export class IsamsAuthClient implements AuthClient {
     }
 
     const parameters: Record<string, string> = {
-      post_logout_redirect_uri: args.locale === 'fr' ? this.config.postLogoutRedirectUriFr : this.config.postLogoutRedirectUriEn,
+      post_logout_redirect_uri: locale === 'fr' ? this.config.postLogoutRedirectUriFr : this.config.postLogoutRedirectUriEn,
     };
 
-    if (args.idTokenRaw) {
-      parameters.id_token_hint = args.idTokenRaw;
+    if (idTokenRaw) {
+      parameters.id_token_hint = idTokenRaw;
     }
 
     let endSessionUrl: URL;
@@ -414,13 +423,14 @@ export class IsamsAuthClient implements AuthClient {
     const idTokenExpiresAt = typeof idTokenClaims.exp === 'number' && Number.isFinite(idTokenClaims.exp) ? idTokenClaims.exp * 1000 : undefined;
     const ssoCorrelationId = extractSsoCorrelationId(idTokenClaims.sso_correlation_id, userInfoClaims.ssoCorrelationId);
 
+    const hasVerifiedClaims = hasIloa2VerifiedClaims(userInfoClaims);
+
     log.info('iSAMS authentication and UserInfo decryption verified');
     return {
-      provider: 'isams',
       accessToken: tokens.access_token,
       ...(accessTokenExpiresAt !== undefined && { accessTokenExpiresAt }),
       ...(authTime !== undefined && { authTime }),
-      hasVerifiedClaims: hasIloa2VerifiedClaims(userInfoClaims),
+      hasVerifiedClaims,
       idToken: {
         ...(sid ? { sid } : {}),
         sub: idTokenClaims.sub,
@@ -431,8 +441,15 @@ export class IsamsAuthClient implements AuthClient {
       issuer: metadata.issuer,
       outcome: 'authenticated',
       ...(tokens.refresh_token ? { refreshToken: tokens.refresh_token } : {}),
+      sessionMaxLifetimeSeconds: this.config.sessionMaxLifetimeSeconds,
       ...(ssoCorrelationId ? { ssoCorrelationId } : {}),
       userInfo: userInfoClaims,
+      userInfoToken: {
+        sub: idTokenClaims.sub,
+        ...(userInfoClaims.profile.locale ? { locale: userInfoClaims.profile.locale } : {}),
+        // Only use ILoA2-proofed verified_claims for birthdate, never self-asserted profile claims.
+        ...(hasVerifiedClaims && userInfoClaims.verifiedClaims?.birthdate ? { birthdate: userInfoClaims.verifiedClaims.birthdate } : {}),
+      },
       userInfoVerified: true,
     };
   }

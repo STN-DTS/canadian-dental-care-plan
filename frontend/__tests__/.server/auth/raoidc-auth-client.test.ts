@@ -144,16 +144,10 @@ describe('RaoidcAuthClient', () => {
 
       vi.mocked(expandTemplate).mockReturnValue(expectedSignoutUrl);
 
-      const signoutUrl = await service.generateSignoutRequest({ provider: 'raoidc', sessionId, locale });
+      const signoutUrl = await service.generateSignoutRequest({ idToken: { sub: 'mock_sub', sid: sessionId }, locale });
 
       expect(expandTemplate).toHaveBeenCalledWith(mockServerConfig.AUTH_LOGOUT_REDIRECT_URL, { clientId: mockServerConfig.AUTH_RAOIDC_CLIENT_ID, sharedSessionId: sessionId, uiLocales: locale });
       expect(signoutUrl).toBe(expectedSignoutUrl);
-    });
-
-    it('rejects sign-out args for another provider', async () => {
-      await expect(service.generateSignoutRequest({ provider: 'isams', locale: 'en' })).rejects.toMatchObject({
-        errorCode: ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID,
-      });
     });
   });
 
@@ -216,7 +210,7 @@ describe('RaoidcAuthClient', () => {
 
       const result = await service.handleCallback({ requestUrl: mockRequestUrl, codeVerifier, expectedNonce, expectedState, redirectUri });
 
-      expect(result).toEqual({ outcome: 'authenticated', provider: 'raoidc', accessToken: mockAccessToken, idToken: mockIdToken, userInfoToken: mockUserInfoToken });
+      expect(result).toEqual({ outcome: 'authenticated', idToken: mockIdToken, userInfoToken: mockUserInfoToken });
     });
 
     it('should handle a callback with nonce mismatch', async () => {

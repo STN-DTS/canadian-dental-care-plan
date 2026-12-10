@@ -6,8 +6,6 @@ import { Option, Redacted } from 'effect';
 
 import { AUDIT_EVENT_AUTH_SESSION_CREATED } from '~/.server/audit/audit-event-ids';
 import type { AuthUserInfo } from '~/.server/auth/auth-contracts';
-import { DEFAULT_ISAMS_SESSION_MAX_LIFETIME_SECONDS } from '~/.server/auth/auth-provider-config-schema';
-import { ISAMS_CALLBACK_PATHNAME, RAOIDC_CALLBACK_PATHNAME, buildCallbackUri } from '~/.server/auth/auth-provider-config-utils';
 import { calculateIsamsSessionCeiling } from '~/.server/auth/isams-session-lifecycle';
 import { TYPES } from '~/.server/constants';
 import { getAppContext } from '~/.server/context/app-context';
@@ -24,15 +22,16 @@ import type { Route } from './+types/callback';
 const defaultReturnUrl = '/';
 
 /**
- * Unified OAuth 2.0 / OIDC callback handler for `/auth/callback` (iSAMS) and legacy `/auth/callback/raoidc` (RAOIDC).
+ * Provider-neutral OAuth 2.0 / OIDC callback handler.
+ * Gates requests against `authClient.callbackPathname` and delegates identity/session
+ * capabilities (`AccountMapperService`, `AuthSessionIndex`, 3-tier ceiling) via DI.
  */
 export async function loader({ url }: Route.LoaderArgs) {
   const { appContainer, session } = getAppContext();
-  const serverConfig = appContainer.get(TYPES.ServerConfig);
-  const { AUTH_PROVIDER } = serverConfig;
-  const expectedPath = AUTH_PROVIDER === 'isams' ? ISAMS_CALLBACK_PATHNAME : RAOIDC_CALLBACK_PATHNAME;
+  const { AUTH_PROVIDER } = appContainer.get(TYPES.ServerConfig);
+  const authClient = appContainer.get(TYPES.AuthClient);
 
-  if (url.pathname !== expectedPath) {
+  if (url.pathname !== authClient.callbackPathname) {
     return Response.json(null, { status: 404 });
   }
 
@@ -42,7 +41,7 @@ export async function loader({ url }: Route.LoaderArgs) {
   instrumentationService.createCounter(`auth.callback.${AUTH_PROVIDER}.requests`).add(1);
 
   const codeVerifier = session.find('authCodeVerifier');
-  const maxAge = AUTH_PROVIDER === 'isams' ? Option.getOrUndefined(session.find('authMaxAge')) : undefined;
+  const maxAge = Option.getOrUndefined(session.find('authMaxAge'));
   const nonce = session.find('authNonce');
   const state = session.find('authState');
   const rawReturnUrl = Option.getOrElse(session.find('authReturnUrl'), () => defaultReturnUrl);
@@ -94,8 +93,7 @@ export async function loader({ url }: Route.LoaderArgs) {
     clearHandshakeKeys();
   }
 
-  const authClient = appContainer.get(TYPES.AuthClient);
-  const redirectUri = buildCallbackUri(url.origin, AUTH_PROVIDER);
+  const redirectUri = new URL(authClient.callbackPathname, url.origin).href;
   const callbackResult = await authClient
     .handleCallback({
       requestUrl: url,
@@ -120,19 +118,17 @@ export async function loader({ url }: Route.LoaderArgs) {
       throw error;
     });
 
-  if (callbackResult.provider !== AUTH_PROVIDER) {
-    throwAppError('Authentication callback returned an unexpected provider outcome.', ErrorCodes.AUTH_OIDC_CALLBACK_UNEXPECTED_OUTCOME);
-  }
-
-  let userInfoToken: AuthUserInfo;
+  let userInfoToken: AuthUserInfo = callbackResult.userInfoToken;
   let applicationGuid: string | undefined;
-  let ssoCorrelationId: string | undefined;
+  const ssoCorrelationId = callbackResult.ssoCorrelationId;
 
-  if (callbackResult.provider === 'raoidc') {
-    userInfoToken = callbackResult.userInfoToken;
-  } else {
-    ssoCorrelationId = callbackResult.ssoCorrelationId;
-    const accountMapperService = appContainer.get(TYPES.AccountMapperService);
+  const accountMapperService = appContainer.find(TYPES.AccountMapperService);
+
+  if (accountMapperService && !userInfoToken.sin) {
+    if (!callbackResult.accessToken) {
+      throwAppError('Access token is required to resolve user identity via AccountMapper.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_TOKEN_RESPONSE_INVALID);
+    }
+
     const accountUserInfo = await accountMapperService.getUserInfo({
       accessToken: Redacted.make(callbackResult.accessToken),
       ...(ssoCorrelationId ? { ssoCorrelationId } : {}),
@@ -140,11 +136,8 @@ export async function loader({ url }: Route.LoaderArgs) {
 
     applicationGuid = accountUserInfo.applicationGuid;
     userInfoToken = {
-      sub: callbackResult.idToken.sub,
+      ...userInfoToken,
       sin: Redacted.value(accountUserInfo.sin),
-      ...(callbackResult.userInfo.profile.locale ? { locale: callbackResult.userInfo.profile.locale } : {}),
-      // Only use ILoA2-proofed verified_claims for birthdate, never self-asserted profile claims.
-      ...(callbackResult.hasVerifiedClaims && callbackResult.userInfo.verifiedClaims?.birthdate ? { birthdate: callbackResult.userInfo.verifiedClaims.birthdate } : {}),
     };
   }
 
@@ -152,23 +145,22 @@ export async function loader({ url }: Route.LoaderArgs) {
   const previousAuthCeilingAt = Option.getOrUndefined(session.find('authCeilingAt'));
   const preserveOriginalId = Option.isSome(previousIdToken) && Boolean(callbackResult.idToken.sub) && previousIdToken.value.sub === callbackResult.idToken.sub;
 
-  let loginTimeMs = 0;
-  let ceilingAt = 0;
+  let loginTimeMs: number | undefined;
+  let ceilingAt: number | undefined;
 
-  if (callbackResult.provider === 'isams') {
+  if (callbackResult.sessionMaxLifetimeSeconds !== undefined) {
     loginTimeMs = Temporal.Now.instant().epochMilliseconds;
-    const maxLifetimeSeconds = serverConfig.AUTH_PROVIDER === 'isams' ? serverConfig.AUTH_ISAMS_SESSION_MAX_LIFETIME_SECONDS : DEFAULT_ISAMS_SESSION_MAX_LIFETIME_SECONDS;
     ceilingAt = calculateIsamsSessionCeiling({
       loginTimeMs,
-      maxLifetimeSeconds,
+      maxLifetimeSeconds: callbackResult.sessionMaxLifetimeSeconds,
       ...(callbackResult.authTime !== undefined && { authTimeMs: callbackResult.authTime }),
       ...(callbackResult.idTokenExpiresAt !== undefined && { idTokenExpiresAtMs: callbackResult.idTokenExpiresAt }),
       preserveOriginalId,
       ...(previousAuthCeilingAt !== undefined && { previousAuthCeilingAtMs: previousAuthCeilingAt }),
     });
 
-    if (ceilingAt <= loginTimeMs) {
-      throwAppError('iSAMS authentication session lifetime has already expired.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_TOKEN_RESPONSE_INVALID);
+    if (!(ceilingAt > loginTimeMs)) {
+      throwAppError('Authentication session lifetime has already expired.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_TOKEN_RESPONSE_INVALID);
     }
   }
 
@@ -179,39 +171,47 @@ export async function loader({ url }: Route.LoaderArgs) {
   session.set('idToken', callbackResult.idToken);
   session.set('userInfoToken', userInfoToken);
 
-  if (callbackResult.provider === 'isams') {
+  if (callbackResult.idTokenRaw) {
     session.set('idTokenRaw', callbackResult.idTokenRaw);
+  }
+
+  if (callbackResult.accessToken) {
     session.set('accessToken', callbackResult.accessToken);
+  }
 
-    if (applicationGuid !== undefined) {
-      session.set('applicationGuid', applicationGuid);
-    }
+  if (applicationGuid !== undefined) {
+    session.set('applicationGuid', applicationGuid);
+  }
 
-    if (callbackResult.accessTokenExpiresAt !== undefined) {
-      session.set('accessTokenExpiresAt', callbackResult.accessTokenExpiresAt);
-    }
+  if (callbackResult.accessTokenExpiresAt !== undefined) {
+    session.set('accessTokenExpiresAt', callbackResult.accessTokenExpiresAt);
+  }
 
-    if (callbackResult.authTime !== undefined) {
-      session.set('authTime', callbackResult.authTime);
-    }
+  if (callbackResult.authTime !== undefined) {
+    session.set('authTime', callbackResult.authTime);
+  }
 
-    if (callbackResult.idTokenExpiresAt !== undefined) {
-      session.set('idTokenExpiresAt', callbackResult.idTokenExpiresAt);
-    }
+  if (callbackResult.idTokenExpiresAt !== undefined) {
+    session.set('idTokenExpiresAt', callbackResult.idTokenExpiresAt);
+  }
 
-    if (callbackResult.refreshToken) {
-      session.set('refreshToken', callbackResult.refreshToken);
-    }
+  if (callbackResult.refreshToken) {
+    session.set('refreshToken', callbackResult.refreshToken);
+  }
 
+  if (loginTimeMs !== undefined && ceilingAt !== undefined) {
     session.set('authLastActivityAt', loginTimeMs);
     session.set('authCeilingAt', ceilingAt);
-    session.set('authSessionIndexTouchedAt', loginTimeMs);
+  }
+
+  const authSessionIndex = appContainer.find(TYPES.AuthSessionIndex);
+
+  if (authSessionIndex) {
+    session.set('authSessionIndexTouchedAt', loginTimeMs ?? Temporal.Now.instant().epochMilliseconds);
 
     // Persist the rotated session before indexing it so a concurrent back-channel logout
     // cannot miss an unsaved session and have Express resurrect it on response end.
     await session.save();
-
-    const authSessionIndex = appContainer.get(TYPES.AuthSessionIndex);
 
     try {
       await authSessionIndex.registerSession({

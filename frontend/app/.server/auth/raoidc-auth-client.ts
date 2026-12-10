@@ -16,6 +16,7 @@ import type {
   VerifiedBackchannelLogoutToken,
   VerifyBackchannelLogoutTokenError,
 } from '~/.server/auth/auth-client';
+import { RAOIDC_CALLBACK_PATHNAME } from '~/.server/auth/auth-provider-config-utils';
 import type { RaoidcAuthClientConfig } from '~/.server/auth/raoidc-auth-client-config';
 import { cacheKey, getOrSet } from '~/.server/caching/cache';
 import type { GlobalCache } from '~/.server/caching/cache';
@@ -44,6 +45,7 @@ import { expandTemplate } from '~/utils/string-utils';
  */
 @injectable()
 export class RaoidcAuthClient implements AuthClient {
+  readonly callbackPathname = RAOIDC_CALLBACK_PATHNAME;
   private readonly log: Logger;
   private readonly config: RaoidcAuthClientConfig;
   private readonly fetchFn: FetchFn;
@@ -72,14 +74,10 @@ export class RaoidcAuthClient implements AuthClient {
   }
 
   @Traced()
-  async generateSignoutRequest(args: GenerateSignoutRequestArgs): Promise<string> {
-    if (args.provider !== 'raoidc') {
-      throwAppError('RAOIDC auth client requires provider=raoidc for sign-out.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID);
-    }
-
+  async generateSignoutRequest({ idToken, locale }: GenerateSignoutRequestArgs): Promise<string> {
     this.log.debug('Generating OIDC signout request');
     const { clientId, logoutRedirectUrl } = this.config;
-    return await Promise.resolve(expandTemplate(logoutRedirectUrl, { clientId, sharedSessionId: args.sessionId, uiLocales: args.locale }));
+    return await Promise.resolve(expandTemplate(logoutRedirectUrl, { clientId, sharedSessionId: idToken.sid ?? '', uiLocales: locale }));
   }
 
   @Traced()
@@ -140,7 +138,7 @@ export class RaoidcAuthClient implements AuthClient {
 
     const userInfoToken = await raoidcUtils.fetchUserInfo(serverMetadata.userinfo_endpoint, jwkSet, accessToken, client, this.fetchFn);
 
-    return { outcome: 'authenticated', provider: 'raoidc', accessToken, idToken, userInfoToken };
+    return { outcome: 'authenticated', idToken, userInfoToken };
   }
 
   private async fetchServerMetadata(authServerUrl: string): ReturnType<typeof raoidcUtils.fetchServerMetadata> {

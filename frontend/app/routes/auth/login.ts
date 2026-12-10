@@ -3,7 +3,6 @@ import { redirectDocument } from 'react-router';
 import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions';
 import { Option } from 'effect';
 
-import { buildCallbackUri } from '~/.server/auth/auth-provider-config-utils';
 import { TYPES } from '~/.server/constants';
 import { getAppContext } from '~/.server/context/app-context';
 import { createLogger } from '~/.server/logging';
@@ -37,8 +36,8 @@ export async function loader({ url }: Route.LoaderArgs) {
   }
 
   const authClient = appContainer.get(TYPES.AuthClient);
-  const redirectUri = buildCallbackUri(url.origin, AUTH_PROVIDER);
-  const omitMaxAge = AUTH_PROVIDER === 'isams' && Option.getOrElse(session.find('authOmitMaxAge'), () => false);
+  const redirectUri = new URL(authClient.callbackPathname, url.origin).href;
+  const omitMaxAge = Option.getOrElse(session.find('authOmitMaxAge'), () => false);
 
   if (session.has('authOmitMaxAge')) {
     session.unset('authOmitMaxAge');

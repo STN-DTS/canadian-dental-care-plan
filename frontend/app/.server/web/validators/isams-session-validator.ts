@@ -2,7 +2,7 @@
 import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions';
 import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating';
 import { Option } from 'effect';
-import { inject, injectable } from 'inversify';
+import { inject, injectable, optional } from 'inversify';
 
 import type { AuthSessionIndex } from '~/.server/auth/auth-session-index';
 import { areIsamsSessionTokensExpired, isIsamsSessionCeilingReached, isIsamsSessionIdleExpired, shouldRefreshIsamsActivity } from '~/.server/auth/isams-session-lifecycle';
@@ -26,9 +26,9 @@ type IsamsSessionValidator_ServerConfig = Pick<ServerConfig, 'AUTH_PROVIDER' | '
 export class IsamsSessionValidator implements AuthSessionValidator {
   private readonly log: Logger;
   private readonly serverConfig: IsamsSessionValidator_ServerConfig;
-  private readonly authSessionIndex: AuthSessionIndex;
+  private readonly authSessionIndex?: AuthSessionIndex;
 
-  constructor(@inject(TYPES.ServerConfig) serverConfig: IsamsSessionValidator_ServerConfig, @inject(TYPES.AuthSessionIndex) authSessionIndex: AuthSessionIndex) {
+  constructor(@inject(TYPES.ServerConfig) serverConfig: IsamsSessionValidator_ServerConfig, @inject(TYPES.AuthSessionIndex) @optional() authSessionIndex?: AuthSessionIndex) {
     this.log = createLogger('IsamsSessionValidator');
     this.serverConfig = serverConfig;
     this.authSessionIndex = authSessionIndex;
@@ -36,11 +36,11 @@ export class IsamsSessionValidator implements AuthSessionValidator {
 
   @Traced()
   async validateAuthSession({ session }: ValidateAuthSessionParams): Promise<ValidateAuthSessionResult> {
-    this.log.debug('Performing iSAMS session validation', { [ATTR_SESSION_ID]: session.id });
+    this.log.debug('Performing OIDC 3-tier session validation', { [ATTR_SESSION_ID]: session.id });
 
-    if (this.serverConfig.AUTH_PROVIDER !== 'isams') {
-      this.log.debug('iSAMS is not the configured auth provider');
-      return await Promise.resolve({ isValid: false, errorMessage: 'iSAMS session validation failed; iSAMS is not the configured auth provider' });
+    if (this.serverConfig.AUTH_PROVIDER === 'raoidc') {
+      this.log.debug('RAOIDC uses its own session validator');
+      return await Promise.resolve({ isValid: false, errorMessage: 'OIDC 3-tier session validation failed; RAOIDC is configured as the auth provider' });
     }
 
     const idTokenOption = session.find('idToken');
@@ -101,7 +101,7 @@ export class IsamsSessionValidator implements AuthSessionValidator {
 
     const lastTouchedAt = Option.getOrElse(session.find('authSessionIndexTouchedAt'), () => 0);
 
-    if (nowMs - lastTouchedAt >= SESSION_INDEX_TOUCH_INTERVAL_MS) {
+    if (this.authSessionIndex && nowMs - lastTouchedAt >= SESSION_INDEX_TOUCH_INTERVAL_MS) {
       try {
         await this.authSessionIndex.touchSession({
           sessionId: session.id,

@@ -57,14 +57,13 @@ async function extractLogoutToken(request: Request): Promise<Result.Result<strin
 }
 
 /**
- * Route middleware that gates `/auth/backchannel-logout` to `AUTH_PROVIDER=isams`
- * and restricts incoming requests to `POST`.
+ * Route middleware that gates `/auth/backchannel-logout` on whether the active auth provider
+ * binds `AuthSessionIndex` (back-channel logout capability) and restricts requests to `POST`.
  */
 const backchannelLogoutMiddleware: Route.MiddlewareFunction = async ({ context, request }, next) => {
   const { appContainer } = getAppContext(context);
-  const { AUTH_PROVIDER } = appContainer.get(TYPES.ServerConfig);
 
-  if (AUTH_PROVIDER !== 'isams') {
+  if (!appContainer.find(TYPES.AuthSessionIndex)) {
     return emptyResponse(404);
   }
 

@@ -42,13 +42,14 @@ function createFixture(provider: 'isams' | 'raoidc' = 'isams') {
   const services = new Map<unknown, unknown>([
     [TYPES.AuditService, auditService],
     [TYPES.AuthClient, authClient],
-    [TYPES.AuthSessionIndex, authSessionIndex],
+    ...(provider === 'isams' ? ([[TYPES.AuthSessionIndex, authSessionIndex]] as const) : []),
     [TYPES.InstrumentationService, instrumentationService],
     [TYPES.ServerConfig, { AUTH_PROVIDER: provider } as unknown as ServerConfig],
   ]);
 
   const appContainer = mock<AppContainerProvider>();
   appContainer.get.mockImplementation(((id: unknown) => services.get(id)) as AppContainerProvider['get']);
+  appContainer.find.mockImplementation(((id: unknown) => services.get(id)) as AppContainerProvider['find']);
 
   const context = new RouterContextProvider();
   context.set(appContext, { appContainer, session: new NoopSession() });

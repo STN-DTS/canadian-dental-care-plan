@@ -34,9 +34,9 @@ function createArgs(slug: string, session: Session, { provider = 'raoidc' as con
   const auditService = new DefaultAuditService();
   const instrumentationService = mock<InstrumentationService>();
   instrumentationService.createCounter.mockReturnValue({ add: vi.fn() } as unknown as ReturnType<InstrumentationService['createCounter']>);
-  const raoidcService = mock<AuthClient>();
+  const raoidcService = mock<AuthClient>({ callbackPathname: provider === 'isams' ? '/auth/callback' : '/auth/callback/raoidc' });
   raoidcService.generateSignoutRequest.mockResolvedValue('https://provider.invalid/logout');
-  raoidcService.handleCallback.mockResolvedValue({ outcome: 'authenticated', provider: 'raoidc', accessToken: 'access-token-canary', idToken, userInfoToken });
+  raoidcService.handleCallback.mockResolvedValue({ outcome: 'authenticated', idToken, userInfoToken });
 
   const services = new Map<unknown, unknown>([
     [TYPES.AuditService, auditService],
@@ -46,6 +46,7 @@ function createArgs(slug: string, session: Session, { provider = 'raoidc' as con
   ]);
   const appContainer = mock<AppContainerProvider>();
   appContainer.get.mockImplementation(((serviceIdentifier: unknown) => services.get(serviceIdentifier)) as unknown as AppContainerProvider['get']);
+  appContainer.find.mockImplementation(((serviceIdentifier: unknown) => services.get(serviceIdentifier)) as unknown as AppContainerProvider['find']);
 
   const context = new RouterContextProvider();
   context.set(appContext, { appContainer, session });
@@ -93,7 +94,7 @@ describe('auth route audit attribution', () => {
     const session = mock<Session>();
     session.find.mockImplementation(((key: string) => (key === 'authCodeVerifier' || key === 'authNonce' || key === 'authState' ? Option.some('value') : Option.none())) as Session['find']);
     const { args, logger, raoidcService } = createArgs('callback/raoidc', session);
-    raoidcService.handleCallback.mockResolvedValue({ outcome: 'authenticated', provider: 'raoidc', accessToken: 'access-token-canary', idToken, userInfoToken: incompleteUserInfo });
+    raoidcService.handleCallback.mockResolvedValue({ outcome: 'authenticated', idToken, userInfoToken: incompleteUserInfo });
 
     await runLoader(args);
 
@@ -172,8 +173,7 @@ describe('auth logout RP-initiated flow', () => {
 
     expect(session.destroy).toHaveBeenCalledBefore(raoidcService.generateSignoutRequest);
     expect(raoidcService.generateSignoutRequest).toHaveBeenCalledExactlyOnceWith({
-      provider: 'raoidc',
-      sessionId: 'raoidc-sid',
+      idToken: { sub: 'raoidc-user', sid: 'raoidc-sid' },
       locale: 'fr',
     });
     expect(response.status).toBe(302);
@@ -192,7 +192,7 @@ describe('auth logout RP-initiated flow', () => {
 
     expect(session.destroy).toHaveBeenCalledBefore(raoidcService.generateSignoutRequest);
     expect(raoidcService.generateSignoutRequest).toHaveBeenCalledExactlyOnceWith({
-      provider: 'isams',
+      idToken: { sub: 'isams-user', sid: 'isams-sid' },
       idTokenRaw: 'synthetic-id-token-jwt',
       locale: 'fr',
     });
@@ -210,7 +210,7 @@ describe('auth logout RP-initiated flow', () => {
 
     await runLoader(args, route);
 
-    expect(raoidcService.generateSignoutRequest).toHaveBeenCalledExactlyOnceWith({ provider: 'isams', locale: 'en' });
+    expect(raoidcService.generateSignoutRequest).toHaveBeenCalledExactlyOnceWith({ idToken: { sub: 'isams-user' }, locale: 'en' });
   });
 
   it('does not record a session-destroyed audit if session.destroy() fails', async () => {
@@ -329,8 +329,6 @@ describe('auth callback state mismatch', () => {
     const { args, raoidcService } = createArgs('callback/raoidc', session);
     raoidcService.handleCallback.mockResolvedValue({
       outcome: 'authenticated',
-      provider: 'raoidc',
-      accessToken: 'access-token',
       idToken: { sid: 'new-sid', sub: 'same-sub' } as IdToken,
       userInfoToken: { sub: 'same-sub', sin: '800000002' } as UserinfoToken,
     });

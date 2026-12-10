@@ -28,8 +28,8 @@ export class AccountMapperRepositoryDefaultConfig {
   readonly userInfoUrl: string;
 
   constructor(@inject(TYPES.ServerConfig) serverConfig: AccountMapperRepositoryDefaultConfigServerConfig) {
-    if (serverConfig.AUTH_PROVIDER !== 'isams' || serverConfig.INTEROP_ACCOUNT_MAPPER_PROVIDER !== 'default' || !serverConfig.INTEROP_ACCOUNT_MAPPER_BASE_URI) {
-      throwAppError('AccountMapper repository requires AUTH_PROVIDER=isams, INTEROP_ACCOUNT_MAPPER_PROVIDER=default, and INTEROP_ACCOUNT_MAPPER_BASE_URI.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID);
+    if (!('INTEROP_ACCOUNT_MAPPER_PROVIDER' in serverConfig) || serverConfig.INTEROP_ACCOUNT_MAPPER_PROVIDER !== 'default' || !serverConfig.INTEROP_ACCOUNT_MAPPER_BASE_URI) {
+      throwAppError('AccountMapper repository requires INTEROP_ACCOUNT_MAPPER_PROVIDER=default and INTEROP_ACCOUNT_MAPPER_BASE_URI.', ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID);
     }
 
     this.baseUri = new URL(serverConfig.INTEROP_ACCOUNT_MAPPER_BASE_URI);

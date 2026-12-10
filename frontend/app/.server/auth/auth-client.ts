@@ -2,7 +2,6 @@ import { Data } from 'effect';
 import type { Redacted, Result } from 'effect';
 
 import type { AuthIdToken, AuthUserInfo } from '~/.server/auth/auth-contracts';
-import type { IsamsUserInfoClaims } from '~/.server/auth/isams-userinfo-schema';
 
 /**
  * Interactive user sign-in provider used by the `/auth/*` routes, selected by `AUTH_PROVIDER`.
@@ -10,6 +9,11 @@ import type { IsamsUserInfoClaims } from '~/.server/auth/isams-userinfo-schema';
  * Distinct from the app-to-app identity client, which acquires service tokens rather than signing in users.
  */
 export interface AuthClient {
+  /**
+   * Non-localized callback pathname handled by this provider (e.g., `/auth/callback` or `/auth/callback/raoidc`).
+   */
+  readonly callbackPathname: string;
+
   /**
    * Generates a sign-in request with a fresh state, nonce, and PKCE code verifier.
    *
@@ -22,7 +26,7 @@ export interface AuthClient {
   /**
    * Generates a sign-out request.
    *
-   * @param args - Provider-specific parameters for the sign-out request, discriminated by `provider`.
+   * @param args - Provider-neutral sign-out parameters.
    * @returns A URL to redirect the user to for signing out.
    */
   generateSignoutRequest(args: GenerateSignoutRequestArgs): Promise<string>;
@@ -33,10 +37,9 @@ export interface AuthClient {
   getJwks(): Promise<PublicJwks>;
 
   /**
-   * Handles the provider callback.
+   * Handles the provider callback and returns a provider-neutral authenticated result.
    *
    * @param args - Parameters for handling the callback.
-   * @returns The authenticated callback result, discriminated by `provider`.
    */
   handleCallback(args: HandleCallbackArgs): Promise<HandleCallbackResult>;
 
@@ -148,33 +151,16 @@ export interface PublicJwks {
 }
 
 /**
- * Parameters for generating a RAOIDC sign-out request.
+ * Provider-neutral parameters for generating a sign-out request.
  */
-export interface RaoidcGenerateSignoutRequestArgs {
-  /** Identifies the target authentication provider. */
-  readonly provider: 'raoidc';
-  /** The provider session ID to end (`shared_session_id`). */
-  readonly sessionId: string;
+export interface GenerateSignoutRequestArgs {
+  /** The authenticated ID token claims (e.g., `sid` for legacy RAOIDC `shared_session_id`). */
+  readonly idToken: AuthIdToken;
+  /** The raw signed ID token JWT (`id_token_hint`), when stored in the session. */
+  readonly idTokenRaw?: string;
   /** The locale for the sign-out pages. */
   readonly locale: AppLocale;
 }
-
-/**
- * Parameters for generating an iSAMS RP-initiated sign-out request.
- */
-export interface IsamsGenerateSignoutRequestArgs {
-  /** Identifies the target authentication provider. */
-  readonly provider: 'isams';
-  /** The raw signed ID token JWT (`id_token_hint`), when stored in the session. */
-  readonly idTokenRaw?: string;
-  /** The locale for selecting the post-logout intermediary SLO URI. */
-  readonly locale: AppLocale;
-}
-
-/**
- * Parameters for generating a sign-out request, discriminated by `provider`.
- */
-export type GenerateSignoutRequestArgs = RaoidcGenerateSignoutRequestArgs | IsamsGenerateSignoutRequestArgs;
 
 /**
  * Optional modifiers when generating a sign-in request.
@@ -206,61 +192,36 @@ export interface HandleCallbackArgs {
 }
 
 /**
- * RAOIDC signed in a CDCP user. Only an `authenticated` outcome may be stored in the session.
- * RAOIDC returns `sin` directly inside `userInfoToken`.
+ * Provider-neutral authenticated callback result consumed by `/auth/callback`.
+ *
+ * Only an `authenticated` outcome may be stored in the session. Providers that return an
+ * `accessToken` have it persisted server-side (and forwarded to `AccountMapperService` when bound
+ * and `userInfoToken.sin` is not yet populated).
  */
-export interface RaoidcAuthenticatedCallbackResult {
-  /** Identifies the provider that produced this callback result. */
-  readonly provider: 'raoidc';
-  /** The access token issued by RAOIDC. */
-  readonly accessToken: string;
-  /** The ID token issued by RAOIDC. */
-  readonly idToken: AuthIdToken;
+export interface HandleCallbackResult {
   /** Indicates the provider authenticated the user. */
   readonly outcome: 'authenticated';
-  /** The user information token (includes `sin` for RAOIDC). */
+  /** Provider-neutral ID token claims (`sub`, optional `sid`, optional `locale`) for session storage. */
+  readonly idToken: AuthIdToken;
+  /** Normalized user information claims (including `sin` when supplied directly by the provider). */
   readonly userInfoToken: AuthUserInfo;
-}
-
-/**
- * iSAMS completed a verified code exchange and encrypted UserInfo decryption.
- * Discriminated by `provider: 'isams'` so callers can handle iSAMS-specific post-authentication steps.
- */
-export interface IsamsAuthenticatedCallbackResult {
-  /** Identifies the provider that produced this callback result. */
-  readonly provider: 'isams';
-  /** The access token issued by iSAMS. Keep server-side only; never expose in browser responses or logs. */
-  readonly accessToken: string;
+  /** Optional server-side access token to persist in the session (and forward to AccountMapper if bound). */
+  readonly accessToken?: string;
   /** Epoch timestamp in milliseconds when `accessToken` expires, when `expires_in` was returned. */
   readonly accessTokenExpiresAt?: number;
-  /** Epoch timestamp in milliseconds when the user authenticated at iSAMS (`auth_time * 1000`), when present. */
+  /** Epoch timestamp in milliseconds when the user authenticated at the provider (`auth_time * 1000`), when present. */
   readonly authTime?: number;
-  /** Whether UserInfo contained ILoA2-proofed claims; self-asserted profile claims do not satisfy this check. */
-  readonly hasVerifiedClaims: boolean;
-  /** Provider-neutral ID token claims (`sub`, `sid`, optional `locale`) for session storage. */
-  readonly idToken: AuthIdToken;
   /** Epoch timestamp in milliseconds when the stored ID token expires (`exp * 1000`), when present. */
   readonly idTokenExpiresAt?: number;
   /** Raw signed ID token JWT (for `id_token_hint` during RP-initiated logout). */
-  readonly idTokenRaw: string;
-  /** The provider issuer identifier from the validated OIDC discovery metadata. */
-  readonly issuer: string;
-  /** Indicates the provider authenticated the user. */
-  readonly outcome: 'authenticated';
-  /** Optional refresh token issued by iSAMS, when enabled on the client registration. */
+  readonly idTokenRaw?: string;
+  /** Optional rotating refresh token issued by the provider. */
   readonly refreshToken?: string;
-  /** Optional `sso_correlation_id` claim extracted from the ID token or decrypted UserInfo for AccountMapper and audit correlation. */
+  /** Optional maximum absolute session lifetime in seconds (enables 3-tier immutable ceiling enforcement). */
+  readonly sessionMaxLifetimeSeconds?: number;
+  /** Optional `sso_correlation_id` claim extracted for AccountMapper and `auth.session-created` audit correlation. */
   readonly ssoCorrelationId?: string;
-  /** Decrypted and validated iSAMS UserInfo claims (separating `profile` from `verifiedClaims`). */
-  readonly userInfo: IsamsUserInfoClaims;
-  /** True when the encrypted UserInfo response was fetched, decrypted, and matched to the ID token subject. */
-  readonly userInfoVerified: boolean;
 }
-
-/**
- * Result of handling the provider callback, discriminated by `provider`.
- */
-export type HandleCallbackResult = RaoidcAuthenticatedCallbackResult | IsamsAuthenticatedCallbackResult;
 
 /**
  * Details of a sign-in request.

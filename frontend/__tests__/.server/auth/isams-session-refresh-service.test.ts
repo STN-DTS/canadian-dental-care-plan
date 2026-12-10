@@ -33,10 +33,15 @@ function createService() {
   authSessionIndex.touchSession.mockResolvedValue(undefined);
   authSessionIndex.rotateSessionSid.mockResolvedValue(undefined);
   const refreshLock = new MemorySessionRefreshLock();
-  const service = new DefaultIsamsSessionRefreshService(authClient, refreshLock, authSessionIndex, {
-    SESSION_EXPIRES_SECONDS: 1200,
-    AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS: 10,
-  });
+  const service = new DefaultIsamsSessionRefreshService(
+    authClient,
+    refreshLock,
+    {
+      SESSION_EXPIRES_SECONDS: 1200,
+      AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS: 10,
+    },
+    authSessionIndex,
+  );
   return { authClient, authSessionIndex, refreshLock, service };
 }
 

@@ -5,7 +5,6 @@ import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating'
 import { Option } from 'effect';
 
 import { AUDIT_EVENT_AUTH_SESSION_DESTROYED } from '~/.server/audit/audit-event-ids';
-import type { GenerateSignoutRequestArgs } from '~/.server/auth/auth-client';
 import { TYPES } from '~/.server/constants';
 import { getAppContext } from '~/.server/context/app-context';
 import { createLogger } from '~/.server/logging';
@@ -50,10 +49,13 @@ export async function loader({ url }: Route.LoaderArgs) {
   auditService.createAudit(AUDIT_EVENT_AUTH_SESSION_DESTROYED, { userId: idToken.sub });
 
   const authClient = appContainer.get(TYPES.AuthClient);
-  const signoutArgs: GenerateSignoutRequestArgs = AUTH_PROVIDER === 'raoidc' ? { provider: 'raoidc', sessionId: idToken.sid ?? '', locale } : { provider: 'isams', ...(idTokenRaw ? { idTokenRaw } : {}), locale };
 
   try {
-    const signoutUrl = await authClient.generateSignoutRequest(signoutArgs);
+    const signoutUrl = await authClient.generateSignoutRequest({
+      idToken,
+      ...(idTokenRaw ? { idTokenRaw } : {}),
+      locale,
+    });
     return redirectDocument(signoutUrl, { headers: NO_STORE_HEADERS });
   } catch (error) {
     log.warn('Provider sign-out request generation failed; redirecting to fallback logout URL', {

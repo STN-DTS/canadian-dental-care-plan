@@ -1,7 +1,7 @@
 import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions';
 import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating';
 import { Option, Redacted, Result } from 'effect';
-import { inject, injectable } from 'inversify';
+import { inject, injectable, optional } from 'inversify';
 import { randomUUID } from 'node:crypto';
 
 import type { AuthClient, RefreshedSessionResult } from '~/.server/auth/auth-client';
@@ -118,15 +118,15 @@ type DefaultIsamsSessionRefreshService_ServerConfig = Pick<ServerConfig, 'SESSIO
 export class DefaultIsamsSessionRefreshService implements IsamsSessionRefreshService {
   private readonly authClient: AuthClient;
   private readonly refreshLock: SessionRefreshLock;
-  private readonly authSessionIndex: AuthSessionIndex;
+  private readonly authSessionIndex?: AuthSessionIndex;
   private readonly idleTimeoutMs: number;
   private readonly lockTtlMs: number;
 
   constructor(
     @inject(TYPES.AuthClient) authClient: AuthClient,
     @inject(TYPES.SessionRefreshLock) refreshLock: SessionRefreshLock,
-    @inject(TYPES.AuthSessionIndex) authSessionIndex: AuthSessionIndex,
     @inject(TYPES.ServerConfig) serverConfig: DefaultIsamsSessionRefreshService_ServerConfig,
+    @inject(TYPES.AuthSessionIndex) @optional() authSessionIndex?: AuthSessionIndex,
   ) {
     this.authClient = authClient;
     this.refreshLock = refreshLock;
@@ -339,6 +339,10 @@ export class DefaultIsamsSessionRefreshService implements IsamsSessionRefreshSer
   }
 
   private async rotateSidSafely(session: Session, sub: string, previousSid: string | undefined, nextSid: string): Promise<void> {
+    if (!this.authSessionIndex) {
+      return;
+    }
+
     try {
       await this.authSessionIndex.rotateSessionSid({
         sessionId: session.id,
@@ -356,6 +360,10 @@ export class DefaultIsamsSessionRefreshService implements IsamsSessionRefreshSer
   }
 
   private async touchIndexSafely(sessionId: string, sub: string, sid: string | undefined): Promise<void> {
+    if (!this.authSessionIndex) {
+      return;
+    }
+
     try {
       await this.authSessionIndex.touchSession({
         sessionId,

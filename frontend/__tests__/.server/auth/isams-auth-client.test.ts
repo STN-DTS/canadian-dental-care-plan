@@ -413,7 +413,7 @@ describe('IsamsAuthClient', () => {
         AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_FR: postLogoutRedirectUriFr,
       });
 
-      const signoutHref = await service.generateSignoutRequest({ provider: 'isams', idTokenRaw, locale });
+      const signoutHref = await service.generateSignoutRequest({ idToken: { sub: 'synthetic-subject' }, idTokenRaw, locale });
       const signoutUrl = new URL(signoutHref);
 
       expect(`${signoutUrl.origin}${signoutUrl.pathname}`).toBe(endSessionEndpoint);
@@ -425,19 +425,10 @@ describe('IsamsAuthClient', () => {
       expect(JSON.stringify(Object.values(logger).map((fn) => fn.mock.calls))).not.toContain(idTokenRaw);
     });
 
-    it('rejects sign-out args for another provider without contacting iSAMS', async () => {
-      await expect(createService().generateSignoutRequest({ provider: 'raoidc', sessionId: 'raoidc-sid', locale: 'en' })).rejects.toMatchObject({
-        errorCode: ErrorCodes.PLT_CONFIG_AUTH_PROVIDER_INVALID,
-        meta: { reason: 'provider_mismatch' },
-      });
-
-      expect(httpClient.instrumentedFetch).not.toHaveBeenCalled();
-    });
-
     it('omits id_token_hint when idTokenRaw is not provided', async () => {
       const service = createService({ AUTH_ISAMS_POST_LOGOUT_REDIRECT_URI_EN: postLogoutRedirectUriEn });
 
-      const signoutUrl = new URL(await service.generateSignoutRequest({ provider: 'isams', locale: 'en' }));
+      const signoutUrl = new URL(await service.generateSignoutRequest({ idToken: { sub: 'synthetic-subject' }, locale: 'en' }));
 
       expect(signoutUrl.searchParams.get('client_id')).toBe(clientId);
       expect(signoutUrl.searchParams.has('id_token_hint')).toBe(false);
@@ -447,8 +438,8 @@ describe('IsamsAuthClient', () => {
     it('uses the configured default EN and FR post-logout redirect URIs when no overrides are set', async () => {
       const service = createService();
 
-      const enUrl = new URL(await service.generateSignoutRequest({ provider: 'isams', idTokenRaw: 'synthetic-id-token-jwt', locale: 'en' }));
-      const frUrl = new URL(await service.generateSignoutRequest({ provider: 'isams', idTokenRaw: 'synthetic-id-token-jwt', locale: 'fr' }));
+      const enUrl = new URL(await service.generateSignoutRequest({ idToken: { sub: 'synthetic-subject' }, idTokenRaw: 'synthetic-id-token-jwt', locale: 'en' }));
+      const frUrl = new URL(await service.generateSignoutRequest({ idToken: { sub: 'synthetic-subject' }, idTokenRaw: 'synthetic-id-token-jwt', locale: 'fr' }));
 
       expect(enUrl.searchParams.get('post_logout_redirect_uri')).toBe(DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_EN);
       expect(frUrl.searchParams.get('post_logout_redirect_uri')).toBe(DEFAULT_ISAMS_POST_LOGOUT_REDIRECT_URI_FR);
@@ -466,7 +457,7 @@ describe('IsamsAuthClient', () => {
       const service = createService({ AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 10 });
       provider.discovery = () => Response.json({ ...metadata, end_session_endpoint: endpoint });
 
-      await expect(service.generateSignoutRequest({ provider: 'isams', idTokenRaw: 'synthetic-id-token-jwt-canary', locale: 'en' })).rejects.toMatchObject({
+      await expect(service.generateSignoutRequest({ idToken: { sub: 'synthetic-subject' }, idTokenRaw: 'synthetic-id-token-jwt-canary', locale: 'en' })).rejects.toMatchObject({
         errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED,
         httpStatusCode: 502,
         meta: { reason },
@@ -475,14 +466,14 @@ describe('IsamsAuthClient', () => {
       expect(JSON.stringify(Object.values(logger).map((fn) => fn.mock.calls))).not.toContain('synthetic-id-token-jwt-canary');
 
       provider.discovery = originalDiscovery;
-      await expect(service.generateSignoutRequest({ provider: 'isams', locale: 'en' })).resolves.toContain(endSessionEndpoint);
+      await expect(service.generateSignoutRequest({ idToken: { sub: 'synthetic-subject' }, locale: 'en' })).resolves.toContain(endSessionEndpoint);
     });
 
     it('fails as a discovery error when discovery is unavailable without leaking idTokenRaw', async () => {
       provider.discovery = () => new Response('unavailable', { status: 503 });
       const idTokenRaw = 'synthetic-id-token-jwt-canary';
 
-      const error = await rejectionOf(createService().generateSignoutRequest({ provider: 'isams', idTokenRaw, locale: 'en' }));
+      const error = await rejectionOf(createService().generateSignoutRequest({ idToken: { sub: 'synthetic-subject' }, idTokenRaw, locale: 'en' }));
 
       expect(error).toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_DISCOVERY_FAILED, httpStatusCode: 502, meta: { reason: expect.stringMatching(/^OAUTH_/) } });
       expect(`${inspect(error, { depth: 5 })} ${JSON.stringify(Object.values(logger).map((fn) => fn.mock.calls))}`).not.toContain(idTokenRaw);
@@ -555,7 +546,6 @@ describe('IsamsAuthClient', () => {
 
       expect(result).toEqual({
         outcome: 'authenticated',
-        provider: 'isams',
         issuer,
         userInfoVerified: true,
         hasVerifiedClaims: false,
@@ -565,7 +555,9 @@ describe('IsamsAuthClient', () => {
         idToken: { sub: 'synthetic-subject', locale: 'en-CA' },
         idTokenExpiresAt: expect.any(Number),
         idTokenRaw: expect.any(String),
+        sessionMaxLifetimeSeconds: DEFAULT_ISAMS_SESSION_MAX_LIFETIME_SECONDS,
         userInfo: { sub: 'synthetic-subject', profile: { givenName: syntheticGivenName, locale: 'en-CA' } },
+        userInfoToken: { sub: 'synthetic-subject', locale: 'en-CA' },
       });
       expect(provider.userinfoAuthorizationHeaders).toEqual([`Bearer ${accessToken}`]);
       expect(httpClient.instrumentedFetch).not.toHaveBeenCalledWith('http.client.account-mapper.gets', expect.anything(), expect.anything());
@@ -588,7 +580,6 @@ describe('IsamsAuthClient', () => {
 
       expect(result).toEqual({
         outcome: 'authenticated',
-        provider: 'isams',
         issuer,
         userInfoVerified: true,
         hasVerifiedClaims: true,
@@ -598,15 +589,36 @@ describe('IsamsAuthClient', () => {
         idToken: { sub: 'synthetic-subject' },
         idTokenExpiresAt: expect.any(Number),
         idTokenRaw: expect.any(String),
+        sessionMaxLifetimeSeconds: DEFAULT_ISAMS_SESSION_MAX_LIFETIME_SECONDS,
         userInfo: {
           sub: 'synthetic-subject',
           profile: { givenName: 'Chris' },
           verifiedClaims: { trustFramework: 'ca_gc_tf', assuranceLevel: 'ILoA2', givenName: syntheticGivenName, birthdate: syntheticBirthdate },
         },
+        userInfoToken: { sub: 'synthetic-subject', birthdate: syntheticBirthdate },
       });
       const logged = JSON.stringify(Object.values(logger).map((fn) => fn.mock.calls));
       expect(logged).not.toContain(syntheticGivenName);
       expect(logged).not.toContain(syntheticBirthdate);
+    });
+
+    it('omits birthdate from userInfoToken when verified_claims has ILoA1 assurance instead of ILoA2', async () => {
+      const service = createService({ AUTH_ISAMS_SCOPE: 'openid profile email verified_claims' });
+      const request = await startSignin(service);
+      provider.userinfoResponse = async () =>
+        new Response(
+          await createEncryptedUserInfo({
+            sub: 'synthetic-subject',
+            birthdate: syntheticBirthdate,
+            verified_claims: { trust_framework: 'ca_gc_tf', assurance_level: 'ILoA1', birthdate: syntheticBirthdate },
+          }),
+          { status: 200, headers: { 'content-type': 'application/jwt' } },
+        );
+
+      const result = await service.handleCallback(callbackArgs(request));
+
+      expect(result.hasVerifiedClaims).toBe(false);
+      expect(result.userInfoToken).toEqual({ sub: 'synthetic-subject' });
     });
 
     it.each([
@@ -660,7 +672,6 @@ describe('IsamsAuthClient', () => {
 
       expect(result).toEqual({
         outcome: 'authenticated',
-        provider: 'isams',
         issuer,
         userInfoVerified: true,
         hasVerifiedClaims: true,
@@ -670,11 +681,13 @@ describe('IsamsAuthClient', () => {
         idToken: { sub: 'synthetic-subject' },
         idTokenExpiresAt: expect.any(Number),
         idTokenRaw: expect.any(String),
+        sessionMaxLifetimeSeconds: DEFAULT_ISAMS_SESSION_MAX_LIFETIME_SECONDS,
         userInfo: {
           sub: 'synthetic-subject',
           profile: { givenName: syntheticGivenName },
           verifiedClaims: { trustFramework: 'ca_gc_tf', assuranceLevel: 'ILoA2', birthdate: syntheticBirthdate },
         },
+        userInfoToken: { sub: 'synthetic-subject', birthdate: syntheticBirthdate },
       });
       expect(httpClient.instrumentedFetch).toHaveBeenCalledWith('http.client.oidc-connectivity.gets', jwksUri, expect.objectContaining({ method: 'GET', proxyUrl, redirect: 'error', retryOptions: { retries: 0, retryConditions: {} } }));
     });
