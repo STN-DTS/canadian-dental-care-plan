@@ -52,16 +52,19 @@
       "enabled": false
     },
     {
-      "matchFileNames": ["gitops/**"],
-      "automerge": false,
-      // Keep deployment changes out of cross-file dependency groups.
-      "groupName": null
-    },
-    {
       // Internally built application image; intentionally uses :latest.
       "matchDatasources": ["docker"],
       "matchPackageNames": ["canadian-dental-care-plan", "library/canadian-dental-care-plan", "docker.io/library/canadian-dental-care-plan"],
       "enabled": false
+    },
+    {
+      // Renovate ships patch and minor releases almost daily. To avoid daily PR noise,
+      // update Renovate's own image on a weekly schedule with a 7-day stability buffer.
+      // Cron Expression (UTC): Every minute, between 12:00 AM and 05:59 AM, only on Monday
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/renovatebot/renovate"],
+      "schedule": ["* 0-5 * * 1"],
+      "minimumReleaseAge": "7 days"
     }
   ]
 }
