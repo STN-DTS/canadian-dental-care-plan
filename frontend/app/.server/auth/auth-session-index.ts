@@ -101,6 +101,12 @@ export interface AuthSessionIndex {
   /** Indexes an authenticated session under its `sub` and optional `sid`. */
   registerSession(entry: IndexedAuthSession): Promise<void>;
 
+  /**
+   * Updates the session's indexed `sid` in place without removing its `sub` entry,
+   * then removes only the superseded `previousSid` entry when it changed.
+   */
+  rotateSessionSid(entry: IndexedAuthSession & { readonly previousSid?: string }): Promise<void>;
+
   /** Refreshes the reverse-index TTL for an active session (for example on session extend or rolling validation). */
   touchSession(entry: Pick<IndexedAuthSession, 'sessionId' | 'sub' | 'sid'>): Promise<void>;
 
@@ -425,6 +431,15 @@ export class DefaultAuthSessionIndex implements AuthSessionIndex {
 
     await Promise.all(operations);
     log.trace('Indexed authenticated session for back-channel logout', { [ATTR_SESSION_ID]: entry.sessionId });
+  }
+
+  @Traced()
+  async rotateSessionSid({ previousSid, ...entry }: IndexedAuthSession & { readonly previousSid?: string }): Promise<void> {
+    await this.registerSession(entry);
+
+    if (previousSid && previousSid !== entry.sid) {
+      await Promise.resolve(this.indexBackend.remove('SID', previousSid, entry.sessionId));
+    }
   }
 
   @Traced()

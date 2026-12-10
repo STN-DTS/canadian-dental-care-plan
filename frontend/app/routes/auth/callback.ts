@@ -8,6 +8,7 @@ import { AUDIT_EVENT_AUTH_SESSION_CREATED } from '~/.server/audit/audit-event-id
 import type { AuthUserInfo } from '~/.server/auth/auth-contracts';
 import { DEFAULT_ISAMS_SESSION_MAX_LIFETIME_SECONDS } from '~/.server/auth/auth-provider-config-schema';
 import { ISAMS_CALLBACK_PATHNAME, RAOIDC_CALLBACK_PATHNAME, buildCallbackUri } from '~/.server/auth/auth-provider-config-utils';
+import { calculateIsamsSessionCeiling } from '~/.server/auth/isams-session-lifecycle';
 import { TYPES } from '~/.server/constants';
 import { getAppContext } from '~/.server/context/app-context';
 import { getSessionStorageId } from '~/.server/data/session-storage';
@@ -148,9 +149,28 @@ export async function loader({ url }: Route.LoaderArgs) {
   }
 
   const previousIdToken = session.find('idToken');
-  const previousAuthTime = Option.getOrUndefined(session.find('authTime'));
   const previousAuthCeilingAt = Option.getOrUndefined(session.find('authCeilingAt'));
   const preserveOriginalId = Option.isSome(previousIdToken) && Boolean(callbackResult.idToken.sub) && previousIdToken.value.sub === callbackResult.idToken.sub;
+
+  let loginTimeMs = 0;
+  let ceilingAt = 0;
+
+  if (callbackResult.provider === 'isams') {
+    loginTimeMs = Temporal.Now.instant().epochMilliseconds;
+    const maxLifetimeSeconds = serverConfig.AUTH_PROVIDER === 'isams' ? serverConfig.AUTH_ISAMS_SESSION_MAX_LIFETIME_SECONDS : DEFAULT_ISAMS_SESSION_MAX_LIFETIME_SECONDS;
+    ceilingAt = calculateIsamsSessionCeiling({
+      loginTimeMs,
+      maxLifetimeSeconds,
+      ...(callbackResult.authTime !== undefined && { authTimeMs: callbackResult.authTime }),
+      ...(callbackResult.idTokenExpiresAt !== undefined && { idTokenExpiresAtMs: callbackResult.idTokenExpiresAt }),
+      preserveOriginalId,
+      ...(previousAuthCeilingAt !== undefined && { previousAuthCeilingAtMs: previousAuthCeilingAt }),
+    });
+
+    if (ceilingAt <= loginTimeMs) {
+      throwAppError('iSAMS authentication session lifetime has already expired.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_TOKEN_RESPONSE_INVALID);
+    }
+  }
 
   log.debug('Regenerating session after authentication to rotate session ID and clear prior session data');
   await session.regenerate({ preserveOriginalId });
@@ -181,17 +201,6 @@ export async function loader({ url }: Route.LoaderArgs) {
 
     if (callbackResult.refreshToken) {
       session.set('refreshToken', callbackResult.refreshToken);
-    }
-
-    const loginTimeMs = Temporal.Now.instant().epochMilliseconds;
-    const maxLifetimeSeconds = serverConfig.AUTH_PROVIDER === 'isams' ? serverConfig.AUTH_ISAMS_SESSION_MAX_LIFETIME_SECONDS : DEFAULT_ISAMS_SESSION_MAX_LIFETIME_SECONDS;
-    const authAnchorMs = callbackResult.authTime !== undefined ? Math.min(loginTimeMs, callbackResult.authTime) : loginTimeMs;
-    const maxCeilingAt = authAnchorMs + maxLifetimeSeconds * 1000;
-    let ceilingAt = callbackResult.idTokenExpiresAt !== undefined ? Math.min(maxCeilingAt, callbackResult.idTokenExpiresAt) : maxCeilingAt;
-
-    // Prevent silent same-user SSO re-auth (no newer auth_time) from pushing the absolute ceiling forward.
-    if (preserveOriginalId && previousAuthCeilingAt !== undefined && (callbackResult.authTime === undefined || (previousAuthTime !== undefined && callbackResult.authTime <= previousAuthTime))) {
-      ceilingAt = Math.min(ceilingAt, previousAuthCeilingAt);
     }
 
     session.set('authLastActivityAt', loginTimeMs);

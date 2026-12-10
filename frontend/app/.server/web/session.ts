@@ -26,7 +26,7 @@ type SessionTypeMap = {
   accessToken: string;
   accessTokenExpiresAt: number;
   applicationGuid: string;
-  /** Immutable epoch timestamp in milliseconds (`min(login + maxLifetime, initial id_token exp)`) after which the iSAMS session must end. */
+  /** Immutable epoch timestamp in milliseconds (`min(min(login, auth_time) + maxLifetime, initial id_token exp)`) after which the iSAMS session must end. */
   authCeilingAt: number;
   authCodeVerifier: string;
   /** Epoch timestamp in milliseconds of the last validated activity on an iSAMS session. */

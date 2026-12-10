@@ -5,6 +5,7 @@ import { Option } from 'effect';
 import { inject, injectable } from 'inversify';
 
 import type { AuthSessionIndex } from '~/.server/auth/auth-session-index';
+import { areIsamsSessionTokensExpired, isIsamsSessionCeilingReached, isIsamsSessionIdleExpired, shouldRefreshIsamsActivity } from '~/.server/auth/isams-session-lifecycle';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { createLogger } from '~/.server/logging';
@@ -13,7 +14,6 @@ import { Traced } from '~/.server/observability/decorator';
 import type { AuthSessionValidator, ValidateAuthSessionParams, ValidateAuthSessionResult } from '~/.server/web/validators/auth-session-validator';
 
 const SESSION_INDEX_TOUCH_INTERVAL_MS = 15 * 60 * 1000;
-const ACTIVITY_UPDATE_INTERVAL_MS = 60 * 1000;
 
 type IsamsSessionValidator_ServerConfig = Pick<ServerConfig, 'AUTH_PROVIDER' | 'SESSION_EXPIRES_SECONDS'>;
 
@@ -77,42 +77,25 @@ export class IsamsSessionValidator implements AuthSessionValidator {
       return { isValid: false, errorMessage: `iSAMS session validation failed; accessToken not found in session [${session.id}]` };
     }
 
-    const accessTokenExpiresAtOption = session.find('accessTokenExpiresAt');
-
     const nowMs = Temporal.Now.instant().epochMilliseconds;
+    const idleTimeoutMs = this.serverConfig.SESSION_EXPIRES_SECONDS * 1000;
 
-    // Tier 1: idle activity timeout (`SESSION_EXPIRES_SECONDS`).
-    const lastActivityAtOption = session.find('authLastActivityAt');
-
-    if (Option.isSome(lastActivityAtOption) && nowMs - lastActivityAtOption.value > this.serverConfig.SESSION_EXPIRES_SECONDS * 1000) {
+    if (isIsamsSessionIdleExpired(session, nowMs, idleTimeoutMs)) {
       this.log.debug('iSAMS session idle timeout exceeded', { [ATTR_SESSION_ID]: session.id });
       return { isValid: false, errorMessage: `iSAMS session validation failed; session [${session.id}] exceeded idle timeout` };
     }
 
-    // Tier 2: stored token expiration (`id_token` exp and `access_token` exp).
-    const idTokenExpiresAtOption = session.find('idTokenExpiresAt');
-
-    if (Option.isSome(idTokenExpiresAtOption) && nowMs >= idTokenExpiresAtOption.value) {
-      this.log.debug('iSAMS ID token has expired', { [ATTR_SESSION_ID]: session.id });
-      return { isValid: false, errorMessage: `iSAMS session validation failed; session [${session.id}] ID token has expired` };
+    if (areIsamsSessionTokensExpired(session, nowMs)) {
+      this.log.debug('iSAMS session token has expired', { [ATTR_SESSION_ID]: session.id });
+      return { isValid: false, errorMessage: `iSAMS session validation failed; session [${session.id}] token has expired` };
     }
 
-    if (Option.isSome(accessTokenExpiresAtOption) && nowMs >= accessTokenExpiresAtOption.value) {
-      this.log.debug('iSAMS access token has expired', { [ATTR_SESSION_ID]: session.id });
-      return { isValid: false, errorMessage: `iSAMS session validation failed; session [${session.id}] access token has expired` };
-    }
-
-    // Tier 3: immutable absolute session ceiling (`min(login + maxLifetime, initial id_token exp)`).
-    const ceilingAtOption = session.find('authCeilingAt');
-
-    if (Option.isSome(ceilingAtOption) && nowMs >= ceilingAtOption.value) {
+    if (isIsamsSessionCeilingReached(session, nowMs)) {
       this.log.debug('iSAMS session absolute ceiling reached', { [ATTR_SESSION_ID]: session.id });
       return { isValid: false, errorMessage: `iSAMS session validation failed; session [${session.id}] reached absolute lifetime ceiling` };
     }
 
-    // Throttle activity timestamp writes so routine GETs do not dirty Express's session blob
-    // on every request (preserving `resave: false` and minimizing overlap with concurrent refresh).
-    if (Option.isNone(lastActivityAtOption) || nowMs - lastActivityAtOption.value >= ACTIVITY_UPDATE_INTERVAL_MS) {
+    if (shouldRefreshIsamsActivity(session, nowMs, idleTimeoutMs)) {
       session.set('authLastActivityAt', nowMs);
     }
 

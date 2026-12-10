@@ -106,7 +106,7 @@ supports RP-initiated logout and OIDC Back-Channel Logout 1.0
   `authTime` (when present), `userInfoToken` (with AccountMapper's SIN and
   ILoA2-verified `birthdate` when present), `accessToken`,
   `accessTokenExpiresAt`, `refreshToken` (if issued), `applicationGuid`,
-  `authLastActivityAt`, immutable `authCeilingAt = min(login + AUTH_ISAMS_SESSION_MAX_LIFETIME_SECONDS, initial id_token exp)`,
+  `authLastActivityAt`, immutable `authCeilingAt = min(min(login, auth_time) + AUTH_ISAMS_SESSION_MAX_LIFETIME_SECONDS, initial id_token exp)`,
   and `authSessionIndexTouchedAt` in server-side session storage, persists the
   session (`await session.save()`), registers it in `AuthSessionIndex` (rolling
   back via `session.destroy()` if registration fails so unrevocable sessions
@@ -114,26 +114,36 @@ supports RP-initiated logout and OIDC Back-Channel Logout 1.0
   `cdcp.auth.sso_correlation_id` when present, kept strictly separate from
   per-request `cdcp.correlation_id` and not persisted in session), and redirects
   to `returnUrl`.
-  Protected routes validate iSAMS sessions via `IsamsSessionValidator`, which
-  enforces all three lifecycle tiers (Tier 1 idle timeout via
+  Protected routes validate iSAMS sessions via `IsamsSessionValidator` and the
+  shared [`isams-session-lifecycle.ts`](../../app/.server/auth/isams-session-lifecycle.ts)
+  policy, which enforces all three lifecycle tiers (Tier 1 idle timeout via
   `authLastActivityAt` and `SESSION_EXPIRES_SECONDS`, Tier 2 stored
   `idTokenExpiresAt` and `accessTokenExpiresAt`, and Tier 3 immutable
-  `authCeilingAt`), slides `authLastActivityAt` on valid activity, and
-  refreshes the `AuthSessionIndex` TTL at most once every 15 minutes during
-  rolling navigation.
+  `authCeilingAt`), throttles `authLastActivityAt` writes (`min(60s, idleTimeout / 2)`)
+  to preserve Express `resave: false`, and refreshes the `AuthSessionIndex` TTL
+  at most once every 15 minutes during rolling navigation.
 - On `POST /api/session` (`{ action: 'extend' }`) — and **never** on `GET`
   requests — `DefaultIsamsSessionRefreshService` (bound only for
   `AUTH_PROVIDER=isams`) enforces the idle timeout and immutable
   `authCeilingAt`, acquires a per-session `SessionRefreshLock` (Redis atomic
-  `SET ... NX PX` + Lua compare-and-delete release, or memory lock) so
-  concurrent tabs cannot double-spend a single-use rotating refresh token, and
-  calls `AuthClient.refreshSession()` (`grant_type=refresh_token` with
+  `SET ... NX PX` + Lua compare-and-delete release, or memory lock, TTL derived
+  from `AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS`), reloads the persisted session
+  under the lock (`session.reload()`) to avoid double-spending a token already
+  rotated by another request or resurrecting a logged-out session, and calls
+  `AuthClient.refreshSession()` (`grant_type=refresh_token` with
   `private_key_jwt`, subject match, and monotonic `auth_time` checks). Rotated
   tokens are persisted via `session.save()` before releasing the lock while
-  keeping `authCeilingAt` immutable. On `RefreshTokenInvalidGrantError`, the
-  local session is regenerated empty (without calling `end_session_endpoint`),
+  keeping `authCeilingAt` immutable, stale `accessTokenExpiresAt` is unset when
+  `expires_in` is omitted, and rotated `sid` claims update `AuthSessionIndex`
+  in place via `rotateSessionSid()` without dropping the `sub` index. Permanent
+  identity errors (`id_token_subject_mismatch`, `id_token_auth_time_regression`)
+  destroy the session immediately. On `RefreshTokenInvalidGrantError`, the local
+  session is regenerated empty (without calling `end_session_endpoint`),
   server-only `authOmitMaxAge: true` is saved so the next `/auth/login` omits
   `max_age` once, and `/api/session` returns `401` (`Cache-Control: no-store`).
+  In `ProtectedLayout`, a `401` response from `useApiSession().submit({ action: 'extend' })`
+  navigates directly to `/auth/login?returnto=...` and returns `false` so
+  `SessionTimeout` does not reset the idle timer.
 - On `/auth/logout{?locale=(en|fr)}`, CDCP destroys the local Express session
   (and its session-scoped storage) **first**, automatically unregistering the
   session from `AuthSessionIndex` inside `ExpressSession.destroy()`, audits

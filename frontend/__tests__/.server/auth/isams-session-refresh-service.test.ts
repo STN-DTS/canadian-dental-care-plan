@@ -31,8 +31,7 @@ function createService() {
   const authClient = mock<AuthClient>();
   const authSessionIndex = mock<AuthSessionIndex>();
   authSessionIndex.touchSession.mockResolvedValue(undefined);
-  authSessionIndex.registerSession.mockResolvedValue(undefined);
-  authSessionIndex.unregisterSession.mockResolvedValue(undefined);
+  authSessionIndex.rotateSessionSid.mockResolvedValue(undefined);
   const refreshLock = new MemorySessionRefreshLock();
   const service = new DefaultIsamsSessionRefreshService(authClient, refreshLock, authSessionIndex, {
     SESSION_EXPIRES_SECONDS: 1200,
@@ -149,17 +148,37 @@ describe('DefaultIsamsSessionRefreshService', () => {
     await expect(service.extendSession(session)).resolves.toBe('extended');
     expect(store.has('accessTokenExpiresAt')).toBe(false);
     expect(store.get('idToken')).toEqual({ sub: 'user-1', sid: 'sid-new' });
-    expect(authSessionIndex.registerSession).toHaveBeenCalledWith({
+    expect(authSessionIndex.rotateSessionSid).toHaveBeenCalledExactlyOnceWith({
       sessionId: 'sess-1',
       storageId: 'sess-1',
       sub: 'user-1',
       sid: 'sid-new',
+      previousSid: 'sid-old',
     });
-    expect(authSessionIndex.unregisterSession).toHaveBeenCalledWith({
-      sessionId: 'sess-1',
-      sub: 'user-1',
-      sid: 'sid-old',
+  });
+
+  it('does not fail idle check after provider RTT when user clicked extend right before idle expiry', async () => {
+    vi.useFakeTimers({ now: FIXED_NOW });
+    const { authClient, service } = createService();
+    const { session } = createSession({
+      idToken: { sub: 'user-1', sid: 'sid-1' },
+      userInfoToken: { sub: 'user-1', sin: '900000001' },
+      refreshToken: 'old-refresh',
+      authLastActivityAt: FIXED_NOW_MS - 1_199_000,
+      authCeilingAt: FIXED_NOW_MS + 3_600_000,
     });
+
+    authClient.refreshSession.mockImplementation(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+      return Result.succeed({
+        accessToken: 'new-access',
+        accessTokenExpiresAt: FIXED_NOW_MS + 600_000,
+        refreshToken: 'new-refresh',
+      });
+    });
+
+    await expect(service.extendSession(session)).resolves.toBe('extended');
+    expect(session.destroy).not.toHaveBeenCalled();
   });
 
   it('destroys session immediately on permanent identity integrity failures during refresh', async () => {

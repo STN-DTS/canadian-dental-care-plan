@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useFetchers, useLocation, useNavigation } from 'react-router';
 
@@ -30,12 +30,17 @@ export interface SessionTimeoutProps extends Required<Pick<IIdleTimerProps, 'pro
  */
 const SessionTimeout = ({ promptBeforeIdle, timeout, onSessionEnd, onSessionExtend }: SessionTimeoutProps) => {
   const { t } = useTranslation('gcweb');
+  const isExtendingRef = useRef(false);
 
   const { activate, isPrompted, getRemainingTime } = useIdleTimer({
     // Disable default event listeners; The IdleTimer should only activate during route navigation and form
     // submissions, as these actions will interact with the session and extend its lifespan.
     events: [],
     onIdle: () => {
+      if (isExtendingRef.current) {
+        return;
+      }
+
       // Trigger the session end function when the user becomes idle.
       // eslint-disable-next-line @typescript-eslint/no-floating-promises
       endSession();
@@ -96,10 +101,22 @@ const SessionTimeout = ({ promptBeforeIdle, timeout, onSessionEnd, onSessionExte
    * Function to extend the session.
    */
   async function extendSession() {
-    const extended = await onSessionExtend();
+    if (isExtendingRef.current) {
+      return;
+    }
 
-    if (extended !== false) {
-      activate();
+    isExtendingRef.current = true;
+
+    try {
+      const extended = await onSessionExtend();
+
+      if (extended !== false) {
+        activate();
+      }
+    } catch {
+      // Leave dialog open so the user can retry or sign out cleanly.
+    } finally {
+      isExtendingRef.current = false;
     }
   }
 

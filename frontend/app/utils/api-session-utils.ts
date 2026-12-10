@@ -49,12 +49,16 @@ export function useApiSession(): {
         }
 
         case 'extend': {
-          const response = await fetch('/api/session', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ action }),
-          });
-          return { ok: response.ok, status: response.status };
+          try {
+            const response = await fetch('/api/session', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ action }),
+            });
+            return { ok: response.ok, status: response.status };
+          } catch {
+            return { ok: false, status: 0 };
+          }
         }
 
         default: {

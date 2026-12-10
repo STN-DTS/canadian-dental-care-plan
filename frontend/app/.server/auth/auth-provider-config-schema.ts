@@ -151,6 +151,14 @@ export const authProviderConfigSchema = z.discriminatedUnion('AUTH_PROVIDER', [r
     });
   }
 
+  if (config.AUTH_ISAMS_SESSION_MAX_LIFETIME_SECONDS < config.AUTH_ISAMS_MAX_AGE_SECONDS) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['AUTH_ISAMS_SESSION_MAX_LIFETIME_SECONDS'],
+      message: 'AUTH_ISAMS_SESSION_MAX_LIFETIME_SECONDS must be greater than or equal to AUTH_ISAMS_MAX_AGE_SECONDS',
+    });
+  }
+
   if (config.INTEROP_ACCOUNT_MAPPER_PROVIDER === 'default') {
     if (!config.INTEROP_ACCOUNT_MAPPER_BASE_URI) {
       ctx.addIssue({

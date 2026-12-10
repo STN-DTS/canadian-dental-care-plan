@@ -40,7 +40,7 @@ export default function Layout() {
       return false;
     }
 
-    return true;
+    return result?.ok ?? false;
   }
 
   return (

@@ -115,6 +115,17 @@ describe('DefaultAuthSessionIndex', () => {
       await expect(index.destroyMatchingSessions({ sub: 'user-123' })).resolves.toEqual({ destroyedSessionCount: 0, subjects: [] });
     });
 
+    it('rotates sid in place via rotateSessionSid without removing the sub entry', async () => {
+      const { index, terminator } = createMemoryIndex();
+
+      await index.registerSession({ sessionId: 'sess-1', storageId: 'sess-1', sub: 'user-123', sid: 'sid-old' });
+      await index.rotateSessionSid({ sessionId: 'sess-1', storageId: 'sess-1', sub: 'user-123', sid: 'sid-new', previousSid: 'sid-old' });
+
+      await expect(index.destroyMatchingSessions({ sid: 'sid-old' })).resolves.toEqual({ destroyedSessionCount: 0, subjects: [] });
+      await expect(index.destroyMatchingSessions({ sub: 'user-123' })).resolves.toEqual({ destroyedSessionCount: 1, subjects: ['user-123'] });
+      expect(terminator.destroyExpressSession).toHaveBeenCalledExactlyOnceWith('sess-1');
+    });
+
     it('keeps failed session indexed and rejects when teardown fails partially', async () => {
       const terminator = mock<AuthSessionTerminator>();
       terminator.deleteSessionStorage.mockResolvedValue(undefined);

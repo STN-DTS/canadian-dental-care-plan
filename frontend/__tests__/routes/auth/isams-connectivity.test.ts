@@ -339,6 +339,45 @@ describe('auth loader', () => {
       expect(session.destroy).toHaveBeenCalledOnce();
     });
 
+    it('does not clamp silent same-user re-auth to an already-expired prior id_token ceiling and fails closed if ceiling is already expired', async () => {
+      vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T12:15:00Z') });
+      const nowMs = Temporal.Now.instant().epochMilliseconds;
+
+      // Silent SSO after a short 10-minute initial id_token expired, with auth_time still fresh (15m ago < 12h maxLifetime).
+      const silentReauth = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
+      vi.mocked(silentReauth.session.find).mockImplementation(((key: string) => {
+        if (key === 'idToken') {
+          return Option.some({ sid: 'old-sid', sub: 'synthetic-sub' });
+        }
+
+        if (key === 'authCeilingAt') {
+          return Option.some(nowMs - 60_000);
+        }
+
+        return key in sessionValues ? Option.some(sessionValues[key]) : Option.none();
+      }) as Session['find']);
+      silentReauth.authClient.handleCallback.mockResolvedValue({
+        ...isamsCallbackResult,
+        authTime: nowMs - 15 * 60 * 1000,
+        idTokenExpiresAt: nowMs + 10 * 60 * 1000,
+      });
+
+      await runCallbackLoader(silentReauth.args);
+      expect(silentReauth.session.set).toHaveBeenCalledWith('authCeilingAt', nowMs + 10 * 60 * 1000);
+
+      // Stale auth_time older than maxLifetime fails closed before saving or auditing.
+      const staleAuth = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
+      withSigninValues(staleAuth.session);
+      staleAuth.authClient.handleCallback.mockResolvedValue({
+        ...isamsCallbackResult,
+        authTime: nowMs - 50_000 * 1000,
+        idTokenExpiresAt: nowMs + 600 * 1000,
+      });
+
+      await expect(runCallbackLoader(staleAuth.args)).rejects.toMatchObject({ errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_TOKEN_RESPONSE_INVALID });
+      expect(staleAuth.session.save).not.toHaveBeenCalled();
+    });
+
     it('restarts login when iSAMS callback state does not match without clearing the active handshake', async () => {
       const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=forged');
       vi.mocked(session.find).mockImplementation(((key: string) => {

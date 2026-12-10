@@ -107,4 +107,32 @@ describe('SessionTimeout', () => {
 
     expect(screen.getByText(`{"key":"sessionTimeout.description","options":{"timeRemaining":"0:49"}}`)).toBeInTheDocument();
   });
+
+  it('activates the IdleTimer only when onSessionExtend does not return false', async () => {
+    mockIsPrompted.mockReturnValue(true);
+
+    const onExtendRejected = vi.fn().mockResolvedValue(false);
+    const { unmount } = setup({ onSessionExtend: onExtendRejected });
+    mockActivate.mockClear();
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('sessionTimeout.continueSession'));
+      await Promise.resolve();
+    });
+    expect(onExtendRejected).toHaveBeenCalledOnce();
+    expect(mockActivate).not.toHaveBeenCalled();
+
+    unmount();
+
+    const onExtendSucceeded = vi.fn().mockResolvedValue(true);
+    setup({ onSessionExtend: onExtendSucceeded });
+    mockActivate.mockClear();
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('sessionTimeout.continueSession'));
+      await Promise.resolve();
+    });
+    expect(onExtendSucceeded).toHaveBeenCalledOnce();
+    expect(mockActivate).toHaveBeenCalledOnce();
+  });
 });
