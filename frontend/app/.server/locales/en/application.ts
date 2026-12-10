@@ -13,14 +13,14 @@ const ns = {
     pageHeading: "Before you start your application",
     nextButton: "Your application",
     termsConditionsSection: {
-      title: "Terms and conditions of use and privacy statement",
-      instructions: "Read the terms and conditions of use and privacy statement.",
+      title: "Terms and Conditions of use and Privacy Notice Statement",
+      instructions: "You must read the Terms and the Statement and tell us if you agree with them before you can fill out the application.",
       acknowledgeTerms: "I read the Terms and Conditions",
       acknowledgePrivacy: "I read the Privacy Notice Statement",
       shareData: "I consent to the sharing of data",
-      addButton: "Agree to the terms and conditions of use and privacy statement",
+      addButton: "Read and accept the Terms and Statement",
       editButton: "Edit answer",
-      editButtonAria: "Edit answer for terms and conditions of use and privacy statement",
+      editButtonAria: "Edit answer for terms and conditions of use and privacy notice statement",
     },
     taxFilingSection: {
       title: "Tax filing",

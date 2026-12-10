@@ -91,7 +91,7 @@ export abstract class ApplicationPage extends BasePage {
   }
 
   async acceptTermsAndConditions() {
-    await this.clickLink('Agree to the terms and conditions of use and privacy statement');
+    await this.clickLink(/^(Read and accept the Terms and Statement|Agree to the terms and conditions of use and privacy statement)$/);
     await this.expectHeading('Terms and conditions of use and privacy notice statement');
     await this.main.getByRole('checkbox', { name: 'I have read, understood and agree to the Terms and Conditions.' }).check();
     await this.main.getByRole('checkbox', { name: 'I have read, understood and agree with the Privacy Notice Statement.' }).check();

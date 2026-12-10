@@ -130,7 +130,7 @@ const ns = {
       sharingOfInformationAndOralHealthProviders: {
         heading: "Oral Health Providers",
         enrolConsent:
-          "By enrolling yourself or others in the CDCP, you provide your consent to the oral health providers to disclose all personal information that may be required to Sun Life for the purposes of program administration, conducting claims verifications, managing claims, and patient/client safety. This information may include, but is not limited to, details of the services provided, patient clinical data, and payments. HC may also share limited personal information with oral health providers where doing so would be of clear benefit to you or those who you have applied on their behalf.",
+          "By enrolling yourself or others in the CDCP, you provide your consent to oral health providers to disclose all personal information that may be required to Sun Life for the purposes of program administration, conducting claims verifications, managing claims, and patient/client safety. This information may include, but is not limited to, details of the services provided, patient clinical data, and payments. Additionally, you provide your consent to oral health providers to disclose your personal information to the Government of Canada as required to administer your CDCP benefits. HC may also share limited personal information with oral health providers where doing so would be of clear benefit to you or those who you have applied on their behalf.",
         consideredMinor: "If you are considered a minor in your province or territory, your information can also be shared with your parents or legal guardians.",
       },
     },
