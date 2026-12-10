@@ -6,6 +6,7 @@ import { mock } from 'vitest-mock-extended';
 import { DefaultAccountMapperRepository, MockAccountMapperRepository } from '~/.server/auth/account-mapper-repository';
 import { AccountMapperRepositoryDefaultConfig } from '~/.server/auth/account-mapper-repository-default-config';
 import type { AuthProvider } from '~/.server/auth/auth-provider-config-schema';
+import { DefaultAuthSessionIndex } from '~/.server/auth/auth-session-index';
 import { IsamsAuthClient } from '~/.server/auth/isams-auth-client';
 import { RaoidcAuthClient } from '~/.server/auth/raoidc-auth-client';
 import { RaoidcAuthClientConfig } from '~/.server/auth/raoidc-auth-client-config';
@@ -46,6 +47,10 @@ function createContainer(authProvider: AuthProvider, accountMapperProvider: Acco
     INTEROP_ACCOUNT_MAPPER_BASE_URI: accountMapperProvider === 'default' ? 'https://am-api-dev.dev-dp.dts-stn.com' : undefined,
     INTEROP_ACCOUNT_MAPPER_USERINFO_PATHNAME: '/api/v1/sp/userinfo',
     INTEROP_DOCUMENT_UPLOAD_PROVIDER: 'default',
+    SESSION_EXPIRES_SECONDS: 1200,
+    SESSION_KEY_PREFIX: 'SESSION:',
+    SESSION_STORAGE_MEMORY_MAX_SIZE: 1000,
+    SESSION_STORAGE_TTL_OFFSET_SECONDS: 0,
     SESSION_STORAGE_TYPE: 'memory',
   } as unknown as ServerConfig;
 
@@ -67,6 +72,7 @@ describe('services container module auth provider bindings', () => {
     expect(container.get(TYPES.RaoidcAuthClientConfig)).toBeInstanceOf(RaoidcAuthClientConfig);
     expect(container.get(TYPES.RaoidcAuthClientConfig)).toBe(container.get(TYPES.RaoidcAuthClientConfig));
     expect(container.isBound(TYPES.IsamsAuthClientConfig)).toBe(false);
+    expect(container.isBound(TYPES.AuthSessionIndex)).toBe(false);
     expect(container.isBound(TYPES.AccountMapperService)).toBe(false);
     expect(container.isBound(TYPES.AccountMapperRepository)).toBe(false);
     expect(container.isBound(TYPES.AccountMapperRepositoryDefaultConfig)).toBe(false);
@@ -79,6 +85,7 @@ describe('services container module auth provider bindings', () => {
     expect(container.get(TYPES.AuthClient)).toBeInstanceOf(IsamsAuthClient);
     expect(container.get(TYPES.AuthClient)).toBe(container.get(TYPES.AuthClient));
     expect(container.get(TYPES.AuthSessionValidator)).toBeInstanceOf(IsamsSessionValidator);
+    expect(container.get(TYPES.AuthSessionIndex)).toBeInstanceOf(DefaultAuthSessionIndex);
     expect(container.isBound(TYPES.IsamsAuthClientConfig)).toBe(true);
     expect(container.isBound(TYPES.RaoidcAuthClientConfig)).toBe(false);
     expect(container.get(TYPES.AccountMapperService)).toBe(container.get(TYPES.AccountMapperService));
