@@ -13,6 +13,7 @@ Performance testing environment for the Canadian Dental Care Plan.
 ## Base Components
 
 - Frontend
+- OAuth Proxy (`base/oauth-proxy`)
 - Fluentd Archiver
 - Redis Sentinel (`base/redis-sentinel`, 3 pods: 1 primary + 2 replicas)
 
@@ -24,13 +25,13 @@ Performance testing environment for the Canadian Dental Care Plan.
 
 ## Patches
 
-- `patches/deployments.yaml` — Adds OAuth proxy and fluentd sidecars to the frontend deployment
-- `patches/services.yaml` — Service customizations
+- `patches/deployments.yaml` — Pins the frontend image and adds the fluentd sidecar to the frontend deployment
 
 ## Configuration Overrides
 
 - `configs/frontend/config.conf` — Environment-specific frontend settings
 - `configs/frontend-fluentd/fluentd.conf` — Fluentd forwarding rules
+- `configs/oauth-proxy/config.conf` — Environment-specific OAuth proxy overrides
 - OAuth proxy Secret populated from Vault by External Secrets Operator
 
 ## Notes

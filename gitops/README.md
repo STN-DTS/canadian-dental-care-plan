@@ -79,11 +79,13 @@ EWDU encapsulation password at startup, even when document upload is disabled;
 only uat1 currently maps one. Before rollout, configure the missing credentials
 and confirm that `vault-backend` can read the referenced Vault paths.
 
-Nonproduction overlays use strategic merge patches in `patches/` to add
-oauth2-proxy and Fluentd sidecars and override images and resources.
-Base components define ConfigMap generators. Overlays use `behavior: merge`
-to override their values. Production defines workloads and ConfigMap generators
-directly in `prod/`.
+Nonproduction overlays compose shared optional sidecars such as `oauth-proxy`
+via Kustomize Components (`nonprod/base/oauth-proxy/`) and use strategic merge
+patches in `patches/` for Fluentd sidecars and overlay-specific image or
+resource overrides. Base components define ConfigMap generators; overlays
+override frontend values via `behavior: merge`, while `oauth-proxy` overlays
+layer an `oauth-proxy` ConfigMap after `oauth-proxy-base` via `envFrom`.
+Production defines workloads and ConfigMap generators directly in `prod/`.
 
 Frontend pods with an `oauth-proxy` sidecar use the pod-template annotation
 `container.inject.dynatrace.com/oauth-proxy: 'false'` to exclude that container

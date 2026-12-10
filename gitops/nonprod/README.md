@@ -18,6 +18,22 @@ The old `gitops/base/` and `gitops/overlays/` directories no longer exist.
 TeamCity already uses `gitops/nonprod/overlays/{environment}`, so the move
 to GitHub deployment does not change the manifest paths.
 
+## Shared OAuth proxy component
+
+Nonproduction overlays that gate external access behind Azure AD (`dev`, `int1`,
+`int2`, `isams`, `perf`, `staging`, `uat1`, and `uat2`) include the Kustomize
+Component `base/oauth-proxy/`. It patches the `frontend` Deployment (adding the
+`oauth-proxy` sidecar container and Dynatrace exclusion annotation) and Service
+(exposing `application` on port `80` and `oauth-proxy` on port `81`), and
+generates the `oauth-proxy-base` ConfigMap with shared `OAUTH2_PROXY_*` defaults
+(including skipping auth for `GET /api/livez` and `GET /api/readyz`).
+
+Each consuming overlay keeps only its environment-specific overrides (such as
+`OAUTH2_PROXY_COOKIE_DOMAINS`, plus `OAUTH2_PROXY_SKIP_AUTH_ROUTES` for
+`GET /.well-known/jwks.json` in `isams`) in `configs/oauth-proxy/config.conf`,
+which Kubernetes loads after `oauth-proxy-base` via `envFrom` so overlay values
+take precedence. `otto`, `training`, and `shared` do not include this component.
+
 ## Fluentd archiver rollouts
 
 Perf and staging use the single-instance `base/fluentd-archiver` Deployment.

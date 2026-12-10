@@ -13,6 +13,7 @@ Integration environment 1 for the Canadian Dental Care Plan.
 ## Base Components
 
 - Frontend
+- OAuth Proxy (`base/oauth-proxy`)
 - Redis Standalone (`base/redis-standalone`, 1 pod, no Sentinel)
 
 ## Additional Resources
@@ -22,10 +23,10 @@ Integration environment 1 for the Canadian Dental Care Plan.
 
 ## Patches
 
-- `patches/deployments.yaml` — Adds OAuth proxy sidecar to the frontend deployment
-- `patches/services.yaml` — Service customizations
+- `patches/deployments.yaml` — Configures frontend environment secret/config references and reloader annotation
 
 ## Configuration Overrides
 
 - `configs/frontend/config.conf` — Environment-specific frontend settings
+- `configs/oauth-proxy/config.conf` — Environment-specific OAuth proxy overrides
 - OAuth proxy Secret populated from Vault by External Secrets Operator

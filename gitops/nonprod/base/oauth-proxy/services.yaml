@@ -10,5 +10,3 @@ spec:
     - name: oauth-proxy
       port: 81
       targetPort: oauth-proxy
-  selector:
-    app.kubernetes.io/name: frontend

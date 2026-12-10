@@ -22,9 +22,10 @@ resources:
   # For renewal application downtime with a 404 response, uncomment ./ingresses-renew-error-404.yaml and comment ./ingresses.yaml
   - ./ingresses.yaml
   # - ./ingresses-renew-error-404.yaml
+components:
+  - ../../base/oauth-proxy/
 patches:
   - path: ./patches/deployments.yaml
-  - path: ./patches/services.yaml
 configMapGenerator:
   - name: frontend
     behavior: merge
@@ -36,5 +37,5 @@ configMapGenerator:
       - ./configs/frontend/fluentd.conf
   - name: oauth-proxy
     behavior: create
-    files:
+    envs:
       - ./configs/oauth-proxy/config.conf

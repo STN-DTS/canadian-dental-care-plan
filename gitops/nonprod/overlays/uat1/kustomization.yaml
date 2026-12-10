@@ -27,10 +27,11 @@ resources:
   # - ./ingresses-maintenance.yaml
   # Uncomment if we want to enable letters maintenance
   # - ./ingresses-letters-maintenance.yaml
+components:
+  - ../../base/oauth-proxy/
 patches:
   - path: ./patches/deployments.yaml
   - path: ./patches/deployments-maintenance.yaml
-  - path: ./patches/services.yaml
 configMapGenerator:
   - name: frontend
     behavior: merge
@@ -38,7 +39,7 @@ configMapGenerator:
       - ./configs/frontend/config.conf
   - name: oauth-proxy
     behavior: create
-    files:
+    envs:
       - ./configs/oauth-proxy/config.conf
   - name: maintenance
     behavior: merge
