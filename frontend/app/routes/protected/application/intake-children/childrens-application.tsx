@@ -22,7 +22,6 @@ import { StatusTag } from '~/components/status-tag';
 import { useCurrentLanguage, useFetcherActionComplete, useFetcherSubmissionState } from '~/hooks';
 import { pageIds } from '~/page-ids';
 import { ProgressStepper } from '~/routes/protected/application/intake-children/progress-stepper';
-import { formatClientNumber } from '~/utils/application-code-utils';
 import { parseDateString, toLocaleDateString } from '~/utils/date-utils';
 import { focusOnNextFrame } from '~/utils/dom-utils';
 import { generateId } from '~/utils/id-utils';
@@ -161,59 +160,39 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
   });
 
   const allChildrenCompleted = state.children.length > 0 && childrenSections.every((child) => Object.values(child.sections).every((section) => section.completed));
-  const totalSectionsCount = childrenSections.reduce((total, child) => total + Object.values(child.sections).length, 0);
-  const completedSectionsCount = childrenSections.reduce((total, child) => total + Object.values(child.sections).filter((section) => section.completed).length, 0);
 
   return (
     <>
       <AppPageTitle>{t(($) => $.childrensApplication.pageTitle)}</AppPageTitle>
       <ProgressStepper activeStep="childrensApplication" className="mb-8" />
       <div className="max-w-prose space-y-8">
-        <div className="space-y-4">
-          <p>{t(($) => $.completeAllSections, { ns: 'protectedApplication' })}</p>
-          <p>
-            {t(($) => $.sectionsCompleted, {
-              number: completedSectionsCount,
-              count: totalSectionsCount,
-              ns: 'common',
-            })}
-          </p>
-        </div>
         {state.children.map((child, index) => {
           const childName = `${child.information?.firstName} ${child.information?.lastName}`;
           const dateOfBirth = child.information?.dateOfBirth ? toLocaleDateString(parseDateString(child.information.dateOfBirth), currentLanguage) : '';
 
           const sections = childrenSections.find((c) => c.id === child.id)?.sections;
           invariant(sections, 'Expected sections to be defined for child');
+          const sectionCompletedCount = Object.values(sections).filter((section) => section.completed).length;
+          const sectionsCount = Object.values(sections).length;
 
           const deleteAriaLabel = child.information ? t(($) => $.childrensApplication.removeChildAccessibleNameWithName, { childNumber: index + 1, childName }) : t(($) => $.childrensApplication.removeChildAccessibleName, { childNumber: index + 1 });
 
           return (
-            <div key={child.id} className={index > 0 ? 'border-t pt-6' : undefined}>
-              <div className="mb-4 flex items-center justify-between gap-4">
-                <h2 id={`child-heading-${child.id}`} tabIndex={-1} className="font-lato text-2xl font-bold">
-                  {t(($) => $.childrensApplication.childTitle, {
-                    childNumber: index + 1,
+            <div key={child.id}>
+              <h2 id={`child-heading-${child.id}`} tabIndex={-1} className="mb-4 font-lato text-2xl font-bold">
+                {t(($) => $.childrensApplication.childTitle, {
+                  childNumber: index + 1,
+                })}
+              </h2>
+              <div className="space-y-4">
+                <p>{t(($) => $.completeAllSections, { ns: 'protectedApplication' })}</p>
+                <p>
+                  {t(($) => $.sectionsCompleted, {
+                    number: sectionCompletedCount,
+                    count: sectionsCount,
+                    ns: 'common',
                   })}
-                </h2>
-                {state.children.length > 1 && (
-                  <fetcher.Form method="post" noValidate>
-                    <CsrfTokenInput />
-                    <input type="hidden" name="childId" value={child.id} />
-                    <Button
-                      id={`remove-child-${child.id}`}
-                      name="_action"
-                      value={FORM_ACTION.remove}
-                      disabled={isSubmitting}
-                      variant="secondary"
-                      size="sm"
-                      aria-label={deleteAriaLabel}
-                      data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Remove child - Child(ren) application click"
-                    >
-                      {t(($) => $.childrensApplication.removeChild)}
-                    </Button>
-                  </fetcher.Form>
-                )}
+                </p>
               </div>
               <Card className="my-2">
                 <CardHeader>
@@ -231,7 +210,7 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
                     <p>{t(($) => $.childrensApplication.childInformationIndicateStatus)}</p>
                   ) : (
                     <DefinitionList layout="single-column">
-                      {child.information.memberId && <DefinitionListItem term={t(($) => $.childrensApplication.memberIdTitle)}>{formatClientNumber(child.information.memberId)}</DefinitionListItem>}
+                      {child.information.memberId && <DefinitionListItem term={t(($) => $.childrensApplication.memberIdTitle)}>{child.information.memberId}</DefinitionListItem>}
                       <DefinitionListItem term={t(($) => $.childrensApplication.fullNameTitle)}>{childName}</DefinitionListItem>
                       <DefinitionListItem term={t(($) => $.childrensApplication.dobTitle)}>{dateOfBirth}</DefinitionListItem>
                       <DefinitionListItem term={t(($) => $.childrensApplication.sinTitle)}>{child.information.socialInsuranceNumber ? formatSin(child.information.socialInsuranceNumber) : ''}</DefinitionListItem>
@@ -251,9 +230,7 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
                     data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit info click"
                   >
                     {child.information === undefined
-                      ? t(($) => $.childrensApplication.addChildInformation, {
-                          childNumber: index + 1,
-                        })
+                      ? t(($) => $.childrensApplication.addChildInformation)
                       : t(($) => $.childrensApplication.editChildInformation, {
                           childNumber: index + 1,
                         })}
@@ -271,7 +248,11 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
                   {child.dentalInsurance === undefined ? (
                     <p>{t(($) => $.childrensApplication.childDentalInsuranceIndicateStatus)}</p>
                   ) : (
-                    <p>{child.dentalInsurance.hasDentalInsurance ? t(($) => $.childrensApplication.dentalInsuranceYes) : t(($) => $.childrensApplication.dentalInsuranceNo)}</p>
+                    <DefinitionList layout="single-column">
+                      <DefinitionListItem term={t(($) => $.childrensApplication.dentalInsuranceTitle)}>
+                        {child.dentalInsurance.hasDentalInsurance ? t(($) => $.childrensApplication.dentalInsuranceYes) : t(($) => $.childrensApplication.dentalInsuranceNo)}
+                      </DefinitionListItem>
+                    </DefinitionList>
                   )}
                 </CardContent>
                 <CardFooter className="border-t bg-zinc-100">
@@ -287,10 +268,16 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
                     aria-label={
                       child.dentalInsurance === undefined
                         ? `${t(($) => $.childrensApplication.addAnswer)} - ${t(($) => $.childrensApplication.childDentalInsuranceCardTitle)}`
-                        : `${t(($) => $.childrensApplication.editChildDentalInsurance)} - ${t(($) => $.childrensApplication.childDentalInsuranceCardTitle)}`
+                        : t(($) => $.childrensApplication.editChildDentalInsurance, {
+                            childNumber: index + 1,
+                          })
                     }
                   >
-                    {child.dentalInsurance === undefined ? t(($) => $.childrensApplication.addAnswer) : t(($) => $.childrensApplication.editChildDentalInsurance)}
+                    {child.dentalInsurance === undefined
+                      ? t(($) => $.childrensApplication.addAnswer)
+                      : t(($) => $.childrensApplication.editChildDentalInsurance, {
+                          childNumber: index + 1,
+                        })}
                   </ButtonLink>
                 </CardFooter>
               </Card>
@@ -304,16 +291,22 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
                 <CardContent>
                   {child.dentalBenefits === undefined ? (
                     <p>{t(($) => $.childrensApplication.childDentalBenefitsIndicateStatus)}</p>
-                  ) : child.dentalBenefits.federalBenefit.access || child.dentalBenefits.provTerrBenefit.access ? (
-                    <div className="space-y-3">
-                      <p>{t(($) => $.childrensApplication.dentalBenefitsYes)}</p>
-                      <ul className="list-disc space-y-1 pl-7">
-                        {child.dentalBenefits.federalBenefit.access && <li>{child.dentalBenefits.federalBenefit.benefit}</li>}
-                        {child.dentalBenefits.provTerrBenefit.access && <li>{child.dentalBenefits.provTerrBenefit.benefit}</li>}
-                      </ul>
-                    </div>
                   ) : (
-                    <p>{t(($) => $.childrensApplication.dentalBenefitsNo)}</p>
+                    <DefinitionList layout="single-column">
+                      <DefinitionListItem term={t(($) => $.childrensApplication.dentalBenefitsTitle)}>
+                        {child.dentalBenefits.federalBenefit.access || child.dentalBenefits.provTerrBenefit.access ? (
+                          <div className="space-y-3">
+                            <p>{t(($) => $.childrensApplication.dentalBenefitsYes)}</p>
+                            <ul className="list-disc space-y-1 pl-7">
+                              {child.dentalBenefits.federalBenefit.access && <li>{child.dentalBenefits.federalBenefit.benefit}</li>}
+                              {child.dentalBenefits.provTerrBenefit.access && <li>{child.dentalBenefits.provTerrBenefit.benefit}</li>}
+                            </ul>
+                          </div>
+                        ) : (
+                          <p>{t(($) => $.childrensApplication.dentalBenefitsNo)}</p>
+                        )}
+                      </DefinitionListItem>
+                    </DefinitionList>
                   )}
                 </CardContent>
                 <CardFooter className="border-t bg-zinc-100">
@@ -329,13 +322,38 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
                     aria-label={
                       child.dentalBenefits === undefined
                         ? `${t(($) => $.childrensApplication.addAnswer)} - ${t(($) => $.childrensApplication.childDentalBenefitsCardTitle)}`
-                        : `${t(($) => $.childrensApplication.editChildDentalBenefits)} - ${t(($) => $.childrensApplication.childDentalBenefitsCardTitle)}`
+                        : t(($) => $.childrensApplication.editChildDentalBenefits, {
+                            childNumber: index + 1,
+                          })
                     }
                   >
-                    {child.dentalBenefits === undefined ? t(($) => $.childrensApplication.addAnswer) : t(($) => $.childrensApplication.editChildDentalBenefits)}
+                    {child.dentalBenefits === undefined
+                      ? t(($) => $.childrensApplication.addAnswer)
+                      : t(($) => $.childrensApplication.editChildDentalBenefits, {
+                          childNumber: index + 1,
+                        })}
                   </ButtonLink>
                 </CardFooter>
               </Card>
+              {state.children.length > 1 && (
+                <fetcher.Form method="post" noValidate>
+                  <CsrfTokenInput />
+                  <input type="hidden" name="childId" value={child.id} />
+                  <Button
+                    id={`remove-child-${child.id}`}
+                    className="my-5"
+                    name="_action"
+                    value={FORM_ACTION.remove}
+                    disabled={isSubmitting}
+                    variant="secondary"
+                    size="sm"
+                    aria-label={deleteAriaLabel}
+                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Remove child - Child(ren) application click"
+                  >
+                    {t(($) => $.childrensApplication.removeChild)}
+                  </Button>
+                </fetcher.Form>
+              )}
             </div>
           );
         })}
