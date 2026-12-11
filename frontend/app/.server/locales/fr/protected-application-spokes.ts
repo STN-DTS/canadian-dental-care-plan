@@ -370,9 +370,9 @@ const ns = {
   communicationPreferences: {
     pageTitle: "Préférences de communication",
     preferredMethod: "Comment aimeriez-vous que la Sun Life communique avec vous?",
-    preferredMethodHelpMessage: "La Sun Life est chargée de gérer l'inscription des membres et le traitement des demandes de remboursement dans le cadre du Régime canadien de soins dentaires.",
+    preferredMethodHelpMessage: "La Sun Life gère et traite les demandes de remboursement dentaires présentées dans le cadre du Régime canadien de soins dentaires.",
     preferredLanguage: "Quelle langue officielle de communication préférez-vous?",
-    byEmail: "<span>{{name}}</span><br>S'inscrire aux notifications par courriel est le moyen le plus rapide d'obtenir des mises à jour.",
+    byEmail: "<span>{{name}}</span><br>Le courriel est le moyen de communication le plus rapide.",
     back: "Retour",
     continue: "Continuer",
     save: "Sauvegarder",

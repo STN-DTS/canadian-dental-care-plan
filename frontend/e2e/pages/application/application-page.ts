@@ -192,7 +192,7 @@ export abstract class ApplicationPage extends BasePage {
     await this.clickLink('Add communication preferences');
     await this.expectHeading('Communication preferences');
     await this.main.getByRole('radio', { name: 'English', exact: true }).check();
-    await this.main.getByRole('radio', { name: 'By mail', exact: true }).check();
+    await this.main.getByRole('radiogroup', { name: 'How would you like Sun Life to communicate with you?' }).getByRole('radio', { name: 'By mail', exact: true }).check();
     await this.selectAdditionalCommunicationPreferences();
     await this.save();
   }

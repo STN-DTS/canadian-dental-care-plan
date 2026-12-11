@@ -17,7 +17,6 @@ import { ButtonLink } from '~/components/buttons';
 import { CsrfTokenInput } from '~/components/csrf-token-input';
 import { ErrorSummary } from '~/components/error-summary';
 import { ErrorSummaryProvider } from '~/components/error-summary-provider';
-import { InlineLink } from '~/components/inline-link';
 import { InputRadios } from '~/components/input-radios';
 import type { InputRadiosProps } from '~/components/input-radios';
 import { LoadingButton } from '~/components/loading-button';
@@ -65,7 +64,7 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   const languages = appContainer.get(TYPES.LanguageService).listAndSortLocalizedLanguages(locale);
   const gcCommunicationMethods = appContainer.get(TYPES.GCCommunicationMethodService).listLocalizedGCCommunicationMethods(locale);
   const sunLifeCommunicationMethods = appContainer.get(TYPES.SunLifeCommunicationMethodService).listLocalizedSunLifeCommunicationMethods(locale);
-  const { COMMUNICATION_METHOD_SUNLIFE_EMAIL_ID, COMMUNICATION_METHOD_GC_DIGITAL_ID, COMMUNICATION_METHOD_GC_MAIL_ID } = appContainer.get(TYPES.ServerConfig);
+  const { COMMUNICATION_METHOD_SUNLIFE_EMAIL_ID, COMMUNICATION_METHOD_GC_DIGITAL_ID } = appContainer.get(TYPES.ServerConfig);
 
   return {
     defaultState: state.communicationPreferences?.value,
@@ -75,7 +74,6 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
     sunLifeCommunicationMethods,
     COMMUNICATION_METHOD_SUNLIFE_EMAIL_ID,
     COMMUNICATION_METHOD_GC_DIGITAL_ID,
-    COMMUNICATION_METHOD_GC_MAIL_ID,
     meta,
   };
 }
@@ -102,13 +100,6 @@ export async function action({ context, params, request, url }: Route.ActionArgs
         1,
         t(($) => $.communicationPreferences.errorMessage.preferredLanguageRequired),
       ),
-    preferredMethod: z
-      .string()
-      .trim()
-      .min(
-        1,
-        t(($) => $.communicationPreferences.errorMessage.preferredMethodRequired),
-      ),
     preferredNotificationMethod: z
       .string()
       .trim()
@@ -116,12 +107,19 @@ export async function action({ context, params, request, url }: Route.ActionArgs
         1,
         t(($) => $.communicationPreferences.errorMessage.preferredNotificationMethodRequired),
       ),
+    preferredMethod: z
+      .string()
+      .trim()
+      .min(
+        1,
+        t(($) => $.communicationPreferences.errorMessage.preferredMethodRequired),
+      ),
   }) satisfies z.ZodType<PublicApplicationCommunicationPreferencesState>;
 
   const parsedDataResult = communicationPreferencesSchema.safeParse({
     preferredLanguage: String(formData.get('preferredLanguage') ?? ''),
-    preferredMethod: String(formData.get('preferredMethod') ?? ''),
     preferredNotificationMethod: String(formData.get('preferredNotificationMethod') ?? ''),
+    preferredMethod: String(formData.get('preferredMethod') ?? ''),
   });
 
   if (!parsedDataResult.success) {
@@ -153,7 +151,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
 export default function ApplicationSpokeCommunicationPreferences({ loaderData, params }: Route.ComponentProps) {
   const { t } = useTranslation(['applicationSpokes', 'application']);
-  const { defaultState, applicationFlow, gcCommunicationMethods, sunLifeCommunicationMethods, COMMUNICATION_METHOD_GC_MAIL_ID, COMMUNICATION_METHOD_SUNLIFE_EMAIL_ID, COMMUNICATION_METHOD_GC_DIGITAL_ID } = loaderData;
+  const { defaultState, applicationFlow, gcCommunicationMethods, sunLifeCommunicationMethods, COMMUNICATION_METHOD_SUNLIFE_EMAIL_ID, COMMUNICATION_METHOD_GC_DIGITAL_ID } = loaderData;
 
   const [preferredMethod, setPreferredMethod] = useState(defaultState?.preferredMethod ?? COMMUNICATION_METHOD_SUNLIFE_EMAIL_ID);
   const [preferredNotification, setPreferredNotification] = useState(defaultState?.preferredNotificationMethod ?? COMMUNICATION_METHOD_GC_DIGITAL_ID);
@@ -161,8 +159,6 @@ export default function ApplicationSpokeCommunicationPreferences({ loaderData, p
   const navigate = useNavigate();
   const fetcher = useFetcher<typeof action>();
   const { isSubmitting } = useFetcherSubmissionState(fetcher);
-
-  const mscaLinkAccount = <InlineLink to={t(($) => $.communicationPreferences.mscaLinkAccount)} className="external-link" newTabIndicator target="_blank" />;
 
   const errors = fetcher.data && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
   const success = fetcher.data && 'success' in fetcher.data && fetcher.data.success === true;
@@ -230,9 +226,7 @@ export default function ApplicationSpokeCommunicationPreferences({ loaderData, p
     let children: ReactNode = <span className="font-semibold">{method.name}</span>;
 
     if (method.id === COMMUNICATION_METHOD_GC_DIGITAL_ID) {
-      children = <Trans ns="applicationSpokes" i18nKey={($) => $.communicationPreferences.preferredNotificationMethodMsca} values={{ name: method.name }} components={{ span: <span className="font-semibold" />, mscaLinkAccount }} />;
-    } else if (method.id === COMMUNICATION_METHOD_GC_MAIL_ID) {
-      children = <Trans ns="applicationSpokes" i18nKey={($) => $.communicationPreferences.preferredNotificationMethodMail} values={{ name: method.name }} components={{ span: <span className="font-semibold" />, mscaLinkAccount }} />;
+      children = <Trans ns="applicationSpokes" i18nKey={($) => $.communicationPreferences.preferredNotificationMethodMsca} values={{ name: method.name }} components={{ span: <span className="font-semibold" /> }} />;
     }
 
     return {
@@ -256,6 +250,14 @@ export default function ApplicationSpokeCommunicationPreferences({ loaderData, p
             <div className="mb-8 space-y-6">
               <InputRadios id="preferred-language" name="preferredLanguage" legend={t(($) => $.communicationPreferences.preferredLanguage)} options={preferredLanguageOptions} errorMessage={errors?.preferredLanguage} required />
               <InputRadios
+                id="preferred-method-gc"
+                name="preferredNotificationMethod"
+                legend={t(($) => $.communicationPreferences.preferredNotificationMethod)}
+                options={gcCommunicationMethodOptions}
+                required
+                errorMessage={errors?.preferredNotificationMethod}
+              />
+              <InputRadios
                 id="preferred-method-sunlife"
                 legend={t(($) => $.communicationPreferences.preferredMethod)}
                 name="preferredMethod"
@@ -264,14 +266,6 @@ export default function ApplicationSpokeCommunicationPreferences({ loaderData, p
                 options={sunLifeCommunicationMethodOptions}
                 errorMessage={errors?.preferredMethod}
                 required
-              />
-              <InputRadios
-                id="preferred-method-gc"
-                name="preferredNotificationMethod"
-                legend={t(($) => $.communicationPreferences.preferredNotificationMethod)}
-                options={gcCommunicationMethodOptions}
-                required
-                errorMessage={errors?.preferredNotificationMethod}
               />
             </div>
             <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
