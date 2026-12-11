@@ -5,7 +5,7 @@ export class PublicApplicationIntake extends ApplicationPage {
   readonly basePath = '/en/application';
 
   protected override async selectAdditionalCommunicationPreferences() {
-    await this.main.getByRole('radio', { name: /^By mail You can also view/ }).check();
+    await this.main.getByRole('radiogroup', { name: 'How would you like us to communicate with you?' }).getByRole('radio', { name: 'By mail', exact: true }).check();
   }
 
   async startFlow(typeOfApplication: TypeOfApplication, applicant: PersonalInformation) {

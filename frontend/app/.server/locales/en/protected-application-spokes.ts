@@ -361,9 +361,9 @@ const ns = {
   communicationPreferences: {
     pageTitle: "Communication preferences",
     preferredMethod: "How would you like Sun Life to communicate with you?",
-    preferredMethodHelpMessage: "Sun Life will be responsible for handling member enrolment and claims processing for the Canadian Dental Care Plan.",
+    preferredMethodHelpMessage: "Sun Life handles and processes dental claims submitted for the Canadian Dental Care Plan.",
     preferredLanguage: "What is your preferred official language of communication?",
-    byEmail: "<span>{{name}}</span><br>Signing up for email is the fastest way to get updates.",
+    byEmail: "<span>{{name}}</span><br>Email is the fastest way to communicate.",
     back: "Back",
     continue: "Continue",
     save: "Save",
