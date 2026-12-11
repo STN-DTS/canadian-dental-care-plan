@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { X509Certificate, verify } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { test } from 'vitest';
@@ -17,34 +18,68 @@ type DownloadOptions = {
   downloadStatus?: number;
 };
 
+type HttpCall = {
+  url: string;
+  method: string;
+  redirect: string | null;
+  authorization: string | null;
+  contentRange: string | null;
+  bodyLength: number;
+  bodyText: string | null;
+};
+
 type UploadOptions = {
-  failCommands?: string;
-  failCleanup?: boolean;
-  failCertificate?: boolean;
-  failAuthPublish?: boolean;
   failSummary?: boolean;
-  failPnpm?: boolean;
-  missingCli?: boolean;
+  missingOpenSsl?: boolean;
   certificate?: string;
   password?: string;
-  cliStderr?: string;
   emptyArchive?: boolean;
+  archiveSize?: number;
   missingCredential?: boolean;
+  tenantId?: string;
+  siteUrl?: string;
+  folder?: string;
+  drivesPages?: unknown[];
+  failStep?: 'token' | 'site' | 'drives' | 'session' | 'chunk';
+  graphToken?: string;
+  uploadSessionUrl?: string;
 };
 
-type CliCall = {
-  args: string[];
-  home: string;
-  xdg: string;
-  temp: string;
-  directoryMode: number;
-  certificateMode: number | null;
-  certificate: string | null;
-  published: string;
-  secretEnv: string[];
+type TestPfxFixture = {
+  pfxBase64: string;
+  certificate: X509Certificate;
+  x5t: string;
 };
 
-type PnpmCall = { home: string; args: string[]; execPath: string };
+function createTestPfx(password: string): TestPfxFixture {
+  const dir = mkdtempSync(join(tmpdir(), 'cdcp-pfx-fixture-'));
+
+  try {
+    const keyPath = join(dir, 'key.pem');
+    const certPath = join(dir, 'cert.pem');
+    const pfxPath = join(dir, 'cert.pfx');
+    const req = spawnSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-keyout', keyPath, '-out', certPath, '-days', '1', '-nodes', '-subj', '/CN=cdcp-sharepoint-test'], { encoding: 'utf8' });
+    assert.equal(req.status, 0, req.stderr);
+    const exp = spawnSync('openssl', ['pkcs12', '-export', '-out', pfxPath, '-inkey', keyPath, '-in', certPath, '-passout', 'env:PFX_PASS'], {
+      encoding: 'utf8',
+      env: { ...process.env, PFX_PASS: password },
+    });
+    assert.equal(exp.status, 0, exp.stderr);
+    const certificate = new X509Certificate(readFileSync(certPath));
+    const x5t = Buffer.from(certificate.fingerprint.replaceAll(':', ''), 'hex').toString('base64url');
+    return {
+      pfxBase64: readFileSync(pfxPath).toString('base64'),
+      certificate,
+      x5t,
+    };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const defaultSecretCanary = 'token-email@example.test-123456789';
+const defaultPfx = createTestPfx(defaultSecretCanary);
+const dashPasswordPfx = createTestPfx('-dash-password');
 
 const script = fileURLToPath(new URL('./upload-prod-test-results-sharepoint.ts', import.meta.url));
 const workflow = readFileSync(new URL('../workflows/upload-prod-test-results-sharepoint.yaml', import.meta.url), 'utf8');
@@ -123,336 +158,373 @@ test.each([{}, { artifacts: null }, { artifacts: [{ ...artifact, id: '123' }] },
   assert.match(result.stderr, /invalid data/);
 });
 
-const fakePnpm = `#!/usr/bin/env node
-    const fs = require('node:fs');
-    const { spawnSync } = require('node:child_process');
-    const args = process.argv.slice(2);
-    fs.appendFileSync(process.env.PNPM_CALLS, JSON.stringify({ home: process.env.HOME, args: args.slice(0, 4), execPath: process.execPath }) + '\\n');
-    if (process.env.FAIL_PNPM === 'true') {
-      process.stderr.write(process.env.SECRET_CANARY);
-      process.exit(12);
-    }
-    const result = spawnSync(args[1], args.slice(2), { env: process.env, stdio: 'inherit' });
-    process.exit(result.status ?? 1);
-    `;
-const fakeCli = `#!/usr/bin/env node
-    const fs = require('node:fs');
-    const path = require('node:path');
-    const args = process.argv.slice(2);
-    const certificatePath = args[args.indexOf('--certificateFile') + 1];
-    const isLogin = args[0] === 'login';
-    fs.appendFileSync(process.env.CLI_CALLS, JSON.stringify({
-      args,
-      home: process.env.HOME,
-      xdg: process.env.XDG_CONFIG_HOME,
-      temp: process.env.TMPDIR,
-      directoryMode: fs.statSync(process.env.HOME).mode & 0o777,
-      certificateMode: isLogin ? fs.statSync(certificatePath).mode & 0o777 : null,
-      certificate: isLogin ? fs.readFileSync(certificatePath, 'utf8') : null,
-      published: fs.readFileSync(process.env.GITHUB_ENV, 'utf8'),
-      secretEnv: ['CLIENT_CERT_PFX', 'CLIENT_CERT_PFX_PASSWORD', 'CLIENT_ID', 'GH_TOKEN'].filter(key => process.env[key]),
-    }) + '\\n');
-    fs.writeFileSync(path.join(process.env.HOME, '.cli-m365-msal.json'), 'private-token');
-    process.stdout.write(process.env.SECRET_CANARY);
-    process.stderr.write(process.env.CLI_STDERR || process.env.SECRET_CANARY);
-    if ((process.env.FAIL_COMMANDS || '').split(',').includes(args[0])) process.exit(17);
-    `;
-
 function executeUpload({
-  failCommands = '',
-  failCleanup = false,
-  failCertificate = false,
-  failAuthPublish = false,
   failSummary = false,
-  failPnpm = false,
-  missingCli = false,
-  certificate = Buffer.from('pfx-canary').toString('base64'),
+  missingOpenSsl = false,
+  certificate = defaultPfx.pfxBase64,
   password,
-  cliStderr = '',
   emptyArchive = false,
+  archiveSize,
   missingCredential = false,
+  tenantId = 'tenant-canary',
+  siteUrl = 'https://sharepoint.test/sites/CDCP',
+  folder = '/sites/CDCP/Shared Documents/Test reports',
+  drivesPages,
+  failStep,
+  graphToken = 'graph-access-token-canary',
+  uploadSessionUrl,
 }: UploadOptions = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'cdcp sharepoint upload test '));
 
   try {
-    const calls = join(directory, 'cli-calls');
-    const pnpmCalls = join(directory, 'pnpm-calls');
-    const githubEnv = join(directory, 'env');
+    const httpCalls = join(directory, 'http-calls');
     const summary = join(directory, 'summary');
     const archive = join(directory, 'v1.2.3.zip');
-    const preload = join(directory, 'cleanup.mjs');
+    const preload = join(directory, 'preload.mjs');
 
-    for (const path of [calls, pnpmCalls, githubEnv, summary]) {
+    for (const path of [httpCalls, summary]) {
       writeFileSync(path, '');
     }
 
-    writeFileSync(archive, emptyArchive ? '' : 'zip-content');
-    symlinkSync(process.execPath, join(directory, 'node'));
-    writeFileSync(join(directory, 'pnpm'), fakePnpm, { mode: 0o700 });
+    writeFileSync(archive, emptyArchive ? '' : archiveSize ? Buffer.alloc(archiveSize, 0x61) : 'zip-content');
 
-    if (!missingCli) {
-      writeFileSync(join(directory, 'm365'), fakeCli, { mode: 0o700 });
-    }
+    const defaultDrivesPages = [
+      {
+        value: [
+          { id: 'drive-other', webUrl: 'https://sharepoint.test/sites/CDCP/SiteAssets' },
+          { id: 'drive-shared', webUrl: 'https://sharepoint.test/sites/CDCP/Shared%20Documents' },
+        ],
+      },
+    ];
 
     writeFileSync(
       preload,
       `
-    import fs from 'node:fs/promises';
+    import fs from 'node:fs';
+    import fsp from 'node:fs/promises';
     import { syncBuiltinESMExports } from 'node:module';
-    if (process.env.FAIL_CLEANUP === 'true') {
-      fs.rm = async () => { throw new Error(process.env.SECRET_CANARY); };
-    }
-    if (process.env.FAIL_CERTIFICATE === 'true') fs.writeFile = async () => { throw new Error(process.env.SECRET_CANARY); };
-    const appendFile = fs.appendFile;
-    fs.appendFile = async (path, ...args) => {
-      if ((process.env.FAIL_AUTH_PUBLISH === 'true' && path === process.env.GITHUB_ENV) ||
-          (process.env.FAIL_SUMMARY === 'true' && path === process.env.GITHUB_STEP_SUMMARY)) {
+    const appendFile = fsp.appendFile;
+    fsp.appendFile = async (path, ...args) => {
+      if (process.env.FAIL_SUMMARY === 'true' && path === process.env.GITHUB_STEP_SUMMARY) {
         throw new Error(process.env.SECRET_CANARY);
       }
       return await appendFile(path, ...args);
     };
     syncBuiltinESMExports();
+
+    let drivePageIndex = 0;
+    const drivesPages = JSON.parse(process.env.DRIVES_PAGES);
+    globalThis.fetch = async (url, init = {}) => {
+      const target = String(url);
+      const method = init.method || 'GET';
+      const headers = new Headers(init.headers || {});
+      const isBuffer = Buffer.isBuffer(init.body) || init.body instanceof Uint8Array;
+      const bodyLength = isBuffer ? init.body.byteLength : typeof init.body === 'string' ? Buffer.byteLength(init.body) : 0;
+      const bodyText = typeof init.body === 'string' ? init.body : null;
+      fs.appendFileSync(process.env.HTTP_CALLS, JSON.stringify({
+        url: target,
+        method,
+        redirect: init.redirect ?? null,
+        authorization: headers.get('authorization'),
+        contentRange: headers.get('content-range'),
+        bodyLength,
+        bodyText,
+      }) + '\\n');
+
+      const fail = process.env.FAIL_STEP;
+      const sessionUrl = process.env.UPLOAD_SESSION_URL;
+      const graphError = JSON.stringify({ error: { message: 'Denied for ' + process.env.SECRET_CANARY + ' encoded ' + encodeURIComponent(process.env.SECRET_CANARY) + ' token ' + process.env.GRAPH_TOKEN + ' url ' + sessionUrl } });
+
+      if (target.startsWith('https://login.microsoftonline.com/')) {
+        if (fail === 'token') {
+          return new Response(JSON.stringify({ error: 'invalid_client', error_description: 'AADSTS700027 for ' + process.env.SECRET_CANARY + ' password ' + process.env.CLIENT_CERT_PFX_PASSWORD }), { status: 401 });
+        }
+        return new Response(JSON.stringify({ access_token: process.env.GRAPH_TOKEN, token_type: 'Bearer', expires_in: 3599 }), { status: 200 });
+      }
+      if (target.includes(':/createUploadSession')) {
+        if (fail === 'session') return new Response(graphError, { status: 403 });
+        return new Response(JSON.stringify({ uploadUrl: sessionUrl }), { status: 200 });
+      }
+      if (target === sessionUrl) {
+        if (fail === 'chunk') return new Response(graphError, { status: 500 });
+        return new Response(JSON.stringify({ id: 'uploaded-item' }), { status: 201 });
+      }
+      if (target.includes('/drives')) {
+        if (fail === 'drives') return new Response(graphError, { status: 403 });
+        const page = drivesPages[drivePageIndex++] ?? { value: [] };
+        return new Response(JSON.stringify(page), { status: 200 });
+      }
+      if (target.includes('/sites/')) {
+        if (fail === 'site') return new Response(graphError, { status: 403 });
+        return new Response(JSON.stringify({ id: 'site-123' }), { status: 200 });
+      }
+      return new Response('unexpected', { status: 404 });
+    };
     `,
     );
-    const secretCanary = 'token-email@example.test-123456789';
+    const secretCanary = defaultSecretCanary;
+    let sessionHost = 'sharepoint.test';
+
+    try {
+      sessionHost = new URL(siteUrl).host || sessionHost;
+    } catch {
+      // Invalid siteUrl tests fail before fetch is invoked.
+    }
+
+    const resolvedUploadSessionUrl = uploadSessionUrl ?? `https://${sessionHost}/upload/session/123?tempauth=v1.tempauth-canary`;
     const result = spawnSync(process.execPath, ['--import', preload, script, 'upload'], {
       encoding: 'utf8',
       env: {
         ...process.env,
-        CLI_CALLS: calls,
-        CLI_STDERR: cliStderr,
         CLIENT_CERT_PFX: certificate,
         CLIENT_CERT_PFX_PASSWORD: password ?? secretCanary,
         CLIENT_ID: missingCredential ? '' : secretCanary,
-        FAIL_AUTH_PUBLISH: String(failAuthPublish),
-        FAIL_CLEANUP: String(failCleanup),
-        FAIL_CERTIFICATE: String(failCertificate),
-        FAIL_COMMANDS: failCommands,
-        FAIL_PNPM: String(failPnpm),
+        DRIVES_PAGES: JSON.stringify(drivesPages ?? defaultDrivesPages),
+        FAIL_STEP: failStep ?? '',
         FAIL_SUMMARY: String(failSummary),
         GH_TOKEN: secretCanary,
-        GITHUB_ENV: githubEnv,
         GITHUB_STEP_SUMMARY: summary,
-        PATH: `${directory}${delimiter}/usr/bin${delimiter}/bin`,
-        PNPM_CALLS: pnpmCalls,
+        GRAPH_TOKEN: graphToken,
+        HTTP_CALLS: httpCalls,
+        PATH: missingOpenSsl ? directory : (process.env['PATH'] ?? ''),
         REPORT_ARCHIVE_PATH: archive,
-        RUNNER_TEMP: directory,
         SECRET_CANARY: secretCanary,
-        SHAREPOINT_SITE_URL: 'https://sharepoint.test/sites/CDCP',
-        SHAREPOINT_TEST_REPORT_FOLDER: '/sites/CDCP/Shared Documents/Test reports',
-        TENANT_ID: 'tenant-canary',
+        SHAREPOINT_SITE_URL: siteUrl,
+        SHAREPOINT_TEST_REPORT_FOLDER: folder,
+        TENANT_ID: tenantId,
+        UPLOAD_SESSION_URL: resolvedUploadSessionUrl,
       },
     });
     return {
       ...result,
-      calls: readFileSync(calls, 'utf8')
+      httpCalls: readFileSync(httpCalls, 'utf8')
         .trim()
         .split('\n')
         .filter(Boolean)
-        .map((line): CliCall => JSON.parse(line)),
-      pnpmCalls: readFileSync(pnpmCalls, 'utf8')
-        .trim()
-        .split('\n')
-        .filter(Boolean)
-        .map((line): PnpmCall => JSON.parse(line)),
+        .map((line): HttpCall => JSON.parse(line)),
       summary: readFileSync(summary, 'utf8'),
-      authDirectories: readdirSync(directory).filter((name) => name.startsWith('cdcp-m365-auth-')),
-      originalHome: process.env['HOME'],
       archive,
       secretCanary,
+      graphToken,
     };
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 }
 
-test('uploads through workspace CLI with private certificate authentication and explicit overwrite', () => {
+test('authenticates with RS256 certificate assertion and uploads via Microsoft Graph with explicit overwrite', () => {
   const result = executeUpload();
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(
-    result.calls.map((call) => call.args[0]),
-    ['cli', 'login', 'spo', 'logout'],
-  );
-  const [config, login, upload] = result.calls;
-  assert.ok(config && login && upload);
-  assert.deepEqual(config.args, ['cli', 'config', 'set', '--key', 'disableTelemetry', '--value', 'true', '--output', 'text']);
-  const home = login.home;
-  assert.deepEqual(login.args, ['login', '--authType', 'certificate', '--appId', result.secretCanary, '--tenant', 'tenant-canary', '--certificateFile', join(home, 'client-cert.pfx'), `--password=${result.secretCanary}`, '--output', 'text']);
-  assert.equal(login.certificate, 'pfx-canary');
-  assert.equal(login.certificateMode, 0o600);
-  assert.deepEqual(upload.args, ['spo', 'file', 'add', '--webUrl', 'https://sharepoint.test/sites/CDCP', '--folder', '/sites/CDCP/Shared Documents/Test reports', '--path', result.archive, '--overwrite', 'true', '--output', 'text']);
+  assert.equal(result.httpCalls.length, 5);
+  const [tokenCall, siteCall, drivesCall, sessionCall, chunkCall] = result.httpCalls;
+  assert.ok(tokenCall && siteCall && drivesCall && sessionCall && chunkCall);
 
-  for (const call of result.calls) {
-    assert.equal(call.home, home);
-    assert.equal(call.xdg, home);
-    assert.equal(call.temp, home);
-    assert.equal(call.directoryMode, 0o700);
-    assert.ok(call.published.includes(`M365_AUTH_DIRECTORY=${home}\n`));
-    assert.deepEqual(call.secretEnv, []);
+  assert.equal(tokenCall.method, 'POST');
+  assert.equal(tokenCall.url, 'https://login.microsoftonline.com/tenant-canary/oauth2/v2.0/token');
+  const params = new URLSearchParams(tokenCall.bodyText ?? '');
+  assert.equal(params.get('client_id'), result.secretCanary);
+  assert.equal(params.get('scope'), 'https://graph.microsoft.com/.default');
+  assert.equal(params.get('grant_type'), 'client_credentials');
+  assert.equal(params.get('client_assertion_type'), 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer');
+  const assertion = params.get('client_assertion') ?? '';
+  const [encodedHeader, encodedPayload, encodedSig] = assertion.split('.');
+  assert.ok(encodedHeader && encodedPayload && encodedSig);
+  const header = JSON.parse(Buffer.from(encodedHeader, 'base64url').toString('utf8')) as Record<string, unknown>;
+  const payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8')) as Record<string, unknown>;
+  assert.deepEqual(header, { alg: 'RS256', typ: 'JWT', x5t: defaultPfx.x5t });
+  assert.equal(payload['aud'], tokenCall.url);
+  assert.equal(payload['iss'], result.secretCanary);
+  assert.equal(payload['sub'], result.secretCanary);
+  assert.equal(typeof payload['jti'], 'string');
+  assert.equal(verify('RSA-SHA256', Buffer.from(`${encodedHeader}.${encodedPayload}`), defaultPfx.certificate.publicKey, Buffer.from(encodedSig, 'base64url')), true);
+
+  assert.equal(siteCall.url, 'https://graph.microsoft.com/v1.0/sites/sharepoint.test:/sites/CDCP?$select=id');
+  assert.equal(siteCall.authorization, `Bearer ${result.graphToken}`);
+  assert.equal(drivesCall.url, 'https://graph.microsoft.com/v1.0/sites/site-123/drives?$select=id,webUrl');
+  assert.equal(sessionCall.method, 'POST');
+  assert.equal(sessionCall.url, 'https://graph.microsoft.com/v1.0/sites/site-123/drives/drive-shared/root:/Test%20reports/v1.2.3.zip:/createUploadSession');
+  assert.deepEqual(JSON.parse(sessionCall.bodyText ?? ''), { item: { '@microsoft.graph.conflictBehavior': 'replace' } });
+  assert.equal(chunkCall.method, 'PUT');
+  assert.equal(chunkCall.url, 'https://sharepoint.test/upload/session/123?tempauth=v1.tempauth-canary');
+  assert.equal(chunkCall.authorization, null);
+  assert.equal(chunkCall.contentRange, 'bytes 0-10/11');
+  assert.equal(chunkCall.bodyLength, 11);
+
+  for (const call of result.httpCalls) {
+    assert.equal(call.redirect, 'error');
   }
 
-  for (const call of result.pnpmCalls) {
-    assert.equal(call.execPath, process.execPath);
-    assert.equal(call.home, result.originalHome);
-    assert.equal(call.args[0], 'exec');
-    assert.equal(call.args[1], 'env');
-    assert.equal(call.args[2], `HOME=${home}`);
-    assert.equal(call.args[3], `XDG_CONFIG_HOME=${home}`);
-  }
-
-  assert.deepEqual(result.authDirectories, []);
   assert.equal(result.summary, 'Uploaded `v1.2.3.zip` to SharePoint.\n');
   assert.ok(!result.stdout.includes(result.secretCanary));
   assert.ok(!result.stderr.includes(result.secretCanary));
+  assert.ok(!result.stdout.includes(result.graphToken));
+  assert.ok(!result.stderr.includes(result.graphToken));
 });
 
-test.each<[string, RegExp]>([
-  ['cli', /configuration failed/],
-  ['login', /authentication failed/],
-  ['spo', /upload failed/],
-  ['logout', /logout failed/],
-  ['spo,logout', /upload failed/],
-])('fails safely on CLI command failure %s and cleans private state', (failCommands, reason) => {
-  const result = executeUpload({ failCommands });
+test('resolves site-relative, root, subsite, encoded, and case-mismatched paths with paginated drive lookup', () => {
+  const siteRelative = executeUpload({
+    siteUrl: 'https://014gc.sharepoint.com/sites/BU6282451/',
+    folder: 'Shared Documents/CDCP/Test Results/',
+    drivesPages: [
+      { value: [{ id: 'drive-1', webUrl: 'https://014gc.sharepoint.com/sites/BU6282451/SiteAssets' }], '@odata.nextLink': 'https://graph.microsoft.com/v1.0/sites/site-123/drives?$skiptoken=page2' },
+      { value: [{ id: 'drive-2', webUrl: 'https://014gc.sharepoint.com/sites/bu6282451/shared%20documents' }] },
+    ],
+  });
+  assert.equal(siteRelative.status, 0, siteRelative.stderr);
+  assert.equal(siteRelative.httpCalls[1]?.url, 'https://graph.microsoft.com/v1.0/sites/014gc.sharepoint.com:/sites/BU6282451?$select=id');
+  assert.equal(siteRelative.httpCalls[3]?.url, 'https://graph.microsoft.com/v1.0/sites/site-123/drives?$skiptoken=page2');
+  assert.equal(siteRelative.httpCalls[4]?.url, 'https://graph.microsoft.com/v1.0/sites/site-123/drives/drive-2/root:/CDCP/Test%20Results/v1.2.3.zip:/createUploadSession');
+
+  const rootSite = executeUpload({
+    siteUrl: 'https://sharepoint.test/',
+    folder: '/Shared Documents/Reports #1?v=2&a=100%',
+    drivesPages: [{ value: [{ id: 'drive-root', webUrl: 'https://sharepoint.test/Shared%20Documents' }] }],
+  });
+  assert.equal(rootSite.status, 0, rootSite.stderr);
+  assert.equal(rootSite.httpCalls[1]?.url, 'https://graph.microsoft.com/v1.0/sites/sharepoint.test?$select=id');
+  assert.equal(rootSite.httpCalls[3]?.url, 'https://graph.microsoft.com/v1.0/sites/site-123/drives/drive-root/root:/Reports%20%231%3Fv%3D2%26a%3D100%25/v1.2.3.zip:/createUploadSession');
+
+  const encodedSubsite = executeUpload({
+    siteUrl: 'https://sharepoint.test/sites/My%20Site/SubSite',
+    folder: '/sites/my site/subsite/Shared Documents/Nested',
+    drivesPages: [{ value: [{ id: 'drive-sub', webUrl: 'https://sharepoint.test/sites/My%20Site/SubSite/Shared%20Documents' }] }],
+  });
+  assert.equal(encodedSubsite.status, 0, encodedSubsite.stderr);
+  assert.equal(encodedSubsite.httpCalls[1]?.url, 'https://graph.microsoft.com/v1.0/sites/sharepoint.test:/sites/My%20Site/SubSite?$select=id');
+  assert.equal(encodedSubsite.httpCalls[3]?.url, 'https://graph.microsoft.com/v1.0/sites/site-123/drives/drive-sub/root:/Nested/v1.2.3.zip:/createUploadSession');
+});
+
+test('uploads archives larger than one 10 MiB chunk in multiple Content-Range fragments', () => {
+  const chunkSize = 32 * 320 * 1024;
+  const totalSize = chunkSize + 5;
+  const result = executeUpload({ archiveSize: totalSize });
+  assert.equal(result.status, 0, result.stderr);
+  const putCalls = result.httpCalls.filter((call) => call.method === 'PUT');
+  assert.equal(putCalls.length, 2);
+  const [firstChunk, secondChunk] = putCalls;
+  assert.ok(firstChunk && secondChunk);
+  assert.equal(firstChunk.contentRange, `bytes 0-${chunkSize - 1}/${totalSize}`);
+  assert.equal(firstChunk.bodyLength, chunkSize);
+  assert.equal(firstChunk.authorization, null);
+  assert.equal(secondChunk.contentRange, `bytes ${chunkSize}-${totalSize - 1}/${totalSize}`);
+  assert.equal(secondChunk.bodyLength, 5);
+  assert.equal(secondChunk.authorization, null);
+});
+
+test.each<['token' | 'site' | 'drives' | 'session' | 'chunk', RegExp]>([
+  ['token', /Microsoft Entra authentication failed\. \(HTTP 401: AADSTS700027 for \[REDACTED\] password \[REDACTED\]\)/],
+  ['site', /Resolving SharePoint site failed\. \(HTTP 403: Denied for \[REDACTED\] encoded \[REDACTED\] token \[REDACTED\]/],
+  ['drives', /Listing SharePoint document libraries failed\. \(HTTP 403/],
+  ['session', /Creating SharePoint upload session failed\. \(HTTP 403/],
+  ['chunk', /SharePoint test-report upload failed\. \(HTTP 500/],
+])('redacts secrets on Microsoft Entra / Graph %s failure', (failStep, reason) => {
+  const result = executeUpload({ failStep });
   assert.equal(result.status, 1);
   assert.equal(result.summary, '');
   assert.match(result.stderr, reason);
-  assert.equal(result.calls.at(-1)?.args[0], 'logout');
-  assert.deepEqual(result.authDirectories, []);
-  assert.ok(!result.stdout.includes(result.secretCanary));
   assert.ok(!result.stderr.includes(result.secretCanary));
-
-  if (failCommands.includes('logout')) {
-    assert.match(result.stderr, /logout failed/);
-  }
-
-  if (failCommands === 'login' || failCommands === 'cli') {
-    assert.ok(!result.calls.some((call) => call.args[0] === 'spo'));
-  }
+  assert.ok(!result.stderr.includes(encodeURIComponent(result.secretCanary)));
+  assert.ok(!result.stderr.includes(result.graphToken));
+  assert.ok(!result.stderr.includes('tempauth-canary'));
 });
 
-test.each(['', 'spo'])('reports cleanup failure without hiding an earlier primary failure %s', (failCommands) => {
-  const result = executeUpload({ failCommands, failCleanup: true });
+test('rejects off-host upload session URLs without uploading archive bytes', () => {
+  const result = executeUpload({ uploadSessionUrl: 'https://evil.example/upload/session/123?tempauth=v1.tempauth-canary' });
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /authentication directory cleanup failed/);
-  assert.match(result.stderr, failCommands ? /upload failed/ : /upload cleanup failed/);
-  assert.equal(result.summary, '');
-  assert.equal(result.authDirectories.length, 1);
-  assert.ok(!result.stderr.includes(result.secretCanary));
+  assert.match(result.stderr, /invalid upload URL/);
+  assert.ok(!result.httpCalls.some((call) => call.method === 'PUT'));
+  assert.ok(!result.stderr.includes('tempauth-canary'));
 });
 
-test.each([
-  { name: 'pnpm failure', options: { failPnpm: true } },
-  { name: 'missing m365 executable', options: { missingCli: true } },
-])('handles $name without secret output', ({ options }) => {
-  const result = executeUpload(options);
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /configuration failed/);
-  assert.match(result.stderr, /logout failed/);
-  assert.equal(result.summary, '');
-  assert.equal(result.pnpmCalls.length, 2);
-  assert.deepEqual(result.authDirectories, []);
-  assert.ok(!result.stdout.includes(result.secretCanary));
-  assert.ok(!result.stderr.includes(result.secretCanary));
+test('handles missing openssl executable and wrong certificate password without leaking secrets', () => {
+  const missing = executeUpload({ missingOpenSsl: true });
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /certificate decryption failed/);
+  assert.equal(missing.httpCalls.length, 0);
+  assert.ok(!missing.stderr.includes(missing.secretCanary));
+
+  const wrongPassword = executeUpload({ password: 'wrong-password-canary' });
+  assert.equal(wrongPassword.status, 1);
+  assert.match(wrongPassword.stderr, /certificate decryption failed/);
+  assert.equal(wrongPassword.httpCalls.length, 0);
+  assert.ok(!wrongPassword.stderr.includes('wrong-password-canary'));
 });
 
-test.each([
-  { name: 'certificate writing', options: { failCertificate: true } },
-  { name: 'authentication directory publication', options: { failAuthPublish: true } },
-])('cleans authentication state when $name fails', ({ options }) => {
-  const result = executeUpload(options);
-  assert.equal(result.status, 1);
-  assert.equal(result.summary, '');
-  assert.deepEqual(result.authDirectories, []);
-  assert.deepEqual(
-    result.calls.map((call) => call.args[0]),
-    ['logout'],
-  );
-  assert.ok(!result.stderr.includes(result.secretCanary));
-});
-
-test('reports summary publication failure after uploading and cleaning private state', () => {
+test('reports summary publication failure after uploading', () => {
   const result = executeUpload({ failSummary: true });
   assert.equal(result.status, 1);
   assert.equal(result.summary, '');
-  assert.deepEqual(
-    result.calls.map((call) => call.args[0]),
-    ['cli', 'login', 'spo', 'logout'],
-  );
-  assert.deepEqual(result.authDirectories, []);
+  assert.equal(result.httpCalls.length, 5);
   assert.ok(!result.stderr.includes(result.secretCanary));
 });
 
-test('passes leading-dash certificate passwords with --password= syntax', () => {
-  const result = executeUpload({ password: '-dash-password' });
+test('decrypts PFX certificates with leading-dash passwords and multiline base64 without printing secrets', () => {
+  const multiline = `${dashPasswordPfx.pfxBase64.slice(0, 64)}\r\n${dashPasswordPfx.pfxBase64.slice(64)}\n`;
+  const result = executeUpload({ certificate: multiline, password: '-dash-password' });
   assert.equal(result.status, 0, result.stderr);
-  assert.ok(result.calls[1]?.args.includes('--password=-dash-password'));
+  assert.ok(!result.stdout.includes('-dash-password'));
+  assert.ok(!result.stderr.includes('-dash-password'));
 });
 
-test('surfaces redacted CLI error details on authentication failure without leaking secrets', () => {
-  const result = executeUpload({
-    failCommands: 'login',
-    password: '-secret-password',
-    cliStderr: 'Error: AADSTS700027 for token-email@example.test-123456789 password -secret-password jwt eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjMifQ.sig',
-  });
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /Microsoft 365 authentication failed\. \(Error: AADSTS700027 for \[REDACTED\] password \[REDACTED\] jwt \[REDACTED\]\)/);
-  assert.ok(!result.stderr.includes(result.secretCanary));
-  assert.ok(!result.stderr.includes('-secret-password'));
-  assert.ok(!result.stderr.includes('eyJhbGciOiJSUzI1NiJ9'));
-});
-
-test('decodes multiline base64 certificate material without printing it', () => {
-  const result = executeUpload({ certificate: 'cGZ4\r\nLWNhbmFyeQ==\n' });
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.calls[1]?.certificate, 'pfx-canary');
-  assert.deepEqual(result.authDirectories, []);
-});
-
-test.each([{ certificate: 'not base64!' }, { emptyArchive: true }, { missingCredential: true }])('rejects invalid upload inputs before invoking the CLI', (options) => {
+test.each([
+  { certificate: 'not base64!' },
+  { emptyArchive: true },
+  { missingCredential: true },
+  { tenantId: '../invalid' },
+  { siteUrl: 'http://sharepoint.test/sites/CDCP' },
+  { siteUrl: 'not-a-url' },
+  { siteUrl: 'https://user:pass@sharepoint.test/sites/CDCP' },
+  { siteUrl: 'https://sharepoint.test/sites/CDCP?a=1' },
+  { siteUrl: 'https://sharepoint.test/sites/CDCP#frag' },
+  { folder: '/' },
+  { folder: '/sites/CDCP' },
+  { folder: '/sites/CDCP/' },
+  { folder: '/sites/OTHER/Shared Documents' },
+  { folder: 'Shared Documents/./Test' },
+  { folder: 'Shared Documents/../Other' },
+])('rejects invalid upload inputs before making network requests', (options) => {
   const result = executeUpload(options);
   assert.equal(result.status, 1);
-  assert.deepEqual(result.calls, []);
-  assert.deepEqual(result.authDirectories, []);
+  assert.deepEqual(result.httpCalls, []);
   assert.equal(result.summary, '');
 });
 
-test('keeps credentials step-scoped and cancellation cleanup available without container tools', () => {
+test('keeps credentials step-scoped and cancellation cleanup available without container tools or runtime installs', () => {
   assert.ok(!/\bdocker\b|container|M365_CLI_IMAGE/i.test(workflow));
-  assert.match(workflow, /uses: \.\/\.github\/actions\/setup-pnpm/);
+  assert.match(workflow, /uses: \.\/\.github\/actions\/setup-pnpm\n        with:\n          install: 'false'/);
   assert.ok(!workflow.includes('actions/setup-node'));
+  assert.match(workflow, /command -v openssl/);
   assert.match(workflow, /persist-credentials: false\n          ref: \$\{\{ github\.event\.repository\.default_branch \}\}/);
   assert.equal((workflow.match(/steps\.vault\.outputs\./g) ?? []).length, 3);
   assert.match(workflow, /exportEnv: false\n          exportToken: false/);
   assert.match(workflow, /run: node \.github\/scripts\/upload-prod-test-results-sharepoint\.ts download/);
   assert.match(workflow, /run: node \.github\/scripts\/upload-prod-test-results-sharepoint\.ts upload/);
-  assert.match(workflow, /if: \$\{\{ always\(\) && \(env\.M365_AUTH_DIRECTORY != '' \|\| env\.REPORT_DIRECTORY != ''\) \}\}/);
+  assert.match(workflow, /if: \$\{\{ always\(\) && env\.REPORT_DIRECTORY != '' \}\}/);
   assert.match(workflow, /run: node \.github\/scripts\/upload-prod-test-results-sharepoint\.ts cleanup/);
   assert.ok(!workflow.includes('rm -rf'));
 });
 
-test('validates destination configuration before checkout and dependency installation', () => {
+test('validates destination configuration before checkout and toolchain setup', () => {
   const validation = workflow.indexOf('- name: Validate SharePoint destination');
   const checkout = workflow.indexOf('- name: Checkout trusted workflow scripts and workspace');
-  const setup = workflow.indexOf('- name: Setup pnpm, Node.js, and dependencies');
+  const setup = workflow.indexOf('- name: Setup Node.js toolchain');
   assert.ok(validation >= 0);
   assert.ok(validation < checkout);
   assert.ok(checkout < setup);
 });
 
-function executeCleanup({ authPath, failAuth = false, missing = false, symlink = false }: { authPath?: string; failAuth?: boolean; missing?: boolean; symlink?: boolean } = {}) {
+function executeCleanup({ reportPath, failReport = false, missing = false, symlink = false }: { reportPath?: string; failReport?: boolean; missing?: boolean; symlink?: boolean } = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'cdcp cleanup test '));
   const outside = mkdtempSync(join(tmpdir(), 'cdcp cleanup outside '));
 
   try {
-    const auth = mkdtempSync(join(directory, 'cdcp-m365-auth-'));
     const reports = mkdtempSync(join(directory, 'cdcp-sharepoint-reports-'));
     const sentinel = join(outside, 'keep');
     writeFileSync(sentinel, 'private-canary@example.test');
 
     if (symlink) {
-      rmSync(auth, { recursive: true });
-      symlinkSync(outside, auth);
+      rmSync(reports, { recursive: true });
+      symlinkSync(outside, reports);
     }
 
     const preload = join(directory, 'cleanup.mjs');
@@ -463,25 +535,23 @@ function executeCleanup({ authPath, failAuth = false, missing = false, symlink =
       import { syncBuiltinESMExports } from 'node:module';
       const remove = fs.rm;
       fs.rm = async (path, options) => {
-        if (path === process.env.M365_AUTH_DIRECTORY) throw new Error('private-canary@example.test');
+        if (path === process.env.REPORT_DIRECTORY) throw new Error('private-canary@example.test');
         return await remove(path, options);
       };
       syncBuiltinESMExports();
     `,
     );
-    const args = failAuth ? ['--import', preload, script, 'cleanup'] : [script, 'cleanup'];
+    const args = failReport ? ['--import', preload, script, 'cleanup'] : [script, 'cleanup'];
     const result = spawnSync(process.execPath, args, {
       encoding: 'utf8',
       env: {
         ...process.env,
         RUNNER_TEMP: directory,
-        M365_AUTH_DIRECTORY: missing ? '' : authPath === 'outside' ? outside : authPath === 'root' ? directory : (authPath ?? auth),
-        REPORT_DIRECTORY: missing ? '' : reports,
+        REPORT_DIRECTORY: missing ? '' : reportPath === 'outside' ? outside : reportPath === 'root' ? directory : (reportPath ?? reports),
       },
     });
     return {
       ...result,
-      authExists: existsSync(auth),
       reportsExist: existsSync(reports),
       outsideExists: existsSync(sentinel),
     };
@@ -491,10 +561,9 @@ function executeCleanup({ authPath, failAuth = false, missing = false, symlink =
   }
 }
 
-test('cleanup mode removes both published directories without credentials', () => {
+test('cleanup mode removes the published report directory without credentials', () => {
   const result = executeCleanup();
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.authExists, false);
   assert.equal(result.reportsExist, false);
   assert.equal(result.outsideExists, true);
 });
@@ -502,31 +571,28 @@ test('cleanup mode removes both published directories without credentials', () =
 test('cleanup mode accepts missing directory variables before any temporary state exists', () => {
   const result = executeCleanup({ missing: true });
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.authExists, true);
   assert.equal(result.reportsExist, true);
 });
 
-test.each(['outside', 'root', 'cdcp-m365-auth-invalid'])('cleanup refuses invalid directory %s but still removes reports', (authPath) => {
-  const result = executeCleanup({ authPath });
+test.each(['outside', 'root', 'cdcp-sharepoint-reports-invalid'])('cleanup refuses invalid directory %s', (reportPath) => {
+  const result = executeCleanup({ reportPath });
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /Refusing invalid cleanup directory \(M365_AUTH_DIRECTORY\)/);
-  assert.equal(result.reportsExist, false);
+  assert.match(result.stderr, /Refusing invalid cleanup directory \(REPORT_DIRECTORY\)/);
   assert.equal(result.outsideExists, true);
 });
 
-test('cleanup still removes reports after authentication directory removal fails', () => {
-  const result = executeCleanup({ failAuth: true });
+test('cleanup reports directory removal failure without leaking error details', () => {
+  const result = executeCleanup({ failReport: true });
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /Temporary directory cleanup failed \(M365_AUTH_DIRECTORY\)/);
-  assert.equal(result.authExists, true);
-  assert.equal(result.reportsExist, false);
+  assert.match(result.stderr, /Temporary directory cleanup failed \(REPORT_DIRECTORY\)/);
+  assert.equal(result.reportsExist, true);
   assert.ok(!result.stderr.includes('private-canary@example.test'));
 });
 
-test('cleanup removes an authentication symlink without deleting its target', () => {
+test('cleanup removes a report symlink without deleting its target', () => {
   const result = executeCleanup({ symlink: true });
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.authExists, false);
+  assert.equal(result.reportsExist, false);
   assert.equal(result.outsideExists, true);
 });
 test('downloads only the exact source attempt artifact and names the archive after its release tag', () => {

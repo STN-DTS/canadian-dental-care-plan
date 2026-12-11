@@ -59,14 +59,20 @@ jobs:
           : "${SHAREPOINT_SITE_URL:?PROD_SHAREPOINT_TEST_REPORT_UPLOAD_SITE_URL is required.}"
           : "${SHAREPOINT_TEST_REPORT_FOLDER:?PROD_SHAREPOINT_TEST_REPORT_UPLOAD_FOLDER is required.}"
           : "${TENANT_ID:?AZURE_TENANT_ID is required.}"
+          command -v openssl >/dev/null || {
+            echo "openssl is required to decrypt the SharePoint client certificate." >&2
+            exit 1
+          }
           echo "SharePoint destination configuration is available."
       - name: Checkout trusted workflow scripts and workspace
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.event.repository.default_branch }}
-      - name: Setup pnpm, Node.js, and dependencies
+      - name: Setup Node.js toolchain
         uses: ./.github/actions/setup-pnpm
+        with:
+          install: 'false'
       - name: Download originating run test reports
         env:
           GH_TOKEN: ${{ github.token }}
@@ -92,6 +98,6 @@ jobs:
           CLIENT_CERT_PFX: ${{ steps.vault.outputs.CLIENT_CERT_PFX }}
           CLIENT_ID: ${{ steps.vault.outputs.CLIENT_ID }}
         run: node .github/scripts/upload-prod-test-results-sharepoint.ts upload
-      - name: Clean up authentication state and reports
-        if: ${{ always() && (env.M365_AUTH_DIRECTORY != '' || env.REPORT_DIRECTORY != '') }}
+      - name: Clean up downloaded reports
+        if: ${{ always() && env.REPORT_DIRECTORY != '' }}
         run: node .github/scripts/upload-prod-test-results-sharepoint.ts cleanup

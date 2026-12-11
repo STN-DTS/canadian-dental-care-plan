@@ -53,8 +53,8 @@ dependencies. Existing callers omit this input and continue to install dependenc
 Setup policy and the upstream action pin are maintained in one place.
 Changes to the composite action also enable frontend validation in PR checks
 and trigger frontend jobs in the main nonprod workflow.
-The SharePoint report-upload job uses the same composite action to install the
-workspace-pinned Microsoft 365 CLI from the root lockfile.
+The SharePoint report-upload job uses the same composite action with
+`install: 'false'` to set up Node.js without installing workspace dependencies.
 Workflows check out the repository before setting up Node.js; `workflow_run`
 consumers use the trusted default branch.
 
@@ -264,8 +264,9 @@ SharePoint credentials reside at
 `canada-dental-care-plan/data/shared/cicd/sharepoint`: `SHAREPOINT_CLIENT_ID`,
 `SHAREPOINT_CLIENT_CERT_PFX` (base64-encoded PFX), and
 `SHAREPOINT_CLIENT_CERT_PFX_PASSWORD`. The application needs a valid certificate
-and SharePoint application write access to the destination; Graph permissions
-alone may not suffice. Never put credential values in Git or logs.
+and Microsoft Graph application write access to the destination site (for
+example, `Sites.Selected` with a site-level `write` grant). Never put credential
+values in Git or logs.
 
 ## Reports and runners
 
@@ -313,33 +314,26 @@ Vault and Azure connectivity, and network access to the target AKS API. The
 service principal must be authorized to obtain cluster credentials and apply
 resources in `canada-dental-care-plan`.
 
-The SharePoint upload uses `@pnp/cli-microsoft365` version `11.11.0`, pinned in
-the root pnpm catalog and lockfile. Node.js 26 runs
+Node.js 26 runs
 [upload-prod-test-results-sharepoint.ts](../scripts/upload-prod-test-results-sharepoint.ts)
-with native type stripping. Its `download` mode streams the exact source run
-attempt's artifact to `<release-tag>.zip`. Its `upload` mode invokes the workspace
-CLI through `pnpm exec`, authenticates with the decoded Vault PFX certificate,
-and overwrites the destination file. Only the upload step receives credentials.
-The root TypeScript configuration explicitly includes workflow scripts and
-GitHub Actions tests so `pnpm run typecheck` validates them.
-The runner needs npm registry access for dependency installation, plus GitHub,
-Vault, Microsoft Entra, and SharePoint connectivity. Docker is not required.
+with native type stripping and no runtime npm dependencies (`install: 'false'`).
+Its `download` mode streams the exact source run attempt's artifact to
+`<release-tag>.zip`. Its `upload` mode decrypts the Vault PFX certificate in
+memory via `openssl pkcs12` (never writing the PFX to disk or passing the
+password on argv), signs an RS256 client-assertion JWT with `node:crypto`,
+exchanges it for a Microsoft Graph access token, resolves the SharePoint site
+and document library via Microsoft Graph, and uploads the archive in 10 MiB
+chunks with explicit overwrite (`replace`). Only the upload step receives
+credentials. The root TypeScript configuration explicitly includes workflow
+scripts and GitHub Actions tests so `pnpm run typecheck` validates them. The
+runner needs `openssl`, plus GitHub, Vault, Microsoft Entra, Microsoft Graph,
+and SharePoint connectivity. Docker and npm registry access are not required.
 
-Each upload creates a private authentication directory. CLI subprocesses use it
-for `HOME`, `XDG_CONFIG_HOME`, and temporary storage, isolating connection files,
-token caches, CLI configuration, and the CLI's temporary cache. The pnpm launcher
-keeps its original `HOME` so toolchain resolution does not change. The script
-disables CLI telemetry before login, suppresses child output, logs out, and
-removes authentication state in `finally`. Logout or cleanup failures fail the
-step without replacing an earlier upload error. The workflow invokes the
-script's `cleanup` mode with `always()` when temporary directories were
-published, including after cancellation. Cleanup attempts both directories and
-rejects paths outside the workflow's temporary directory prefixes.
-Forced runner termination can prevent cleanup. The success summary appears
-only after upload and cleanup succeed.
-Private authentication storage does not provide the removed container's
-read-only filesystem or capability isolation. The CLI runs directly on the
-trusted production runner.
+The workflow invokes the script's `cleanup` mode with `always()` when a
+temporary report directory was published, including after cancellation. Cleanup
+rejects paths outside the workflow's temporary directory prefix. Forced runner
+termination can prevent cleanup. The success summary appears only after upload
+succeeds.
 
 Every workflow gates execution through `check-repository` to skip repositories
 marked as forks. This is an operational safeguard, not a security boundary;
