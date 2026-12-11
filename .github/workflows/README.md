@@ -270,8 +270,10 @@ values in Git or logs.
 
 ## Reports and runners
 
-Test and scan artifacts have seven-day retention. PR and nonprod workflows
-upload separate Vitest coverage and Playwright artifacts; nightly runs upload
+Test and scan artifacts have seven-day retention, except PROD
+`test-reports-<run-id>-<run-attempt>` artifacts, which use 30-day retention so
+failed SharePoint uploads can be retried. PR and nonprod workflows upload
+separate Vitest coverage and Playwright artifacts; nightly runs upload
 Playwright reports. PROD uploads `test-reports-<run-id>-<run-attempt>`, containing
 coverage, Playwright HTML reports, and test results for the SharePoint uploader.
 

@@ -96,7 +96,7 @@ jobs:
             frontend/coverage/
             frontend/playwright-report/
             frontend/test-results/
-          retention-days: 7
+          retention-days: 30
   build-frontend:
     permissions:
       contents: read
