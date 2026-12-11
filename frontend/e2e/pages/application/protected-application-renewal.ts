@@ -71,9 +71,9 @@ export class ProtectedApplicationRenewal extends ApplicationPage {
     await this.confirmContactInformation('Your contact information', email, onFileAction);
     await this.next();
 
-    await this.expectHeading('Your access to dental insurance');
+    await this.expectHeading('Your access to dental insurance or coverage');
     await this.addDentalInsurance();
-    await this.expectHeading('Your access to dental insurance');
+    await this.expectHeading('Your access to dental insurance or coverage');
 
     if (onFileAction === 'update') {
       await this.clickLink('Update my access to government dental benefits');
@@ -82,7 +82,7 @@ export class ProtectedApplicationRenewal extends ApplicationPage {
       await this.confirmUnchanged('My access to government dental benefits has not changed');
     }
 
-    await this.expectHeading('Your access to dental insurance');
+    await this.expectHeading('Your access to dental insurance or coverage');
   }
 
   async addChildParentOrGuardian() {

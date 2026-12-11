@@ -10,7 +10,6 @@ import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { AppPageTitle } from '~/components/app-page-title';
 import { ButtonLink } from '~/components/buttons';
 import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
-import { DefinitionList, DefinitionListItem } from '~/components/definition-list';
 import { NavigationButtonLink } from '~/components/navigation-buttons';
 import { StatusTag } from '~/components/status-tag';
 import { useSectionsStatus } from '~/hooks';
@@ -95,13 +94,7 @@ export default function NewFamilyDentalInsurance({ loaderData, params }: Route.C
             <CardAction>{sections.dentalInsurance.completed && <StatusTag status="complete" />}</CardAction>
           </CardHeader>
           <CardContent>
-            {state.dentalInsurance === undefined ? (
-              <p>{t(($) => $.dentalInsurance.dentalInsuranceIndicateStatus)}</p>
-            ) : (
-              <DefinitionList layout="single-column">
-                <DefinitionListItem term={t(($) => $.dentalInsurance.accessToDentalInsuranceOrCoverage)}>{state.dentalInsurance ? t(($) => $.dentalInsurance.dentalInsuranceYes) : t(($) => $.dentalInsurance.dentalInsuranceNo)}</DefinitionListItem>
-              </DefinitionList>
-            )}
+            {state.dentalInsurance === undefined ? <p>{t(($) => $.dentalInsurance.dentalInsuranceIndicateStatus)}</p> : <p>{state.dentalInsurance ? t(($) => $.dentalInsurance.dentalInsuranceYes) : t(($) => $.dentalInsurance.dentalInsuranceNo)}</p>}
           </CardContent>
           <CardFooter className="border-t bg-zinc-100">
             <ButtonLink
@@ -112,7 +105,11 @@ export default function NewFamilyDentalInsurance({ loaderData, params }: Route.C
               params={params}
               startIcon={sections.dentalInsurance.completed ? faPenToSquare : faCirclePlus}
               size="lg"
-              aria-label={state.dentalInsurance === undefined ? `${t(($) => $.dentalInsurance.addAnswer)} - ${t(($) => $.dentalInsurance.accessToDentalInsurance)}` : t(($) => $.dentalInsurance.editAccessToDentalInsurance)}
+              aria-label={
+                state.dentalInsurance === undefined
+                  ? `${t(($) => $.dentalInsurance.addAnswer)} - ${t(($) => $.dentalInsurance.accessToDentalInsurance)}`
+                  : `${t(($) => $.dentalInsurance.editAccessToDentalInsurance)} - ${t(($) => $.dentalInsurance.accessToDentalInsurance)}`
+              }
               data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Intake_Family:Edit insurance click"
             >
               {state.dentalInsurance === undefined ? t(($) => $.dentalInsurance.addAnswer) : t(($) => $.dentalInsurance.editAccessToDentalInsurance)}
@@ -129,21 +126,17 @@ export default function NewFamilyDentalInsurance({ loaderData, params }: Route.C
           </CardHeader>
           <CardContent>
             {state.dentalBenefits ? (
-              <DefinitionList layout="single-column">
-                <DefinitionListItem term={t(($) => $.dentalInsurance.accessToGovernmentBenefits)}>
-                  {state.dentalBenefits.federalBenefit.access || state.dentalBenefits.provTerrBenefit.access ? (
-                    <div className="space-y-3">
-                      <p>{t(($) => $.dentalInsurance.accessToGovernmentBenefitsYes)}</p>
-                      <ul className="list-disc space-y-1 pl-7">
-                        {state.dentalBenefits.federalBenefit.access && <li>{state.dentalBenefits.federalBenefit.benefit}</li>}
-                        {state.dentalBenefits.provTerrBenefit.access && <li>{state.dentalBenefits.provTerrBenefit.benefit}</li>}
-                      </ul>
-                    </div>
-                  ) : (
-                    <p>{t(($) => $.dentalInsurance.accessToGovernmentBenefitsNo)}</p>
-                  )}
-                </DefinitionListItem>
-              </DefinitionList>
+              state.dentalBenefits.federalBenefit.access || state.dentalBenefits.provTerrBenefit.access ? (
+                <div className="space-y-3">
+                  <p>{t(($) => $.dentalInsurance.accessToGovernmentBenefitsYes)}</p>
+                  <ul className="list-disc space-y-1 pl-7">
+                    {state.dentalBenefits.federalBenefit.access && <li>{state.dentalBenefits.federalBenefit.benefit}</li>}
+                    {state.dentalBenefits.provTerrBenefit.access && <li>{state.dentalBenefits.provTerrBenefit.benefit}</li>}
+                  </ul>
+                </div>
+              ) : (
+                <p>{t(($) => $.dentalInsurance.accessToGovernmentBenefitsNo)}</p>
+              )
             ) : (
               <p>{t(($) => $.dentalInsurance.dentalBenefitsIndicateStatus)}</p>
             )}
@@ -157,7 +150,9 @@ export default function NewFamilyDentalInsurance({ loaderData, params }: Route.C
               params={params}
               startIcon={sections.dentalBenefits.completed ? faPenToSquare : faCirclePlus}
               size="lg"
-              aria-label={state.dentalBenefits === undefined ? `${t(($) => $.dentalInsurance.addAnswer)} - ${t(($) => $.dentalInsurance.otherBenefits)}` : t(($) => $.dentalInsurance.editAccessToGovernmentBenefits)}
+              aria-label={
+                state.dentalBenefits === undefined ? `${t(($) => $.dentalInsurance.addAnswer)} - ${t(($) => $.dentalInsurance.otherBenefits)}` : `${t(($) => $.dentalInsurance.editAccessToGovernmentBenefits)} - ${t(($) => $.dentalInsurance.otherBenefits)}`
+              }
               data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Intake_Family:Edit benefits click"
             >
               {state.dentalBenefits === undefined ? t(($) => $.dentalInsurance.addAnswer) : t(($) => $.dentalInsurance.editAccessToGovernmentBenefits)}

@@ -18,7 +18,6 @@ import { AppPageTitle } from '~/components/app-page-title';
 import { Button, ButtonLink } from '~/components/buttons';
 import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
 import { CsrfTokenInput } from '~/components/csrf-token-input';
-import { DefinitionList, DefinitionListItem } from '~/components/definition-list';
 import { NavigationButtonLink } from '~/components/navigation-buttons';
 import { StatusTag } from '~/components/status-tag';
 import { useSectionsStatus } from '~/hooks';
@@ -226,9 +225,7 @@ function DentalInsuranceCardContent(): JSX.Element {
   if (state.dentalInsurance !== undefined) {
     return (
       <CardContent>
-        <DefinitionList layout="single-column">
-          <DefinitionListItem term={t(($) => $.dentalInsurance.accessToDentalInsuranceOrCoverage)}>{state.dentalInsurance ? t(($) => $.dentalInsurance.dentalInsuranceYes) : t(($) => $.dentalInsurance.dentalInsuranceNo)}</DefinitionListItem>
-        </DefinitionList>
+        <p>{state.dentalInsurance ? t(($) => $.dentalInsurance.dentalInsuranceYes) : t(($) => $.dentalInsurance.dentalInsuranceNo)}</p>
       </CardContent>
     );
   }
@@ -267,6 +264,7 @@ function DentalInsuranceCardFooter(): JSX.Element {
           startIcon={faPenToSquare}
           size="lg"
           data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Family:Edit button dental insurance click"
+          aria-label={`${t(($) => $.dentalInsurance.editAccessToDentalInsurance)} - ${t(($) => $.dentalInsurance.accessToDentalInsurance)}`}
         >
           {t(($) => $.dentalInsurance.editAccessToDentalInsurance)}
         </ButtonLink>
@@ -313,21 +311,17 @@ function DentalBenefitsCardContent(): JSX.Element {
   if (state.dentalBenefits?.hasChanged) {
     return (
       <CardContent>
-        <DefinitionList layout="single-column">
-          <DefinitionListItem term={t(($) => $.dentalInsurance.accessToGovernmentBenefits)}>
-            {state.dentalBenefits.federalBenefit.access || state.dentalBenefits.provTerrBenefit.access ? (
-              <div className="space-y-3">
-                <p>{t(($) => $.dentalInsurance.accessToGovernmentBenefitsYes)}</p>
-                <ul className="list-disc space-y-1 pl-7">
-                  {state.dentalBenefits.federalBenefit.access && <li>{state.dentalBenefits.federalBenefit.benefit}</li>}
-                  {state.dentalBenefits.provTerrBenefit.access && <li>{state.dentalBenefits.provTerrBenefit.benefit}</li>}
-                </ul>
-              </div>
-            ) : (
-              <p>{t(($) => $.dentalInsurance.accessToGovernmentBenefitsNo)}</p>
-            )}
-          </DefinitionListItem>
-        </DefinitionList>
+        {state.dentalBenefits.federalBenefit.access || state.dentalBenefits.provTerrBenefit.access ? (
+          <div className="space-y-3">
+            <p>{t(($) => $.dentalInsurance.accessToGovernmentBenefitsYes)}</p>
+            <ul className="list-disc space-y-1 pl-7">
+              {state.dentalBenefits.federalBenefit.access && <li>{state.dentalBenefits.federalBenefit.benefit}</li>}
+              {state.dentalBenefits.provTerrBenefit.access && <li>{state.dentalBenefits.provTerrBenefit.benefit}</li>}
+            </ul>
+          </div>
+        ) : (
+          <p>{t(($) => $.dentalInsurance.accessToGovernmentBenefitsNo)}</p>
+        )}
       </CardContent>
     );
   }
@@ -335,21 +329,17 @@ function DentalBenefitsCardContent(): JSX.Element {
   if (clientApplication.dentalBenefits) {
     return (
       <CardContent>
-        <DefinitionList layout="single-column">
-          <DefinitionListItem term={t(($) => $.dentalInsurance.accessToGovernmentBenefits)}>
-            {clientApplication.dentalBenefits.hasFederalBenefits || clientApplication.dentalBenefits.hasProvincialTerritorialBenefits ? (
-              <div className="space-y-3">
-                <p>{t(($) => $.dentalInsurance.accessToGovernmentBenefitsYes)}</p>
-                <ul className="list-disc space-y-1 pl-7">
-                  {clientApplication.dentalBenefits.hasFederalBenefits && <li>{clientApplication.dentalBenefits.federalSocialProgram}</li>}
-                  {clientApplication.dentalBenefits.hasProvincialTerritorialBenefits && <li>{clientApplication.dentalBenefits.provincialTerritorialSocialProgram}</li>}
-                </ul>
-              </div>
-            ) : (
-              <p>{t(($) => $.dentalInsurance.accessToGovernmentBenefitsNo)}</p>
-            )}
-          </DefinitionListItem>
-        </DefinitionList>
+        {clientApplication.dentalBenefits.hasFederalBenefits || clientApplication.dentalBenefits.hasProvincialTerritorialBenefits ? (
+          <div className="space-y-3">
+            <p>{t(($) => $.dentalInsurance.accessToGovernmentBenefitsYes)}</p>
+            <ul className="list-disc space-y-1 pl-7">
+              {clientApplication.dentalBenefits.hasFederalBenefits && <li>{clientApplication.dentalBenefits.federalSocialProgram}</li>}
+              {clientApplication.dentalBenefits.hasProvincialTerritorialBenefits && <li>{clientApplication.dentalBenefits.provincialTerritorialSocialProgram}</li>}
+            </ul>
+          </div>
+        ) : (
+          <p>{t(($) => $.dentalInsurance.accessToGovernmentBenefitsNo)}</p>
+        )}
       </CardContent>
     );
   }
@@ -390,6 +380,7 @@ function DentalBenefitsCardFooter(): JSX.Element {
           startIcon={faPenToSquare}
           size="lg"
           data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Family:Edit button government benefits click"
+          aria-label={`${t(($) => $.dentalInsurance.editAccessToGovernmentBenefits)} - ${t(($) => $.dentalInsurance.otherBenefits)}`}
         >
           {t(($) => $.dentalInsurance.editAccessToGovernmentBenefits)}
         </ButtonLink>

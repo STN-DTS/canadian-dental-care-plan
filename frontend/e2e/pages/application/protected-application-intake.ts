@@ -22,10 +22,10 @@ export class ProtectedApplicationIntake extends ApplicationPage {
   }
 
   async completeDentalInsuranceSection() {
-    await this.expectHeading('Your access to dental insurance');
+    await this.expectHeading('Your access to dental insurance or coverage');
     await this.addDentalInsurance();
     await this.addGovernmentDentalBenefits();
-    await this.expectHeading('Your access to dental insurance');
+    await this.expectHeading('Your access to dental insurance or coverage');
   }
 
   async completeAdultSections(email: string, maritalStatus: 'Single' | 'Married' = 'Single', partner?: PartnerInformation) {

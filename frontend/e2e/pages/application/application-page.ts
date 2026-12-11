@@ -214,7 +214,7 @@ export abstract class ApplicationPage extends BasePage {
   }
 
   async addDentalInsurance() {
-    await this.clickLink('Add answer - Access to private dental insurance');
+    await this.clickLink('Add answer - Access to private dental insurance or coverage');
     await this.expectHeading('Access to private dental insurance or coverage');
     await this.main.getByRole('radio', { name: 'No, I do not have access to private dental insurance or coverage' }).check();
     await this.main.getByRole('checkbox', { name: /^I understand that I will need to provide proof/ }).check();
@@ -222,14 +222,14 @@ export abstract class ApplicationPage extends BasePage {
   }
 
   async addGovernmentDentalBenefits() {
-    await this.clickLink('Add answer - Other government dental benefits');
+    await this.clickLink('Add answer - Access to other government programs for dental coverage');
     await this.answerNoGovernmentDentalBenefits();
   }
 
   async answerNoGovernmentDentalBenefits() {
-    await this.expectHeading('Other federal, provincial or territorial dental benefits');
-    await this.main.getByRole('radio', { name: 'No, I do not have federal dental benefits' }).check();
-    await this.main.getByRole('radio', { name: 'No, I do not have provincial or territorial dental benefits' }).check();
+    await this.expectHeading('Access to other government programs for dental coverage');
+    await this.main.getByRole('radio', { name: 'No, I do not have federal dental coverage' }).check();
+    await this.main.getByRole('radio', { name: 'No, I do not have provincial or territorial dental coverage' }).check();
     await this.save();
   }
 
