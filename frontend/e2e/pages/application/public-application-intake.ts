@@ -29,10 +29,10 @@ export class PublicApplicationIntake extends ApplicationPage {
     await this.expectHeading('Your contact information');
     await this.next();
 
-    await this.expectHeading('Your access to dental insurance');
+    await this.expectHeading('Your access to dental insurance or coverage');
     await this.addDentalInsurance();
     await this.addGovernmentDentalBenefits();
-    await this.expectHeading('Your access to dental insurance');
+    await this.expectHeading('Your access to dental insurance or coverage');
   }
 
   async completeParentOrGuardianSections(maritalStatus: 'Single' | 'Married' = 'Single', partner?: PartnerInformation) {
