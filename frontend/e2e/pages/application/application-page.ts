@@ -235,7 +235,10 @@ export abstract class ApplicationPage extends BasePage {
 
   async addChild(child: ChildInformation) {
     await this.main.getByRole('button', { name: /^Add child \d+$/ }).click();
-    await this.clickLink('Add applicant information');
+    await this.main
+      .getByRole('link', { name: /^Add information for child \d+$/ })
+      .last()
+      .click();
     await this.expectHeading(/: information$/);
 
     if (child.memberId !== undefined) {

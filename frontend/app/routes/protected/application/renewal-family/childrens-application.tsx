@@ -191,30 +191,32 @@ export default function ProtectedRenewFamilyChildrensApplication({ loaderData, p
   const { t } = useTranslation(['protectedApplicationRenewalFamily', 'protectedApplication', 'common']);
 
   const allChildrenCompleted = Object.keys(childrenSections).length > 0 && Object.values(childrenSections).every((sections) => Object.values(sections).every((section) => section.completed));
+  const allSectionValues = Object.values(childrenSections).flatMap((sections) => Object.values(sections));
+  const totalSectionsCount = allSectionValues.length;
+  const completedSectionsCount = allSectionValues.filter((section) => section.completed).length;
 
   return (
     <>
       <AppPageTitle>{t(($) => $.childrensApplication.pageTitle)}</AppPageTitle>
       <ProgressStepper activeStep="childrensApplication" className="mb-8" />
       <div className="max-w-prose space-y-8">
-        {state.children.map((child) => {
+        <div className="space-y-4">
+          <p>{t(($) => $.completeAllSections, { ns: 'protectedApplication' })}</p>
+          <p>
+            {t(($) => $.sectionsCompleted, {
+              number: completedSectionsCount,
+              count: totalSectionsCount,
+              ns: 'common',
+            })}
+          </p>
+        </div>
+        {state.children.map((child, index) => {
           const sections = childrenSections[child.id];
           invariant(sections, `Expected child sections to be defined for child ${child.id}`);
-          const completedSectionsCount = Object.values(sections).filter((section) => section.completed).length;
 
           return (
-            <div key={child.id}>
+            <div key={child.id} className={index > 0 ? 'border-t pt-6' : undefined}>
               <h2 className="mb-4 font-lato text-2xl font-bold">{`${child.information?.firstName} ${child.information?.lastName}`}</h2>
-              <div className="space-y-4">
-                <p>{t(($) => $.completeAllSections, { ns: 'protectedApplication' })}</p>
-                <p>
-                  {t(($) => $.sectionsCompleted, {
-                    number: completedSectionsCount,
-                    count: Object.keys(sections).length,
-                    ns: 'common',
-                  })}
-                </p>
-              </div>
               <Card className="my-4">
                 <CardHeader>
                   <CardTitle asChild>
@@ -452,11 +454,7 @@ function ChildDentalInsuranceCardContent({ child }: { child: Route.ComponentProp
   if (child.dentalInsurance !== undefined) {
     return (
       <CardContent>
-        <DefinitionList layout="single-column">
-          <DefinitionListItem term={t(($) => $.childrensApplication.dentalInsuranceTitle)}>
-            {child.dentalInsurance.hasDentalInsurance ? t(($) => $.childrensApplication.dentalInsuranceYes) : t(($) => $.childrensApplication.dentalInsuranceNo)}
-          </DefinitionListItem>
-        </DefinitionList>
+        <p>{child.dentalInsurance.hasDentalInsurance ? t(($) => $.childrensApplication.dentalInsuranceYes) : t(($) => $.childrensApplication.dentalInsuranceNo)}</p>
       </CardContent>
     );
   }
@@ -563,22 +561,10 @@ function ChildDentalBenefitsCardContent({ child }: { child: Route.ComponentProps
 
   // Case 1: User has made changes (hasChanged true) - show their selections
   if (child.dentalBenefits?.hasChanged) {
-    return (
-      <CardContent>
-        <DefinitionList layout="single-column">
-          <DefinitionListItem term={t(($) => $.childrensApplication.dentalBenefitsTitle)}>{renderBenefits(child.dentalBenefits)}</DefinitionListItem>
-        </DefinitionList>
-      </CardContent>
-    );
+    return <CardContent>{renderBenefits(child.dentalBenefits)}</CardContent>;
   }
 
-  return (
-    <CardContent>
-      <DefinitionList layout="single-column">
-        <DefinitionListItem term={t(($) => $.childrensApplication.dentalBenefitsTitle)}>{renderBenefits(child.clientApplication.clientDentalBenefits)}</DefinitionListItem>
-      </DefinitionList>
-    </CardContent>
-  );
+  return <CardContent>{renderBenefits(child.clientApplication.clientDentalBenefits)}</CardContent>;
 }
 
 /**
