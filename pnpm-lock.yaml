@@ -392,8 +392,8 @@ catalogs:
       specifier: 22.3.0
       version: 22.3.0
     filesize:
-      specifier: 11.0.35
-      version: 11.0.35
+      specifier: 11.0.36
+      version: 11.0.36
     i18next:
       specifier: 27.2.11
       version: 27.2.11
@@ -712,7 +712,7 @@ importers:
         version: 22.3.0
       filesize:
         specifier: 'catalog:'
-        version: 11.0.35
+        version: 11.0.36
       i18next:
         specifier: 'catalog:'
         version: 27.2.11(typescript@7.0.2)
@@ -3635,8 +3635,8 @@ packages:
     resolution: {integrity: sha512-PrPedgnnWl5bWz3JHgar0QSzRvzeyFh7dZ9JpYOgcPZu4KALS9zw4MMa6qXRYyjeBsAlpaWB2boLuG991+0HIQ==}
     engines: {node: '>=22'}
 
-  filesize@11.0.35:
-    resolution: {integrity: sha512-nYIrQN/m4a0VYYoUeENvFf8mCDaB9PNbKETinw4DRdBcX5yB2nY3YtFz9iMfg/YDQWyYPOn/THVtsqLN/IH0Ag==}
+  filesize@11.0.36:
+    resolution: {integrity: sha512-Vz9v7EIcWoGpx2DSSeioLAuoh55BcjJ1LuP/LcfcskVyTUpMew3jRxtqWk55zdCoqvReh3hKWHH6FLjtlzoO0g==}
     engines: {node: '>= 10.8.0'}
 
   finalhandler@2.1.1:
@@ -7704,7 +7704,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  filesize@11.0.35: {}
+  filesize@11.0.36: {}
 
   finalhandler@2.1.1:
     dependencies:
