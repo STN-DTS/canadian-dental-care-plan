@@ -119,7 +119,9 @@ const ns = {
     printBtn: "Imprimer ou sauvegarder",
     printUnavailable: "L'impression n'est pas disponible pour le moment. Veuillez prendre note de votre code de confirmation et vérifier les renseignements que vous avez soumis avant de quitter cette page, car ils ne seront plus accessibles.",
     fullWhatsNext: "Vous recevrez une lettre confirmant votre admissibilité",
-    fullBeginProcess: "Nous avons reçu votre demande. Une lettre vous sera envoyée dans les 30 jours civils pour vous informer de votre admissibilité au régime.",
+    fullBeginProcess: "Nous avons reçu votre demande. Une lettre vous sera envoyée dans un délai de 30 jours civils avec plus d'informations et les prochaines étapes.",
+    proofOfCoverage:
+      "Si l'un de vos feuillets T4 ou T4A indique que vous avez accès à une assurance ou une couverture dentaire pour vos enfants, vous devrez fournir une preuve qu'ils ne sont pas couverts. Cette preuve s'applique à vos feuillets fiscaux et, le cas échéant, à ceux de votre conjoint ou de votre conjoint de fait.",
     checkStatus: "Consulter l'état de votre demande",
     cdcpChecker: "Vous pouvez consulter le <cdcpLink>Vérificateur de l'état d'une demande du Régime canadien de soins dentaires</cdcpLink> ou composer le 1\u2011833\u2011537\u20114342 pour suivre l'état de votre demande.",
     useCode: "Vous aurez besoin de votre code de demande ou de votre numéro d'identification du membre.",

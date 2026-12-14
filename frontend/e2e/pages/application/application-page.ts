@@ -58,7 +58,7 @@ export abstract class ApplicationPage extends BasePage {
   }
 
   get renewalLetterText(): Locator {
-    return this.main.getByText('We have received your application. You will be sent a letter within 30 calendar days to let you know if you are eligible for the plan.');
+    return this.main.getByText('We have received your application. You will be sent a letter within 30 calendar days with more information and any next steps.');
   }
 
   async expectHeading(name: string | RegExp) {

@@ -183,6 +183,7 @@ export default function NewChildrenConfirmation({ loaderData, params }: Route.Co
         <section>
           <h2 className="font-lato text-3xl font-bold">{t(($) => $.confirm.whatsNext)}</h2>
           <p className="mt-4">{t(($) => $.confirm.beginProcess)}</p>
+          <p className="mt-4">{t(($) => $.confirm.proofOfCoverage)}</p>
         </section>
         <section>
           <h2 className="font-lato text-3xl font-bold">{t(($) => $.confirm.checkStatus)}</h2>
