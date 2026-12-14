@@ -193,6 +193,7 @@ export default function ProtectedRenewalFamilyConfirmation({ loaderData, params 
         <section>
           <h2 className="font-lato text-3xl font-bold">{t(($) => $.confirm.fullWhatsNext)}</h2>
           <p className="mt-4">{t(($) => $.confirm.fullBeginProcess)}</p>
+          <p className="mt-4">{t(($) => $.confirm.proofOfCoverage)}</p>
         </section>
 
         <section>
