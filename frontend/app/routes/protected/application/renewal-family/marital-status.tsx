@@ -90,7 +90,7 @@ export default function ProtectedNewFamilyMaritalStatus({ loaderData, params }: 
               </DefinitionList>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="edit-marital-status-button"
               variant="link"

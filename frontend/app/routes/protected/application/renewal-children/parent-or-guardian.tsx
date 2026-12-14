@@ -244,7 +244,7 @@ export default function ProtectedRenewChildParentOrGuardian({ loaderData, params
                 </DefinitionList>
               )}
             </CardContent>
-            <CardFooter className="border-t bg-zinc-100">
+            <CardFooter className="mx-6 border-t px-0">
               <ButtonLink
                 id="edit-marital-button"
                 variant="link"
@@ -301,7 +301,7 @@ export default function ProtectedRenewChildParentOrGuardian({ loaderData, params
               <CardAction>{sections.email.completed && <StatusTag status="complete" />}</CardAction>
             </CardHeader>
             <CardContent>{loaderData.state.email === undefined ? <p>{t(($) => $.parentOrGuardian.emailHelp)}</p> : <p>{loaderData.state.email}</p>}</CardContent>
-            <CardFooter className="border-t bg-zinc-100">
+            <CardFooter className="mx-6 border-t px-0">
               <ButtonLink
                 id="edit-email-button"
                 variant="link"
@@ -413,7 +413,7 @@ function PhoneNumberCardFooter(): JSX.Element {
 
   if (state.phoneNumber || sections.phoneNumber.completed) {
     return (
-      <CardFooter className="border-t bg-zinc-100">
+      <CardFooter className="mx-6 border-t px-0">
         <ButtonLink
           id="edit-phone-button"
           variant="link"
@@ -432,8 +432,8 @@ function PhoneNumberCardFooter(): JSX.Element {
 
   if (clientApplication.phoneNumber) {
     return (
-      <CardFooter className="divide-y border-t bg-zinc-100 px-0">
-        <div className="w-full px-6">
+      <CardFooter className="mx-6 divide-y border-t px-0">
+        <div className="w-full">
           <ButtonLink
             id="update-phone-button"
             variant="link"
@@ -447,7 +447,7 @@ function PhoneNumberCardFooter(): JSX.Element {
             {t(($) => $.parentOrGuardian.updatePhoneNumber)}
           </ButtonLink>
         </div>
-        <div className="w-full px-6">
+        <div className="w-full">
           <Button
             id="complete-phone-button"
             variant="link"
@@ -466,7 +466,7 @@ function PhoneNumberCardFooter(): JSX.Element {
   }
 
   return (
-    <CardFooter className="border-t bg-zinc-100">
+    <CardFooter className="mx-6 border-t px-0">
       <ButtonLink
         id="add-phone-button"
         variant="link"
@@ -602,7 +602,7 @@ function MailingAndHomeAddressCardFooter(): JSX.Element {
 
   if ((state.mailingAddress && state.homeAddress) || sections.address.completed) {
     return (
-      <CardFooter className="border-t bg-zinc-100">
+      <CardFooter className="mx-6 border-t px-0">
         <ButtonLink
           id="edit-address-button"
           variant="link"
@@ -621,8 +621,8 @@ function MailingAndHomeAddressCardFooter(): JSX.Element {
 
   if (clientApplication.mailingAddress && clientApplication.homeAddress) {
     return (
-      <CardFooter className="divide-y border-t bg-zinc-100 px-0">
-        <div className="w-full px-6">
+      <CardFooter className="mx-6 divide-y border-t px-0">
+        <div className="w-full">
           <ButtonLink
             id="update-address-button"
             variant="link"
@@ -636,7 +636,7 @@ function MailingAndHomeAddressCardFooter(): JSX.Element {
             {t(($) => $.parentOrGuardian.updateAddress)}
           </ButtonLink>
         </div>
-        <div className="w-full px-6">
+        <div className="w-full">
           <Button
             id="complete-address-button"
             variant="link"
@@ -655,7 +655,7 @@ function MailingAndHomeAddressCardFooter(): JSX.Element {
   }
 
   return (
-    <CardFooter className="border-t bg-zinc-100">
+    <CardFooter className="mx-6 border-t px-0">
       <ButtonLink
         id="add-address-button"
         variant="link"
@@ -750,7 +750,7 @@ function CommunicationPreferencesCardFooter(): JSX.Element {
 
   if (state.communicationPreferences || sections.communicationPreferences.completed) {
     return (
-      <CardFooter className="border-t bg-zinc-100">
+      <CardFooter className="mx-6 border-t px-0">
         <ButtonLink
           id="edit-comms-button"
           variant="link"
@@ -769,8 +769,8 @@ function CommunicationPreferencesCardFooter(): JSX.Element {
 
   if (clientApplication.communicationPreferences) {
     return (
-      <CardFooter className="divide-y border-t bg-zinc-100 px-0">
-        <div className="w-full px-6">
+      <CardFooter className="mx-6 divide-y border-t px-0">
+        <div className="w-full">
           <ButtonLink
             id="update-comms-button"
             variant="link"
@@ -784,7 +784,7 @@ function CommunicationPreferencesCardFooter(): JSX.Element {
             {t(($) => $.parentOrGuardian.updateCommunicationPreferences)}
           </ButtonLink>
         </div>
-        <div className="w-full px-6">
+        <div className="w-full">
           <Button
             id="complete-comms-button"
             variant="link"
@@ -803,7 +803,7 @@ function CommunicationPreferencesCardFooter(): JSX.Element {
   }
 
   return (
-    <CardFooter className="border-t bg-zinc-100">
+    <CardFooter className="mx-6 border-t px-0">
       <ButtonLink
         id="add-comms-button"
         variant="link"

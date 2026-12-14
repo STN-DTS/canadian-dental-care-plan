@@ -254,7 +254,7 @@ function DentalInsuranceCardFooter(): JSX.Element {
 
   if (state.dentalInsurance !== undefined || sections.dentalInsurance.completed) {
     return (
-      <CardFooter className="border-t bg-zinc-100">
+      <CardFooter className="mx-6 border-t px-0">
         <ButtonLink
           id="edit-button-dental-insurance"
           variant="link"
@@ -273,7 +273,7 @@ function DentalInsuranceCardFooter(): JSX.Element {
   }
 
   return (
-    <CardFooter className="border-t bg-zinc-100">
+    <CardFooter className="mx-6 border-t px-0">
       <ButtonLink
         id="add-button-dental-insurance"
         variant="link"
@@ -370,7 +370,7 @@ function DentalBenefitsCardFooter(): JSX.Element {
 
   if (state.dentalBenefits || sections.dentalBenefits.completed) {
     return (
-      <CardFooter className="border-t bg-zinc-100">
+      <CardFooter className="mx-6 border-t px-0">
         <ButtonLink
           id="edit-button-government-benefits"
           variant="link"
@@ -390,8 +390,8 @@ function DentalBenefitsCardFooter(): JSX.Element {
 
   if (clientApplication.dentalBenefits) {
     return (
-      <CardFooter className="divide-y border-t bg-zinc-100 px-0">
-        <div className="w-full px-6">
+      <CardFooter className="mx-6 divide-y border-t px-0">
+        <div className="w-full">
           <ButtonLink
             id="update-button-government-benefits"
             variant="link"
@@ -405,7 +405,7 @@ function DentalBenefitsCardFooter(): JSX.Element {
             {t(($) => $.dentalInsurance.updateMyAccess)}
           </ButtonLink>
         </div>
-        <div className="w-full px-6">
+        <div className="w-full">
           <Button
             id="complete-benefits-button"
             name="_action"
@@ -424,7 +424,7 @@ function DentalBenefitsCardFooter(): JSX.Element {
   }
 
   return (
-    <CardFooter className="border-t bg-zinc-100">
+    <CardFooter className="mx-6 border-t px-0">
       <ButtonLink
         id="add-button-dental-benefits"
         variant="link"

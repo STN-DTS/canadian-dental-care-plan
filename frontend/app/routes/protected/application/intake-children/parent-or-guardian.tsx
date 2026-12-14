@@ -123,7 +123,7 @@ export default function ProtectedNewChildParentOrGuardian({ loaderData, params }
               </DefinitionList>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="edit-marital-button"
               variant="link"
@@ -156,7 +156,7 @@ export default function ProtectedNewChildParentOrGuardian({ loaderData, params }
               <p>{t(($) => $.parentOrGuardian.phoneNumberHelp)}</p>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="edit-phone-button"
               variant="link"
@@ -209,7 +209,7 @@ export default function ProtectedNewChildParentOrGuardian({ loaderData, params }
               </DefinitionList>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="edit-address-button"
               variant="link"
@@ -242,7 +242,7 @@ export default function ProtectedNewChildParentOrGuardian({ loaderData, params }
               <p>{t(($) => $.parentOrGuardian.communicationPreferencesHelp)}</p>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="edit-comms-button"
               variant="link"
@@ -266,7 +266,7 @@ export default function ProtectedNewChildParentOrGuardian({ loaderData, params }
             <CardAction>{sections.email.completed && <StatusTag status="complete" />}</CardAction>
           </CardHeader>
           <CardContent>{loaderData.state.email === undefined ? <p>{t(($) => $.parentOrGuardian.emailHelp)}</p> : <p>{loaderData.state.email}</p>}</CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="edit-email-button"
               variant="link"

@@ -328,7 +328,7 @@ function ChildSinCardFooter({ child, params }: { child: Route.ComponentProps['lo
 
   if (child.information?.socialInsuranceNumber !== undefined) {
     return (
-      <CardFooter className="border-t bg-zinc-100">
+      <CardFooter className="mx-6 border-t px-0">
         <ButtonLink
           id={`edit-child-sin-${child.id}`}
           variant="link"
@@ -346,7 +346,7 @@ function ChildSinCardFooter({ child, params }: { child: Route.ComponentProps['lo
   }
 
   return (
-    <CardFooter className="border-t bg-zinc-100">
+    <CardFooter className="mx-6 border-t px-0">
       <ButtonLink
         id={`add-child-sin-${child.id}`}
         variant="link"
@@ -404,7 +404,7 @@ function ChildParentGuardianCardFooter({ child, sectionCompleted, params }: { ch
 
   if (child.information?.isParent !== undefined || sectionCompleted) {
     return (
-      <CardFooter className="border-t bg-zinc-100">
+      <CardFooter className="mx-6 border-t px-0">
         <ButtonLink
           id={`edit-child-parent-${child.id}`}
           variant="link"
@@ -422,7 +422,7 @@ function ChildParentGuardianCardFooter({ child, sectionCompleted, params }: { ch
   }
 
   return (
-    <CardFooter className="border-t bg-zinc-100">
+    <CardFooter className="mx-6 border-t px-0">
       <ButtonLink
         id={`add-child-parent-${child.id}`}
         variant="link"
@@ -490,7 +490,7 @@ function ChildDentalInsuranceCardFooter({
 
   if (dentalInsurance !== undefined || sectionCompleted) {
     return (
-      <CardFooter className="border-t bg-zinc-100">
+      <CardFooter className="mx-6 border-t px-0">
         <ButtonLink
           id={`edit-child-dental-insurance-${childId}`}
           variant="link"
@@ -508,7 +508,7 @@ function ChildDentalInsuranceCardFooter({
   }
 
   return (
-    <CardFooter className="border-t bg-zinc-100">
+    <CardFooter className="mx-6 border-t px-0">
       <ButtonLink
         id={`add-child-dental-insurance-${childId}`}
         variant="link"
@@ -600,7 +600,7 @@ function ChildDentalBenefitsCardFooter({ child, sectionCompleted, params }: { ch
   // Case 1: User has made changes or section is completed - show Edit button
   if (child.dentalBenefits || sectionCompleted) {
     return (
-      <CardFooter className="border-t bg-zinc-100">
+      <CardFooter className="mx-6 border-t px-0">
         <ButtonLink
           id={`edit-child-benefits-${child.id}`}
           variant="link"
@@ -618,8 +618,8 @@ function ChildDentalBenefitsCardFooter({ child, sectionCompleted, params }: { ch
   }
 
   return (
-    <CardFooter className="divide-y border-t bg-zinc-100 px-0">
-      <div className="w-full px-6">
+    <CardFooter className="mx-6 divide-y border-t px-0">
+      <div className="w-full">
         <ButtonLink
           id={`update-child-benefits-${child.id}`}
           variant="link"
@@ -636,7 +636,7 @@ function ChildDentalBenefitsCardFooter({ child, sectionCompleted, params }: { ch
       <fetcher.Form method="post" noValidate>
         <CsrfTokenInput />
         <input type="hidden" name="childId" value={child.id} />
-        <div className="w-full px-6">
+        <div className="w-full">
           <Button
             id={`complete-benefits-${child.id}`}
             name="_action"

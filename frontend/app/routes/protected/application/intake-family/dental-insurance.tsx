@@ -97,7 +97,7 @@ export default function ProtectedNewFamilyDentalInsurance({ loaderData, params }
           <CardContent>
             {state.dentalInsurance === undefined ? <p>{t(($) => $.dentalInsurance.dentalInsuranceIndicateStatus)}</p> : <p>{state.dentalInsurance ? t(($) => $.dentalInsurance.dentalInsuranceYes) : t(($) => $.dentalInsurance.dentalInsuranceNo)}</p>}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="edit-insurance-button"
               variant="link"
@@ -142,7 +142,7 @@ export default function ProtectedNewFamilyDentalInsurance({ loaderData, params }
               <p>{t(($) => $.dentalInsurance.dentalBenefitsIndicateStatus)}</p>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="edit-benefits-button"
               variant="link"

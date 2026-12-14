@@ -114,7 +114,7 @@ export default function NewFamilyContactInformation({ loaderData, params }: Rout
               <p>{t(($) => $.contactInformation.phoneNumberHelp)}</p>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="edit-phone-button"
               variant="link"
@@ -167,7 +167,7 @@ export default function NewFamilyContactInformation({ loaderData, params }: Rout
               </DefinitionList>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="edit-address-button"
               variant="link"
@@ -200,7 +200,7 @@ export default function NewFamilyContactInformation({ loaderData, params }: Rout
               <p>{t(($) => $.contactInformation.communicationPreferencesHelp)}</p>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="edit-comms-button"
               variant="link"
@@ -224,7 +224,7 @@ export default function NewFamilyContactInformation({ loaderData, params }: Rout
             <CardAction>{sections.email.completed && <StatusTag status="complete" />}</CardAction>
           </CardHeader>
           <CardContent>{state.email === undefined ? <p>{t(($) => $.contactInformation.emailHelp)}</p> : <p>{state.email}</p>}</CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="edit-email-button"
               variant="link"
