@@ -84,7 +84,7 @@ export default function ProtectedApplicationEligibilityRequirements({ loaderData
               </ul>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             {sections.termsAndConditions.completed ? (
               <ButtonLink
                 id="edit-terms-conditions-button"
@@ -123,7 +123,7 @@ export default function ProtectedApplicationEligibilityRequirements({ loaderData
           <CardContent>
             <p>{state.hasFiledTaxes === true ? t(($) => $.eligibilityRequirements.taxFilingSection.haveFiledTaxes) : t(($) => $.eligibilityRequirements.taxFilingSection.instructions)}</p>
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             {sections.taxFiling.completed ? (
               <ButtonLink
                 id="edit-tax-filing-button"

@@ -218,7 +218,7 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
                     </DefinitionList>
                   )}
                 </CardContent>
-                <CardFooter className="border-t bg-zinc-100">
+                <CardFooter className="mx-6 border-t px-0">
                   <ButtonLink
                     id="edit-info-button"
                     variant="link"
@@ -255,7 +255,7 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
                     </DefinitionList>
                   )}
                 </CardContent>
-                <CardFooter className="border-t bg-zinc-100">
+                <CardFooter className="mx-6 border-t px-0">
                   <ButtonLink
                     id="edit-insurance-button"
                     variant="link"
@@ -309,7 +309,7 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
                     </DefinitionList>
                   )}
                 </CardContent>
-                <CardFooter className="border-t bg-zinc-100">
+                <CardFooter className="mx-6 border-t px-0">
                   <ButtonLink
                     id={`edit-benefits-button-${child.id}`}
                     variant="link"

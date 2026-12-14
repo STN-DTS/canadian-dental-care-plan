@@ -113,7 +113,7 @@ export default function NewAdultContactInformation({ loaderData, params }: Route
               <p>{t(($) => $.contactInformation.phoneNumberHelp)}</p>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="edit-phone-button"
               variant="link"
@@ -166,7 +166,7 @@ export default function NewAdultContactInformation({ loaderData, params }: Route
               </DefinitionList>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="edit-address-button"
               variant="link"
@@ -201,7 +201,7 @@ export default function NewAdultContactInformation({ loaderData, params }: Route
               <p>{t(($) => $.contactInformation.communicationPreferencesHelp)}</p>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="edit-comms-button"
               variant="link"

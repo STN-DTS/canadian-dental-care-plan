@@ -117,7 +117,7 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
               </DefinitionList>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="type-of-application-edit-button"
               variant="link"
@@ -152,7 +152,7 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
               </DefinitionList>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="personal-information-edit-button"
               variant="link"
@@ -183,7 +183,7 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
                 </DefinitionList>
               )}
             </CardContent>
-            <CardFooter className="border-t bg-zinc-100">
+            <CardFooter className="mx-6 border-t px-0">
               <ButtonLink id="edit-button" variant="link" className="p-0" routeId="protected/application/$id/new-or-returning-member" params={params} startIcon={faCirclePlus} size="lg">
                 {defaultState.newOrReturningMember === undefined ? t(($) => $.yourApplication.addAnswer) : t(($) => $.yourApplication.editAnswer)}
               </ButtonLink>

@@ -89,7 +89,7 @@ export default function NewFamilyMaritalStatus({ loaderData, params }: Route.Com
               </DefinitionList>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="edit-marital-button"
               variant="link"

@@ -110,7 +110,7 @@ export default function ProtectedTypeOfApplication({ loaderData, params }: Route
               </DefinitionList>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="type-of-application-edit-button"
               variant="link"

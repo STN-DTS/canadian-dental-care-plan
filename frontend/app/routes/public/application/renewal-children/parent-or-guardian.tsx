@@ -122,7 +122,7 @@ export default function NewChildParentOrGuardian({ loaderData, params }: Route.C
               </DefinitionList>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="edit-marital-button"
               variant="link"
@@ -155,7 +155,7 @@ export default function NewChildParentOrGuardian({ loaderData, params }: Route.C
               <p>{t(($) => $.parentOrGuardian.phoneNumberHelp)}</p>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="edit-phone-button"
               variant="link"
@@ -208,7 +208,7 @@ export default function NewChildParentOrGuardian({ loaderData, params }: Route.C
               </DefinitionList>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="edit-address-button"
               variant="link"
@@ -243,7 +243,7 @@ export default function NewChildParentOrGuardian({ loaderData, params }: Route.C
               <p>{t(($) => $.parentOrGuardian.communicationPreferencesHelp)}</p>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             <ButtonLink
               id="edit-comms-button"
               variant="link"

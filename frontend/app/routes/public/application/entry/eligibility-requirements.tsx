@@ -74,7 +74,7 @@ export default function ApplyIndex({ loaderData, params }: Route.ComponentProps)
               </ul>
             )}
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             {sections.termsAndConditions.completed ? (
               <ButtonLink
                 id="edit-terms-conditions-button" //
@@ -119,7 +119,7 @@ export default function ApplyIndex({ loaderData, params }: Route.ComponentProps)
                 : t(($) => $.eligibilityRequirements.taxFilingSection.instructions)}
             </p>
           </CardContent>
-          <CardFooter className="border-t bg-zinc-100">
+          <CardFooter className="mx-6 border-t px-0">
             {sections.taxFiling.completed ? (
               <ButtonLink
                 id="edit-tax-filing-button" //

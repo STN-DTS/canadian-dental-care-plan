@@ -238,7 +238,7 @@ export default function NewChildChildrensApplication({ loaderData, params }: Rou
                     </DefinitionList>
                   )}
                 </CardContent>
-                <CardFooter className="border-t bg-zinc-100">
+                <CardFooter className="mx-6 border-t px-0">
                   <ButtonLink
                     id={`edit-info-button-${child.id}`}
                     variant="link"
@@ -273,7 +273,7 @@ export default function NewChildChildrensApplication({ loaderData, params }: Rou
                     <p>{child.dentalInsurance.hasDentalInsurance ? t(($) => $.childrensApplication.dentalInsuranceYes) : t(($) => $.childrensApplication.dentalInsuranceNo)}</p>
                   )}
                 </CardContent>
-                <CardFooter className="border-t bg-zinc-100">
+                <CardFooter className="mx-6 border-t px-0">
                   <ButtonLink
                     id={`edit-insurance-button-${child.id}`}
                     variant="link"
@@ -315,7 +315,7 @@ export default function NewChildChildrensApplication({ loaderData, params }: Rou
                     <p>{t(($) => $.childrensApplication.dentalBenefitsNo)}</p>
                   )}
                 </CardContent>
-                <CardFooter className="border-t bg-zinc-100">
+                <CardFooter className="mx-6 border-t px-0">
                   <ButtonLink
                     id={`edit-benefits-button-${child.id}`}
                     variant="link"

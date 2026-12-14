@@ -130,7 +130,7 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
               </ContextualAlert>
             )}
           </CardContent>
-          <CardFooter className={cn('border-t bg-zinc-100', isTypeOfApplicationTypeMismatched && 'bg-red-100')}>
+          <CardFooter className={cn('border-t', isTypeOfApplicationTypeMismatched ? 'bg-red-100' : 'mx-6 px-0')}>
             <ButtonLink
               id="type-of-application-edit-button"
               variant="link"
@@ -168,7 +168,7 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
             )}
           </CardContent>
           {isRenewalContext && !sections.personalInformation.completed && (
-            <CardFooter className="border-t bg-zinc-100">
+            <CardFooter className="mx-6 border-t px-0">
               <ButtonLink
                 id="personal-information-edit-button"
                 variant="link"
@@ -184,7 +184,7 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
             </CardFooter>
           )}
           {!isRenewalContext && (
-            <CardFooter className="border-t bg-zinc-100">
+            <CardFooter className="mx-6 border-t px-0">
               <ButtonLink
                 id="personal-information-edit-button"
                 variant="link"
@@ -216,7 +216,7 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
                 </DefinitionList>
               )}
             </CardContent>
-            <CardFooter className="border-t bg-zinc-100">
+            <CardFooter className="mx-6 border-t px-0">
               <ButtonLink id="edit-button" variant="link" className="p-0" routeId="public/application/$id/new-or-returning-member" params={params} startIcon={faCirclePlus} size="lg">
                 {defaultState.newOrReturningMember === undefined ? t(($) => $.yourApplication.addAnswer) : t(($) => $.yourApplication.editAnswer)}
               </ButtonLink>
