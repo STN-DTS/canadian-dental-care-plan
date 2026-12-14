@@ -96,7 +96,7 @@ catalog:
   inversify: 8.3.1
   isbot: 5.2.5
   jose: 6.3.1
-  jsdom: 31.0.1
+  jsdom: 31.2.0
   libphonenumber-js: 1.13.18
   logform: 2.7.0
   markdown-to-jsx: 9.11.0
