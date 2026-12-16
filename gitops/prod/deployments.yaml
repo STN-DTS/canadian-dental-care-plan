@@ -14,7 +14,7 @@ spec:
         app.kubernetes.io/name: error-404
     spec:
       containers:
-        - image: docker.io/nginx:1.27.0
+        - image: docker.io/nginx:1.31.11@sha256:cacb487b866d9ff19a3c0080eff3cd5279eb9fdf7cb87a8d7b2a48670c558d05
           name: nginx
           ports:
             - containerPort: 80
@@ -50,6 +50,8 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/name: fluentd-archiver
+  strategy:
+    type: Recreate
   template:
     metadata:
       labels:
@@ -59,7 +61,7 @@ spec:
         - args:
             - --config
             - /etc/fluentd.conf
-          image: docker.io/fluentd
+          image: docker.io/fluentd:v1.19.4-debian-1.0@sha256:fb4e1deac4edad76800a2106a83dedbb36b4b5595062675b8e7076f21ccc26e6
           name: fluentd-archiver
           ports:
             - containerPort: 24224
@@ -111,7 +113,11 @@ spec:
                 name: frontend
             - secretRef:
                 name: redis
-          image: dtsrhpprodscedspokeacr.azurecr.io/canada-dental-care-plan/canada-dental-care-plan-frontend:7.4.0
+          image: dtsrhpprodscedspokeacr.azurecr.io/canada-dental-care-plan/canada-dental-care-plan-frontend:8.0.0@sha256:fe0317914d38f59969d31a21fc62b30bba1cb92f1731ecc917727427fdbc4511
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           livenessProbe:
             tcpSocket:
               port: http
@@ -126,19 +132,25 @@ spec:
           resources:
             limits:
               cpu: 1000m
-              memory: 1024Mi
+              memory: 2048Mi
             requests:
               cpu: 500m
               memory: 512Mi
           securityContext:
             allowPrivilegeEscalation: false
+          startupProbe:
+            failureThreshold: 12
+            httpGet:
+              path: /api/readyz
+              port: http
+            periodSeconds: 5
           volumeMounts:
-            - mountPath: /home/node/logs
+            - mountPath: /app/logs
               name: audit-logs
         - args:
             - --config
             - /etc/fluentd.conf
-          image: docker.io/fluentd:v1.16-1
+          image: docker.io/fluentd:v1.19.4-debian-1.0@sha256:fb4e1deac4edad76800a2106a83dedbb36b4b5595062675b8e7076f21ccc26e6
           name: fluentd
           resources:
             limits:
@@ -216,7 +228,7 @@ spec:
         app.kubernetes.io/name: maintenance
     spec:
       containers:
-        - image: docker.io/nginx:1.27.0
+        - image: docker.io/nginx:1.31.11@sha256:cacb487b866d9ff19a3c0080eff3cd5279eb9fdf7cb87a8d7b2a48670c558d05
           name: nginx
           ports:
             - containerPort: 80
@@ -253,7 +265,7 @@ spec:
           command:
             - /bin/sh
             - -c
-          image: docker.io/library/alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+          image: docker.io/library/alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
           name: preprocess-html
           volumeMounts:
             - mountPath: /tmp/original
@@ -299,7 +311,7 @@ spec:
                 resourceFieldRef:
                   divisor: '1'
                   resource: limits.memory
-          image: ghcr.io/stakater/reloader:v1.4.1
+          image: ghcr.io/stakater/reloader:v1.4.25@sha256:db8b1818f5da373ab85c05b30220fcae80a9ac0532052e6d68a6a5999111f18f
           livenessProbe:
             failureThreshold: 5
             httpGet:

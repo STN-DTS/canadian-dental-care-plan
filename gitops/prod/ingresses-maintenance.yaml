@@ -1,7 +1,7 @@
 # This file defines ingress resources that effectively put the frontend application in "maintenance mode".
 #
 # To enable maintenance mode, reference this file in kustomization.yaml.
-# This will route traffic to the maintenance and OAuth proxy services instead of the main application.
+# This routes public traffic to the maintenance service while keeping internal traffic routed to the frontend.
 #
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -38,8 +38,8 @@ metadata:
   labels:
     app.kubernetes.io/name: frontend
   annotations:
-    # nginx.ingress.kubernetes.io/proxy-body-size: 100m # required for document uploads, but not needed before June 2026
-    nginx.ingress.kubernetes.io/proxy-buffer-size: 32k # required for OAuth proxy
+    nginx.ingress.kubernetes.io/proxy-body-size: 60m
+    nginx.ingress.kubernetes.io/proxy-buffer-size: 32k
 spec:
   ingressClassName: nginx
   tls:
