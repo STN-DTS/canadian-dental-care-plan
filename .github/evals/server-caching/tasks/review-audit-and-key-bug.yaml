@@ -1,0 +1,16 @@
+id: review-audit-and-key-bug
+description: 'Reviews a cached lookup to move audit logging outside the factory, hash keys with cacheKey, and remove default eligibility grace.'
+name: Review Cached Lookup Bugs
+inputs:
+  prompt: |
+    Review audit-and-key-bug.ts for server-side caching issues (cache key safety, stale eligibility grace, and audit side effects on cache hits) and fix them.
+  files:
+    - path: audit-and-key-bug.ts
+graders:
+  - type: skill_invocation
+    name: server_caching_skill_invoked
+    config:
+      required_skills:
+        - server-caching
+      mode: any_order
+      allow_extra: true

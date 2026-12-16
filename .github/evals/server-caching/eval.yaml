@@ -1,0 +1,46 @@
+name: server-caching-skill-eval
+description: Evaluates BentoCache server-side caching patterns, key normalization, health-check memory mode, audit placement, and skill activation.
+skill: server-caching
+version: '1.0'
+config:
+  trials_per_task: 1
+  timeout_seconds: 300
+  parallel: false
+  executor: copilot-sdk
+  model: gpt-5.6-sol
+  inject_skill_body: false
+  skill_directories:
+    - ../../skills
+graders:
+  - type: prompt
+    name: server_caching_quality
+    config:
+      model: gpt-6-sol
+      reasoning_effort: medium
+      continue_session: true
+      prompt: |
+        Inspect the task prompt, the agent's response, and all workspace changes.
+
+        If the task is a negative case (HTTP Cache-Control headers, browser caching, client-side state,
+        or Redis session storage), grade only that requested work without applying server-caching rules.
+
+        Otherwise, pass only if every applicable rule from the server-caching skill is satisfied:
+        - Uses injected `CacheFactory` (`getGlobalCache` or `createLocalCache`), `getOrSet`, and
+          `GlobalCache` rather than raw BentoCache provider types or ad-hoc caches.
+        - Uses `mode: 'memory'` for health checks (with a non-`undefined` success marker and no stale
+          grace by default) and `mode: 'shared'` for shareable API lookups.
+        - Uses static cache names, finite `maxItems` (`1` or `*_CACHE_MAX_SIZE`), explicit `ttl`,
+          and JSON-compatible cached values (reconstructing Maps/Effect Options outside the cache).
+        - Includes every input affecting the result (such as locale or scope) in `cacheKey(...)`
+          (sorting/deduplicating set-like inputs) and does not log raw request-dependent keys or payloads.
+        - Keeps audit and access side effects outside the `getOrSet` factory so they run on cache hits.
+        - Tests use `createTestCacheFactory()` with real caching behavior rather than global mocks.
+
+        If every applicable requirement passes, call set_waza_grade_pass exactly once.
+        Otherwise, call set_waza_grade_fail exactly once and identify the unmet requirement.
+metrics:
+  - name: server_caching_compliance
+    weight: 1.0
+    threshold: 0.8
+tasks:
+  - 'tasks/*.yaml'

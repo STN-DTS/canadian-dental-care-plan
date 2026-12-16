@@ -1,0 +1,15 @@
+id: set-http-cache-headers-negative
+description: 'Negative case for HTTP Cache-Control headers: server-caching skill must not run.'
+name: Set HTTP Cache-Control Header
+tags: [negative, http-headers]
+inputs:
+  prompt: |
+    Add an immutable browser Cache-Control header (`public, max-age=31536000, immutable`) in http-cache-headers.ts.
+  files:
+    - path: http-cache-headers.ts
+graders:
+  - type: skill_invocation
+    name: server_caching_skill_not_invoked
+    config:
+      forbidden_skills:
+        - server-caching

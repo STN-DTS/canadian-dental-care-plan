@@ -1,0 +1,16 @@
+id: add-memory-health-check-cache
+description: 'Caches a health check using mode memory, maxItems 1, non-undefined success marker, and no stale grace.'
+name: Add Memory Health Check Cache
+inputs:
+  prompt: |
+    Add a pod-local BentoCache health-check cache around checkApiHealth in health-check.ts using CacheFactory so successful pings are cached briefly without serving stale health results.
+  files:
+    - path: health-check.ts
+graders:
+  - type: skill_invocation
+    name: server_caching_skill_invoked
+    config:
+      required_skills:
+        - server-caching
+      mode: any_order
+      allow_extra: true

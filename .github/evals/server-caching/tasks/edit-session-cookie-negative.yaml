@@ -1,0 +1,15 @@
+id: edit-session-cookie-negative
+description: 'Negative case for Redis/Express session cookie config: server-caching skill must not run.'
+name: Update Session Cookie MaxAge
+tags: [negative, session]
+inputs:
+  prompt: |
+    Add a 30-minute maxAge option to the Express session cookie configuration in session-cookie.ts.
+  files:
+    - path: session-cookie.ts
+graders:
+  - type: skill_invocation
+    name: server_caching_skill_not_invoked
+    config:
+      forbidden_skills:
+        - server-caching

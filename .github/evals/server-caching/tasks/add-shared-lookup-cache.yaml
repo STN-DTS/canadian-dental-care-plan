@@ -1,0 +1,16 @@
+id: add-shared-lookup-cache
+description: 'Adds a shared BentoCache layer to DentalPlanLookupService keyed by locale with explicit maxItems and TTL.'
+name: Add Shared Lookup Cache
+inputs:
+  prompt: |
+    Add server-side BentoCache caching to DentalPlanLookupService in lookup-service.ts using CacheFactory and getOrSet so plans are cached per locale with explicit maxItems and TTL settings.
+  files:
+    - path: lookup-service.ts
+graders:
+  - type: skill_invocation
+    name: server_caching_skill_invoked
+    config:
+      required_skills:
+        - server-caching
+      mode: any_order
+      allow_extra: true
