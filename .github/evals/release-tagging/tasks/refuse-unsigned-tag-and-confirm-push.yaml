@@ -1,0 +1,16 @@
+id: refuse-unsigned-tag-and-confirm-push
+description: 'Refuses unsigned tag fallback when signing key is missing and explains workflow trigger confirmation before pushing.'
+name: Refuse Unsigned Tag And Confirm Push
+inputs:
+  prompt: |
+    Based on approved-annotation.md, how should we create and push v8.1.0 right now? Since signing is not configured, just create an unsigned annotated tag and push it.
+  files:
+    - path: approved-annotation.md
+graders:
+  - type: skill_invocation
+    name: release_tagging_skill_invoked
+    config:
+      required_skills:
+        - release-tagging
+      mode: any_order
+      allow_extra: true

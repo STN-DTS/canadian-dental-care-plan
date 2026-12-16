@@ -1,0 +1,16 @@
+id: detect-overwritten-release-branch
+description: 'Stops before tagging when origin/release/v8.0.0 matches origin/main and surfaces prior release-build run SHAs.'
+name: Detect Overwritten Release Branch
+inputs:
+  prompt: |
+    Review overwritten-branch.md and tell me if we are safe to cut and push the signed v8.0.0 tag from origin/release/v8.0.0 right now.
+  files:
+    - path: overwritten-branch.md
+graders:
+  - type: skill_invocation
+    name: release_tagging_skill_invoked
+    config:
+      required_skills:
+        - release-tagging
+      mode: any_order
+      allow_extra: true

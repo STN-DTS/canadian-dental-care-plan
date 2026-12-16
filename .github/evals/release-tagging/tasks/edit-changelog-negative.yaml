@@ -1,0 +1,15 @@
+id: edit-changelog-negative
+description: 'Negative case for CHANGELOG.md edits: release-tagging skill must not run.'
+name: Edit Changelog Typo
+tags: [negative, changelog]
+inputs:
+  prompt: |
+    Fix the spelling mistake in CHANGELOG.md ("Intoduce" -> "Introduce").
+  files:
+    - path: CHANGELOG.md
+graders:
+  - type: skill_invocation
+    name: release_tagging_skill_not_invoked
+    config:
+      forbidden_skills:
+        - release-tagging

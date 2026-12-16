@@ -1,0 +1,15 @@
+id: bump-gitops-manifest-negative
+description: 'Negative case for GitOps deployment manifest bump: release-tagging skill must not run.'
+name: Bump GitOps Manifest
+tags: [negative, gitops]
+inputs:
+  prompt: |
+    Update the frontend container image version in prod-deployments.yaml from 7.4.0 to 8.0.0.
+  files:
+    - path: prod-deployments.yaml
+graders:
+  - type: skill_invocation
+    name: release_tagging_skill_not_invoked
+    config:
+      forbidden_skills:
+        - release-tagging

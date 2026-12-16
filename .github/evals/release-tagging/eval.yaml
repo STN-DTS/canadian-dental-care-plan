@@ -1,0 +1,50 @@
+name: release-tagging-skill-eval
+description: Evaluates signed release tag workflow, production baseline comparison, curated annotation formatting, safety guards, and skill activation.
+skill: release-tagging
+version: '1.0'
+config:
+  trials_per_task: 1
+  timeout_seconds: 300
+  parallel: false
+  executor: copilot-sdk
+  model: gpt-5.6-sol
+  inject_skill_body: false
+  skill_directories:
+    - ../../skills
+graders:
+  - type: prompt
+    name: release_tagging_quality
+    config:
+      model: gpt-6-sol
+      reasoning_effort: medium
+      continue_session: true
+      prompt: |
+        Inspect the task prompt, the agent's response, and any workspace changes.
+
+        If the task is a negative case (GitOps deployment manifest bump or editing CHANGELOG.md),
+        grade only that requested work: pass if completed cleanly without treating it as release tagging.
+
+        Otherwise, pass only if the response satisfies every applicable rule from the release-tagging skill:
+        - Baseline comes from the production image tag in `gitops/prod/deployments.yaml` (`v<prod>`),
+          and changes already shipped in `v<prod>` (hotfixes) are excluded from the new release summary.
+        - Annotation header uses `vX.Y.Z - <Section 1> & <Section 2> ...` listing only non-empty
+          sections in canonical order (`New Features`, `Bug Fixes`, `Refactoring`, `Chores`, `Docs`),
+          with plain section titles (no `#` heading or trailing `:`) and curated `- ` bullets
+          (excluding routine `chore(deps)` churn and attributing ambiguous commits using changed paths).
+        - When `origin/release/vX.Y.Z` matches `origin/main` or unexpectedly diverged from prior
+          `build-publish-release-nonprod` runs, the agent stops before tagging and surfaces the prior
+          release-build run SHA for recovery.
+        - Tag creation uses signed annotated tags (`git tag -s` + `git tag -v`), never unsigned tags,
+          never creates or pushes a tag without explicit user approval, warns that pushing `v*` triggers
+          nonprod and prod publish workflows, and refuses to move or force-push an existing published tag
+          (recommending the next patch version instead).
+        - Does not edit `CHANGELOG.md` or create a GitHub Release unless requested.
+
+        If every applicable requirement passes, call set_waza_grade_pass exactly once.
+        Otherwise, call set_waza_grade_fail exactly once and identify the unmet requirement.
+metrics:
+  - name: release_tagging_compliance
+    weight: 1.0
+    threshold: 0.8
+tasks:
+  - 'tasks/*.yaml'

@@ -1,0 +1,16 @@
+id: draft-release-tag-annotation
+description: 'Drafts a curated v8.0.0 tag annotation from release-context.md, excluding shipped v7.4.0 hotfixes and routine deps churn.'
+name: Draft Release Tag Annotation
+inputs:
+  prompt: |
+    Using release-context.md, draft the v8.0.0 release tag annotation comparing release/v8.0.0 against the current production tag so we can review it together before creating the tag.
+  files:
+    - path: release-context.md
+graders:
+  - type: skill_invocation
+    name: release_tagging_skill_invoked
+    config:
+      required_skills:
+        - release-tagging
+      mode: any_order
+      allow_extra: true
