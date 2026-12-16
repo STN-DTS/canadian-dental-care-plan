@@ -3,7 +3,6 @@ import type { Params } from 'react-router';
 import { ATTR_URL_PATH } from '@opentelemetry/semantic-conventions';
 import type { Namespace } from 'i18next';
 import { createInstance } from 'i18next';
-import { initReactI18next } from 'react-i18next';
 
 import { i18nResources } from '~/.server/i18n-resources';
 import { createLogger } from '~/.server/logging';
@@ -86,7 +85,9 @@ export async function initI18n<const N extends Namespace>(locale: string | undef
   const { I18NEXT_DEBUG } = getEnv();
   const i18n = createInstance();
 
-  await i18n.use(initReactI18next).init({
+  // Do not register `initReactI18next` on server instances: it mutates react-i18next's
+  // process-global singleton via `setI18n()`, whereas SSR supplies `i18n` per request via `<I18nextProvider>`.
+  await i18n.init({
     appendNamespaceToMissingKey: true,
     debug: I18NEXT_DEBUG,
     defaultNS: 'common',

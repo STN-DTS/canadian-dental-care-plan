@@ -1,13 +1,10 @@
 import { data } from 'react-router';
 
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { AppError, isAppError, isAppErrorPayload } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
 import { getActionAppError, getAppError, getCorrelationId, isUpstreamRateLimitedError, toAppErrorPayload } from '~/errors/error-predicates';
-import { randomString } from '~/utils/string-utils';
-
-vi.mock(import('~/utils/string-utils'));
 
 const rateLimitCodes = [
   ErrorCodes.API_APPLICANT_FIND_BY_BASIC_INFO_RATE_LIMITED,
@@ -39,7 +36,6 @@ describe('error extraction', () => {
     expect(getCorrelationId(error)).toBe(' AB-123456 ');
     expect(getCorrelationId(wrapped)).toBe(error.correlationId);
     expect(getCorrelationId(thrownData)).toBe(error.correlationId);
-    expect(randomString).not.toHaveBeenCalled();
   });
 
   it.each([undefined, null, '', '   ', 123, {}, []])('ignores an invalid or missing ID: %j', (correlationId) => {
@@ -115,7 +111,6 @@ describe('AppError', () => {
     expect(error.message).toEqual('Something went wrong');
     expect(error.stack).toBeDefined();
     expect(getCorrelationId(JSON.parse(JSON.stringify(error)))).toBeUndefined();
-    expect(randomString).not.toHaveBeenCalled();
   });
 
   it('should create a AppError with custom values', () => {
@@ -129,7 +124,6 @@ describe('AppError', () => {
     expect(error.message).toEqual(message);
     expect(error.stack).toBeDefined();
     expect(getCorrelationId(JSON.parse(JSON.stringify(error)))).toEqual(correlationId);
-    expect(randomString).not.toHaveBeenCalled();
   });
 });
 

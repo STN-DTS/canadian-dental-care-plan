@@ -6,7 +6,7 @@ import { mock } from 'vitest-mock-extended';
 import type { ServerConfig } from '~/.server/configs';
 import type { ClientApplicationBasicInfoRequestEntity, ClientApplicationSinRequestEntity } from '~/.server/domain/entities';
 import { DefaultClientApplicationRepository, MockClientApplicationRepository } from '~/.server/domain/repositories';
-import type { HttpClient } from '~/.server/http';
+import type { HttpClient } from '~/.server/http/http-client';
 import { ErrorCodes } from '~/errors/error-codes';
 
 const clientApplicationJsonDataSource = vi.hoisted(() => ({

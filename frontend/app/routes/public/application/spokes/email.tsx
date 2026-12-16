@@ -5,9 +5,10 @@ import * as z from 'zod';
 
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
+import { resolvePreferredEmailLocale } from '~/.server/routes/helpers/base-application-route-helpers';
 import { getPublicApplicationState, savePublicApplicationState, validateApplicationFlow } from '~/.server/routes/helpers/public-application-route-helpers';
 import type { ApplicationFlow } from '~/.server/routes/helpers/public-application-route-helpers';
-import { getFixedT } from '~/.server/utils/locale-utils';
+import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { transformFlattenedError } from '~/.server/utils/zod-utils';
 import { AppPageTitle } from '~/components/app-page-title';
 import { ButtonLink } from '~/components/buttons';
@@ -71,7 +72,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
   const applicationFlow: ApplicationFlow = `${state.context}-${state.typeOfApplication}`;
 
-  const { ENGLISH_LANGUAGE_CODE } = appContainer.get(TYPES.ServerConfig);
+  const { ENGLISH_LANGUAGE_CODE, FRENCH_LANGUAGE_CODE } = appContainer.get(TYPES.ServerConfig);
 
   const verificationCodeService = appContainer.get(TYPES.VerificationCodeService);
 
@@ -102,7 +103,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
     await verificationCodeService.sendVerificationCodeEmail({
       email: parsedDataResult.data.email,
       verificationCode,
-      preferredLanguage: state.communicationPreferences?.value?.preferredLanguage === ENGLISH_LANGUAGE_CODE.toString() ? 'en' : 'fr',
+      preferredLanguage: resolvePreferredEmailLocale(state, { englishLanguageCode: ENGLISH_LANGUAGE_CODE, frenchLanguageCode: FRENCH_LANGUAGE_CODE }, getLocale(url)),
     });
   }
 

@@ -16,13 +16,13 @@ import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_RENDER_HANDLER } from '~/.server/logging/log-attributes';
 import { createOtelInstrumentation } from '~/.server/observability/otel-instrumentation';
 import { createRequestCounterInstrumentation } from '~/.server/observability/request-counter-instrumentation';
+import { randomHexString } from '~/.server/utils/crypto-utils';
 import { generateContentSecurityPolicy } from '~/.server/utils/csp-utils';
 import { getLocale, initI18n } from '~/.server/utils/locale-utils';
 import { ClientEnvProvider } from '~/components/client-env-context';
 import { NonceProvider } from '~/components/nonce-context';
 import { isAppError } from '~/errors/app-error';
 import { getNamespaces } from '~/utils/locale-utils';
-import { randomHexString } from '~/utils/string-utils';
 
 /**
  * Counts requests handled through React Router's data request path, including

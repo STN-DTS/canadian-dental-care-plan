@@ -9,6 +9,7 @@ import type { AppContext } from '~/.server/context/app-context';
 import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
 import { countApplicationStateOutcome } from '~/.server/observability/application-state-metrics';
 import { getSessionStorage } from '~/.server/routes/data/session-storage';
+import { ProtectedApplicationStorageKey, PublicApplicationStorageKey } from '~/.server/routes/data/session-storage-keys';
 import {
   clearProtectedApplicationState,
   getProtectedApplicationState,
@@ -35,10 +36,10 @@ vi.mock(import('~/.server/observability/application-state-metrics'), () => ({ co
 vi.mock(import('~/.server/utils/env-utils'), () => ({ getEnv: vi.fn() }));
 vi.mock(import('~/.server/utils/url-utils'), () => ({ getCdcpWebsiteApplyUrl: vi.fn(() => 'https://example.com/apply') }));
 
-async function inRequestScope<T>(session: Session, fn: () => Promise<T>): Promise<T> {
+async function inRequestScope<T>(session: Session, fn: () => Promise<T>, urlValue = 'https://localhost/en/application'): Promise<T> {
   const context = new RouterContextProvider();
   context.set(appContext, { appContainer: mock<AppContext['appContainer']>(), session });
-  const url = new URL('https://localhost/en/application');
+  const url = new URL(urlValue);
   let result!: T;
   await contextStorageMiddleware({ context, params: {}, request: new Request(url), url, pattern: '' }, async () => {
     result = await fn();
@@ -111,9 +112,11 @@ describe('public application time boundaries', () => {
     children: [],
   } as PublicApplicationState;
 
+  const publicFlowKey = new PublicApplicationStorageKey({ flowId: 'flow' });
+
   it('extends state TTL on read and treats it as missing once idle past session storage TTL', async () => {
     const session = mock<Session>({ id: 'session' });
-    await getSessionStorage(session).publicApplication.set('flow', baseState);
+    await getSessionStorage(session).publicApplication.set(publicFlowKey, baseState);
     const args = { params: { id: 'flow', lang: 'en' } };
 
     // TTL is ceil(SESSION_EXPIRES_SECONDS (1200s) * 1.05) + SESSION_STORAGE_TTL_OFFSET_SECONDS (60s) = 1320s.
@@ -127,7 +130,7 @@ describe('public application time boundaries', () => {
     // Going idle past the full 1320s TTL without reading evicts the state.
     vi.advanceTimersByTime(1_320_001);
     await expect(inRequestScope(session, async () => await getPublicApplicationState(args))).rejects.toThrow();
-    await expect(getSessionStorage(session).publicApplication.find('flow')).resolves.toEqual(Option.none());
+    await expect(getSessionStorage(session).publicApplication.find(publicFlowKey)).resolves.toEqual(Option.none());
     expect(countApplicationStateOutcome).toHaveBeenCalledExactlyOnceWith('public', 'missing');
   });
 
@@ -136,6 +139,30 @@ describe('public application time boundaries', () => {
 
     await expect(inRequestScope(session, async () => await getPublicApplicationState({ params: { id: 'flow', lang: 'en' } }))).rejects.toThrow();
     expect(countApplicationStateOutcome).toHaveBeenCalledExactlyOnceWith('public', 'missing');
+  });
+
+  it('expires submitted state at SESSION_EXPIRES_SECONDS after submittedOn even across sliding reads', async () => {
+    const session = mock<Session>({ id: 'session' });
+    const submittedState: PublicApplicationState = {
+      ...baseState,
+      typeOfApplication: 'adult',
+      submissionInfo: { confirmationCode: '1234567890123', submittedOn: '2026-07-01T12:00:00Z' },
+    };
+    await getSessionStorage(session).publicApplication.set(publicFlowKey, submittedState);
+    const args = { params: { id: 'flow', lang: 'en' } };
+    const confirmationUrl = 'https://localhost/en/application/flow/intake/adult/confirmation';
+
+    vi.advanceTimersByTime(1_199_999);
+    await expect(inRequestScope(session, async () => await getPublicApplicationState(args), confirmationUrl)).resolves.toMatchObject({
+      submissionInfo: submittedState.submissionInfo,
+    });
+
+    vi.advanceTimersByTime(1);
+    await expect(inRequestScope(session, async () => await getPublicApplicationState(args), confirmationUrl)).rejects.toMatchObject({
+      status: 302,
+    });
+    await expect(getSessionStorage(session).publicApplication.find(publicFlowKey)).resolves.toEqual(Option.none());
+    expect(countApplicationStateOutcome).toHaveBeenCalledExactlyOnceWith('public', 'expired');
   });
 
   it('reads, updates, and clears only the current request session', async () => {
@@ -147,8 +174,8 @@ describe('public application time boundaries', () => {
     const secondState = { ...baseState, children, email: 'second@example.test' };
     const params = { id: 'flow', lang: 'en' };
 
-    await firstStore.set('flow', { ...baseState, children, email: 'first@example.test' });
-    await secondStore.set('flow', secondState);
+    await firstStore.set(publicFlowKey, { ...baseState, children, email: 'first@example.test' });
+    await secondStore.set(publicFlowKey, secondState);
 
     await inRequestScope(firstSession, async () => {
       await expect(getPublicApplicationState({ params })).resolves.toMatchObject({ email: 'first@example.test' });
@@ -159,8 +186,8 @@ describe('public application time boundaries', () => {
       await clearPublicApplicationState({ params });
     });
 
-    await expect(firstStore.find('flow')).resolves.toEqual(Option.none());
-    await expect(secondStore.find('flow')).resolves.toEqual(Option.some(secondState));
+    await expect(firstStore.find(publicFlowKey)).resolves.toEqual(Option.none());
+    await expect(secondStore.find(publicFlowKey)).resolves.toEqual(Option.some(secondState));
   });
 
   it.each([
@@ -196,7 +223,7 @@ describe('public application time boundaries', () => {
     ];
     const args = { params: { id: 'flow', lang: 'en' }, requestUrl: new URL('https://localhost/en/application/flow/your-application') };
 
-    await Promise.all(requests.map(async ({ session, email }) => await getSessionStorage(session).publicApplication.set('flow', { ...state, email })));
+    await Promise.all(requests.map(async ({ session, email }) => await getSessionStorage(session).publicApplication.set(publicFlowKey, { ...state, email })));
     await Promise.all(
       requests.map(
         async ({ session, email }) =>
@@ -219,9 +246,11 @@ describe('protected application time boundaries', () => {
     children: [],
   } as ProtectedApplicationState;
 
+  const protectedFlowKey = new ProtectedApplicationStorageKey({ flowId: 'flow' });
+
   it('extends state TTL on read and treats it as missing once idle past session storage TTL', async () => {
     const session = mock<Session>({ id: 'session' });
-    await getSessionStorage(session).protectedApplication.set('flow', baseState);
+    await getSessionStorage(session).protectedApplication.set(protectedFlowKey, baseState);
     const args = { params: { id: 'flow', lang: 'en' } };
 
     vi.advanceTimersByTime(1_319_999);
@@ -232,7 +261,7 @@ describe('protected application time boundaries', () => {
 
     vi.advanceTimersByTime(1_320_001);
     await expect(inRequestScope(session, async () => await getProtectedApplicationState(args))).rejects.toThrow();
-    await expect(getSessionStorage(session).protectedApplication.find('flow')).resolves.toEqual(Option.none());
+    await expect(getSessionStorage(session).protectedApplication.find(protectedFlowKey)).resolves.toEqual(Option.none());
     expect(countApplicationStateOutcome).toHaveBeenCalledExactlyOnceWith('protected', 'missing');
   });
 
@@ -241,6 +270,30 @@ describe('protected application time boundaries', () => {
 
     await expect(inRequestScope(session, async () => await getProtectedApplicationState({ params: { id: 'flow', lang: 'en' } }))).rejects.toThrow();
     expect(countApplicationStateOutcome).toHaveBeenCalledExactlyOnceWith('protected', 'missing');
+  });
+
+  it('expires submitted state at SESSION_EXPIRES_SECONDS after submittedOn even across sliding reads', async () => {
+    const session = mock<Session>({ id: 'session' });
+    const submittedState: ProtectedApplicationState = {
+      ...baseState,
+      typeOfApplication: 'adult',
+      submissionInfo: { confirmationCode: '1234567890123', submittedOn: '2026-07-01T12:00:00Z' },
+    };
+    await getSessionStorage(session).protectedApplication.set(protectedFlowKey, submittedState);
+    const args = { params: { id: 'flow', lang: 'en' } };
+    const confirmationUrl = 'https://localhost/en/protected/application/flow/intake/adult/confirmation';
+
+    vi.advanceTimersByTime(1_199_999);
+    await expect(inRequestScope(session, async () => await getProtectedApplicationState(args), confirmationUrl)).resolves.toMatchObject({
+      submissionInfo: submittedState.submissionInfo,
+    });
+
+    vi.advanceTimersByTime(1);
+    await expect(inRequestScope(session, async () => await getProtectedApplicationState(args), confirmationUrl)).rejects.toMatchObject({
+      status: 302,
+    });
+    await expect(getSessionStorage(session).protectedApplication.find(protectedFlowKey)).resolves.toEqual(Option.none());
+    expect(countApplicationStateOutcome).toHaveBeenCalledExactlyOnceWith('protected', 'expired');
   });
 
   it('reads, updates, and clears only the current request session', async () => {
@@ -252,8 +305,8 @@ describe('protected application time boundaries', () => {
     const secondState = { ...baseState, children, email: 'second@example.test' };
     const params = { id: 'flow', lang: 'en' };
 
-    await firstStore.set('flow', { ...baseState, children, email: 'first@example.test' });
-    await secondStore.set('flow', secondState);
+    await firstStore.set(protectedFlowKey, { ...baseState, children, email: 'first@example.test' });
+    await secondStore.set(protectedFlowKey, secondState);
 
     await inRequestScope(firstSession, async () => {
       await expect(getProtectedApplicationState({ params })).resolves.toMatchObject({ email: 'first@example.test' });
@@ -263,8 +316,8 @@ describe('protected application time boundaries', () => {
       await clearProtectedApplicationState({ params });
     });
 
-    await expect(firstStore.find('flow')).resolves.toEqual(Option.none());
-    await expect(secondStore.find('flow')).resolves.toEqual(Option.some(secondState));
+    await expect(firstStore.find(protectedFlowKey)).resolves.toEqual(Option.none());
+    await expect(secondStore.find(protectedFlowKey)).resolves.toEqual(Option.some(secondState));
   });
 });
 
@@ -284,13 +337,14 @@ describe('successful submission persistence within TTL buffer', () => {
       children: [],
     } as PublicApplicationState;
     const session = mock<Session>({ id: 'session' });
-    await getSessionStorage(session).publicApplication.set('flow', state);
+    const flowKey = new PublicApplicationStorageKey({ flowId: 'flow' });
+    await getSessionStorage(session).publicApplication.set(flowKey, state);
     vi.advanceTimersByTime(1_210_000);
 
     const result = await inRequestScope(session, async () => await savePublicApplicationState({ params: { id: 'flow', lang: 'en' }, state: { submissionInfo } }));
 
     expect(result.submissionInfo).toEqual(submissionInfo);
-    expect(Option.getOrUndefined(await getSessionStorage(session).publicApplication.find('flow'))).toMatchObject({ submissionInfo });
+    expect(Option.getOrUndefined(await getSessionStorage(session).publicApplication.find(flowKey))).toMatchObject({ submissionInfo });
   });
 
   it('saves protected submission information during the TTL offset window past SESSION_EXPIRES_SECONDS', async () => {
@@ -303,12 +357,13 @@ describe('successful submission persistence within TTL buffer', () => {
       children: [],
     } as ProtectedApplicationState;
     const session = mock<Session>({ id: 'session' });
-    await getSessionStorage(session).protectedApplication.set('flow', state);
+    const flowKey = new ProtectedApplicationStorageKey({ flowId: 'flow' });
+    await getSessionStorage(session).protectedApplication.set(flowKey, state);
     vi.advanceTimersByTime(1_210_000);
 
     const result = await inRequestScope(session, async () => await saveProtectedApplicationState({ params: { id: 'flow', lang: 'en' }, state: { submissionInfo } }));
 
     expect(result.submissionInfo).toEqual(submissionInfo);
-    expect(Option.getOrUndefined(await getSessionStorage(session).protectedApplication.find('flow'))).toMatchObject({ submissionInfo });
+    expect(Option.getOrUndefined(await getSessionStorage(session).protectedApplication.find(flowKey))).toMatchObject({ submissionInfo });
   });
 });

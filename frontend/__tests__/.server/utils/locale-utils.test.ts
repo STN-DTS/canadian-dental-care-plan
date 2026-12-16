@@ -1,15 +1,24 @@
+import { createElement } from 'react';
+import { renderToString } from 'react-dom/server';
+
+import { createInstance } from 'i18next';
+import { I18nextProvider, getI18n, setI18n, useTranslation } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { getEnv } from '~/.server/utils/env-utils';
 import { getFixedT, getLocale, getLocaleFromParams, initI18n } from '~/.server/utils/locale-utils';
 
-// locale-utils uses the actual implementation of react-i18next's functions
-// rather than the mocked version to ensure real behavior is tested.
+// Keep the real react-i18next implementation so tests can verify global instance isolation and SSR rendering.
 vi.unmock(import('react-i18next'));
 
 vi.mock(import('~/.server/utils/env-utils'), () => ({
   getEnv: vi.fn(),
 }));
+
+function TestLanguageConsumer() {
+  const { i18n } = useTranslation('gcweb');
+  return createElement('span', null, i18n.language);
+}
 
 describe('locale-utils', () => {
   afterEach(() => {
@@ -72,6 +81,28 @@ describe('locale-utils', () => {
       expect(i18n.options.debug).toEqual(false);
       expect(i18n.options.lng).toEqual('en');
       expect(i18n.options.ns).toEqual(['gcweb']);
+    });
+
+    it('should not mutate the global react-i18next singleton and should still render via I18nextProvider', async () => {
+      vi.mocked(getEnv, { partial: true }).mockReturnValue({ I18NEXT_DEBUG: false });
+
+      const previousGlobalI18n = getI18n();
+      const sentinel = createInstance();
+      setI18n(sentinel);
+
+      try {
+        const enI18n = await initI18n('en', 'gcweb');
+        const frI18n = await initI18n('fr', 'gcweb');
+        await getFixedT('fr', 'gcweb');
+
+        expect(getI18n()).toBe(sentinel);
+        expect(enI18n).not.toBe(frI18n);
+
+        expect(renderToString(createElement(I18nextProvider, { i18n: enI18n }, createElement(TestLanguageConsumer)))).toBe('<span>en</span>');
+        expect(renderToString(createElement(I18nextProvider, { i18n: frI18n }, createElement(TestLanguageConsumer)))).toBe('<span>fr</span>');
+      } finally {
+        setI18n(previousGlobalI18n);
+      }
     });
   });
 });

@@ -1,4 +1,6 @@
-import { Effect, Redacted } from 'effect';
+import { RouterContextProvider } from 'react-router';
+
+import { Effect, Option, Redacted } from 'effect';
 import { inspect } from 'node:util';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +9,8 @@ import { AppIdentityTokenCache } from '~/.server/auth/app-identity-token-cache';
 import type { AcquireToken, IssuedToken } from '~/.server/auth/app-identity-token-cache';
 import { AppIdentityTokenCacheConfig } from '~/.server/auth/app-identity-token-cache-config';
 import { appIdentityTokenCacheConfigSchema } from '~/.server/auth/app-identity-token-cache-config-schema';
+import { correlationIdContext, getCorrelationId } from '~/.server/context/correlation-context';
+import { contextStorageMiddleware, findContext } from '~/.server/middlewares/context-storage';
 import { AppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
 
@@ -199,5 +203,36 @@ describe('AppIdentityTokenCache', () => {
     } finally {
       process.off('unhandledRejection', unhandledRejection);
     }
+  });
+
+  it('detaches background refreshes from the triggering request AsyncLocalStorage context', async () => {
+    const observations: Array<{ hasContext: boolean; correlationId: string }> = [];
+    const acquire = vi.fn<AcquireToken>(() =>
+      Effect.sync(() => {
+        observations.push({
+          hasContext: Option.isSome(findContext()),
+          correlationId: getCorrelationId(),
+        });
+        return issueToken(`token-${observations.length}`);
+      }),
+    );
+
+    const url = new URL('https://localhost:3000/en/protected/documents');
+    const context = new RouterContextProvider();
+    context.set(correlationIdContext, 'corr-request-a');
+
+    await contextStorageMiddleware({ context, params: {}, request: new Request(url), url, pattern: '' }, async () => {
+      await cache.getAccessToken(request, acquire);
+      await vi.advanceTimersByTimeAsync(REFRESH_AT_MS + 1);
+      await cache.getAccessToken(request, acquire);
+      return new Response(null, { status: 204 });
+    });
+
+    await flushBackgroundRefresh();
+
+    expect(observations).toEqual([
+      { hasContext: true, correlationId: 'corr-request-a' },
+      { hasContext: false, correlationId: '' },
+    ]);
   });
 });

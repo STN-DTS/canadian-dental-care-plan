@@ -7,6 +7,7 @@ import type { GetAccessTokenRequest } from '~/.server/auth/app-identity-client';
 import type { AppIdentityTokenCacheConfig } from '~/.server/auth/app-identity-token-cache-config';
 import { TYPES } from '~/.server/constants';
 import { createLogger } from '~/.server/logging';
+import { runOutsideRequestContext } from '~/.server/middlewares/context-storage';
 import { throwAppError } from '~/.server/utils/error-utils';
 import { AppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
@@ -143,7 +144,9 @@ export class AppIdentityTokenCache {
       Effect.ignoreCause,
     );
 
-    void Effect.runPromise(Effect.provideService(refresh, TokenSource, acquire));
+    runOutsideRequestContext(() => {
+      void Effect.runPromise(Effect.provideService(refresh, TokenSource, acquire));
+    });
   }
 }
 

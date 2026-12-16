@@ -46,7 +46,7 @@ describe('createLocalCache', () => {
 
   it('expires entries and retries factories that throw', async () => {
     vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z') });
-    const cache = createLocalCache<number>({ maxItems: 1, ttlMilliseconds: 1000 });
+    const cache = createLocalCache<number>({ maxItems: 1, ttl: 1000 });
     const factory = vi.fn(() => 1);
     expect(await cache.getOrSet('key', factory)).toBe(1);
     await vi.advanceTimersByTimeAsync(999);
@@ -78,7 +78,7 @@ describe('createLocalCache', () => {
   });
 
   it('bypasses caching when TTL is zero', async () => {
-    const cache = createLocalCache<object>({ maxItems: 1, ttlMilliseconds: 0 });
+    const cache = createLocalCache<object>({ maxItems: 1, ttl: 0 });
     const factory = vi.fn(() => ({}));
     const first = await cache.getOrSet('key', factory);
     expect(await cache.getOrSet('key', factory)).not.toBe(first);

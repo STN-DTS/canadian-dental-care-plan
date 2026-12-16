@@ -13,7 +13,10 @@ The RAOIDC service is owned by the Government of Canada's Enterprise Cyber
 Authentication System (ECAS) team.
 
 CDCP uses the _authorization code flow with proof key for code exchange (PKCE)_
-OAuth flow to authenticate users.
+OAuth flow to authenticate users. All OIDC security parameters (`state`,
+`nonce`, `code_verifier`, and client assertion `jti`) are generated with Node's
+cryptographically secure `node:crypto` `randomInt` helper
+([`crypto-utils.ts`](../../app/.server/utils/crypto-utils.ts)).
 
 To sign in to a local frontend with the real nonprod RAOIDC service, see
 [Testing RAOIDC locally through the cluster Squid proxy](./raoidc-local-testing-with-squid-proxy.md).
@@ -275,9 +278,11 @@ The login process consists of four main steps:
    - On `state` mismatch, no code is exchanged, active handshake keys are left
      intact, and the user is redirected to `/auth/login?returnto=...` to recover
      from stale tabs or double submits.
-   - For RAOIDC, the `id_token` is JWE-decrypted and verified (including
-     `nonce`), and RAOIDC's userinfo endpoint is called with `access_token`
-     (the RAOIDC `access_token` is not stored in the CDCP session).
+   - For RAOIDC, the `id_token` is JWE-decrypted and verified against RAOIDC's
+     JWKS (including `iss`, `aud`, and `nonce`), and RAOIDC's userinfo endpoint
+     is called with `access_token` (the RAOIDC `access_token` is not stored in
+     the CDCP session; the returned `userinfo_token` is likewise decrypted and
+     verified against RAOIDC's JWKS, `iss`, and `aud`).
    - For iSAMS, the `id_token` is verified (including `iss`, `aud`, `exp`, and
      `nonce`), the encrypted `/oauth2/userinfo` JWE is decrypted (and nested
      JWS verified when `cty: "JWT"`), and `AccountMapperService.getUserInfo`
@@ -316,4 +321,11 @@ securing the content of JWTs. JWEs consist of five parts, separated by dots:
 - `tag`: a base64url-encoded authentication tag that verifies the integrity of
   the ciphertext
 
+<<<<<<< HEAD
 CDCP uses the Jose library to handle JWE decryption.
+=======
+
+CDCP uses the `jose` library (`compactDecrypt` and `jwtVerify`) to handle JWE
+decryption and JWT signature/claim verification.
+
+> > > > > > > origin/release/v8.0.0

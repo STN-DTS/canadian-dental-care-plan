@@ -51,7 +51,7 @@ import {
   DefaultVerificationCodeService,
   StubVerificationCodeService,
 } from '~/.server/domain/services';
-import { DefaultHttpClient } from '~/.server/http';
+import { DefaultHttpClient } from '~/.server/http/http-client';
 import { DefaultInstrumentationService } from '~/.server/observability';
 import type { MockName } from '~/.server/utils/env-utils';
 import { DefaultDynatraceService, DefaultHCaptchaService } from '~/.server/web/services';
@@ -82,10 +82,10 @@ export function createServicesContainerModule(serverConfig: Pick<ServerConfig, '
     options.bind(TYPES.AccountMapperService).to(DefaultAccountMapperService).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
     options.bind(TYPES.AddressValidationService).to(DefaultAddressValidationService);
     options.bind(TYPES.AppealUploadEligibilityService).to(DefaultAppealUploadEligibilityService);
-    options.bind(TYPES.AppIdentityClient).to(OpenIdAppIdentityClient).inSingletonScope();
-    options.bind(TYPES.AppIdentityTokenCache).to(AppIdentityTokenCache).inSingletonScope();
-    options.bind(TYPES.AppIdentityDiscoveryCacheConfig).to(AppIdentityDiscoveryCacheConfig).inSingletonScope();
-    options.bind(TYPES.AppIdentityTokenCacheConfig).to(AppIdentityTokenCacheConfig).inSingletonScope();
+    options.bind(TYPES.AppIdentityClient).to(OpenIdAppIdentityClient);
+    options.bind(TYPES.AppIdentityTokenCache).to(AppIdentityTokenCache);
+    options.bind(TYPES.AppIdentityDiscoveryCacheConfig).to(AppIdentityDiscoveryCacheConfig);
+    options.bind(TYPES.AppIdentityTokenCacheConfig).to(AppIdentityTokenCacheConfig);
     options.bind(TYPES.ApplicantService).to(DefaultApplicantService);
     options.bind(TYPES.ApplicationStatusService).to(DefaultApplicationStatusService);
     options.bind(TYPES.ApplicationYearService).to(DefaultApplicationYearService);

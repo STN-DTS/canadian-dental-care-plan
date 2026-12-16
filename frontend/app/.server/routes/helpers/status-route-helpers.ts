@@ -8,6 +8,7 @@ import * as z from 'zod';
 import { getSessionStorages } from '~/.server/context/session-storages-context';
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_REDIRECT_TARGET, ATTR_CDCP_SESSION_KEY } from '~/.server/logging/log-attributes';
+import { StatusStorageKey } from '~/.server/routes/data/session-storage-keys';
 import { getPathById } from '~/utils/route-utils';
 
 export interface StatusState {
@@ -63,7 +64,7 @@ export async function loadStatusState({ id, params }: LoadStateArgs): Promise<St
     throw redirectDocument(statusIndexUrl);
   }
 
-  const stateOption = await sessionStore.find(parsedId.data);
+  const stateOption = await sessionStore.find(new StatusStorageKey({ flowId: parsedId.data }));
 
   if (Option.isNone(stateOption)) {
     log.debug('Status session state not found; redirecting to status index', {
@@ -99,7 +100,7 @@ export async function saveStatusState({ id, params, state }: SaveStateArgs) {
   } satisfies StatusState;
 
   const sessionStore = getSessionStore();
-  await sessionStore.set(currentState.id, newState);
+  await sessionStore.set(new StatusStorageKey({ flowId: currentState.id }), newState);
   log.debug('Status session state saved', { [ATTR_CDCP_SESSION_KEY]: currentState.id, [ATTR_SESSION_ID]: sessionStore.sessionId });
   return newState;
 }
@@ -117,7 +118,7 @@ export async function clearStatusState({ id, params }: ClearStateArgs) {
   const log = createLogger('status-route-helpers/clearStatusState');
   const state = await loadStatusState({ id, params });
   const sessionStore = getSessionStore();
-  await sessionStore.delete(state.id);
+  await sessionStore.delete(new StatusStorageKey({ flowId: state.id }));
   log.debug('Status session state cleared', { [ATTR_CDCP_SESSION_KEY]: state.id, [ATTR_SESSION_ID]: sessionStore.sessionId });
 }
 
@@ -140,7 +141,7 @@ export async function startStatusState({ id }: StartArgs) {
   };
 
   const sessionStore = getSessionStore();
-  await sessionStore.set(parsedId, initialState);
+  await sessionStore.set(new StatusStorageKey({ flowId: parsedId }), initialState);
   log.debug('Status session state started', { [ATTR_CDCP_SESSION_KEY]: parsedId, [ATTR_SESSION_ID]: sessionStore.sessionId });
   return initialState;
 }

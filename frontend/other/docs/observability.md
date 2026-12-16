@@ -645,9 +645,20 @@ The bounded schema admits:
   An identifier that fails the format check below is omitted with a fixed diagnostic.
 - `cdcp.letter.id`: the existing approved opaque letter identifier, only for
   `pdf.get`.
+- `cdcp.application.id`: the approved opaque application flow UUID (also sent
+  as `Idempotency-Key` to PP), only for `application-submit.confirmed`,
+  `protected-application-submit.confirmed`,
+  `benefit-renewal-submit.confirmed`, and
+  `protected-renewal-submit.confirmed`.
+- `cdcp.application.confirmation_code`: the PP confirmation code, only for the
+  four confirmation events above. `DefaultAuditService` validates that the raw
+  code is numeric/hyphenated and not nine digits, then masks it centrally with
+  `maskApplicationConfirmationCode` before emission.
 
 Actor and letter identifiers are at most 255 ASCII letters, digits, dots,
-underscores, colons or hyphens. Government-number-shaped values are rejected.
+underscores, colons or hyphens. Application IDs must be valid UUIDs.
+Confirmation codes must be 1 to 64 digits or hyphens containing at least one
+digit and not nine digits. Government-number-shaped values are rejected.
 These fields remain linkable protected data; the format check does not
 authorize new identifier sources, destinations, retention or access.
 Arbitrary `AuditDetails` fields, whole objects, accessors and proxies are not
@@ -678,17 +689,27 @@ parameters do not carry a user identifier for auditing or logging.
 
 ### Application confirmation codes
 
-The public and protected application and renewal services log confirmation
-receipt at INFO with the last four digits of
-`cdcp.application.confirmation_code` replaced by `*`. Codes with fewer than
-four digits have all their digits masked. The code returned to the applicant
-is unchanged.
+After Power Platform returns a confirmation code, the public and protected
+application and renewal services record a confirmation audit event through
+`AuditService` (`application-submit.confirmed`,
+`protected-application-submit.confirmed`,
+`benefit-renewal-submit.confirmed`, or `protected-renewal-submit.confirmed`)
+with `cdcp.application.id` and `cdcp.application.confirmation_code`, in
+addition to the pre-submission `*.post` audit event. The code returned to the
+applicant is unchanged.
 
-Search using the remaining visible prefix, for example `1234****` for the
-synthetic code `12345678`. Partial masking is not anonymization: prefixes
-remain linkable and may match multiple submissions. The masked digits cannot
-be recovered from this field. The Winston sink test verifies the masked value
-in console and local OTLP output and checks that the original code is absent.
+`maskApplicationConfirmationCode` masks all digits except at most the last five
+digits, enforcing at least half of all digits masked (for example,
+`2476124092174` becomes `********92174` and `12345678` becomes `****5678`).
+Codes with fewer than six digits have all their digits masked.
+
+Search audit logs using `cdcp.application.id` for exact correlation or the
+trailing visible digits of `cdcp.application.confirmation_code` (for example,
+`********92174`) combined with time range or event ID. Partial masking is not
+anonymization: suffixes remain linkable and may match multiple submissions. The
+masked digits cannot be recovered from this field. The Winston sink test
+verifies the masked value and `cdcp.application.id` in the audit file, console,
+and local OTLP output and checks that the original code is absent.
 
 ### Operational diagnostics
 

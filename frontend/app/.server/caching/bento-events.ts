@@ -4,7 +4,6 @@ import type { BentoCachePlugin, Logger as BentoLogger } from 'bentocache/types';
 type BentoCacheScope = 'local' | 'memory-only' | 'two-layer';
 
 const diagnosticStores = new Set([
-  'CLIENT_ELIGIBILITY_SERVICE_BY_CLIENT_NUMBERS',
   'CLIENT_FRIENDLY_STATUS_SERVICE_ALL',
   'COUNTRY_SERVICE_ALL',
   'COUNTRY_SERVICE_BY_ID',

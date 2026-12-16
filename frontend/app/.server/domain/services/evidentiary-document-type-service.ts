@@ -1,7 +1,7 @@
 import { Option } from 'effect';
 import { inject, injectable } from 'inversify';
 
-import { cacheKey, getOrSet } from '~/.server/caching/cache';
+import { getOrSet } from '~/.server/caching/cache';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
@@ -117,7 +117,7 @@ export class DefaultEvidentiaryDocumentTypeService implements EvidentiaryDocumen
     const listEvidentiaryDocumentTypes = this.listEvidentiaryDocumentTypes.bind(this);
     const getEvidentiaryDocumentTypeById = this.getEvidentiaryDocumentTypeById.bind(this);
     this.listEvidentiaryDocumentTypes = async () => await getOrSet(allTypesCache, { key: 'ALL', factory: listEvidentiaryDocumentTypes, ttl: allEvidentiaryDocumentTypesCacheTTL });
-    this.getEvidentiaryDocumentTypeById = async (id) => await getOrSet(typeCache, { key: cacheKey([id]), factory: async () => await getEvidentiaryDocumentTypeById(id), ttl: evidentiaryDocumentTypeCacheTTL });
+    this.getEvidentiaryDocumentTypeById = async (id) => await getOrSet(typeCache, { key: id, factory: async () => await getEvidentiaryDocumentTypeById(id), ttl: evidentiaryDocumentTypeCacheTTL });
 
     this.log.debug('DefaultEvidentiaryDocumentTypeService initiated.');
   }

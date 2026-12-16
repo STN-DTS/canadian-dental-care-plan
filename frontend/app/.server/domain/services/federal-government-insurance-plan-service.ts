@@ -1,7 +1,7 @@
 import { Option } from 'effect';
 import { inject, injectable } from 'inversify';
 
-import { cacheKey, getOrSet } from '~/.server/caching/cache';
+import { getOrSet } from '~/.server/caching/cache';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
@@ -110,7 +110,7 @@ export class DefaultFederalGovernmentInsurancePlanService implements FederalGove
 
     this.findFederalGovernmentInsurancePlanById = async (id) => {
       const dto = await getOrSet<FederalGovernmentInsurancePlanDto | null>(findPlanCache, {
-        key: cacheKey([id]),
+        key: id,
         factory: async () => Option.getOrNull(await findFederalGovernmentInsurancePlanById(id)),
         ttl: federalGovernmentInsurancePlanCacheTTL,
       });
@@ -118,7 +118,7 @@ export class DefaultFederalGovernmentInsurancePlanService implements FederalGove
       return Option.fromNullishOr(dto);
     };
 
-    this.getFederalGovernmentInsurancePlanById = async (id) => await getOrSet(getPlanCache, { key: cacheKey([id]), factory: async () => await getFederalGovernmentInsurancePlanById(id), ttl: federalGovernmentInsurancePlanCacheTTL });
+    this.getFederalGovernmentInsurancePlanById = async (id) => await getOrSet(getPlanCache, { key: id, factory: async () => await getFederalGovernmentInsurancePlanById(id), ttl: federalGovernmentInsurancePlanCacheTTL });
 
     this.log.debug('DefaultFederalGovernmentInsurancePlanService initiated.');
   }

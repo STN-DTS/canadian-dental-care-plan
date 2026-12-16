@@ -43,9 +43,12 @@ Detailed design rules for `frontend/app/.server/` caches (see also
 - Cache JSON-compatible data. Reconstruct `Map`s and Effect `Option`s outside
   the cache. Health factories return a success marker, never `undefined`.
   Preserve existing exception contracts with the shared `getOrSet` wrapper.
-- Normalize every key input that affects the result. Use `cacheKey` to hash
-  original JSON tuples before case normalization, sorting/de-duplicating
-  set-like lists. Include locale or configuration scope when it changes the
+- Pass every input that affects the result in `getOrSet`'s `key`
+  (`CacheKeyInput`); `getOrSet` hashes keys automatically via `cacheKey` (do
+  not pre-wrap keys in `cacheKey(...)` at `getOrSet` call sites): `string` for
+  a single identifier, `readonly string[]` for an ordered positional tuple, and
+  `ReadonlySet<string>` for an unordered set of distinct identifiers (sorted
+  before hashing). Include locale or configuration scope when it changes the
   cached value.
 - Hashing identifiers does not anonymize payloads; do not log request-dependent
   keys, payloads, or raw errors. Cache diagnostics show only explicitly
@@ -77,7 +80,7 @@ class ItemService {
 
   async fetchItem(id: string): Promise<ItemDto> {
     return await getOrSet(this.itemsCache, {
-      key: cacheKey([id]),
+      key: id,
       ttl: secondsToMilliseconds(this.serverConfig.LOOKUP_SVC_ITEM_CACHE_TTL_SECONDS),
       factory: async () => await this.repository.fetchItem(id),
     });

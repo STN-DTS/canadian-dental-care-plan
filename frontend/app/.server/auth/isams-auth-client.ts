@@ -64,7 +64,7 @@ import { isWellFormedCompactJws, verifyOidcLogoutToken } from '~/.server/auth/oi
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { LocalCache } from '~/.server/caching/local-cache';
 import { TYPES } from '~/.server/constants';
-import type { HttpClient } from '~/.server/http';
+import type { HttpClient } from '~/.server/http/http-client';
 import { createLogger } from '~/.server/logging';
 import { Traced } from '~/.server/observability/decorator';
 import { parsePrivateKey } from '~/.server/utils/crypto-utils';
@@ -112,8 +112,8 @@ export class IsamsAuthClient implements AuthClient {
     this.config = config;
     this.httpClient = httpClient;
     this.fetch = createOidcCustomFetch(httpClient, config.httpProxyUrl);
-    this.discoveryCache = cacheFactory.createLocalCache({ maxItems: 1, ttlMilliseconds: config.discoveryCacheTtlMs });
-    this.jwksCache = cacheFactory.createLocalCache({ maxItems: 1, ttlMilliseconds: config.discoveryCacheTtlMs });
+    this.discoveryCache = cacheFactory.createLocalCache({ maxItems: 1, ttl: config.discoveryCacheTtlMs });
+    this.jwksCache = cacheFactory.createLocalCache({ maxItems: 1, ttl: config.discoveryCacheTtlMs });
   }
 
   @Traced()

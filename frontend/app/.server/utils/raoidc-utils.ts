@@ -6,12 +6,13 @@ import { createHash, subtle } from 'node:crypto';
 import { fetch } from 'undici';
 
 import type { AuthIdToken, AuthUserInfo } from '~/.server/auth/auth-contracts';
-import type { FetchFn } from '~/.server/http';
+import type { FetchFn } from '~/.server/http/http-client';
 import { createLogger } from '~/.server/logging';
 /**
  * Utility functions to help with RAOIDC requests.
  */
 import { ATTR_CDCP_AUTH_SESSION_VALID } from '~/.server/logging/log-attributes';
+import { randomString } from '~/.server/utils/crypto-utils';
 import { throwAppError } from '~/.server/utils/error-utils';
 import { ErrorCodes } from '~/errors/error-codes';
 
@@ -240,7 +241,10 @@ export async function fetchAccessToken(serverMetadata: ServerMetadata, serverJwk
   const accessToken = tokenEndpointResponse.access_token;
 
   const decryptedIdToken = await decryptJwe(tokenEndpointResponse.id_token, client.privateDecryptionKey);
-  const idTokenVerifyResult: JWTVerifyResult<IdToken> = await verifyJwt(decryptedIdToken, serverJwks);
+  const idTokenVerifyResult: JWTVerifyResult<IdToken> = await verifyJwt(decryptedIdToken, serverJwks, {
+    issuer: serverMetadata.issuer,
+    audience: client.clientId,
+  });
   const idToken = idTokenVerifyResult.payload;
 
   return { accessToken, idToken };
@@ -249,7 +253,7 @@ export async function fetchAccessToken(serverMetadata: ServerMetadata, serverJwk
 /**
  * Fetch the current user's info from the auth server's userinfo endpoint.
  */
-export async function fetchUserInfo(userinfoUri: string, serverJwks: JWKSet, accessToken: string, client: ClientMetadata, fetchFn?: FetchFn) {
+export async function fetchUserInfo(serverMetadata: ServerMetadata, serverJwks: JWKSet, accessToken: string, client: ClientMetadata, fetchFn?: FetchFn) {
   const log = createLogger('raoidc-utils/fetchUserInfo');
   log.debug('Fetching user info');
 
@@ -262,8 +266,8 @@ export async function fetchUserInfo(userinfoUri: string, serverJwks: JWKSet, acc
 
   // oxfmt-ignore
   const response = fetchFn
-    ? await fetchFn(userinfoUri, fetchOptions)
-    : await fetch(userinfoUri, fetchOptions);
+    ? await fetchFn(serverMetadata.userinfo_endpoint, fetchOptions)
+    : await fetch(serverMetadata.userinfo_endpoint, fetchOptions);
 
   if (response.status !== 200) {
     throwAppError('Userinfo endpoint non-200.', ErrorCodes.AUTH_OIDC_USER_INFO_FETCH_FAILED);
@@ -273,7 +277,10 @@ export async function fetchUserInfo(userinfoUri: string, serverJwks: JWKSet, acc
   validateUserInfoTokenResponse(userInfoResponse);
 
   const decryptedUserinfoToken = await decryptJwe(userInfoResponse.userinfo_token, client.privateDecryptionKey);
-  const userinfoTokenVerifyResult: JWTVerifyResult<UserinfoToken> = await verifyJwt(decryptedUserinfoToken, serverJwks);
+  const userinfoTokenVerifyResult: JWTVerifyResult<UserinfoToken> = await verifyJwt(decryptedUserinfoToken, serverJwks, {
+    issuer: serverMetadata.issuer,
+    audience: client.clientId,
+  });
   const userinfoToken = userinfoTokenVerifyResult.payload;
 
   return userinfoToken;
@@ -403,12 +410,10 @@ export function generateRandomState(len = 32) {
 }
 
 /**
- * Generate a random string, duh.
+ * Generate a cryptographically random alphanumeric string.
  */
 export function generateRandomString(length: number) {
-  const allowedChars = '0123456789abcdefghijklmnopqrstuvwxyz';
-  const toRandomChar = () => allowedChars[Math.floor(Math.random() * allowedChars.length)];
-  return Array.from({ length }).map(toRandomChar).join('');
+  return randomString(length);
 }
 
 function validateAuthorizationToken(tokenEndpointResponse: TokenEndpointResponse) {
@@ -479,9 +484,9 @@ function validateServerMetadata(serverMetadata: ServerMetadata) {
 }
 
 /**
- * Verify a JWT by checking it against a collection of JWKs.
+ * Verify a JWT by checking its signature and expected issuer/audience claims against a collection of JWKs.
  */
-async function verifyJwt<Payload = JWTPayload>(jwt: string, jwks: JWKSet) {
+async function verifyJwt<Payload = JWTPayload>(jwt: string, jwks: JWKSet, options: { issuer: string; audience: string }) {
   const { alg, kid } = decodeProtectedHeader(jwt);
   const key = jwks.keys.find((jwk) => jwk.kid === kid);
 
@@ -490,5 +495,5 @@ async function verifyJwt<Payload = JWTPayload>(jwt: string, jwks: JWKSet) {
   }
 
   const jwk = await importJWK(key, alg);
-  return await jwtVerify<Payload>(jwt, jwk);
+  return await jwtVerify<Payload>(jwt, jwk, options);
 }

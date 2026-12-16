@@ -15,13 +15,13 @@ export class DefaultTokenRolesExtractor implements TokenRolesExtractor {
   private readonly log: Logger;
   private readonly audience: string;
   private readonly issuer: string;
-  private readonly jwksUrl?: string;
+  private readonly remoteJwkSet?: ReturnType<typeof createRemoteJWKSet>;
 
   constructor(audience: string, issuer: string, jwksUrl?: string) {
     this.log = createLogger('DefaultTokenRolesExtractor');
     this.audience = audience;
     this.issuer = issuer;
-    this.jwksUrl = jwksUrl;
+    this.remoteJwkSet = jwksUrl ? createRemoteJWKSet(new URL(jwksUrl)) : undefined;
   }
 
   @Traced()
@@ -33,7 +33,7 @@ export class DefaultTokenRolesExtractor implements TokenRolesExtractor {
       return [];
     }
 
-    const roles = this.jwksUrl ? await this.decodeAndVerifyJwt(this.jwksUrl, jwt) : this.decodeJwt(jwt);
+    const roles = this.remoteJwkSet ? await this.decodeAndVerifyJwt(this.remoteJwkSet, jwt) : this.decodeJwt(jwt);
     this.log.debug('Token role extraction finished');
     return roles;
   }
@@ -52,10 +52,9 @@ export class DefaultTokenRolesExtractor implements TokenRolesExtractor {
     }
   }
 
-  private async decodeAndVerifyJwt(jwksUrl: string, jwt: string): Promise<string[]> {
+  private async decodeAndVerifyJwt(getKey: ReturnType<typeof createRemoteJWKSet>, jwt: string): Promise<string[]> {
     this.log.debug('Verifying token using configured JWK endpoint');
 
-    const getKey = createRemoteJWKSet(new URL(jwksUrl));
     const options = { audience: this.audience, issuer: this.issuer };
 
     try {

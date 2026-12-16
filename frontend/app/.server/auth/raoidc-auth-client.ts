@@ -18,11 +18,11 @@ import type {
 } from '~/.server/auth/auth-client';
 import { RAOIDC_CALLBACK_PATHNAME } from '~/.server/auth/auth-provider-config-utils';
 import type { RaoidcAuthClientConfig } from '~/.server/auth/raoidc-auth-client-config';
-import { cacheKey, getOrSet } from '~/.server/caching/cache';
+import { getOrSet } from '~/.server/caching/cache';
 import type { GlobalCache } from '~/.server/caching/cache';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import { TYPES } from '~/.server/constants';
-import type { FetchFn, HttpClient } from '~/.server/http';
+import type { FetchFn, HttpClient } from '~/.server/http/http-client';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { Traced } from '~/.server/observability/decorator';
@@ -136,14 +136,14 @@ export class RaoidcAuthClient implements AuthClient {
       throwAppError('Callback ID token nonce differs from expected nonce.', ErrorCodes.AUTH_OIDC_CALLBACK_NONCE_MISMATCH);
     }
 
-    const userInfoToken = await raoidcUtils.fetchUserInfo(serverMetadata.userinfo_endpoint, jwkSet, accessToken, client, this.fetchFn);
+    const userInfoToken = await raoidcUtils.fetchUserInfo(serverMetadata, jwkSet, accessToken, client, this.fetchFn);
 
     return { outcome: 'authenticated', idToken, userInfoToken };
   }
 
   private async fetchServerMetadata(authServerUrl: string): ReturnType<typeof raoidcUtils.fetchServerMetadata> {
     return await getOrSet(this.metadataCache, {
-      key: cacheKey([authServerUrl]),
+      key: authServerUrl,
       ttl: this.config.metadataCacheTtlMs,
       factory: async () => await raoidcUtils.fetchServerMetadata(authServerUrl, this.fetchFn),
     });

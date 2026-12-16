@@ -38,6 +38,16 @@ export interface AppContainerProvider {
   getAll<T>(serviceIdentifier: ServiceIdentifier<T>): T[];
 }
 
+function getServiceIdentifierName(serviceIdentifier: ServiceIdentifier<unknown>): string {
+  const id: unknown = serviceIdentifier;
+
+  if (typeof id === 'symbol') {
+    return id.description ?? 'unknown';
+  }
+
+  return serviceIdentifier.name;
+}
+
 export class DefaultAppContainerProvider implements AppContainerProvider {
   private readonly container: Container;
   private readonly log: Logger;
@@ -48,22 +58,22 @@ export class DefaultAppContainerProvider implements AppContainerProvider {
   }
 
   find<T>(serviceIdentifier: ServiceIdentifier<T>): T | undefined {
-    this.log.trace('Finding optional service', { [ATTR_CDCP_CONTAINER_SERVICE_NAME]: serviceIdentifier.name });
+    this.log.trace('Finding optional service', { [ATTR_CDCP_CONTAINER_SERVICE_NAME]: getServiceIdentifierName(serviceIdentifier) });
     return this.container.get(serviceIdentifier, { optional: true });
   }
 
   findAll<T>(serviceIdentifier: ServiceIdentifier<T>): T[] {
-    this.log.trace('Finding all optional services', { [ATTR_CDCP_CONTAINER_SERVICE_NAME]: serviceIdentifier.name });
+    this.log.trace('Finding all optional services', { [ATTR_CDCP_CONTAINER_SERVICE_NAME]: getServiceIdentifierName(serviceIdentifier) });
     return this.container.getAll(serviceIdentifier, { optional: true });
   }
 
   get<T>(serviceIdentifier: ServiceIdentifier<T>): T {
-    this.log.trace('Getting required service', { [ATTR_CDCP_CONTAINER_SERVICE_NAME]: serviceIdentifier.name });
+    this.log.trace('Getting required service', { [ATTR_CDCP_CONTAINER_SERVICE_NAME]: getServiceIdentifierName(serviceIdentifier) });
     return this.container.get(serviceIdentifier);
   }
 
   getAll<T>(serviceIdentifier: ServiceIdentifier<T>): T[] {
-    this.log.trace('Getting all required services', { [ATTR_CDCP_CONTAINER_SERVICE_NAME]: serviceIdentifier.name });
+    this.log.trace('Getting all required services', { [ATTR_CDCP_CONTAINER_SERVICE_NAME]: getServiceIdentifierName(serviceIdentifier) });
     return this.container.getAll(serviceIdentifier);
   }
 }

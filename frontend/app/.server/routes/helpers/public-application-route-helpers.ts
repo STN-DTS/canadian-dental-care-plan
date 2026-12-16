@@ -1,4 +1,4 @@
-import { data, redirectDocument } from 'react-router';
+import { data, redirect, redirectDocument } from 'react-router';
 import type { Params } from 'react-router';
 
 import { ATTR_URL_PATH } from '@opentelemetry/semantic-conventions';
@@ -10,8 +10,10 @@ import type { ArrayElement, PickDeep, ReadonlyDeep } from 'type-fest';
 import { getSessionStorages } from '~/.server/context/session-storages-context';
 import type { ClientApplicationRenewalEligibleDto } from '~/.server/domain/dtos';
 import { createLogger } from '~/.server/logging';
-import { ATTR_CDCP_APPLICATION_ALLOWED_FLOWS, ATTR_CDCP_APPLICATION_CHILD_ID, ATTR_CDCP_APPLICATION_FLOW, ATTR_CDCP_APPLICATION_ID, ATTR_CDCP_SESSION_KEY } from '~/.server/logging/log-attributes';
+import { ATTR_CDCP_APPLICATION_ALLOWED_FLOWS, ATTR_CDCP_APPLICATION_CHILD_ID, ATTR_CDCP_APPLICATION_FLOW, ATTR_CDCP_APPLICATION_ID, ATTR_CDCP_REDIRECT_TARGET, ATTR_CDCP_SESSION_KEY } from '~/.server/logging/log-attributes';
+import { getUrl } from '~/.server/middlewares/context-storage';
 import { countApplicationStateOutcome } from '~/.server/observability/application-state-metrics';
+import { PublicApplicationStorageKey } from '~/.server/routes/data/session-storage-keys';
 import type {
   BaseApplicationAddressDeclaredChangeState,
   BaseApplicationApplicantInformationState,
@@ -110,6 +112,14 @@ interface LoadStateArgs {
   params: ApplicationStateParams;
 }
 
+function getConfirmationRouteUrl(state: Pick<PublicApplicationState, 'context' | 'typeOfApplication'>, params: ApplicationStateParams): string | undefined {
+  if (!state.typeOfApplication || state.typeOfApplication === 'delegate') {
+    return undefined;
+  }
+
+  return getPathById(`public/application/$id/${state.context}-${state.typeOfApplication}/confirmation`, params);
+}
+
 /**
  * Gets public application state.
  * @param args - The arguments.
@@ -126,7 +136,7 @@ export async function getPublicApplicationState({ params }: LoadStateArgs): Prom
     throw redirectDocument(cdcpWebsiteApplicationUrl);
   }
 
-  const stateOption = await sessionStore.find(params.id);
+  const stateOption = await sessionStore.find(new PublicApplicationStorageKey({ flowId: params.id }));
 
   if (Option.isNone(stateOption)) {
     countApplicationStateOutcome('public', 'missing');
@@ -144,6 +154,33 @@ export async function getPublicApplicationState({ params }: LoadStateArgs): Prom
 
   if (channelCode !== undefined && channelCode !== 'public') {
     throwAppError('Public session state has another channel.', ErrorCodes.APP_STATE_PUBLIC_CHANNEL_MISMATCH);
+  }
+
+  if (state.submissionInfo) {
+    const { SESSION_EXPIRES_SECONDS } = getEnv();
+    const submittedOn = parseDateTimeString(state.submissionInfo.submittedOn);
+
+    if (Temporal.Instant.compare(Temporal.Now.instant(), submittedOn.add({ seconds: SESSION_EXPIRES_SECONDS })) >= 0) {
+      await sessionStore.delete(new PublicApplicationStorageKey({ flowId: state.id }));
+      countApplicationStateOutcome('public', 'expired');
+      log.debug('Submitted application session state expired; redirecting to CDCP application website', {
+        [ATTR_CDCP_SESSION_KEY]: state.id,
+        [ATTR_SESSION_ID]: sessionStore.sessionId,
+      });
+      throw redirectDocument(cdcpWebsiteApplicationUrl);
+    }
+
+    const confirmationRouteUrl = getConfirmationRouteUrl(state, params);
+    const { pathname } = getUrl();
+
+    if (confirmationRouteUrl && !pathname.endsWith(confirmationRouteUrl)) {
+      log.debug('Application already submitted; redirecting to confirmation', {
+        [ATTR_URL_PATH]: pathname,
+        [ATTR_CDCP_REDIRECT_TARGET]: confirmationRouteUrl,
+        [ATTR_CDCP_APPLICATION_ID]: state.id,
+      });
+      throw redirect(confirmationRouteUrl);
+    }
   }
 
   return {
@@ -175,7 +212,7 @@ export async function savePublicApplicationState({ params, state }: SavePublicAp
   } satisfies PublicApplicationState;
 
   const sessionStore = getSessionStore();
-  await sessionStore.set(currentState.id, newState);
+  await sessionStore.set(new PublicApplicationStorageKey({ flowId: currentState.id }), newState);
   log.debug('Application session state saved', {
     [ATTR_CDCP_SESSION_KEY]: currentState.id,
     [ATTR_SESSION_ID]: sessionStore.sessionId,
@@ -195,7 +232,7 @@ export async function clearPublicApplicationState({ params }: ClearStateArgs): P
   const log = createLogger('public-application-route-helpers/clearApplicationState');
   const { id } = await getPublicApplicationState({ params });
   const sessionStore = getSessionStore();
-  await sessionStore.delete(id);
+  await sessionStore.delete(new PublicApplicationStorageKey({ flowId: id }));
   log.debug('Application session state cleared', { [ATTR_CDCP_SESSION_KEY]: id, [ATTR_SESSION_ID]: sessionStore.sessionId });
 }
 
@@ -222,7 +259,7 @@ export async function startApplicationState({ applicationYear }: StartArgs): Pro
   };
 
   const sessionStore = getSessionStore();
-  await sessionStore.set(id, initialState);
+  await sessionStore.set(new PublicApplicationStorageKey({ flowId: id }), initialState);
   log.debug('Application session state started', { [ATTR_CDCP_SESSION_KEY]: id, [ATTR_SESSION_ID]: sessionStore.sessionId });
   return initialState;
 }

@@ -20,7 +20,7 @@ import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { createServicesContainerModule } from '~/.server/container-modules/services-container-module';
 import { correlationIdContext } from '~/.server/context/correlation-context';
-import type { HttpClient } from '~/.server/http';
+import type { HttpClient } from '~/.server/http/http-client';
 import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
 import { AppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
@@ -665,7 +665,7 @@ describe('OpenIdAppIdentityClient', () => {
   });
 
   it('shares the real singleton binding between independently resolved consumers', async () => {
-    const container = new Container();
+    const container = new Container({ defaultScope: 'Singleton' });
     container.load(createServicesContainerModule({ AUTH_PROVIDER: 'raoidc', ENABLED_MOCKS: [], SESSION_STORAGE_TYPE: 'memory' }));
     container.bind(TYPES.ServerConfig).toConstantValue(Object.assign(mock<ServerConfig>(), config));
     const binding = container.rebind(TYPES.HttpClient);

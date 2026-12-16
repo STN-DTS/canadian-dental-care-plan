@@ -19,7 +19,7 @@ import { createRepositoriesContainerModule } from '~/.server/container-modules/r
 import { createServicesContainerModule } from '~/.server/container-modules/services-container-module';
 import { createWebContainerModule } from '~/.server/container-modules/web-container-module';
 import { AccountMapperHealthCheck } from '~/.server/health';
-import type { HttpClient } from '~/.server/http';
+import type { HttpClient } from '~/.server/http/http-client';
 import { OidcSessionValidator, RaoidcSessionValidator } from '~/.server/web/validators';
 
 import { createTestCacheFactory } from '../caching/fixtures/test-cache-factory';

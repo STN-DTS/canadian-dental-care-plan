@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { expandTemplate, formatAddress, formatList, formatPercent, hasDigits, isAllValidInputCharacters, isEmail, isEmpty, isURL, normalizeHyphens, padWithZero, randomHexString, randomString, removeInvalidInputCharacters } from '~/utils/string-utils';
+import { expandTemplate, formatAddress, formatList, formatPercent, hasDigits, isAllValidInputCharacters, isEmail, isEmpty, isURL, normalizeHyphens, padWithZero, removeInvalidInputCharacters } from '~/utils/string-utils';
 
 describe('validator wrappers', () => {
   it('validates email addresses', () => {
@@ -41,24 +41,6 @@ describe('expandTemplate', () => {
 
     expect(expandTemplate(template, variables)).toEqual('Hello, world!');
   });
-
-  describe('randomHexString', () => {
-    it('should generate a random hex string of specified length with the correct characters', () => {
-      const str = randomHexString(8192);
-
-      expect(str.length).toEqual(8192);
-      expect(str).toMatch(/[0-9a-f]+/);
-    });
-  });
-
-  describe('randomString', () => {
-    it('should generate a random alphanumeric string of specified length with the correct characters', () => {
-      const str = randomString(8192);
-
-      expect(str.length).toEqual(8192);
-      expect(str).toMatch(/[0-9a-z]+/);
-    });
-  });
 });
 
 describe('padWithZero', () => {
@@ -79,12 +61,34 @@ describe('padWithZero', () => {
 });
 
 describe('isAllValidInputCharacters', () => {
+  it('should return true for an empty string', () => {
+    expect(isAllValidInputCharacters('')).toBe(true);
+  });
+
   it('should return true for input containing the entire valid character set', () => {
     expect(isAllValidInputCharacters("a-zA-Z0-9'’ \u00A0(),-.ÀÁÂÄÇÈÉÊËÌÍÎÏÒÓÔÖÙÚÛÜÝàáâäçèéêëìíîïòóôöùúûüýÿ")).toEqual(true);
   });
 
   it('should return false for input containing invalid characters', () => {
     expect(isAllValidInputCharacters('!"#$%&*+/:;<=>?@[\\]^_`{|}~¡¢£¤¥¦§¨©ª«¬\u00AD®¯±²³\u00B4µ-m¶·\u00B8¹º»¼½¾¿ÃãÅåÆæÐðÑñÕõ\u00D7ØøÞþẞß\u00F7')).toEqual(false);
+  });
+
+  it('should consistently reject consecutive invalid inputs without stateful lastIndex drift', () => {
+    expect(isAllValidInputCharacters('123 Main St#')).toBe(false);
+    expect(isAllValidInputCharacters('Jane$')).toBe(false);
+    expect(isAllValidInputCharacters('Jane$')).toBe(false);
+    expect(['#', '$', '#', '$'].map((char) => isAllValidInputCharacters(char))).toEqual([false, false, false, false]);
+  });
+
+  it('should keep validator and sanitizer aligned on special escaped characters', () => {
+    const validSpecials = 'O\u2019Connor-Smith (Apt. 2, Floor 3)\u00A0\t\n';
+    expect(isAllValidInputCharacters(validSpecials)).toBe(true);
+    expect(removeInvalidInputCharacters(validSpecials)).toBe(validSpecials);
+
+    const withInvalid = `${validSpecials}#@$\\`;
+    expect(isAllValidInputCharacters(withInvalid)).toBe(false);
+    expect(removeInvalidInputCharacters(withInvalid)).toBe(validSpecials);
+    expect(isAllValidInputCharacters(removeInvalidInputCharacters(withInvalid))).toBe(true);
   });
 });
 

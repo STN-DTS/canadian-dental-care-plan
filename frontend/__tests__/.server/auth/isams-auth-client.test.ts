@@ -25,7 +25,7 @@ import { IsamsAuthClient } from '~/.server/auth/isams-auth-client';
 import { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
 import type { ServerConfig } from '~/.server/configs';
 import { correlationIdContext } from '~/.server/context/correlation-context';
-import type { HttpClient } from '~/.server/http';
+import type { HttpClient } from '~/.server/http/http-client';
 import type { Logger } from '~/.server/logging';
 import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
 import { AppError } from '~/errors/app-error';

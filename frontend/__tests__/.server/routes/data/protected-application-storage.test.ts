@@ -2,6 +2,7 @@ import { Option } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
+import { ProtectedApplicationStorageKey } from '~/.server/routes/data/session-storage-keys';
 import { SessionStorageRegistry, createSessionStorageConfigs } from '~/.server/routes/data/session-storage-registry';
 import type { ProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
@@ -46,12 +47,14 @@ describe('protected-application-storage', () => {
       children: [],
     } as ProtectedApplicationState;
 
-    await createStorage(session).set('flow-1', state);
-    expect(session.initialize).toHaveBeenCalledOnce();
-    await expect(createStorage(session).find('flow-1')).resolves.toEqual(Option.some(state));
+    const key = new ProtectedApplicationStorageKey({ flowId: 'flow-1' });
 
-    await createStorage(session).delete('flow-1');
-    await expect(createStorage(session).find('flow-1')).resolves.toEqual(Option.none());
+    await createStorage(session).set(key, state);
+    expect(session.initialize).toHaveBeenCalledOnce();
+    await expect(createStorage(session).find(key)).resolves.toEqual(Option.some(state));
+
+    await createStorage(session).delete(key);
+    await expect(createStorage(session).find(key)).resolves.toEqual(Option.none());
   });
 
   it('cleans up stored entries when session storage is deleted', async () => {
@@ -64,10 +67,11 @@ describe('protected-application-storage', () => {
       applicationYear: { applicationYearId: '1', taxYear: '2025', dependentEligibilityEndDate: '2026-06-30' },
       children: [],
     } as ProtectedApplicationState;
+    const key = new ProtectedApplicationStorageKey({ flowId: 'flow-1' });
 
-    await createStorage(session).set('flow-1', state);
+    await createStorage(session).set(key, state);
     await new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).delete('session-a');
 
-    await expect(createStorage(session).find('flow-1')).resolves.toEqual(Option.none());
+    await expect(createStorage(session).find(key)).resolves.toEqual(Option.none());
   });
 });
