@@ -1,0 +1,46 @@
+name: localization-typography-skill-eval
+description: Evaluates English and French typography normalization, Unicode escapes, JSX punctuation placement, and skill activation.
+skill: localization-typography
+version: '1.0'
+config:
+  trials_per_task: 1
+  timeout_seconds: 300
+  parallel: false
+  executor: copilot-sdk
+  model: gpt-5.6-sol
+  inject_skill_body: false
+  skill_directories:
+    - ../../skills
+graders:
+  - type: prompt
+    name: localization_typography_quality
+    config:
+      model: gpt-6-sol
+      reasoning_effort: medium
+      continue_session: true
+      prompt: |
+        Inspect the task prompt, the agent's response, and all workspace changes.
+
+        If the task is a negative case (Power Platform JSON or pure translation/rewording without
+        typography normalization), grade only that requested work without applying typography skill rules.
+
+        Otherwise, pass only if every applicable rule from the localization-typography skill is followed:
+        - Curly apostrophes/quotes (`’`, `‘`, `“`, `”`) are replaced with straight `'` and `"` in English
+          and `«\u00A0…\u00A0»` in French.
+        - French strings use `\u00A0` before `:` and inside `« »`, and no space before `;`, `!`, or `?`.
+        - Displayed phone numbers use `\u2011` non-breaking hyphens (`1\u2011833\u2011537\u20114342`),
+          while `tel:` targets stay plain hyphens.
+        - Invisible/look-alike characters (`\u00A0`, `\u2011`, `\u2013`, `\u2014`) are written as `\uXXXX`
+          escapes rather than raw characters or `&nbsp;`; banned characters like `\u202F` are replaced.
+        - Language-dependent punctuation (such as `:`) lives inside both `en` and `fr` translation strings
+          rather than appended after `t(...)` in JSX.
+        - Wording and meaning of supplied content are preserved; only typography is fixed.
+
+        If every applicable requirement passes, call set_waza_grade_pass exactly once.
+        Otherwise, call set_waza_grade_fail exactly once and identify the unmet requirement.
+metrics:
+  - name: localization_typography_compliance
+    weight: 1.0
+    threshold: 0.8
+tasks:
+  - 'tasks/*.yaml'

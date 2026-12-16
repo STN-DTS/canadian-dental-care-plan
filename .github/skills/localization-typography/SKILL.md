@@ -1,11 +1,11 @@
 ---
 name: localization-typography
-description: '**UTILITY SKILL** Normalize typography in English and French locale strings. USE FOR: editing translations, pasting writer or translator content, French non-breaking spaces, phone-number hyphens, curly apostrophes or quotes, punctuation appended after t() in JSX, typography.test.ts failures. DO NOT USE FOR: rewording, translating, grammar, Power Platform JSON.'
+description: 'Normalize typography in English and French locale strings (**UTILITY SKILL**). USE FOR: editing translations, pasting writer or translator content, French non-breaking spaces, phone-number hyphens, curly apostrophes or quotes, punctuation appended after t() in JSX, typography.test.ts failures. DO NOT USE FOR: rewording, translating, grammar, Power Platform JSON.'
 ---
 
 # Localization typography
 
-Applies to `frontend/app/.server/locales/{en,fr}/*.ts`. Tables: [rules](references/rules.md). Citations: [sources](references/sources.md).
+Normalize `frontend/app/.server/locales/{en,fr}/*.ts`. Tables: [rules](references/rules.md). Citations: [sources](references/sources.md).
 
 ## Workflow
 
@@ -16,7 +16,7 @@ Applies to `frontend/app/.server/locales/{en,fr}/*.ts`. Tables: [rules](referenc
    - Phone numbers: `1\u2011833\u2011537\u20114342`.
    - [Invisible characters](references/rules.md#escapes) as `\uXXXX` escapes.
 3. Keep punctuation in the translation, not JSX, since it differs by language.
-4. From the repository root, run `pnpm test frontend/__tests__/.server/locales/typography.test.ts`.
+4. Run `pnpm test frontend/__tests__/.server/locales/typography.test.ts` from root.
 5. List typography fixes to supplied content in the PR description.
 
 ## Examples

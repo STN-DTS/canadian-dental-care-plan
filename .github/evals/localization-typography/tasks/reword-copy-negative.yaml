@@ -1,0 +1,15 @@
+id: reword-copy-negative
+description: 'Negative case for plain rewording/grammar changes: localization-typography skill must not run.'
+name: Reword Copy For Clarity
+tags: [negative, copywriting]
+inputs:
+  prompt: |
+    Rewrite the heading in reword-copy.ts to be shorter and more direct in plain English.
+  files:
+    - path: reword-copy.ts
+graders:
+  - type: skill_invocation
+    name: localization_typography_skill_not_invoked
+    config:
+      forbidden_skills:
+        - localization-typography

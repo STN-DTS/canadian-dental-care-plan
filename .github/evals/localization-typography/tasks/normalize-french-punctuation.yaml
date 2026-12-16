@@ -1,0 +1,16 @@
+id: normalize-french-punctuation
+description: 'Normalizes French colons, guillemets, question-mark spacing, curly apostrophes, and phone hyphens.'
+name: Normalize French Punctuation
+inputs:
+  prompt: |
+    Normalize the French locale typography in fr-sample.ts after pasting translator content from Word.
+  files:
+    - path: fr-sample.ts
+graders:
+  - type: skill_invocation
+    name: localization_typography_skill_invoked
+    config:
+      required_skills:
+        - localization-typography
+      mode: any_order
+      allow_extra: true

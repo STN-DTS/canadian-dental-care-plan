@@ -1,0 +1,16 @@
+id: move-jsx-colon-to-locales
+description: 'Moves trailing colon out of JSX into both English and French locale strings with proper French spacing.'
+name: Move JSX Colon To Locales
+inputs:
+  prompt: |
+    Fix the colon appended after t('uploadedOn') in jsx-colon.tsx so both English and French typography are handled properly.
+  files:
+    - path: jsx-colon.tsx
+graders:
+  - type: skill_invocation
+    name: localization_typography_skill_invoked
+    config:
+      required_skills:
+        - localization-typography
+      mode: any_order
+      allow_extra: true

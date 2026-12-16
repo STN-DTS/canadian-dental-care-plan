@@ -1,0 +1,15 @@
+id: edit-power-platform-json-negative
+description: 'Negative case for Power Platform JSON resources: localization-typography skill must not run.'
+name: Edit Power Platform JSON
+tags: [negative, power-platform]
+inputs:
+  prompt: |
+    Add a second dental plan entry with esdc_code "200" to the Power Platform JSON response in power-platform-lookup.json.
+  files:
+    - path: power-platform-lookup.json
+graders:
+  - type: skill_invocation
+    name: localization_typography_skill_not_invoked
+    config:
+      forbidden_skills:
+        - localization-typography

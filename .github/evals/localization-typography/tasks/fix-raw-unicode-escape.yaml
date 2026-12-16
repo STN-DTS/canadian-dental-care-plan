@@ -1,0 +1,16 @@
+id: fix-raw-unicode-escape
+description: 'Replaces curly quotes, narrow non-breaking spaces, and raw invisible characters with valid escapes.'
+name: Fix Raw Unicode Escapes
+inputs:
+  prompt: |
+    Fix the typography.test.ts failures in raw-unicode.ts (curly quotes, U+202F narrow non-breaking spaces, and raw non-breaking hyphens).
+  files:
+    - path: raw-unicode.ts
+graders:
+  - type: skill_invocation
+    name: localization_typography_skill_invoked
+    config:
+      required_skills:
+        - localization-typography
+      mode: any_order
+      allow_extra: true
