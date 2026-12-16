@@ -19,8 +19,8 @@ resources:
   - ./pdbs.yaml
   - ./hpas.yaml
   - ./external-secrets.yaml
-  # - ./ingresses.yaml
-  - ./ingresses-maintenance.yaml
+  - ./ingresses.yaml
+  # - ./ingresses-maintenance.yaml
   # - ./ingresses-apply-maintenance.yaml
   # - ./ingresses-letters-maintenance.yaml
   # - ./ingresses-renew-error-404.yaml
