@@ -30,8 +30,9 @@ describe('getClientEnv', () => {
     vi.stubGlobal('document', undefined);
     vi.stubEnv('I18NEXT_DEBUG', 'true');
     vi.stubEnv('HCAPTCHA_SITE_KEY', 'hcaptcha-site-key');
+    vi.stubEnv('ADOBE_ANALYTICS_SRC', '');
 
-    expect(getClientEnv()).toMatchObject({ I18NEXT_DEBUG: true });
+    expect(getClientEnv()).toMatchObject({ I18NEXT_DEBUG: true, ADOBE_ANALYTICS_SRC: undefined });
   });
 });
 

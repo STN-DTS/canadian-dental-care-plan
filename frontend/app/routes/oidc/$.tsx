@@ -172,7 +172,7 @@ async function handleJwksRequest(serverConfig: RaoidcServerConfig): Promise<Resp
 // OIDC `/token` endpoint mock
 //
 async function handleTokenRequest(serverConfig: RaoidcServerConfig, request: Request): Promise<Response> {
-  const { AUTH_JWT_PRIVATE_KEY, AUTH_JWT_PUBLIC_KEY } = serverConfig;
+  const { AUTH_JWT_PRIVATE_KEY, AUTH_JWT_PUBLIC_KEY, AUTH_RAOIDC_CLIENT_ID } = serverConfig;
   const bodyParams = new URLSearchParams(await request.text());
   const nonce = consumeMockAuthCodeNonce(bodyParams.get('code'));
 
@@ -180,7 +180,7 @@ async function handleTokenRequest(serverConfig: RaoidcServerConfig, request: Req
   const encryptedAccessToken = await generateAccessToken(AUTH_JWT_PUBLIC_KEY, AUTH_JWT_PRIVATE_KEY);
 
   // RAOIDC returns an id token that is encrypted using the CDCP's public key
-  const encryptedIdToken = await generateIdToken(AUTH_JWT_PUBLIC_KEY, AUTH_JWT_PRIVATE_KEY, nonce);
+  const encryptedIdToken = await generateIdToken(AUTH_JWT_PUBLIC_KEY, AUTH_JWT_PRIVATE_KEY, AUTH_RAOIDC_CLIENT_ID, nonce);
 
   const token: TokenEndpointResponse = {
     access_token: encryptedAccessToken,
@@ -196,9 +196,9 @@ async function handleTokenRequest(serverConfig: RaoidcServerConfig, request: Req
 // OIDC `/userinfo` endpoint mock
 //
 async function handleUserInfoRequest(serverConfig: RaoidcServerConfig): Promise<Response> {
-  const { AUTH_JWT_PRIVATE_KEY, AUTH_JWT_PUBLIC_KEY } = serverConfig;
+  const { AUTH_JWT_PRIVATE_KEY, AUTH_JWT_PUBLIC_KEY, AUTH_RAOIDC_CLIENT_ID } = serverConfig;
 
-  const encryptedUserinfoToken = await generateUserInfoToken(AUTH_JWT_PUBLIC_KEY, AUTH_JWT_PRIVATE_KEY);
+  const encryptedUserinfoToken = await generateUserInfoToken(AUTH_JWT_PUBLIC_KEY, AUTH_JWT_PRIVATE_KEY, AUTH_RAOIDC_CLIENT_ID);
 
   const userInfo: UserinfoResponse = {
     userinfo_token: encryptedUserinfoToken,
@@ -290,9 +290,9 @@ async function generateAccessToken(serverPublicKey: string, serverPrivateKey: Re
 /**
  * Creates an encrypted ID token in JWE format.
  */
-async function generateIdToken(clientPublicKey: string, serverPrivateKey: Redacted.Redacted<string>, nonce: string): Promise<string> {
+async function generateIdToken(clientPublicKey: string, serverPrivateKey: Redacted.Redacted<string>, clientId: string, nonce: string): Promise<string> {
   const idTokenPayload = {
-    aud: 'CDCP',
+    aud: clientId,
     iss: 'GC-ECAS-MOCK',
     nonce,
     sid: '00000000-0000-0000-0000-000000000000',
@@ -314,9 +314,9 @@ async function generateIdToken(clientPublicKey: string, serverPrivateKey: Redact
 /**
  * Creates an encrypted userinfo token in JWE format.
  */
-async function generateUserInfoToken(clientPublicKey: string, serverPrivateKey: Redacted.Redacted<string>): Promise<string> {
+async function generateUserInfoToken(clientPublicKey: string, serverPrivateKey: Redacted.Redacted<string>, clientId: string): Promise<string> {
   const userinfoTokenPayload = {
-    aud: 'CDCP',
+    aud: clientId,
     birthdate: '2000-01-01',
     iss: 'GC-ECAS-MOCK',
     locale: 'en-CA',

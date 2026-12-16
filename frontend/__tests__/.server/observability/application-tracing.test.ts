@@ -28,9 +28,8 @@ import { DefaultCountryRepository, MockCountryRepository } from '~/.server/domai
 import type { FederalGovernmentInsurancePlanService, GCCommunicationMethodService, LanguageService, ProvinceTerritoryStateService, ProvincialGovernmentInsurancePlanService, SunLifeCommunicationMethodService } from '~/.server/domain/services';
 import { DefaultCountryService } from '~/.server/domain/services/country-service';
 import { DefaultLanguageService } from '~/.server/domain/services/language-service';
-import type { HttpClient } from '~/.server/http';
 import { DefaultHttpClient } from '~/.server/http/http-client';
-import type { FetchFn } from '~/.server/http/http-client';
+import type { FetchFn, HttpClient } from '~/.server/http/http-client';
 import type { InstrumentationService } from '~/.server/observability';
 import { CSRF } from '~/.server/react-router/csrf';
 import { DefaultProtectedApplicationStateResolver } from '~/.server/routes/resolvers/protected-application-state-resolver';

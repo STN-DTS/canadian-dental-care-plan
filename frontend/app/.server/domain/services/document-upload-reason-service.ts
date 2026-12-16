@@ -1,7 +1,7 @@
 import { Option } from 'effect';
 import { inject, injectable } from 'inversify';
 
-import { cacheKey, getOrSet } from '~/.server/caching/cache';
+import { getOrSet } from '~/.server/caching/cache';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
@@ -84,7 +84,7 @@ export class DefaultDocumentUploadReasonService implements DocumentUploadReasonS
     const listDocumentUploadReasons = this.listDocumentUploadReasons.bind(this);
     const getDocumentUploadReasonById = this.getDocumentUploadReasonById.bind(this);
     this.listDocumentUploadReasons = async () => await getOrSet(allReasonsCache, { key: 'ALL', factory: listDocumentUploadReasons, ttl: allDocumentUploadReasonsCacheTTL });
-    this.getDocumentUploadReasonById = async (id) => await getOrSet(reasonCache, { key: cacheKey([id]), factory: async () => await getDocumentUploadReasonById(id), ttl: documentUploadReasonCacheTTL });
+    this.getDocumentUploadReasonById = async (id) => await getOrSet(reasonCache, { key: id, factory: async () => await getDocumentUploadReasonById(id), ttl: documentUploadReasonCacheTTL });
 
     this.log.debug('DefaultDocumentUploadReasonService initiated.');
   }

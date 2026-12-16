@@ -21,7 +21,7 @@ import {
 } from '~/.server/auth/auth-provider-config-schema';
 import { DefaultAccountMapperDtoMapper } from '~/.server/domain/mappers';
 import { AccountMapperHealthCheck } from '~/.server/health';
-import type { HttpClient } from '~/.server/http';
+import type { HttpClient } from '~/.server/http/http-client';
 import type { Logger } from '~/.server/logging';
 import { ErrorCodes } from '~/errors/error-codes';
 import { isValidSin } from '~/utils/sin-utils';

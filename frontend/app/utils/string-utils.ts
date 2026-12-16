@@ -49,21 +49,6 @@ export function expandTemplate(template: string, variables: Record<string, strin
 }
 
 /**
- * Generate a random string using only hex characters.
- */
-export function randomHexString(len: number) {
-  return randomString(len, '0123456789abcdef');
-}
-
-/**
- * Generate a random string using the provided characters, or alphanumeric characters if none are provided.
- */
-export function randomString(length: number, allowedChars = '0123456789abcdefghijklmnopqrstuvwxyz') {
-  const toRandomChar = () => allowedChars[Math.floor(Math.random() * allowedChars.length)];
-  return Array.from({ length }).map(toRandomChar).join('');
-}
-
-/**
  * Pads a number with zeros to the left to reach the specified length.
  * If the value is not a number or its length is greater than or equal to maxLength, it returns the value as a string.
  * @param value - The number to pad.
@@ -82,7 +67,10 @@ export const padWithZero = (value: number, maxLength: number) => {
   return value.toString().padStart(maxLength, '0');
 };
 
-export const invalidInputCharactersRegex = /[^a-zA-Z0-9(),\-.'\u2019\s\u00A0ÀÁÂÄÇÈÉÊËÌÍÎÏÒÓÔÖÙÚÛÜÝàáâäçèéêëìíîïòóôöùúûüýÿ]/g;
+const ALLOWED_INPUT_CHARACTERS = "a-zA-Z0-9(),\\-.'\\u2019\\s\\u00A0ÀÁÂÄÇÈÉÊËÌÍÎÏÒÓÔÖÙÚÛÜÝàáâäçèéêëìíîïòóôöùúûüýÿ";
+
+const invalidInputCharactersRegex = new RegExp(`[^${ALLOWED_INPUT_CHARACTERS}]`, 'g');
+const validInputCharactersRegex = new RegExp(`^[${ALLOWED_INPUT_CHARACTERS}]*$`);
 
 /**
  * Checks if the input string contains only valid characters.
@@ -90,9 +78,8 @@ export const invalidInputCharactersRegex = /[^a-zA-Z0-9(),\-.'\u2019\s\u00A0ÀÁ
  * @param value - The input string to be checked.
  * @returns - Returns true if the input contains only valid characters, otherwise false.
  */
-export function isAllValidInputCharacters(value: string) {
-  const hasInvalidCharacters = invalidInputCharactersRegex.test(value);
-  return !hasInvalidCharacters;
+export function isAllValidInputCharacters(value: string): boolean {
+  return validInputCharactersRegex.test(value);
 }
 
 /**
@@ -101,7 +88,7 @@ export function isAllValidInputCharacters(value: string) {
  * @param value - The input string to be filtered.
  * @returns - The filtered string with invalid characters removed.
  */
-export function removeInvalidInputCharacters(value: string) {
+export function removeInvalidInputCharacters(value: string): string {
   return value.replaceAll(invalidInputCharactersRegex, '');
 }
 

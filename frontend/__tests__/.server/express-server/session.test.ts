@@ -1,13 +1,48 @@
-import { Cookie } from 'express-session';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Cookie, MemoryStore } from 'express-session';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getRedisClient } from '~/.server/data/redis/redis-client';
-import { createRedisStore } from '~/.server/express-server/session';
+import { createMemoryStore, createRedisStore } from '~/.server/express-server/session';
 
 vi.mock(import('~/.server/data/redis/redis-client'));
 
 beforeEach(() => {
   vi.mocked(getRedisClient).mockReset();
+});
+
+describe('createMemoryStore', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z').epochMilliseconds });
+  });
+
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  });
+
+  it('purges sessions with ISO-string cookie.expires when the 60s sweep runs', () => {
+    const store = createMemoryStore();
+    expect(store).toBeInstanceOf(MemoryStore);
+
+    const expiredCookie = new Cookie();
+    const liveCookie = new Cookie();
+    const nowMs = Temporal.Now.instant().epochMilliseconds;
+    (expiredCookie as unknown as { expires: string }).expires = Temporal.Instant.fromEpochMilliseconds(nowMs - 1000).toString();
+    (liveCookie as unknown as { expires: string }).expires = Temporal.Instant.fromEpochMilliseconds(nowMs + 120_000).toString();
+
+    vi.spyOn(store, 'all').mockImplementation((callback) => {
+      callback(null, {
+        'sid-expired': { cookie: expiredCookie },
+        'sid-live': { cookie: liveCookie },
+        'sid-session-cookie': { cookie: new Cookie() },
+      });
+    });
+    const destroySpy = vi.spyOn(store, 'destroy').mockImplementation(() => {});
+
+    vi.advanceTimersByTime(60_000);
+
+    expect(destroySpy).toHaveBeenCalledExactlyOnceWith('sid-expired');
+  });
 });
 
 describe('createRedisStore', () => {

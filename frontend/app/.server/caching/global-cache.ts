@@ -13,6 +13,7 @@ import { nodeRedisDriver } from '~/.server/caching/node-redis-driver';
 import type { RedisClient } from '~/.server/data/redis/redis-client';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
+import { runOutsideRequestContext } from '~/.server/middlewares/context-storage';
 import { deleteSingleton, hasSingleton, singleton } from '~/.server/utils/instance-registry';
 
 /**
@@ -131,13 +132,24 @@ export class GlobalCacheRegistry {
     const cacheOptions = { ...options };
 
     const resolve = async () => {
-      provider ??= (async () => {
-        const connection = cacheOptions.mode === 'shared' ? this.options.connection() : undefined;
-        return await createCacheProvider(cacheName, cacheOptions.maxItems, this.options.prefix(), createLogger('GlobalCache'), connection);
-      })().catch((error: unknown) => {
-        provider = undefined;
-        throw error;
-      });
+      if (!provider) {
+        const pending = runOutsideRequestContext(async () => {
+          const connection = cacheOptions.mode === 'shared' ? this.options.connection() : undefined;
+          return await createCacheProvider(cacheName, cacheOptions.maxItems, this.options.prefix(), createLogger('GlobalCache'), connection);
+        });
+        provider = pending;
+
+        try {
+          return await pending;
+        } catch (error) {
+          if (provider === pending) {
+            provider = undefined;
+          }
+
+          throw error;
+        }
+      }
+
       return await provider;
     };
 

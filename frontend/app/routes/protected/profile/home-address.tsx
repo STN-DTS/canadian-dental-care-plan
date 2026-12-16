@@ -110,7 +110,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
   const formAction = z.enum(FORM_ACTION).parse(formData.get('_action'));
 
-  const homeAddressValidator = await appContainer.get(TYPES.HomeAddressValidatorFactory).createHomeAddressValidator(locale);
+  const homeAddressValidator = appContainer.get(TYPES.HomeAddressValidatorFactory).createHomeAddressValidator(locale);
   const validatedResult = await homeAddressValidator.validateHomeAddress({
     address: formData.get('address')?.toString(),
     apartment: formData.get('apartment')?.toString(),

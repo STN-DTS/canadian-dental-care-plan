@@ -12,6 +12,7 @@ import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import type { AppContext } from '~/.server/context/app-context';
+import { sessionStoragesContext } from '~/.server/context/session-storages-context';
 import type { BenefitApplicationDto, BenefitRenewalDto } from '~/.server/domain/dtos';
 import type { BenefitApplicationRequestEntity, BenefitRenewalRequestEntity } from '~/.server/domain/entities';
 import type { BenefitApplicationDtoMapper, BenefitRenewalDtoMapper } from '~/.server/domain/mappers';
@@ -19,15 +20,17 @@ import { DefaultBenefitApplicationRepository } from '~/.server/domain/repositori
 import { DefaultBenefitRenewalRepository } from '~/.server/domain/repositories/benefit-renewal-repository';
 import { DefaultBenefitApplicationService } from '~/.server/domain/services/benefit-application-service';
 import { DefaultBenefitRenewalService } from '~/.server/domain/services/benefit-renewal-service';
-import { DefaultHttpClient } from '~/.server/http';
-import type { FetchFn } from '~/.server/http';
+import { DefaultHttpClient } from '~/.server/http/http-client';
+import type { FetchFn } from '~/.server/http/http-client';
 import type { InstrumentationService } from '~/.server/observability';
+import type { SessionStorages } from '~/.server/routes/data/session-storage-registry';
 import { loadProtectedApplicationIntakeAdultStateForReview } from '~/.server/routes/helpers/protected-application-intake-adult-route-helpers';
 import { loadProtectedApplicationIntakeChildStateForReview } from '~/.server/routes/helpers/protected-application-intake-child-route-helpers';
 import { loadProtectedApplicationIntakeFamilyStateForReview } from '~/.server/routes/helpers/protected-application-intake-family-route-helpers';
 import { loadProtectedApplicationRenewalAdultStateForReview } from '~/.server/routes/helpers/protected-application-renewal-adult-route-helpers';
 import { loadProtectedApplicationRenewalChildStateForReview } from '~/.server/routes/helpers/protected-application-renewal-child-route-helpers';
 import { loadProtectedApplicationRenewalFamilyStateForReview } from '~/.server/routes/helpers/protected-application-renewal-family-route-helpers';
+import { saveProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { loadPublicApplicationIntakeAdultStateForReview } from '~/.server/routes/helpers/public-application-intake-adult-route-helpers';
 import { loadPublicApplicationIntakeChildStateForReview } from '~/.server/routes/helpers/public-application-intake-child-route-helpers';
 import { loadPublicApplicationIntakeFamilyStateForReview } from '~/.server/routes/helpers/public-application-intake-family-route-helpers';
@@ -180,8 +183,20 @@ function createSubmissionHarness(channel: 'public' | 'protected', fetchFn: Fetch
   appContainer.get.calledWith(TYPES.BenefitRenewalStateMapper).mockReturnValue(renewalStateMapper);
   appContainer.get.calledWith(TYPES.BenefitApplicationService).mockReturnValue(applicationService);
   appContainer.get.calledWith(TYPES.BenefitRenewalService).mockReturnValue(renewalService);
+  const applicantStorage = mock<SessionStorages['applicant']>();
+  applicantStorage.delete.mockResolvedValue();
+  const clientApplicationStorage = mock<SessionStorages['clientApplication']>();
+  clientApplicationStorage.delete.mockResolvedValue();
+  const clientEligibilityStorage = mock<SessionStorages['clientEligibility']>();
+  clientEligibilityStorage.clear.mockResolvedValue();
+  const sessionStorages = mock<SessionStorages>({
+    applicant: applicantStorage,
+    clientApplication: clientApplicationStorage,
+    clientEligibility: clientEligibilityStorage,
+  });
   const context = new RouterContextProvider();
   context.set(appContext, { appContainer, session });
+  context.set(sessionStoragesContext, sessionStorages);
 
   const formData = new FormData();
   formData.set('acknowledgeInfo', 'yes');
@@ -194,7 +209,7 @@ function createSubmissionHarness(channel: 'public' | 'protected', fetchFn: Fetch
     return { context, params: { id, lang: 'en' }, request, url, pattern: '/:lang/application/:id/submit' };
   };
 
-  return { createActionArgs };
+  return { applicantStorage, clientApplicationStorage, clientEligibilityStorage, createActionArgs, sessionStorages };
 }
 
 describe.each(cases)('$name', ({ action, channel, context: applicationContext }) => {
@@ -234,7 +249,7 @@ describe.each(cases)('$name', ({ action, channel, context: applicationContext })
   it('returns an inline ActionAppError instead of throwing when Interop returns 502', async () => {
     setReviewState(applicationId);
     const fetchFn = vi.fn<FetchFn>().mockResolvedValue(new Response('Bad Gateway', { status: HttpStatusCodes.BAD_GATEWAY }));
-    const { createActionArgs } = createSubmissionHarness(channel, fetchFn);
+    const { createActionArgs, sessionStorages } = createSubmissionHarness(channel, fetchFn);
 
     const expectedErrorCode = applicationContext === 'intake' ? ErrorCodes.API_BENEFIT_APPLICATION_CREATE_FAILED : ErrorCodes.API_BENEFIT_RENEWAL_CREATE_FAILED;
 
@@ -252,5 +267,45 @@ describe.each(cases)('$name', ({ action, channel, context: applicationContext })
         { status: HttpStatusCodes.INTERNAL_SERVER_ERROR },
       ),
     );
+    expect(sessionStorages.clientApplication.delete).not.toHaveBeenCalled();
+    expect(sessionStorages.clientEligibility.clear).not.toHaveBeenCalled();
+    expect(sessionStorages.applicant.delete).not.toHaveBeenCalled();
+  });
+});
+
+describe.each(cases.filter((entry) => entry.channel === 'protected'))('$name session cache invalidation', ({ action, channel, context: applicationContext }) => {
+  it('saves submission state before invalidating cached session profile state', async () => {
+    setReviewState(applicationId);
+    const fetchFn = vi.fn<FetchFn>().mockResolvedValue(new Response('{}'));
+    const { applicantStorage, clientApplicationStorage, clientEligibilityStorage, createActionArgs } = createSubmissionHarness(channel, fetchFn);
+    const expectedApplicantDeleteCalls = applicationContext === 'intake' ? 1 : 0;
+    const events: string[] = [];
+
+    vi.mocked(saveProtectedApplicationState).mockImplementation(async () => {
+      events.push('save:start');
+      await Promise.resolve();
+      events.push('save:end');
+      return {} as Awaited<ReturnType<typeof saveProtectedApplicationState>>;
+    });
+    applicantStorage.delete.mockImplementation(async () => {
+      events.push('delete:applicant');
+      await Promise.resolve();
+    });
+    clientApplicationStorage.delete.mockImplementation(async () => {
+      events.push('delete:clientApplication');
+      await Promise.resolve();
+    });
+    clientEligibilityStorage.clear.mockImplementation(async () => {
+      events.push('clear:clientEligibility');
+      await Promise.resolve();
+    });
+
+    const result = await action(createActionArgs(applicationId));
+
+    expect(result).toMatchObject({ status: 302 });
+    expect(events.slice(0, 2)).toEqual(['save:start', 'save:end']);
+    expect(clientApplicationStorage.delete).toHaveBeenCalledOnce();
+    expect(clientEligibilityStorage.clear).toHaveBeenCalledOnce();
+    expect(applicantStorage.delete).toHaveBeenCalledTimes(expectedApplicantDeleteCalls);
   });
 });

@@ -2,7 +2,6 @@ import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions';
 import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating';
 import { RedisStore } from 'connect-redis';
 import { MemoryStore } from 'express-session';
-import { setInterval } from 'node:timers';
 
 import type { ServerConfig } from '~/.server/configs';
 import { getRedisClient } from '~/.server/data/redis/redis-client';
@@ -68,10 +67,11 @@ function purgeExpiredSessions(memoryStore: MemoryStore): void {
         // express-session adds the cookie data to the session
         // so we can use this to check when the session is due to expire
         const expiresAt = sessionData.cookie.expires;
+        const expiresAtMs = typeof expiresAt === 'string' ? Temporal.Instant.from(expiresAt).epochMilliseconds : expiresAt?.getTime();
 
         log.trace('Checking session expiry', { [ATTR_SESSION_ID]: sessionId, [ATTR_CDCP_SESSION_EXPIRES_AT]: typeof expiresAt === 'string' ? expiresAt : (expiresAt?.toISOString() ?? null) });
 
-        if (expiresAt && Number(expiresAt) < Temporal.Now.instant().epochMilliseconds) {
+        if (expiresAtMs !== undefined && !Number.isNaN(expiresAtMs) && expiresAtMs <= Temporal.Now.instant().epochMilliseconds) {
           log.trace('Purging expired session', { [ATTR_SESSION_ID]: sessionId });
           memoryStore.destroy(sessionId);
         }

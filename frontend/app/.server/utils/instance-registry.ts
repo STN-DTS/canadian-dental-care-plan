@@ -9,6 +9,7 @@
 import type { RouteObject, ServerBuild } from 'react-router';
 
 import type { Store as ExpressSessionStore } from 'express-session';
+import type { ProxyAgent } from 'undici';
 import type { Logger } from 'winston';
 
 import type { GlobalCacheRegistry } from '~/.server/caching/global-cache';
@@ -31,6 +32,7 @@ interface InstanceTypeMap {
   clientEnv: ClientEnv;
   expressSessionStore: ExpressSessionStore;
   globalCacheRegistry: GlobalCacheRegistry;
+  httpProxyAgents: Map<string, ProxyAgent>;
   loggingConfig: LoggingConfig;
   redisClient: RedisClient;
   serverBuild: ServerBuild;

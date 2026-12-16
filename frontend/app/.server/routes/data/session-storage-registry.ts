@@ -1,13 +1,15 @@
 import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating';
-import type { Option } from 'effect';
-import type { ReadonlyDeep } from 'type-fest';
 
 import { SINGLE_ENTRY_KEY, getSessionStorageId } from '~/.server/data/session-storage';
 import type { SessionStorage, SessionStorageOptions } from '~/.server/data/session-storage';
 import { SessionStorageImpl } from '~/.server/data/session-storage-impl';
-import type { ApplicantDto, ClientApplicationDto, EvidentiaryDocumentDto, LetterDto, ProgramApplicantDto } from '~/.server/domain/dtos';
+import type { AppealUploadEligibilityDto, ApplicantDto, ClientApplicationDto, ClientEligibilityDto, EvidentiaryDocumentDto, LetterDto, ProgramApplicantDto } from '~/.server/domain/dtos';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
+import { SessionKeyedStorage, SessionOptionalKeyStorage, SessionSingleEntryStorage } from '~/.server/routes/data/session-storage-adapters';
+import type { KeyedStorage, OptionalKeyStorage, SessionStorageIdentity, SingleEntryStorage } from '~/.server/routes/data/session-storage-adapters';
+import { ClientApplicationStorageKey } from '~/.server/routes/data/session-storage-keys';
+import type { AppealUploadEligibilityStorageKey, ClientEligibilityStorageKey, DocumentUploadStorageKey, ProtectedApplicationStorageKey, PublicApplicationStorageKey, StatusStorageKey } from '~/.server/routes/data/session-storage-keys';
 import type { DocumentUploadState } from '~/.server/routes/helpers/document-upload-route-helpers';
 import type { ProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import type { PublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
@@ -25,8 +27,6 @@ export type SessionStorageNamespace = keyof SessionStorageByNamespace;
  */
 export type SessionStorageConfigs = Readonly<Record<SessionStorageNamespace, SessionStorageOptions>>;
 
-const DEFAULT_APPLICATION_YEAR_KEY = 'default';
-
 /**
  * Declares every session storage namespace and its expiry settings.
  *
@@ -40,8 +40,10 @@ const DEFAULT_APPLICATION_YEAR_KEY = 'default';
  */
 export function createSessionStorageConfigs(env: Pick<ServerEnv, 'SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS'>): SessionStorageConfigs {
   return {
+    APPEAL_UPLOAD_ELIGIBILITY: { storageType: 'fixed' },
     APPLICANT: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
     CLIENT_APPLICATION: { storageType: 'fixed', ttlSeconds: env.SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS },
+    CLIENT_ELIGIBILITY: { storageType: 'fixed', ttlSeconds: env.SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS },
     DOCUMENT_UPLOAD: { storageType: 'sliding' },
     EVIDENTIARY_DOCUMENTS: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
     LETTERS: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
@@ -52,42 +54,6 @@ export function createSessionStorageConfigs(env: Pick<ServerEnv, 'SESSION_STORAG
     STATUS: { storageType: 'sliding' },
   };
 }
-
-/**
- * Common identifiers exposed by session-bound storage views.
- */
-type SessionStorageIdentity = {
-  /**
-   * The unique identifier for the current session.
-   */
-  readonly sessionId: string;
-
-  /**
-   * The unique identifier for the backing session storage.
-   */
-  readonly storageId: string;
-};
-
-/** A session-bound view of a namespace's `current` entry. */
-type SingleEntryStorage<T> = SessionStorageIdentity & {
-  find(): Promise<Option.Option<ReadonlyDeep<T>>>;
-  set(value: T): Promise<void>;
-  delete(): Promise<void>;
-};
-
-/** A session-bound view keyed by a required runtime identifier. */
-type KeyedStorage<T> = SessionStorageIdentity & {
-  find(key: string): Promise<Option.Option<ReadonlyDeep<T>>>;
-  set(key: string, value: T): Promise<void>;
-  delete(key: string): Promise<void>;
-};
-
-/** A session-bound view whose omitted key uses a configured default. */
-type OptionalKeyStorage<T> = SessionStorageIdentity & {
-  find(key?: string): Promise<Option.Option<ReadonlyDeep<T>>>;
-  set(value: T, key?: string): Promise<void>;
-  delete(key?: string): Promise<void>;
-};
 
 /**
  * Session-scoped email verification state. The contact context may be omitted;
@@ -114,8 +80,10 @@ export type ProfileEmailAddressFlowState = {
 );
 
 type SessionStorageByNamespace = {
+  readonly APPEAL_UPLOAD_ELIGIBILITY: SessionStorage<AppealUploadEligibilityDto | null>;
   readonly APPLICANT: SessionStorage<ApplicantDto>;
   readonly CLIENT_APPLICATION: SessionStorage<ClientApplicationDto>;
+  readonly CLIENT_ELIGIBILITY: SessionStorage<ReadonlyArray<ClientEligibilityDto>>;
   readonly DOCUMENT_UPLOAD: SessionStorage<DocumentUploadState>;
   readonly EVIDENTIARY_DOCUMENTS: SessionStorage<ReadonlyArray<EvidentiaryDocumentDto>>;
   readonly LETTERS: SessionStorage<ReadonlyArray<LetterDto>>;
@@ -135,6 +103,12 @@ type SessionStorageByNamespace = {
  */
 export type SessionStorages = SessionStorageIdentity & {
   /**
+   * The appeal upload eligibility storage for the current session.
+   * Stores `null` when no client record exists so negative lookups remain distinct from cache misses.
+   */
+  readonly appealUploadEligibility: KeyedStorage<AppealUploadEligibilityDto | null, AppealUploadEligibilityStorageKey>;
+
+  /**
    * The applicant storage for the current session.
    */
   readonly applicant: SingleEntryStorage<ApplicantDto>;
@@ -142,12 +116,17 @@ export type SessionStorages = SessionStorageIdentity & {
   /**
    * The client application storage for the current session.
    */
-  readonly clientApplication: OptionalKeyStorage<ClientApplicationDto>;
+  readonly clientApplication: OptionalKeyStorage<ClientApplicationDto, ClientApplicationStorageKey>;
+
+  /**
+   * The client eligibility storage for the current session.
+   */
+  readonly clientEligibility: KeyedStorage<ReadonlyArray<ClientEligibilityDto>, ClientEligibilityStorageKey>;
 
   /**
    * The document upload storage for the current session.
    */
-  readonly documentUpload: KeyedStorage<DocumentUploadState>;
+  readonly documentUpload: KeyedStorage<DocumentUploadState, DocumentUploadStorageKey>;
 
   /**
    * The evidentiary documents storage for the current session.
@@ -172,134 +151,18 @@ export type SessionStorages = SessionStorageIdentity & {
   /**
    * The protected application storage for the current session.
    */
-  readonly protectedApplication: KeyedStorage<ProtectedApplicationState>;
+  readonly protectedApplication: KeyedStorage<ProtectedApplicationState, ProtectedApplicationStorageKey>;
 
   /**
    * The public application storage for the current session.
    */
-  readonly publicApplication: KeyedStorage<PublicApplicationState>;
+  readonly publicApplication: KeyedStorage<PublicApplicationState, PublicApplicationStorageKey>;
 
   /**
    * The status storage for the current session.
    */
-  readonly status: KeyedStorage<StatusState>;
+  readonly status: KeyedStorage<StatusState, StatusStorageKey>;
 };
-
-/**
- * Binds a namespace view to a session, reading its current storage ID for each operation.
- * Writes initialize the session so Express can persist it.
- */
-class SessionKeyedStorage<T> implements KeyedStorage<T> {
-  private readonly storage: SessionStorage<T>;
-  private readonly session: Session;
-
-  constructor(storage: SessionStorage<T>, session: Session) {
-    this.storage = storage;
-    this.session = session;
-  }
-
-  /**
-   * The unique identifier for the current session.
-   */
-  get sessionId(): string {
-    return this.session.id;
-  }
-
-  /**
-   * The unique identifier for the backing session storage.
-   */
-  get storageId(): string {
-    return getSessionStorageId(this.session);
-  }
-
-  async find(key: string) {
-    return await this.storage.find(this.storageId, key);
-  }
-
-  async set(key: string, value: T) {
-    this.session.initialize();
-    await this.storage.set(this.storageId, key, value);
-  }
-
-  async delete(key: string) {
-    await this.storage.delete(this.storageId, key);
-  }
-}
-
-/** Adapts the keyed view to the fixed `SINGLE_ENTRY_KEY`. */
-class SessionSingleEntryStorage<T> implements SingleEntryStorage<T> {
-  private readonly storage: SessionKeyedStorage<T>;
-
-  constructor(storage: SessionStorage<T>, session: Session) {
-    this.storage = new SessionKeyedStorage(storage, session);
-  }
-
-  /**
-   * The unique identifier for the current session.
-   */
-  get sessionId(): string {
-    return this.storage.sessionId;
-  }
-
-  /**
-   * The unique identifier for the backing session storage.
-   */
-  get storageId(): string {
-    return this.storage.storageId;
-  }
-
-  async find() {
-    return await this.storage.find(SINGLE_ENTRY_KEY);
-  }
-
-  async set(value: T) {
-    await this.storage.set(SINGLE_ENTRY_KEY, value);
-  }
-
-  async delete() {
-    await this.storage.delete(SINGLE_ENTRY_KEY);
-  }
-}
-
-/**
- * Adapts the keyed view to an optional key. Omitted keys use `defaultKey`;
- * an empty string remains a distinct key.
- */
-class SessionOptionalKeyStorage<T> implements OptionalKeyStorage<T> {
-  private readonly storage: SessionKeyedStorage<T>;
-  private readonly defaultKey: string;
-
-  constructor(storage: SessionStorage<T>, session: Session, defaultKey: string) {
-    this.storage = new SessionKeyedStorage(storage, session);
-    this.defaultKey = defaultKey;
-  }
-
-  /**
-   * The unique identifier for the current session.
-   */
-  get sessionId(): string {
-    return this.storage.sessionId;
-  }
-
-  /**
-   * The unique identifier for the backing session storage.
-   */
-  get storageId(): string {
-    return this.storage.storageId;
-  }
-
-  async find(key?: string) {
-    return await this.storage.find(key ?? this.defaultKey);
-  }
-
-  async set(value: T, key?: string) {
-    await this.storage.set(key ?? this.defaultKey, value);
-  }
-
-  async delete(key?: string) {
-    await this.storage.delete(key ?? this.defaultKey);
-  }
-}
 
 /**
  * Owns namespace-specific views over the shared session store and binds them
@@ -317,8 +180,10 @@ export class SessionStorageRegistry {
   constructor(configs: SessionStorageConfigs) {
     this.log = createLogger('express/session/SessionStorageRegistry');
     this.namespaceStorages = {
+      APPEAL_UPLOAD_ELIGIBILITY: new SessionStorageImpl<AppealUploadEligibilityDto | null>('APPEAL_UPLOAD_ELIGIBILITY', configs.APPEAL_UPLOAD_ELIGIBILITY),
       APPLICANT: new SessionStorageImpl<ApplicantDto>('APPLICANT', configs.APPLICANT),
       CLIENT_APPLICATION: new SessionStorageImpl<ClientApplicationDto>('CLIENT_APPLICATION', configs.CLIENT_APPLICATION),
+      CLIENT_ELIGIBILITY: new SessionStorageImpl<ReadonlyArray<ClientEligibilityDto>>('CLIENT_ELIGIBILITY', configs.CLIENT_ELIGIBILITY),
       DOCUMENT_UPLOAD: new SessionStorageImpl<DocumentUploadState>('DOCUMENT_UPLOAD', configs.DOCUMENT_UPLOAD),
       EVIDENTIARY_DOCUMENTS: new SessionStorageImpl<ReadonlyArray<EvidentiaryDocumentDto>>('EVIDENTIARY_DOCUMENTS', configs.EVIDENTIARY_DOCUMENTS),
       LETTERS: new SessionStorageImpl<ReadonlyArray<LetterDto>>('LETTERS', configs.LETTERS),
@@ -373,14 +238,20 @@ export class SessionStorageRegistry {
       get storageId() {
         return getSessionStorageId(session);
       },
+      get appealUploadEligibility() {
+        return new SessionKeyedStorage<AppealUploadEligibilityDto | null, AppealUploadEligibilityStorageKey>(namespaceStorages.APPEAL_UPLOAD_ELIGIBILITY, session);
+      },
       get applicant() {
         return new SessionSingleEntryStorage(namespaceStorages.APPLICANT, session);
       },
       get clientApplication() {
-        return new SessionOptionalKeyStorage(namespaceStorages.CLIENT_APPLICATION, session, DEFAULT_APPLICATION_YEAR_KEY);
+        return new SessionOptionalKeyStorage<ClientApplicationDto, ClientApplicationStorageKey>(namespaceStorages.CLIENT_APPLICATION, session, ClientApplicationStorageKey.default);
+      },
+      get clientEligibility() {
+        return new SessionKeyedStorage<ReadonlyArray<ClientEligibilityDto>, ClientEligibilityStorageKey>(namespaceStorages.CLIENT_ELIGIBILITY, session);
       },
       get documentUpload() {
-        return new SessionKeyedStorage(namespaceStorages.DOCUMENT_UPLOAD, session);
+        return new SessionKeyedStorage<DocumentUploadState, DocumentUploadStorageKey>(namespaceStorages.DOCUMENT_UPLOAD, session);
       },
       get evidentiaryDocuments() {
         return new SessionSingleEntryStorage(namespaceStorages.EVIDENTIARY_DOCUMENTS, session);
@@ -395,13 +266,13 @@ export class SessionStorageRegistry {
         return new SessionSingleEntryStorage(namespaceStorages.PROGRAM_APPLICANT, session);
       },
       get protectedApplication() {
-        return new SessionKeyedStorage(namespaceStorages.PROTECTED_APPLICATION, session);
+        return new SessionKeyedStorage<ProtectedApplicationState, ProtectedApplicationStorageKey>(namespaceStorages.PROTECTED_APPLICATION, session);
       },
       get publicApplication() {
-        return new SessionKeyedStorage(namespaceStorages.PUBLIC_APPLICATION, session);
+        return new SessionKeyedStorage<PublicApplicationState, PublicApplicationStorageKey>(namespaceStorages.PUBLIC_APPLICATION, session);
       },
       get status() {
-        return new SessionKeyedStorage(namespaceStorages.STATUS, session);
+        return new SessionKeyedStorage<StatusState, StatusStorageKey>(namespaceStorages.STATUS, session);
       },
     };
   }

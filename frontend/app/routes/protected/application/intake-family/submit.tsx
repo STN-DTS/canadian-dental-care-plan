@@ -6,6 +6,7 @@ import * as z from 'zod';
 
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
+import { getSessionStorages } from '~/.server/context/session-storages-context';
 import { loadProtectedApplicationIntakeFamilyStateForReview } from '~/.server/routes/helpers/protected-application-intake-family-route-helpers';
 import { clearProtectedApplicationState, saveProtectedApplicationState, validateApplicationFlow } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { withActionAppError } from '~/.server/utils/action-app-error';
@@ -117,6 +118,8 @@ export const action = withActionAppError(async ({ context, params, request, url 
   const confirmationCode = await appContainer.get(TYPES.BenefitApplicationService).createProtectedBenefitApplication(benefitApplicationDto);
   const submissionInfo = { confirmationCode, submittedOn: Temporal.Now.instant().toString() };
   await saveProtectedApplicationState({ params, state: { submitTerms: parsedDataResult.data, submissionInfo } });
+  const sessionStorages = getSessionStorages(context);
+  await Promise.all([sessionStorages.applicant.delete(), sessionStorages.clientApplication.delete(), sessionStorages.clientEligibility.clear()]);
 
   return redirect(getPathById('protected/application/$id/intake-family/confirmation', params));
 });

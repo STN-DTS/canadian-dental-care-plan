@@ -1,7 +1,7 @@
 import { Option } from 'effect';
 import { inject, injectable } from 'inversify';
 
-import { cacheKey, getOrSet } from '~/.server/caching/cache';
+import { getOrSet } from '~/.server/caching/cache';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
@@ -84,8 +84,8 @@ export class DefaultLetterTypeService implements LetterTypeService {
     const excludedIds = [...new Set(this.serverConfig.INVALID_LETTER_TYPE_IDS)].toSorted();
     const listLetterTypes = this.listLetterTypes.bind(this);
     const getLetterTypeById = this.getLetterTypeById.bind(this);
-    this.listLetterTypes = async () => await getOrSet(allLetterTypesCache, { key: cacheKey(excludedIds), factory: listLetterTypes, ttl: allLetterTypesCacheTTL });
-    this.getLetterTypeById = async (id) => await getOrSet(letterTypeCache, { key: cacheKey([id, ...excludedIds]), factory: async () => await getLetterTypeById(id), ttl: letterTypeCacheTTL });
+    this.listLetterTypes = async () => await getOrSet(allLetterTypesCache, { key: new Set(excludedIds), factory: listLetterTypes, ttl: allLetterTypesCacheTTL });
+    this.getLetterTypeById = async (id) => await getOrSet(letterTypeCache, { key: [id, ...excludedIds], factory: async () => await getLetterTypeById(id), ttl: letterTypeCacheTTL });
 
     this.log.debug('DefaultLetterTypeService initiated.');
   }

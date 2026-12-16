@@ -1,7 +1,7 @@
 import { Option } from 'effect';
 import { inject, injectable } from 'inversify';
 
-import { cacheKey, getOrSet } from '~/.server/caching/cache';
+import { getOrSet } from '~/.server/caching/cache';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
@@ -104,7 +104,7 @@ export class DefaultCountryService implements CountryService {
     const listCountries = this.listCountries.bind(this);
     const getCountryById = this.getCountryById.bind(this);
     this.listCountries = async () => await getOrSet(allCountriesCache, { key: 'ALL', factory: listCountries, ttl: allCountriesCacheTTL });
-    this.getCountryById = async (id) => await getOrSet(countryCache, { key: cacheKey([id]), factory: async () => await getCountryById(id), ttl: countryCacheTTL });
+    this.getCountryById = async (id) => await getOrSet(countryCache, { key: id, factory: async () => await getCountryById(id), ttl: countryCacheTTL });
 
     this.log.debug('DefaultCountryService initialized.');
   }

@@ -7,7 +7,7 @@ import type { AccountMapperRepositoryDefaultConfig } from '~/.server/auth/accoun
 import { isValidSsoCorrelationId } from '~/.server/auth/auth-provider-config-utils';
 import { TYPES } from '~/.server/constants';
 import type { AccountMapperUserInfoRequestEntity, AccountMapperUserInfoResponseEntity } from '~/.server/domain/entities';
-import type { HttpClient } from '~/.server/http';
+import type { HttpClient } from '~/.server/http/http-client';
 import { createLogger } from '~/.server/logging';
 import { Traced } from '~/.server/observability/decorator';
 import { createAppError } from '~/.server/utils/error-utils';

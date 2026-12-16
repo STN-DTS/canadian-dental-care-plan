@@ -22,7 +22,7 @@ export const ATTR_CDCP_APPLICATION_STATE_OUTCOME = 'cdcp.application.state.outco
 /** string: approved opaque child-flow identifier, not a backend client number. */
 export const ATTR_CDCP_APPLICATION_CHILD_ID = 'cdcp.application.child.id';
 
-/** string: confirmation code with its last four digits masked; never the original code. */
+/** string: confirmation code with all but at most its last five digits masked (at least half masked, or all digits masked when fewer than six); never the original code. */
 export const ATTR_CDCP_APPLICATION_CONFIRMATION_CODE = 'cdcp.application.confirmation_code';
 
 /** string: current context from the protected application state context enum. */
@@ -37,7 +37,7 @@ export const ATTR_CDCP_APPLICATION_FLOW = 'cdcp.application.flow';
 /** string: approved opaque local application-flow identifier; not an applicant identifier. */
 export const ATTR_CDCP_APPLICATION_ID = 'cdcp.application.id';
 
-/** string[]: missing `authCodeVerifier` / `authState` session field names; never values. */
+/** string[]: missing `authCodeVerifier` / `authNonce` / `authState` session field names; never values. */
 export const ATTR_CDCP_AUTH_MISSING_SESSION_FIELDS = 'cdcp.auth.missing_session_fields';
 
 /** boolean: result of provider session validation; never a provider session ID or token. */

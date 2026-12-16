@@ -148,6 +148,56 @@ describe('configureGracefulShutdown', () => {
     expect(exit).not.toHaveBeenCalled();
   });
 
+  it('runs multiple onShutdown hooks concurrently and finishes all hooks when one rejects', async () => {
+    const { emitter, exit, processRef } = createFakeProcess();
+    const firstError = new Error('proxy close failed');
+    let rejectFirst: ((error: Error) => void) | undefined;
+    let finishSecond: (() => void) | undefined;
+    const firstHook = vi.fn(
+      async () =>
+        await new Promise<void>((_resolve, reject) => {
+          rejectFirst = reject;
+        }),
+    );
+    const secondHook = vi.fn(
+      async () =>
+        await new Promise<void>((resolve) => {
+          finishSecond = resolve;
+        }),
+    );
+    const server = {
+      close: vi.fn((cb?: (error?: Error) => void) => {
+        cb?.();
+      }),
+      closeIdleConnections: vi.fn(),
+      closeAllConnections: vi.fn(),
+    };
+
+    configureGracefulShutdown(server, { onShutdown: [undefined, firstHook, secondHook], processRef });
+    emitter.emit('SIGTERM');
+
+    // Both hooks start before the first hook settles, proving concurrent execution.
+    await vi.waitFor(() => {
+      expect(firstHook).toHaveBeenCalledTimes(1);
+      expect(secondHook).toHaveBeenCalledTimes(1);
+    });
+
+    rejectFirst?.(firstError);
+
+    await vi.waitFor(() => {
+      expect(errorMock).toHaveBeenCalledWith(firstError, { 'error.type': 'Error' });
+    });
+
+    // exitCode is not set until all hooks complete.
+    expect(processRef.exitCode).toBeUndefined();
+    finishSecond?.();
+
+    await vi.waitFor(() => {
+      expect(processRef.exitCode).toBe(1);
+    });
+    expect(exit).not.toHaveBeenCalled();
+  });
+
   it('forces connection closure and exits with code 1 when shutdown exceeds timeoutMs', () => {
     const { emitter, exit, processRef } = createFakeProcess();
     const server = {

@@ -152,8 +152,11 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
   // Regenerate the session like real login so the session ID rotates, preserving storage only when re-authenticating the same mocked identity.
   await session.regenerate({ preserveOriginalId });
+
   session.set('idToken', idToken);
   session.set('userInfoToken', userInfoTokenPayload);
+  // Persist before returning a Single-Fetch redirectDocument (202) so compression() cannot flush the redirect before express-session saves.
+  await session.save();
 
   return redirectDocument(getPathById(parsedDataResult.data.destinationRouteId, params));
 }

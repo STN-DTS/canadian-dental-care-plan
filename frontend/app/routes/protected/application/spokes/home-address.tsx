@@ -107,7 +107,7 @@ export async function action({ context, params, request, url }: Route.ActionArgs
   const countryService = appContainer.get(TYPES.CountryService);
   const provinceTerritoryStateService = appContainer.get(TYPES.ProvinceTerritoryStateService);
 
-  const homeAddressValidator = await appContainer.get(TYPES.HomeAddressValidatorFactory).createHomeAddressValidator(locale);
+  const homeAddressValidator = appContainer.get(TYPES.HomeAddressValidatorFactory).createHomeAddressValidator(locale);
 
   const applicationFlow: ApplicationFlow = `${state.context}-${state.typeOfApplication}`;
 

@@ -16,6 +16,7 @@ import { getSessionStorages } from '~/.server/context/session-storages-context';
 import type { DocumentUploadService, EvidentiaryDocumentTypeService } from '~/.server/domain/services';
 import enDocuments from '~/.server/locales/en/documents';
 import frDocuments from '~/.server/locales/fr/documents';
+import { DocumentUploadStorageKey } from '~/.server/routes/data/session-storage-keys';
 import type { SessionStorages } from '~/.server/routes/data/session-storage-registry';
 import { loadDocumentUploadState } from '~/.server/routes/helpers/document-upload-route-helpers';
 import type { DocumentUploadState, SubmittedDocument } from '~/.server/routes/helpers/document-upload-route-helpers';
@@ -64,7 +65,7 @@ beforeEach(() => {
   documentUploadStorage = mock<SessionStorages['documentUpload']>();
   vi.mocked(getSessionStorages).mockReturnValue(mock<SessionStorages>({ documentUpload: documentUploadStorage }));
   vi.mocked(getEnv, { partial: true }).mockReturnValue({ I18NEXT_DEBUG: false });
-  documentUploadStorage.find.mockImplementation(async (id) => await Promise.resolve(Option.fromUndefinedOr(storedStates.get(id))));
+  documentUploadStorage.find.mockImplementation(async (key) => await Promise.resolve(Option.fromUndefinedOr(storedStates.get(key.flowId))));
   storeDocuments([uploadedDocument]);
   appContainer.get.calledWith(TYPES.EvidentiaryDocumentTypeService).mockReturnValue(documentTypeService);
   appContainer.get.calledWith(TYPES.DocumentUploadService).mockReturnValue(documentUploadService);
@@ -88,7 +89,7 @@ describe.each(['en', 'fr'] as const)('submitted documents loader (%s)', (locale)
     const result = await loader(args);
 
     expect(loadDocumentUploadState).toHaveBeenCalledExactlyOnceWith({ id: uploadId, params: args.params });
-    expect(documentUploadStorage.find).toHaveBeenCalledExactlyOnceWith(uploadId);
+    expect(documentUploadStorage.find).toHaveBeenCalledExactlyOnceWith(new DocumentUploadStorageKey({ flowId: uploadId }));
     expect(getLocale).toHaveBeenCalledWith(args.url);
     expect(getFixedT).toHaveBeenCalledExactlyOnceWith(args.url, ['documents', 'gcweb']);
     expect(documentTypeService.listLocalizedEvidentiaryDocumentTypes).toHaveBeenCalledExactlyOnceWith(locale);
@@ -184,7 +185,7 @@ describe('submitted documents reloads', () => {
     const result = await loader(args);
 
     expect(loadDocumentUploadState).toHaveBeenCalledExactlyOnceWith({ id: otherId, params: args.params });
-    expect(documentUploadStorage.find).toHaveBeenCalledExactlyOnceWith(otherId);
+    expect(documentUploadStorage.find).toHaveBeenCalledExactlyOnceWith(new DocumentUploadStorageKey({ flowId: otherId }));
     expect(result.uploadedDocuments).toEqual([{ id: otherDocument.id, fileName: otherDocument.fileName, documentTypeName: 'Receipt' }]);
   });
 

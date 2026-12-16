@@ -2,14 +2,20 @@ import { SpanKind, SpanStatusCode, context, propagation, trace } from '@opentele
 import { isTracingSuppressed } from '@opentelemetry/core';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
-import { Headers, Request, Response } from 'undici';
+import { Container } from 'inversify';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { Headers, Request, Response, fetch } from 'undici';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
+import { TYPES } from '~/.server/constants';
 import { DefaultHttpClient } from '~/.server/http/http-client';
+import { closeProxyAgents } from '~/.server/http/http-proxy';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import type { InstrumentationService } from '~/.server/observability';
+import { hasSingleton, singleton } from '~/.server/utils/instance-registry';
 import { AppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
 
@@ -627,6 +633,63 @@ describe('DefaultHttpClient', () => {
 
       expect(res.status).toBe(201);
       expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('getFetchFn and DI', () => {
+    afterEach(async () => {
+      await closeProxyAgents();
+    });
+
+    it('is injectable via an Inversify container', () => {
+      const container = new Container();
+      container.bind(TYPES.InstrumentationService).toConstantValue(mock<InstrumentationService>());
+      container.bind(TYPES.HttpClient).to(DefaultHttpClient);
+
+      expect(container.get(TYPES.HttpClient)).toBeInstanceOf(DefaultHttpClient);
+    });
+
+    it('returns undici fetch when no proxyUrl is configured', () => {
+      const client = new DefaultHttpClient(mock<InstrumentationService>());
+
+      expect(client.getFetchFn({})).toBe(fetch);
+      expect(hasSingleton('httpProxyAgents')).toBe(false);
+    });
+
+    it('routes proxy requests through the cached ProxyAgent', async () => {
+      const proxiedUrls: string[] = [];
+      const proxyServer = createServer((req, res) => {
+        proxiedUrls.push(req.url ?? '');
+        res.writeHead(200, { 'content-type': 'text/plain' });
+        res.end('proxied-ok');
+      });
+
+      await new Promise<void>((resolve) => {
+        proxyServer.listen(0, '127.0.0.1', resolve);
+      });
+
+      try {
+        const { port } = proxyServer.address() as AddressInfo;
+        const proxyUrl = `http://127.0.0.1:${port}`;
+        const client = new DefaultHttpClient(mock<InstrumentationService>());
+        const proxyFetch = client.getFetchFn({ proxyUrl, timeout: 5000 });
+
+        const cachedAgent = [...singleton('httpProxyAgents').values()][0];
+        expect(cachedAgent).toBeDefined();
+        const dispatchSpy = vi.spyOn(cachedAgent!, 'dispatch');
+
+        const response = await proxyFetch('http://upstream.example.test/resource');
+
+        expect(response.status).toBe(200);
+        expect(await response.text()).toBe('proxied-ok');
+        expect(dispatchSpy).toHaveBeenCalledOnce();
+        expect(proxiedUrls).toEqual(['http://upstream.example.test/resource']);
+      } finally {
+        await closeProxyAgents();
+        await new Promise<void>((resolve) => {
+          proxyServer.close(() => resolve());
+        });
+      }
     });
   });
 });

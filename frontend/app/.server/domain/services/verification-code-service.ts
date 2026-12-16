@@ -10,7 +10,7 @@ import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { userLogAttributes } from '~/.server/logging/user-log-attributes';
 import { Traced } from '~/.server/observability/decorator';
-import { randomString } from '~/utils/string-utils';
+import { randomString } from '~/.server/utils/crypto-utils';
 
 export interface VerificationCodeService {
   /**

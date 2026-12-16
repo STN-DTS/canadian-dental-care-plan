@@ -2,7 +2,7 @@ import { ATTR_ERROR_TYPE, ERROR_TYPE_VALUE_OTHER } from '@opentelemetry/semantic
 import { AuthorizationResponseError, ClientError, ResponseBodyError } from 'openid-client';
 import type { CustomFetch } from 'openid-client';
 
-import type { HttpClient } from '~/.server/http';
+import type { HttpClient } from '~/.server/http/http-client';
 import type { Logger } from '~/.server/logging';
 import { createAppError } from '~/.server/utils/error-utils';
 import { HttpStatusCodes } from '~/constants/http-status-codes';
