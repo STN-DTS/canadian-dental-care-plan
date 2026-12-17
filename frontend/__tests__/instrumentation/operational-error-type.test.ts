@@ -88,6 +88,8 @@ test('does not invoke traps on proxied prototypes or constructors', () => {
 test('only returns allowlisted system codes from genuine errors', () => {
   expect(operationalErrorCode(Object.assign(new Error('synthetic-secret'), { code: 'ECONNREFUSED' }))).toBe('ECONNREFUSED');
   expect(operationalErrorCode(Object.assign(new Error('synthetic-secret'), { code: 'ETIMEDOUT' }))).toBe('ETIMEDOUT');
+  expect(operationalErrorCode(Object.assign(new Error('synthetic-secret'), { code: 'UND_ERR_CONNECT_TIMEOUT' }))).toBe('UND_ERR_CONNECT_TIMEOUT');
+  expect(operationalErrorCode(Object.assign(new Error('synthetic-secret'), { code: 'UND_ERR_SOCKET' }))).toBe('UND_ERR_SOCKET');
   expect(operationalErrorCode(Object.assign(new Error('synthetic-secret'), { code: 'synthetic-token-canary' }))).toBeUndefined();
   expect(operationalErrorCode({ code: 'ECONNREFUSED' })).toBeUndefined();
   expect(

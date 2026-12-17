@@ -1,6 +1,5 @@
 import { Redacted } from 'effect';
 import { inject, injectable } from 'inversify';
-import { Request } from 'undici';
 
 import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
@@ -11,6 +10,8 @@ import { Traced } from '~/.server/observability/decorator';
 import { throwAppError } from '~/.server/utils/error-utils';
 import type { HCaptchaVerifyRequestEntity, HCaptchaVerifyResponseEntity } from '~/.server/web/entities';
 import { ErrorCodes } from '~/errors/error-codes';
+
+const HCAPTCHA_VERIFY_TIMEOUT_MS = 3_000;
 
 export interface HCaptchaRepository {
   /**
@@ -41,11 +42,11 @@ export interface HCaptchaRepository {
 @injectable()
 export class DefaultHCaptchaRepository implements HCaptchaRepository {
   private readonly log: Logger;
-  private readonly serverConfig: Pick<ServerConfig, 'HCAPTCHA_SECRET_KEY' | 'HCAPTCHA_SITE_KEY' | 'HCAPTCHA_VERIFY_URL' | 'HEALTH_PLACEHOLDER_REQUEST_VALUE'>;
+  private readonly serverConfig: Pick<ServerConfig, 'HCAPTCHA_SECRET_KEY' | 'HCAPTCHA_SITE_KEY' | 'HCAPTCHA_VERIFY_URL' | 'HEALTH_PLACEHOLDER_REQUEST_VALUE' | 'HTTP_PROXY_URL'>;
   private readonly httpClient: HttpClient;
   private readonly baseUrl: string;
 
-  constructor(@inject(TYPES.ServerConfig) serverConfig: Pick<ServerConfig, 'HCAPTCHA_SECRET_KEY' | 'HCAPTCHA_SITE_KEY' | 'HCAPTCHA_VERIFY_URL' | 'HEALTH_PLACEHOLDER_REQUEST_VALUE'>, @inject(TYPES.HttpClient) httpClient: HttpClient) {
+  constructor(@inject(TYPES.ServerConfig) serverConfig: Pick<ServerConfig, 'HCAPTCHA_SECRET_KEY' | 'HCAPTCHA_SITE_KEY' | 'HCAPTCHA_VERIFY_URL' | 'HEALTH_PLACEHOLDER_REQUEST_VALUE' | 'HTTP_PROXY_URL'>, @inject(TYPES.HttpClient) httpClient: HttpClient) {
     this.log = createLogger('DefaultHCaptchaRepository');
     this.serverConfig = serverConfig;
     this.httpClient = httpClient;
@@ -66,8 +67,19 @@ export class DefaultHCaptchaRepository implements HCaptchaRepository {
       body.set('remoteip', ipAddress);
     }
 
-    const request = new Request(this.baseUrl, { method: 'POST', body });
-    const response = await this.httpClient.instrumentedFetch('http.client.hcaptcha.posts', request);
+    const response = await this.httpClient.instrumentedFetch('http.client.hcaptcha.posts', this.baseUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: body.toString(),
+      proxyUrl: this.serverConfig.HTTP_PROXY_URL,
+      signal: AbortSignal.timeout(HCAPTCHA_VERIFY_TIMEOUT_MS),
+      retryOptions: {
+        retries: 1,
+        backoffMs: 100,
+      },
+    });
 
     if (!response.ok) {
       throwAppError('hCaptcha verification call failed.', ErrorCodes.API_CAPTCHA_VERIFY_FAILED);
