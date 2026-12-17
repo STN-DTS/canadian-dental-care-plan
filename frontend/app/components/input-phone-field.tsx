@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
-import PhoneInput from 'react-phone-number-input/input';
+import PhoneInput, { parsePhoneNumber } from 'react-phone-number-input/input';
+import type { Country, Value } from 'react-phone-number-input/input';
 import { useDebounceCallback } from 'usehooks-ts';
 
 import { InputError } from '~/components/input-error';
@@ -20,9 +21,18 @@ interface InputPhoneFieldProps extends OmitStrict<React.ComponentProps<typeof Ph
   name: string;
 }
 
+function normalizeToE164(phoneNumber: string | undefined, defaultCountry: Country): Value | undefined {
+  if (!phoneNumber) {
+    return undefined;
+  }
+
+  return parsePhoneNumber(phoneNumber, defaultCountry)?.number;
+}
+
 export function InputPhoneField(props: InputPhoneFieldProps) {
   const { 'aria-describedby': ariaDescribedby, className, defaultValue, defaultCountry, errorMessage, helpMessagePrimary, helpMessagePrimaryClassName, helpMessageSecondary, helpMessageSecondaryClassName, id, label, required, ...restProps } = props;
-  const [value, setValue] = useState(defaultValue);
+  const resolvedDefaultCountry = defaultCountry ?? 'CA';
+  const [value, setValue] = useState<Value | undefined>(() => normalizeToE164(defaultValue, resolvedDefaultCountry));
 
   // Debounce the change handler to reduce re-renders and validation calls while the user is typing.
   // The handler fires only after the user pauses for 300ms, keeping the UI responsive without unnecessary updates.
@@ -61,7 +71,7 @@ export function InputPhoneField(props: InputPhoneFieldProps) {
         aria-invalid={!!errorMessage}
         aria-labelledby={inputLabelId}
         aria-required={required}
-        defaultCountry={defaultCountry ?? 'CA'}
+        defaultCountry={resolvedDefaultCountry}
         id={id}
         className={cn(
           'block rounded-lg border-gray-500 focus:border-blue-500 focus:ring-3 focus:ring-blue-500 focus:outline-hidden', //

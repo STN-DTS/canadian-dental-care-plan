@@ -76,4 +76,43 @@ describe('InputPhoneField', () => {
     expect(actual).toBeInvalid();
     expect(actual).toHaveAccessibleErrorMessage('error message');
   });
+
+  it('should normalize formatted international phone numbers to E.164 without logging errors', () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<InputPhoneField id="id" data-testid="test-id" name="test" label="label test" defaultValue="+1 514 666 7777" />);
+
+    const actual: HTMLInputElement = screen.getByTestId('test-id');
+
+    expect(actual).toHaveValue('(514) 666-7777');
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+    consoleErrorSpy.mockRestore();
+  });
+
+  it('should normalize national phone numbers using defaultCountry without logging errors', () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<InputPhoneField id="id" data-testid="test-id" name="test" label="label test" defaultValue="(514) 666-7777" />);
+
+    const actual: HTMLInputElement = screen.getByTestId('test-id');
+
+    expect(actual).toHaveValue('(514) 666-7777');
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+    consoleErrorSpy.mockRestore();
+  });
+
+  it('should render empty and avoid logging errors when defaultValue cannot be parsed as a phone number', () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<InputPhoneField id="id" data-testid="test-id" name="test" label="label test" defaultValue="invalid-phone" />);
+
+    const actual: HTMLInputElement = screen.getByTestId('test-id');
+
+    expect(actual).toHaveValue('');
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+    consoleErrorSpy.mockRestore();
+  });
 });
