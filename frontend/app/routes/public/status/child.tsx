@@ -248,7 +248,7 @@ export default function StatusCheckerChild({ loaderData, params }: Route.Compone
   const [childHasSinState, setChildHasSinState] = useState<boolean>();
   const fetcher = useFetcher<typeof action>();
   const errors = fetcher.data && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
-  const { isSubmitting, handleSubmit, hCaptchaRef, hCaptchaOnLoad, hCaptchaSitekey, hCaptchaEnabled } = useHCaptchaFetcherSubmit(fetcher);
+  const { isSubmitting, handleSubmit, hCaptchaRef, hCaptchaSitekey, hCaptchaEnabled } = useHCaptchaFetcherSubmit(fetcher);
 
   function handleOnChildHasSinChanged(e: React.ChangeEvent<HTMLInputElement>) {
     setChildHasSinState(e.target.value === CHILD_HAS_SIN.yes);
@@ -263,7 +263,7 @@ export default function StatusCheckerChild({ loaderData, params }: Route.Compone
           <ErrorSummary />
           <fetcher.Form method="post" onSubmit={handleSubmit} noValidate autoComplete="off" data-gc-analytics-formname="ESDC-EDSC: Canadian Dental Care Plan Status Checker">
             <CsrfTokenInput />
-            {hCaptchaEnabled && <HCaptcha size="invisible" sitekey={hCaptchaSitekey} ref={hCaptchaRef} onLoad={hCaptchaOnLoad} />}
+            {hCaptchaEnabled && <HCaptcha size="invisible" sitekey={hCaptchaSitekey} ref={hCaptchaRef} />}
             <div className="mb-8 space-y-6">
               <InputPatternField
                 id="code"

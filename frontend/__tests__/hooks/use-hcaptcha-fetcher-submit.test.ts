@@ -51,7 +51,7 @@ function configureCaptcha() {
   const captchaRef: { current: HCaptcha | null } = { current: captcha };
 
   mocks.useFeature.mockReturnValue(true);
-  mocks.useHCaptcha.mockReturnValue({ captchaRef, onLoad: vi.fn(), sitekey: 'test-site-key' });
+  mocks.useHCaptcha.mockReturnValue({ captchaRef, sitekey: 'test-site-key' });
 
   return { captcha, captchaRef };
 }
