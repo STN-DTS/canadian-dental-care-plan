@@ -141,4 +141,23 @@ describe('createRequestCounterInstrumentation', () => {
     expect(instrumentationService.countHttpStatus).not.toHaveBeenCalled();
     expect(instrumentationService.recordHistogram).not.toHaveBeenCalled();
   });
+
+  it('normalizes colon-prefixed dynamic segments in route IDs to valid OTel metric names', async () => {
+    vi.mocked(matchRouteId).mockReturnValue('protected/profile/dental-benefits/:childId/edit');
+    const requestHook = getRequestHook();
+
+    await requestHook(
+      async () =>
+        await Promise.resolve({
+          statusCode: 200,
+          meta: {
+            url: new URL('https://example.test/en/protected/profile/dental-benefits/child-1/edit'),
+            pattern: '/:lang/protected/profile/dental-benefits/:childId/edit',
+          },
+        }),
+      { request: new Request('https://example.test/en/protected/profile/dental-benefits/child-1/edit', { method: 'GET' }), context },
+    );
+
+    expect(instrumentationService.countHttpStatus).toHaveBeenCalledExactlyOnceWith('protected.profile.dental-benefits._childId.edit.gets', 200);
+  });
 });
