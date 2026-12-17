@@ -152,6 +152,9 @@ Before applying major releases or StatefulSet/PDB changes to production:
 
 ## Secret Management
 
+For `REDIS_PASSWORD`, follow the [Redis Sentinel password rotation procedure](../README.md#redis-sentinel-password-rotation)
+before changing Vault. A Reloader rolling restart cannot rotate this credential.
+
 External Secrets Operator creates and populates the `frontend`, `oauth-proxy`,
 and `redis` Secrets from Vault through `vault-backend`. Their `ExternalSecret`
 resources retain the default `creationPolicy: Owner`; this root does not

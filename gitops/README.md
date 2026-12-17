@@ -67,6 +67,41 @@ references. Production uses unsuffixed names.
 Workloads with `secret.reloader.stakater.com/auto: 'true'` restart when their
 referenced Secrets change.
 
+### Redis Sentinel password rotation
+
+In production, dev, perf, and staging, rotate `REDIS_PASSWORD` during a
+maintenance window, not through a rolling restart. A replacement replica
+cannot verify a primary that still uses the old password.
+
+Production uses `cdcp-prod`. Dev, perf, and staging share `cdcp-dev`:
+coordinate **all** consumers of that Vault property in one window. Complete
+steps 1–2 in every affected Sentinel environment before changing Vault once,
+and wait for every target Secret to sync before restarting.
+
+1. Block traffic and stop all Redis clients, including the frontend. Keep
+   autoscaling and GitOps reconciliation from restoring workloads early.
+   Verify Sentinel agreement, quorum, and two synchronized replicas. Ensure
+   ordinal 0 is primary before scaling down (use a controlled Sentinel
+   failover if needed). Record its pod name and PVC.
+2. Scale the Redis StatefulSet to zero, retaining all PVCs. Confirm every
+   Redis and Sentinel process is offline, including any isolated nodes.
+   Verify the authoritative PVC before proceeding. If uncertain, stop.
+3. Rotate `REDIS_PASSWORD` in Vault. Wait for External Secrets Operator to
+   sync the new version to the environment’s `redis` Secret and for Reloader
+   to finish updating workload templates while replicas remain at zero.
+   Check sync status and resource versions without printing credentials.
+4. Follow steps 3–4 of the [Redis cold start](prod/README.md#redis-cold-start-new-cluster-or-complete-outage-only)
+   using the recorded pod name (for example, `redis-dev-0`). Keep traffic
+   blocked until verification passes after `BOOTSTRAP_PRIMARY` is removed.
+5. Restart clients with the refreshed Secret, verify authenticated reads
+   and writes, then restore normal reconciliation, autoscaling, and traffic.
+
+If verification fails, keep traffic blocked. To roll back, stop clients and
+Redis again, confirm the outage and authoritative PVC, then repeat steps 3–5
+with the previous Vault password. Never bypass primary verification.
+
+### Application configuration
+
 Document-upload OAuth uses the same Entra issuer in every environment. Select
 the frontend `ExternalSecret` credentials for the Interop environment and
 stream used by the document-upload endpoint, including any endpoint override.
