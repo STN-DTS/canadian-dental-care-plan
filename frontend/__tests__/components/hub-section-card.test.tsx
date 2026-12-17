@@ -105,6 +105,8 @@ describe('Hub navigation validation', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
     const nextButton = screen.getByRole('button', { name: /Next step/ });
+    expect(nextButton.className).toContain('text-[#2B4380]');
+    expect(nextButton.className).not.toContain('bg-[#26374A]');
     fireEvent.click(nextButton);
 
     expect(mockNavigate).not.toHaveBeenCalled();
@@ -144,6 +146,7 @@ describe('Hub navigation validation', () => {
     rerender(<HubHarness sections={{ first: { completed: true }, second: { completed: true } }} />);
     await waitFor(() => expect(screen.queryByTestId('error-summary')).not.toBeInTheDocument());
 
+    expect(nextButton.className).toContain('bg-[#26374A]');
     fireEvent.click(nextButton);
     expect(mockNavigate).toHaveBeenCalledWith('/next-step');
   });

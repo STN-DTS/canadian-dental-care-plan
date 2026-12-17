@@ -45,12 +45,13 @@ export function HubSectionError({ cardId, sectionTitle, childNumber, className }
   return <InputError id={`${cardId}-error`} className={cn('mx-6', className)} fieldId={cardId} message={message} />;
 }
 
-interface HubNextButtonProps extends OmitStrict<ComponentProps<typeof NavigationButton>, 'direction' | 'onClick' | 'type'> {
+interface HubNextButtonProps extends OmitStrict<ComponentProps<typeof NavigationButton>, 'direction' | 'onClick' | 'type' | 'variant'> {
   canContinue: boolean;
   onValidationFailed: () => void;
   params?: Params;
   routeId?: string;
   to?: To;
+  variant?: ComponentProps<typeof NavigationButton>['variant'];
 }
 
 /**
@@ -58,7 +59,7 @@ interface HubNextButtonProps extends OmitStrict<ComponentProps<typeof Navigation
  * before navigating, preventing alternate link activation (e.g. middle-click)
  * from bypassing incomplete hub sections.
  */
-export function HubNextButton({ canContinue, onValidationFailed, params, routeId, to, ...props }: HubNextButtonProps) {
+export function HubNextButton({ canContinue, onValidationFailed, params, routeId, to, variant = 'primary', ...props }: HubNextButtonProps) {
   const navigate = useNavigate();
 
   const handleClick = () => {
@@ -72,5 +73,5 @@ export function HubNextButton({ canContinue, onValidationFailed, params, routeId
     void navigate(target);
   };
 
-  return <NavigationButton type="button" direction="next" onClick={handleClick} {...props} />;
+  return <NavigationButton type="button" direction="next" variant={canContinue ? variant : 'secondary'} onClick={handleClick} {...props} />;
 }
