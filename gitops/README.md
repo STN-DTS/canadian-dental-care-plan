@@ -60,7 +60,8 @@ for dependency maintenance. Scheduled write runs are enabled every 15 minutes.
 It is not deployed to production.
 
 `ExternalSecret` resources fetch application secrets from HashiCorp Vault through
-`vault-backend` every hour. External Secrets Operator creates the Kubernetes Secrets.
+`vault-backend` every hour except for Sentinel Redis credentials, which use
+`refreshPolicy: OnChange`. External Secrets Operator creates the Kubernetes Secrets.
 Nonproduction name-reference configuration adds the environment suffix to Secret
 references. Production uses unsuffixed names.
 
@@ -72,6 +73,11 @@ referenced Secrets change.
 In production, dev, perf, and staging, rotate `REDIS_PASSWORD` during a
 maintenance window, not through a rolling restart. A replacement replica
 cannot verify a primary that still uses the old password.
+
+Changing Vault alone no longer triggers a rollout. Changing the Redis
+`ExternalSecret` metadata or spec (including first applying this policy)
+can trigger a sync. Before applying the policy, confirm Vault and the live
+Secret are in sync. If they differ, use the maintenance window below.
 
 Production uses `cdcp-prod`. Dev, perf, and staging share `cdcp-dev`:
 coordinate **all** consumers of that Vault property in one window. Complete
@@ -86,8 +92,10 @@ and wait for every target Secret to sync before restarting.
 2. Scale the Redis StatefulSet to zero, retaining all PVCs. Confirm every
    Redis and Sentinel process is offline, including any isolated nodes.
    Verify the authoritative PVC before proceeding. If uncertain, stop.
-3. Rotate `REDIS_PASSWORD` in Vault. Wait for External Secrets Operator to
-   sync the new version to the environment’s `redis` Secret and for Reloader
+3. Rotate `REDIS_PASSWORD` in Vault. Through GitOps, set the `force-sync`
+   annotation on each Redis `ExternalSecret` to a new non-secret timestamp
+   for every rotation or rollback. Verify `Ready=True` and a new
+   `status.refreshTime` after the change. Wait for Reloader
    to finish updating workload templates while replicas remain at zero.
    Check sync status and resource versions without printing credentials.
 4. Follow steps 3–4 of the [Redis cold start](prod/README.md#redis-cold-start-new-cluster-or-complete-outage-only)

@@ -29,6 +29,10 @@ sleep() {
 timeout() {
   local host=redis-dev-1.redis-headless-dev flags=master
   if [[ ${!#} == role ]]; then
+    if [[ $scenario == password_mismatch ]]; then
+      echo 'NOAUTH Authentication required.'
+      return 1
+    fi
     echo master
     return
   fi
@@ -59,6 +63,7 @@ check() {
 
 check silence '' 1 'Aborting initialization'
 check transient '' 0 'Configuring this pod as replica (primary redis-dev-1.redis-headless-dev:6379)'
+check password_mismatch '' 1 'Aborting initialization'
 check disagreement redis-dev-0 1 'Aborting initialization'
 check failover redis-dev-0 1 'Aborting initialization'
 check incomplete redis-dev-0 1 'Aborting initialization'
