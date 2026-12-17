@@ -233,7 +233,7 @@ export default function ProtectedRenewFamilyChildrensApplication({ loaderData, p
                 <ChildSinCardFooter child={child} params={params} sectionCompleted={true} />
               </Card>
               <HubSectionCard id={`child-${index + 1}-parent-guardian-section`} hasError={showErrors && !sections.parentGuardian.completed} className="my-4">
-                {showErrors && !sections.parentGuardian.completed && <HubSectionError cardId={`child-${index + 1}-parent-guardian-section`} sectionTitle={t(($) => $.childrensApplication.parentGuardianCardTitle)} />}
+                {showErrors && !sections.parentGuardian.completed && <HubSectionError cardId={`child-${index + 1}-parent-guardian-section`} sectionTitle={t(($) => $.childrensApplication.parentGuardianCardTitle)} childNumber={index + 1} />}
                 <CardHeader>
                   <CardTitle asChild>
                     <h3>{t(($) => $.childrensApplication.parentGuardianCardTitle)}</h3>
@@ -244,7 +244,7 @@ export default function ProtectedRenewFamilyChildrensApplication({ loaderData, p
                 <ChildParentGuardianCardFooter child={child} sectionCompleted={sections.parentGuardian.completed} params={params} />
               </HubSectionCard>
               <HubSectionCard id={`child-${index + 1}-dental-insurance-section`} hasError={showErrors && !sections.dentalInsurance.completed} className="my-4">
-                {showErrors && !sections.dentalInsurance.completed && <HubSectionError cardId={`child-${index + 1}-dental-insurance-section`} sectionTitle={t(($) => $.childrensApplication.childDentalInsuranceCardTitle)} />}
+                {showErrors && !sections.dentalInsurance.completed && <HubSectionError cardId={`child-${index + 1}-dental-insurance-section`} sectionTitle={t(($) => $.childrensApplication.childDentalInsuranceCardTitle)} childNumber={index + 1} />}
                 <CardHeader>
                   <CardTitle asChild>
                     <h3>{t(($) => $.childrensApplication.childDentalInsuranceCardTitle)}</h3>
@@ -255,7 +255,7 @@ export default function ProtectedRenewFamilyChildrensApplication({ loaderData, p
                 <ChildDentalInsuranceCardFooter childId={child.id} dentalInsurance={child.dentalInsurance} sectionCompleted={sections.dentalInsurance.completed} params={params} />
               </HubSectionCard>
               <HubSectionCard id={`child-${index + 1}-dental-benefits-section`} hasError={showErrors && !sections.dentalBenefits.completed} className="my-4">
-                {showErrors && !sections.dentalBenefits.completed && <HubSectionError cardId={`child-${index + 1}-dental-benefits-section`} sectionTitle={t(($) => $.childrensApplication.childDentalBenefitsCardTitle)} />}
+                {showErrors && !sections.dentalBenefits.completed && <HubSectionError cardId={`child-${index + 1}-dental-benefits-section`} sectionTitle={t(($) => $.childrensApplication.childDentalBenefitsCardTitle)} childNumber={index + 1} />}
                 <CardHeader>
                   <CardTitle asChild>
                     <h3>{t(($) => $.childrensApplication.childDentalBenefitsCardTitle)}</h3>

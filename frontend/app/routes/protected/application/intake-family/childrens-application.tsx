@@ -252,7 +252,7 @@ export default function ProtectedNewFamilyChildrensApplication({ loaderData, par
                 </CardFooter>
               </HubSectionCard>
               <HubSectionCard id={`child-${index + 1}-dental-insurance-section`} hasError={showErrors && !sections.childDentalInsurance.completed} className="my-2">
-                {showErrors && !sections.childDentalInsurance.completed && <HubSectionError cardId={`child-${index + 1}-dental-insurance-section`} sectionTitle={t(($) => $.childrensApplication.childDentalInsuranceCardTitle)} />}
+                {showErrors && !sections.childDentalInsurance.completed && <HubSectionError cardId={`child-${index + 1}-dental-insurance-section`} sectionTitle={t(($) => $.childrensApplication.childDentalInsuranceCardTitle)} childNumber={index + 1} />}
                 <CardHeader>
                   <CardTitle asChild>
                     <h3>{t(($) => $.childrensApplication.childDentalInsuranceCardTitle)}</h3>
@@ -286,7 +286,7 @@ export default function ProtectedNewFamilyChildrensApplication({ loaderData, par
                 </CardFooter>
               </HubSectionCard>
               <HubSectionCard id={`child-${index + 1}-dental-benefits-section`} hasError={showErrors && !sections.childDentalBenefits.completed} className="my-2">
-                {showErrors && !sections.childDentalBenefits.completed && <HubSectionError cardId={`child-${index + 1}-dental-benefits-section`} sectionTitle={t(($) => $.childrensApplication.childDentalBenefitsCardTitle)} />}
+                {showErrors && !sections.childDentalBenefits.completed && <HubSectionError cardId={`child-${index + 1}-dental-benefits-section`} sectionTitle={t(($) => $.childrensApplication.childDentalBenefitsCardTitle)} childNumber={index + 1} />}
                 <CardHeader>
                   <CardTitle asChild>
                     <h3>{t(($) => $.childrensApplication.childDentalBenefitsCardTitle)}</h3>

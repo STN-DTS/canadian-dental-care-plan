@@ -69,6 +69,33 @@ function HubHarness({ sections }: HubHarnessProps) {
   );
 }
 
+function MultiChildHarness() {
+  const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(false);
+
+  return (
+    <MemoryRouter>
+      <ErrorSummaryProvider actionData={validationAttempt}>
+        <ErrorSummary data-testid="error-summary" />
+        <HubSectionCard id="child-1-dental-insurance-section" hasError={showErrors}>
+          {showErrors && <HubSectionError cardId="child-1-dental-insurance-section" sectionTitle="Access to private dental insurance or coverage" childNumber={1} />}
+          <CardHeader>
+            <CardTitle>Access to private dental insurance or coverage</CardTitle>
+          </CardHeader>
+        </HubSectionCard>
+        <HubSectionCard id="child-2-dental-insurance-section" hasError={showErrors}>
+          {showErrors && <HubSectionError cardId="child-2-dental-insurance-section" sectionTitle="Access to private dental insurance or coverage" childNumber={2} />}
+          <CardHeader>
+            <CardTitle>Access to private dental insurance or coverage</CardTitle>
+          </CardHeader>
+        </HubSectionCard>
+        <HubNextButton variant="primary" canContinue={false} onValidationFailed={triggerValidation} to="/next-step">
+          Next step
+        </HubNextButton>
+      </ErrorSummaryProvider>
+    </MemoryRouter>
+  );
+}
+
 describe('Hub navigation validation', () => {
   it('shows no errors on initial load and prevents navigation with summary + card errors on Next click', async () => {
     mockNavigate.mockClear();
@@ -119,5 +146,17 @@ describe('Hub navigation validation', () => {
 
     fireEvent.click(nextButton);
     expect(mockNavigate).toHaveBeenCalledWith('/next-step');
+  });
+
+  it('includes the child number in summary links when childNumber is provided', async () => {
+    render(<MultiChildHarness />, { wrapper: StrictMode });
+    fireEvent.click(screen.getByRole('button', { name: /Next step/ }));
+
+    const summary = await screen.findByTestId('error-summary');
+    const summaryLinks = within(summary).getAllByRole('link');
+    expect(summaryLinks).toHaveLength(2);
+    expect(summaryLinks[0]).toHaveAttribute('href', '#child-1-dental-insurance-section');
+    expect(summaryLinks[1]).toHaveAttribute('href', '#child-2-dental-insurance-section');
+    expect(summaryLinks[0]?.textContent).not.toBe(summaryLinks[1]?.textContent);
   });
 });

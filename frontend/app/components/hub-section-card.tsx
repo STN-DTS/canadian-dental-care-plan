@@ -30,6 +30,7 @@ export function HubSectionCard({ id, hasError, className, ...props }: HubSection
 interface HubSectionErrorProps {
   cardId: string;
   sectionTitle: string;
+  childNumber?: number;
   className?: string;
 }
 
@@ -37,9 +38,11 @@ interface HubSectionErrorProps {
  * Displays an incomplete-section validation error inside a {@link HubSectionCard}
  * and registers it with the nearest `<ErrorSummaryProvider>`.
  */
-export function HubSectionError({ cardId, sectionTitle, className }: HubSectionErrorProps) {
+export function HubSectionError({ cardId, sectionTitle, childNumber, className }: HubSectionErrorProps) {
   const { t } = useTranslation('common');
-  return <InputError id={`${cardId}-error`} className={cn('mx-6', className)} fieldId={cardId} message={t(($) => $.hubNavigationValidation.incompleteSection, { section: sectionTitle })} />;
+  const message = childNumber !== undefined ? t(($) => $.hubNavigationValidation.incompleteChildSection, { section: sectionTitle, childNumber }) : t(($) => $.hubNavigationValidation.incompleteSection, { section: sectionTitle });
+
+  return <InputError id={`${cardId}-error`} className={cn('mx-6', className)} fieldId={cardId} message={message} />;
 }
 
 interface HubNextButtonProps extends OmitStrict<ComponentProps<typeof NavigationButton>, 'direction' | 'onClick' | 'type'> {
