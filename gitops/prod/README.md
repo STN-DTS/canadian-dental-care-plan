@@ -32,6 +32,11 @@ The production Redis `StatefulSet` runs three replicas with `redis` and
 - `configs/redis/primary.conf` configures AOF persistence with
   `maxmemory 512mb` and `maxmemory-policy volatile-lru` inside a `1Gi` container
   memory limit (`512Mi` request), preserving fork copy-on-write headroom.
+- `configs/redis/sentinel.conf` sets `slowlog-log-slower-than 100000` (100 ms)
+  so Redis 8.12 `off-cpu-tracking` stays enabled for real stalls without
+  emitting routine warnings during synchronous CoreDNS lookups on Sentinel's
+  2-second `HELLO` exchanges. The data-serving `redis` container retains the
+  default 10 ms threshold.
 - `configs/redis/start-redis.sh` runs before the official image entrypoint to
   strip bundled module directives (`RedisSearch`, `RedisBloom`,
   `RedisTimeSeries`, `RedisJSON`) written by `CONFIG REWRITE` so restarts do not
@@ -164,3 +169,16 @@ Production uses no environment suffix. Workload Secret references match the
 operator's target names directly, and Stakater Reloader
 (`secret.reloader.stakater.com/auto: 'true'`) restarts `frontend` and `redis`
 workloads when their Secrets change.
+
+## Pod CPU limits
+
+Production Deployments and StatefulSets omit `limits.cpu` while keeping
+`requests.cpu`, `requests.memory`, and `limits.memory`. Linux CFS CPU quotas
+can throttle short bursts (for example, Redis Sentinel or Node.js event-loop
+work) even when the node has idle CPU. Retaining `requests.cpu` preserves
+scheduling guarantees, Linux CPU shares under contention, and `frontend`
+`HorizontalPodAutoscaler` utilization targets (`hpas.yaml`). Retaining
+`limits.memory` prevents a leaking container from starving the node.
+
+- `reloader` in `deployments.yaml` omits the `GOMAXPROCS` `resourceFieldRef`
+  that previously referenced `limits.cpu`.

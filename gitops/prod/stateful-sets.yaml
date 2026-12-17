@@ -51,7 +51,6 @@ spec:
             initialDelaySeconds: 10
           resources:
             limits:
-              cpu: 500m
               memory: 1Gi
             requests:
               cpu: 250m
@@ -93,7 +92,6 @@ spec:
             initialDelaySeconds: 10
           resources:
             limits:
-              cpu: 100m
               memory: 128Mi
             requests:
               cpu: 50m
@@ -118,7 +116,6 @@ spec:
           name: init
           resources:
             limits:
-              cpu: 250m
               memory: 256Mi
             requests:
               cpu: 100m

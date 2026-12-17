@@ -21,7 +21,6 @@ spec:
               name: http
           resources:
             limits:
-              cpu: 200m
               memory: 256Mi
             requests:
               cpu: 100m
@@ -132,7 +131,6 @@ spec:
               port: http
           resources:
             limits:
-              cpu: 1000m
               memory: 2048Mi
             requests:
               cpu: 500m
@@ -155,7 +153,6 @@ spec:
           name: fluentd
           resources:
             limits:
-              cpu: 100m
               memory: 256Mi
             requests:
               cpu: 50m
@@ -192,7 +189,6 @@ spec:
             timeoutSeconds: 5
           resources:
             limits:
-              cpu: 100m
               memory: 64Mi
             requests:
               cpu: 50m
@@ -236,7 +232,6 @@ spec:
               name: http
           resources:
             limits:
-              cpu: 200m
               memory: 256Mi
             requests:
               cpu: 100m
@@ -302,11 +297,6 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
-            - name: GOMAXPROCS
-              valueFrom:
-                resourceFieldRef:
-                  divisor: '1'
-                  resource: limits.cpu
             - name: GOMEMLIMIT
               valueFrom:
                 resourceFieldRef:
@@ -337,7 +327,6 @@ spec:
             timeoutSeconds: 5
           resources:
             limits:
-              cpu: '1'
               memory: 512Mi
             requests:
               cpu: 10m
