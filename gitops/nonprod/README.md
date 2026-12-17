@@ -221,21 +221,16 @@ addresses. The headless service sets `publishNotReadyAddresses: true`, so these
 names resolve while pods are still starting, such as when every pod restarts at
 once.
 
-Init chooses the role in this order:
+Init asks peer Sentinels for the primary and its flags. All replies must agree
+without `o_down` or `failover_in_progress`. A different primary must answer
+`ROLE` as `master`. If discovery remains unresolved after 90 seconds, init
+exits for Kubernetes to retry. Neither saved state nor pod order chooses a primary.
 
-1. **Running Sentinels.** Init asks the Sentinels of the other ready pods, found
-   through the headless service, which pod is the current primary. When every
-   answering Sentinel agrees, the pod starts as replica of that primary. The
-   primary must answer `ROLE` as `master`, or match the primary saved in this
-   pod's `sentinel.conf`. If Sentinel reports this pod, it starts as primary
-   unless Sentinel is already failing over away from it. When the Sentinels
-   disagree or the reported primary is not ready, init waits for up to 90 seconds.
-2. **Saved primary.** When no Sentinel answers, such as when every pod restarts,
-   or the wait times out, init uses the primary saved in this pod's
-   `sentinel.conf`. Sentinel updates that file after every failover. Init ignores
-   saved IP addresses written before this change.
-3. **StatefulSet ordinal.** On a new volume or with no saved DNS name, `redis-0`
-   is primary and the others replicate from it.
+For a new cluster or complete outage, follow the [controlled cold-start
+procedure](../prod/README.md#redis-cold-start-new-cluster-or-complete-outage-only)
+in the affected overlay, using the suffixed pod name (for example,
+`BOOTSTRAP_PRIMARY=redis-dev-2`). Earlier pods may start as replicas before
+that primary answers `ROLE`. Never leave the setting in the base or overlay.
 
 Init rebuilds `sentinel.conf` from the template on every start. It seeds the
 monitor with the chosen primary and keeps the existing `sentinel myid`.
@@ -299,8 +294,8 @@ warnings, that `lost+found` stays untouched, and that Sentinel persists its
 promote a replica, and recreates pods with new IP addresses. It checks that
 recreated pods replicate from the current primary, that Sentinel reports pod DNS
 names, that each Sentinel lists exactly two peers, and that every node uses the
-append-only file. It then kills every pod and starts them again in ordinal
-order, and checks that the same primary keeps the last write. It runs both
+append-only file. It then kills every pod, explicitly designates the last
+primary for recovery, restarts in ordinal order and checks the last write. It runs both
 preStop hooks on a replica, which must leave the primary in place, and on the
 primary, which must promote a replica in under 5 seconds without losing the last
 write, and the stopped primary must rejoin as a replica. Finally, it checks that
@@ -310,6 +305,7 @@ when the test exits.
 From the repository root, run:
 
 ```sh
+bash gitops/nonprod/base/redis-sentinel/tests/redis-discovery.sh
 bash gitops/nonprod/base/redis-sentinel/tests/redis-sentinel-rejoin.sh
 ```
 

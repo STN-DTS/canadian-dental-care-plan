@@ -57,6 +57,7 @@ start_pod() {
   podman run --detach --name "$prefix-redis-$ordinal" --hostname "redis-$ordinal" \
     --network "$prefix" --ip "$ip" \
     --network-alias "redis-$ordinal.redis-headless" --network-alias redis-headless \
+    --env BOOTSTRAP_PRIMARY="${3:-}" \
     --env REDIS_PASSWORD="$password" \
     --env SKIP_FIX_PERMS=1 \
     --volume "$prefix-data-$ordinal:/data" "${mounts[@]}" \
@@ -116,8 +117,8 @@ for ordinal in 0 1 2; do
 done
 
 for ordinal in 0 1 2; do
-  start_pod "$ordinal" "$subnet.1$ordinal"
-  eventually 60 "redis-$ordinal did not become ready" is_ready "$ordinal"
+  start_pod "$ordinal" "$subnet.1$ordinal" redis-0
+  eventually 120 "redis-$ordinal did not become ready" is_ready "$ordinal"
 done
 for ordinal in 0 1 2; do
   [[ $(podman exec "$prefix-redis-$ordinal" stat -c '%u:%g:%a' /data/lost+found) == 0:0:700 ]] \
@@ -132,6 +133,11 @@ for ordinal in 0 1 2; do
 done
 [[ $(redis_cli 0 role | head -n 1) == master ]] || fail "cold start did not make redis-0 primary"
 eventually 30 "redis-0 did not get two replicas" has_replicas 0 2
+# Redis counts connected replicas before their initial synchronization completes.
+for ordinal in 1 2; do
+  eventually 30 "redis-$ordinal did not finish initial sync" link_is_up "$ordinal"
+  eventually 30 "Sentinel on redis-$ordinal did not discover both replicas" sentinel_lists_replicas "$ordinal" 2
+done
 echo "PASS: cold start on fresh root-owned /data volumes made redis-0 primary with two replicas."
 
 redis_cli 0 set rejoin-key before-failover >/dev/null
@@ -175,8 +181,8 @@ redis_cli "$primary" set rejoin-key before-full-restart >/dev/null
 podman rm --force --time 0 "$prefix-redis-0" "$prefix-redis-1" "$prefix-redis-2" >/dev/null
 # Like a StatefulSet with OrderedReady, each pod starts after the previous one is ready, with a new IP address.
 for ordinal in 0 1 2; do
-  start_pod "$ordinal" "$subnet.3$ordinal"
-  eventually 60 "redis-$ordinal did not become ready after the full restart" is_ready "$ordinal"
+  start_pod "$ordinal" "$subnet.3$ordinal" "redis-$primary"
+  eventually 120 "redis-$ordinal did not become ready after the full restart" is_ready "$ordinal"
 done
 eventually 30 "redis-$primary is not primary after the full restart" test "$(redis_cli "$primary" role | head -n 1)" = master
 eventually 30 "redis-$primary does not have two replicas after the full restart" has_replicas "$primary" 2

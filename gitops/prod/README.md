@@ -22,9 +22,11 @@ TLS secrets are provisioned out-of-band and are not managed by this root.
 The production Redis `StatefulSet` runs three replicas with `redis` and
 `redis-sentinel` containers backed by `2048Mi` `ReadWriteOnce` PVCs:
 
-- `configs/redis/init.sh` discovers the active primary from running Sentinels,
-  falls back to the saved DNS primary in `/data/sentinel.conf` (or ordinal `0`
-  only when neither is available), announces stable pod DNS names, preserves
+- `configs/redis/init.sh` discovers the active primary from running Sentinels.
+  It retries for 90 seconds on silence, disagreement, incomplete replies,
+  failover or an unconfirmed primary, then exits for Kubernetes to retry.
+  Neither saved state nor pod order authorizes promotion. Init announces
+  stable pod DNS names, preserves
   Sentinel `myid`, enables AOF on every node, and aligns `/data` permissions for
   the `redis` user without modifying `lost+found`.
 - `configs/redis/primary.conf` configures AOF persistence with
@@ -46,9 +48,12 @@ From the repository root, render without deploying:
 kubectl kustomize gitops/prod >/dev/null
 ```
 
-Run the Podman startup and Sentinel rejoin tests against the production scripts:
+Run the discovery checks and Podman tests against the production scripts:
 
 ```sh
+REDIS_CONFIG_DIRECTORY="$PWD/gitops/prod/configs/redis" \
+  bash gitops/nonprod/base/redis-sentinel/tests/redis-discovery.sh
+
 podman run --rm --network none --read-only \
   --tmpfs /data:rw,mode=0777 --tmpfs /tmp:rw,mode=1777 \
   --volume "$PWD/gitops/prod/configs/redis/start-redis.sh:/etc/start-redis.sh:ro" \
@@ -126,6 +131,24 @@ Before applying major releases or StatefulSet/PDB changes to production:
   clear Redis `/data` (or run `FLUSHALL` and clear persistence files) under the
   `503` window before reverting the Redis StatefulSet manifests and restarting
   the pods. Do not delete the `audit-logs` PVC.
+
+### Redis cold start (new cluster or complete outage only)
+
+1. Keep traffic and writers stopped. Confirm all Redis and Sentinel processes
+   are offline, including any isolated nodes. A discovery timeout alone is
+   not proof of an outage. Never bootstrap during a rolling restart or partition.
+2. With the StatefulSet scaled to zero, verify the authoritative PVC using
+   the last known primary and persistence data. If uncertain, stop and escalate.
+   For new, empty volumes choose `redis-0`.
+3. Through the approved GitOps process, temporarily set `BOOTSTRAP_PRIMARY`
+   in `spec.template.spec.initContainers[name=init].env` on the `redis`
+   StatefulSet to that exact pod name (for example, `redis-2`). Restore three
+   replicas. After 90 seconds of complete Sentinel silence only the designated
+   pod may start as primary. Earlier pods can start as replicas while it starts.
+   Conflicting replies or failover block this fallback even if replies later stop.
+4. Verify exactly one primary, two connected replicas, Sentinel agreement and
+   `sentinel ckquorum myprimary`. Remove `BOOTSTRAP_PRIMARY` immediately and
+   repeat verification after the resulting rolling restart before restoring traffic.
 
 ## Secret Management
 
