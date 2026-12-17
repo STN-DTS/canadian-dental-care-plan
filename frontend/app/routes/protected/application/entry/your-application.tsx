@@ -11,7 +11,7 @@ import { CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/co
 import { DefinitionList, DefinitionListItem } from '~/components/definition-list';
 import { ErrorSummary } from '~/components/error-summary';
 import { ErrorSummaryProvider } from '~/components/error-summary-provider';
-import { HubSectionCard, HubSectionError } from '~/components/hub-section-card';
+import { HubNextButton, HubSectionCard, HubSectionError } from '~/components/hub-section-card';
 import { NavigationButtonLink } from '~/components/navigation-buttons';
 import { StatusTag } from '~/components/status-tag';
 import { useHubNavigationValidation, useSectionsStatus } from '~/hooks';
@@ -97,7 +97,7 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
   const formattedDateOfBirth = parsedDateOfBirth ? toLocaleDateString(parsedDateOfBirth, locale) : undefined;
 
   const { completedSectionsLabel, allSectionsCompleted } = useSectionsStatus(sections);
-  const { validationAttempt, showErrors, handleNextClick } = useHubNavigationValidation(allSectionsCompleted);
+  const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allSectionsCompleted);
 
   return (
     <ErrorSummaryProvider actionData={validationAttempt}>
@@ -199,9 +199,9 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
           </HubSectionCard>
         )}
         <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-          <NavigationButtonLink variant="primary" direction="next" to={nextRouteId} onClick={handleNextClick} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Continue click">
+          <HubNextButton variant="primary" canContinue={allSectionsCompleted} onValidationFailed={triggerValidation} to={nextRouteId} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Continue click">
             {t(($) => $.yourApplication.application)}
-          </NavigationButtonLink>
+          </HubNextButton>
           <NavigationButtonLink variant="secondary" direction="previous" routeId="protected/application/$id/eligibility-requirements" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Back click">
             {t(($) => $.yourApplication.beforeYouStart)}
           </NavigationButtonLink>

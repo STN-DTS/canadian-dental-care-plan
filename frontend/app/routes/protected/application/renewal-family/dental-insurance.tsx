@@ -20,7 +20,7 @@ import { CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/co
 import { CsrfTokenInput } from '~/components/csrf-token-input';
 import { ErrorSummary } from '~/components/error-summary';
 import { ErrorSummaryProvider } from '~/components/error-summary-provider';
-import { HubSectionCard, HubSectionError } from '~/components/hub-section-card';
+import { HubNextButton, HubSectionCard, HubSectionError } from '~/components/hub-section-card';
 import { NavigationButtonLink } from '~/components/navigation-buttons';
 import { StatusTag } from '~/components/status-tag';
 import { useHubNavigationValidation, useSectionsStatus } from '~/hooks';
@@ -145,7 +145,7 @@ export default function ProtectedRenewFamilyDentalInsurance({ loaderData, params
   const { t } = useTranslation(['protectedApplicationRenewalFamily', 'protectedApplication']);
 
   const { completedSectionsLabel, allSectionsCompleted } = useSectionsStatus(sections);
-  const { validationAttempt, showErrors, handleNextClick } = useHubNavigationValidation(allSectionsCompleted);
+  const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allSectionsCompleted);
 
   const fetcher = useFetcher<typeof action>();
 
@@ -187,16 +187,17 @@ export default function ProtectedRenewFamilyDentalInsurance({ loaderData, params
           </HubSectionCard>
 
           <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-            <NavigationButtonLink
+            <HubNextButton
               variant="primary"
-              direction="next"
+              canContinue={allSectionsCompleted}
+              onValidationFailed={triggerValidation}
               routeId="protected/application/$id/renewal-family/childrens-application"
               params={params}
-              onClick={handleNextClick}
+
               data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Family:Continue click"
             >
               {t(($) => $.dentalInsurance.childrensApplication)}
-            </NavigationButtonLink>
+            </HubNextButton>
             <NavigationButtonLink
               variant="secondary"
               direction="previous"

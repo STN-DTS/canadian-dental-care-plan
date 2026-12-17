@@ -13,8 +13,7 @@ import { ButtonLink } from '~/components/buttons';
 import { CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
 import { ErrorSummary } from '~/components/error-summary';
 import { ErrorSummaryProvider } from '~/components/error-summary-provider';
-import { HubSectionCard, HubSectionError } from '~/components/hub-section-card';
-import { NavigationButtonLink } from '~/components/navigation-buttons';
+import { HubNextButton, HubSectionCard, HubSectionError } from '~/components/hub-section-card';
 import { StatusTag } from '~/components/status-tag';
 import { useHubNavigationValidation, useSectionsStatus } from '~/hooks';
 import { pageIds } from '~/page-ids';
@@ -62,7 +61,7 @@ export default function ProtectedApplicationEligibilityRequirements({ loaderData
   const { t } = useTranslation('protectedApplication');
 
   const { completedSectionsLabel, allSectionsCompleted } = useSectionsStatus(sections);
-  const { validationAttempt, showErrors, handleNextClick } = useHubNavigationValidation(allSectionsCompleted);
+  const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allSectionsCompleted);
 
   return (
     <ErrorSummaryProvider actionData={validationAttempt}>
@@ -161,16 +160,17 @@ export default function ProtectedApplicationEligibilityRequirements({ loaderData
             )}
           </CardFooter>
         </HubSectionCard>
-        <NavigationButtonLink
+        <HubNextButton
           variant="primary"
-          direction="next"
+          canContinue={allSectionsCompleted}
+          onValidationFailed={triggerValidation}
           routeId={`protected/application/$id/${isIntake ? 'your-application' : 'renew'}`}
           params={params}
-          onClick={handleNextClick}
+
           data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Continue click"
         >
           {t(($) => $.eligibilityRequirements.nextButton[isIntake ? 'intake' : 'renewal'])}
-        </NavigationButtonLink>
+        </HubNextButton>
       </div>
     </ErrorSummaryProvider>
   );

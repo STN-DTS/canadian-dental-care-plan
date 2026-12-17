@@ -19,7 +19,7 @@ import { CsrfTokenInput } from '~/components/csrf-token-input';
 import { DefinitionList, DefinitionListItem } from '~/components/definition-list';
 import { ErrorSummary } from '~/components/error-summary';
 import { ErrorSummaryProvider } from '~/components/error-summary-provider';
-import { HubSectionCard, HubSectionError } from '~/components/hub-section-card';
+import { HubNextButton, HubSectionCard, HubSectionError } from '~/components/hub-section-card';
 import { InputError } from '~/components/input-error';
 import { NavigationButtonLink } from '~/components/navigation-buttons';
 import { StatusTag } from '~/components/status-tag';
@@ -164,7 +164,7 @@ export default function ProtectedNewFamilyChildrensApplication({ loaderData, par
   });
 
   const allChildrenCompleted = state.children.length > 0 && childrenSections.every((child) => Object.values(child.sections).every((section) => section.completed));
-  const { validationAttempt, showErrors, handleNextClick } = useHubNavigationValidation(allChildrenCompleted);
+  const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allChildrenCompleted);
 
   return (
     <ErrorSummaryProvider actionData={validationAttempt}>
@@ -200,10 +200,10 @@ export default function ProtectedNewFamilyChildrensApplication({ loaderData, par
                   })}
                 </p>
               </div>
-              <HubSectionCard id={`child-${child.id}-information-section`} hasError={showErrors && !sections.childInformation.completed} className="my-2">
+              <HubSectionCard id={`child-${index + 1}-information-section`} hasError={showErrors && !sections.childInformation.completed} className="my-2">
                 {showErrors && !sections.childInformation.completed && (
                   <HubSectionError
-                    cardId={`child-${child.id}-information-section`}
+                    cardId={`child-${index + 1}-information-section`}
                     sectionTitle={t(($) => $.childrensApplication.childInformationCardTitle, {
                       childNumber: index + 1,
                     })}
@@ -251,8 +251,8 @@ export default function ProtectedNewFamilyChildrensApplication({ loaderData, par
                   </ButtonLink>
                 </CardFooter>
               </HubSectionCard>
-              <HubSectionCard id={`child-${child.id}-dental-insurance-section`} hasError={showErrors && !sections.childDentalInsurance.completed} className="my-2">
-                {showErrors && !sections.childDentalInsurance.completed && <HubSectionError cardId={`child-${child.id}-dental-insurance-section`} sectionTitle={t(($) => $.childrensApplication.childDentalInsuranceCardTitle)} />}
+              <HubSectionCard id={`child-${index + 1}-dental-insurance-section`} hasError={showErrors && !sections.childDentalInsurance.completed} className="my-2">
+                {showErrors && !sections.childDentalInsurance.completed && <HubSectionError cardId={`child-${index + 1}-dental-insurance-section`} sectionTitle={t(($) => $.childrensApplication.childDentalInsuranceCardTitle)} />}
                 <CardHeader>
                   <CardTitle asChild>
                     <h3>{t(($) => $.childrensApplication.childDentalInsuranceCardTitle)}</h3>
@@ -285,8 +285,8 @@ export default function ProtectedNewFamilyChildrensApplication({ loaderData, par
                   </ButtonLink>
                 </CardFooter>
               </HubSectionCard>
-              <HubSectionCard id={`child-${child.id}-dental-benefits-section`} hasError={showErrors && !sections.childDentalBenefits.completed} className="my-2">
-                {showErrors && !sections.childDentalBenefits.completed && <HubSectionError cardId={`child-${child.id}-dental-benefits-section`} sectionTitle={t(($) => $.childrensApplication.childDentalBenefitsCardTitle)} />}
+              <HubSectionCard id={`child-${index + 1}-dental-benefits-section`} hasError={showErrors && !sections.childDentalBenefits.completed} className="my-2">
+                {showErrors && !sections.childDentalBenefits.completed && <HubSectionError cardId={`child-${index + 1}-dental-benefits-section`} sectionTitle={t(($) => $.childrensApplication.childDentalBenefitsCardTitle)} />}
                 <CardHeader>
                   <CardTitle asChild>
                     <h3>{t(($) => $.childrensApplication.childDentalBenefitsCardTitle)}</h3>
@@ -368,16 +368,17 @@ export default function ProtectedNewFamilyChildrensApplication({ loaderData, par
         </fetcher.Form>
 
         <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-          <NavigationButtonLink
+          <HubNextButton
             variant="primary"
-            direction="next"
+            canContinue={allChildrenCompleted}
+            onValidationFailed={triggerValidation}
             routeId="protected/application/$id/intake-family/submit"
             params={params}
-            onClick={handleNextClick}
+
             data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Family:Continue click"
           >
             {t(($) => $.childrensApplication.submitBtn)}
-          </NavigationButtonLink>
+          </HubNextButton>
           <NavigationButtonLink
             variant="secondary"
             direction="previous"

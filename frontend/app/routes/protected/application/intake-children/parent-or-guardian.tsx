@@ -14,7 +14,7 @@ import { CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/co
 import { DefinitionList, DefinitionListItem } from '~/components/definition-list';
 import { ErrorSummary } from '~/components/error-summary';
 import { ErrorSummaryProvider } from '~/components/error-summary-provider';
-import { HubSectionCard, HubSectionError } from '~/components/hub-section-card';
+import { HubNextButton, HubSectionCard, HubSectionError } from '~/components/hub-section-card';
 import { NavigationButtonLink } from '~/components/navigation-buttons';
 import { StatusTag } from '~/components/status-tag';
 import { useHubNavigationValidation, useSectionsStatus } from '~/hooks';
@@ -93,7 +93,7 @@ export default function ProtectedNewChildParentOrGuardian({ loaderData, params }
   const { t } = useTranslation(['protectedApplicationIntakeChild', 'protectedApplication']);
 
   const { completedSectionsLabel, allSectionsCompleted } = useSectionsStatus(sections);
-  const { validationAttempt, showErrors, handleNextClick } = useHubNavigationValidation(allSectionsCompleted);
+  const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allSectionsCompleted);
 
   return (
     <ErrorSummaryProvider actionData={validationAttempt}>
@@ -293,16 +293,17 @@ export default function ProtectedNewChildParentOrGuardian({ loaderData, params }
         </HubSectionCard>
 
         <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-          <NavigationButtonLink
+          <HubNextButton
             variant="primary"
-            direction="next"
+            canContinue={allSectionsCompleted}
+            onValidationFailed={triggerValidation}
             routeId="protected/application/$id/intake-children/childrens-application"
             params={params}
-            onClick={handleNextClick}
+
             data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Continue click"
           >
             {t(($) => $.parentOrGuardian.childrensApplication)}
-          </NavigationButtonLink>
+          </HubNextButton>
           <NavigationButtonLink variant="secondary" direction="previous" routeId="protected/application/$id/your-application" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Back click">
             {t(($) => $.parentOrGuardian.yourApplication)}
           </NavigationButtonLink>

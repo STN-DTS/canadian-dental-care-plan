@@ -9,8 +9,7 @@ import { ButtonLink } from '~/components/buttons';
 import { CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
 import { ErrorSummary } from '~/components/error-summary';
 import { ErrorSummaryProvider } from '~/components/error-summary-provider';
-import { HubSectionCard, HubSectionError } from '~/components/hub-section-card';
-import { NavigationButtonLink } from '~/components/navigation-buttons';
+import { HubNextButton, HubSectionCard, HubSectionError } from '~/components/hub-section-card';
 import { StatusTag } from '~/components/status-tag';
 import { useHubNavigationValidation, useSectionsStatus } from '~/hooks';
 import { pageIds } from '~/page-ids';
@@ -50,7 +49,7 @@ export default function ApplyIndex({ loaderData, params }: Route.ComponentProps)
   const { t } = useTranslation('application');
 
   const { completedSectionsLabel, allSectionsCompleted } = useSectionsStatus(sections);
-  const { validationAttempt, showErrors, handleNextClick } = useHubNavigationValidation(allSectionsCompleted);
+  const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allSectionsCompleted);
 
   return (
     <ErrorSummaryProvider actionData={validationAttempt}>
@@ -157,9 +156,16 @@ export default function ApplyIndex({ loaderData, params }: Route.ComponentProps)
             )}
           </CardFooter>
         </HubSectionCard>
-        <NavigationButtonLink variant="primary" direction="next" routeId="public/application/$id/your-application" params={params} onClick={handleNextClick} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Entry:Continue click">
+        <HubNextButton
+          variant="primary"
+          canContinue={allSectionsCompleted}
+          onValidationFailed={triggerValidation}
+          routeId="public/application/$id/your-application"
+          params={params}
+          data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Entry:Continue click"
+        >
           {t(($) => $.eligibilityRequirements.nextButton)}
-        </NavigationButtonLink>
+        </HubNextButton>
       </div>
     </ErrorSummaryProvider>
   );

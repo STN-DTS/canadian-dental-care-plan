@@ -12,7 +12,7 @@ import { ButtonLink } from '~/components/buttons';
 import { CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
 import { ErrorSummary } from '~/components/error-summary';
 import { ErrorSummaryProvider } from '~/components/error-summary-provider';
-import { HubSectionCard, HubSectionError } from '~/components/hub-section-card';
+import { HubNextButton, HubSectionCard, HubSectionError } from '~/components/hub-section-card';
 import { NavigationButtonLink } from '~/components/navigation-buttons';
 import { StatusTag } from '~/components/status-tag';
 import { useHubNavigationValidation, useSectionsStatus } from '~/hooks';
@@ -79,7 +79,7 @@ export default function NewFamilyDentalInsurance({ loaderData, params }: Route.C
   const { t } = useTranslation(['applicationIntakeFamily', 'application']);
 
   const { completedSectionsLabel, allSectionsCompleted } = useSectionsStatus(sections);
-  const { validationAttempt, showErrors, handleNextClick } = useHubNavigationValidation(allSectionsCompleted);
+  const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allSectionsCompleted);
 
   return (
     <ErrorSummaryProvider actionData={validationAttempt}>
@@ -168,16 +168,17 @@ export default function NewFamilyDentalInsurance({ loaderData, params }: Route.C
         </HubSectionCard>
 
         <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-          <NavigationButtonLink
+          <HubNextButton
             variant="primary"
-            direction="next"
+            canContinue={allSectionsCompleted}
+            onValidationFailed={triggerValidation}
             routeId="public/application/$id/intake-family/childrens-application"
             params={params}
-            onClick={handleNextClick}
+
             data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Intake_Family:Continue click"
           >
             {t(($) => $.dentalInsurance.childrensApplication)}
-          </NavigationButtonLink>
+          </HubNextButton>
           <NavigationButtonLink variant="secondary" direction="previous" routeId="public/application/$id/intake-family/contact-information" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Intake_Family:Back click">
             {t(($) => $.dentalInsurance.contactInformation)}
           </NavigationButtonLink>

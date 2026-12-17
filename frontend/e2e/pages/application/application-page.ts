@@ -48,9 +48,9 @@ export abstract class ApplicationPage extends BasePage {
     return this.page.getByRole('main');
   }
 
-  /** The hub navigation link's accessible name is "Next" followed by the next section's label. */
-  get nextLink(): Locator {
-    return this.main.getByRole('link', { name: /^Next / });
+  /** The hub navigation button's accessible name is "Next" followed by the next section's label. */
+  get nextButton(): Locator {
+    return this.main.getByRole('button', { name: /^Next / });
   }
 
   get applicationCodeText(): Locator {
@@ -81,7 +81,7 @@ export abstract class ApplicationPage extends BasePage {
   }
 
   async next(name?: string) {
-    await (name === undefined ? this.nextLink.click() : this.clickLink(`Next ${name}`));
+    await (name === undefined ? this.nextButton.click() : this.clickButton(`Next ${name}`));
   }
 
   async start() {

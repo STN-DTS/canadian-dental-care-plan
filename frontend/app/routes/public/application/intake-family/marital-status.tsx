@@ -13,7 +13,7 @@ import { CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/co
 import { DefinitionList, DefinitionListItem } from '~/components/definition-list';
 import { ErrorSummary } from '~/components/error-summary';
 import { ErrorSummaryProvider } from '~/components/error-summary-provider';
-import { HubSectionCard, HubSectionError } from '~/components/hub-section-card';
+import { HubNextButton, HubSectionCard, HubSectionError } from '~/components/hub-section-card';
 import { NavigationButtonLink } from '~/components/navigation-buttons';
 import { StatusTag } from '~/components/status-tag';
 import { useHubNavigationValidation, useSectionsStatus } from '~/hooks';
@@ -59,7 +59,7 @@ export default function NewFamilyMaritalStatus({ loaderData, params }: Route.Com
   const { t } = useTranslation(['applicationIntakeFamily', 'application']);
 
   const { completedSectionsLabel, allSectionsCompleted } = useSectionsStatus(sections);
-  const { validationAttempt, showErrors, handleNextClick } = useHubNavigationValidation(allSectionsCompleted);
+  const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allSectionsCompleted);
 
   return (
     <ErrorSummaryProvider actionData={validationAttempt}>
@@ -111,16 +111,17 @@ export default function NewFamilyMaritalStatus({ loaderData, params }: Route.Com
           </CardFooter>
         </HubSectionCard>
         <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-          <NavigationButtonLink
+          <HubNextButton
             variant="primary"
-            direction="next"
+            canContinue={allSectionsCompleted}
+            onValidationFailed={triggerValidation}
             routeId="public/application/$id/intake-family/contact-information"
             params={params}
-            onClick={handleNextClick}
+
             data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Intake_Family:Continue click"
           >
             {t(($) => $.maritalStatus.contactInformation)}
-          </NavigationButtonLink>
+          </HubNextButton>
           <NavigationButtonLink variant="secondary" direction="previous" routeId="public/application/$id/your-application" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Intake_Family:Back click">
             {t(($) => $.maritalStatus.yourApplication)}
           </NavigationButtonLink>

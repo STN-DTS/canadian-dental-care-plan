@@ -2,13 +2,25 @@ import { StrictMode } from 'react';
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
+import { MemoryRouter } from 'react-router';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import { CardContent, CardHeader, CardTitle } from '~/components/card';
 import { ErrorSummary } from '~/components/error-summary';
 import { ErrorSummaryProvider } from '~/components/error-summary-provider';
-import { HubSectionCard, HubSectionError } from '~/components/hub-section-card';
+import { HubNextButton, HubSectionCard, HubSectionError } from '~/components/hub-section-card';
 import { useHubNavigationValidation } from '~/hooks';
+
+const mockNavigate = vi.fn();
+
+vi.mock(import('react-router'), async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    useNavigate: () => mockNavigate,
+  };
+});
 
 vi.mock(import('~/utils/adobe-analytics.client'), () => ({
   isConfigured: vi.fn(() => false),
@@ -29,44 +41,46 @@ interface HubHarnessProps {
 
 function HubHarness({ sections }: HubHarnessProps) {
   const allCompleted = sections.first.completed && sections.second.completed;
-  const { validationAttempt, showErrors, handleNextClick } = useHubNavigationValidation(allCompleted);
+  const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allCompleted);
 
   return (
-    <ErrorSummaryProvider actionData={validationAttempt}>
-      <ErrorSummary data-testid="error-summary" />
-      <HubSectionCard id="first-section" hasError={showErrors && !sections.first.completed}>
-        {showErrors && !sections.first.completed && <HubSectionError cardId="first-section" sectionTitle="First section" />}
-        <CardHeader>
-          <CardTitle>First section</CardTitle>
-        </CardHeader>
-        <CardContent>First content</CardContent>
-      </HubSectionCard>
-      <HubSectionCard id="second-section" hasError={showErrors && !sections.second.completed}>
-        {showErrors && !sections.second.completed && <HubSectionError cardId="second-section" sectionTitle="Second section" />}
-        <CardHeader>
-          <CardTitle>Second section</CardTitle>
-        </CardHeader>
-        <CardContent>Second content</CardContent>
-      </HubSectionCard>
-      <a href="#next-step" onClick={handleNextClick}>
-        Next
-      </a>
-    </ErrorSummaryProvider>
+    <MemoryRouter>
+      <ErrorSummaryProvider actionData={validationAttempt}>
+        <ErrorSummary data-testid="error-summary" />
+        <HubSectionCard id="first-section" hasError={showErrors && !sections.first.completed}>
+          {showErrors && !sections.first.completed && <HubSectionError cardId="first-section" sectionTitle="First section" />}
+          <CardHeader>
+            <CardTitle>First section</CardTitle>
+          </CardHeader>
+          <CardContent>First content</CardContent>
+        </HubSectionCard>
+        <HubSectionCard id="second-section" hasError={showErrors && !sections.second.completed}>
+          {showErrors && !sections.second.completed && <HubSectionError cardId="second-section" sectionTitle="Second section" />}
+          <CardHeader>
+            <CardTitle>Second section</CardTitle>
+          </CardHeader>
+          <CardContent>Second content</CardContent>
+        </HubSectionCard>
+        <HubNextButton variant="primary" canContinue={allCompleted} onValidationFailed={triggerValidation} to="/next-step">
+          Next step
+        </HubNextButton>
+      </ErrorSummaryProvider>
+    </MemoryRouter>
   );
 }
 
 describe('Hub navigation validation', () => {
   it('shows no errors on initial load and prevents navigation with summary + card errors on Next click', async () => {
+    mockNavigate.mockClear();
     render(<HubHarness sections={{ first: { completed: false }, second: { completed: true } }} />, { wrapper: StrictMode });
 
     expect(screen.queryByTestId('error-summary')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
-    const nextLink = screen.getByRole('link', { name: 'Next' });
-    const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
-    fireEvent(nextLink, clickEvent);
+    const nextButton = screen.getByRole('button', { name: /Next step/ });
+    fireEvent.click(nextButton);
 
-    expect(clickEvent.defaultPrevented).toBe(true);
+    expect(mockNavigate).not.toHaveBeenCalled();
 
     const summary = await screen.findByTestId('error-summary');
     await waitFor(() => expect(summary).toHaveFocus());
@@ -85,11 +99,14 @@ describe('Hub navigation validation', () => {
     expect(secondCard).not.toHaveAttribute('aria-describedby');
   });
 
-  it('clears errors and allows navigation once all sections are completed', async () => {
+  it('clears errors and navigates once all sections are completed', async () => {
+    mockNavigate.mockClear();
     const { rerender } = render(<HubHarness sections={{ first: { completed: false }, second: { completed: false } }} />, { wrapper: StrictMode });
 
-    const nextLink = screen.getByRole('link', { name: 'Next' });
-    fireEvent.click(nextLink);
+    const nextButton = screen.getByRole('button', { name: /Next step/ });
+    fireEvent.click(nextButton);
+
+    expect(mockNavigate).not.toHaveBeenCalled();
 
     const summary = await screen.findByTestId('error-summary');
     await waitFor(() => expect(within(summary).getAllByRole('link')).toHaveLength(2));
@@ -100,8 +117,7 @@ describe('Hub navigation validation', () => {
     rerender(<HubHarness sections={{ first: { completed: true }, second: { completed: true } }} />);
     await waitFor(() => expect(screen.queryByTestId('error-summary')).not.toBeInTheDocument());
 
-    const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
-    fireEvent(nextLink, clickEvent);
-    expect(clickEvent.defaultPrevented).toBe(false);
+    fireEvent.click(nextButton);
+    expect(mockNavigate).toHaveBeenCalledWith('/next-step');
   });
 });

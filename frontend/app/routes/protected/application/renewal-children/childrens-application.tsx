@@ -22,7 +22,7 @@ import { CsrfTokenInput } from '~/components/csrf-token-input';
 import { DefinitionList, DefinitionListItem } from '~/components/definition-list';
 import { ErrorSummary } from '~/components/error-summary';
 import { ErrorSummaryProvider } from '~/components/error-summary-provider';
-import { HubSectionCard, HubSectionError } from '~/components/hub-section-card';
+import { HubNextButton, HubSectionCard, HubSectionError } from '~/components/hub-section-card';
 import { NavigationButtonLink } from '~/components/navigation-buttons';
 import { StatusTag } from '~/components/status-tag';
 import { useFetcherSubmissionState, useHubNavigationValidation } from '~/hooks';
@@ -194,7 +194,7 @@ export default function ProtectedRenewChildChildrensApplication({ loaderData, pa
   const { t } = useTranslation(['protectedApplicationRenewalChild', 'protectedApplication', 'common']);
 
   const allChildrenCompleted = Object.keys(childrenSections).length > 0 && Object.values(childrenSections).every((sections) => Object.values(sections).every((section) => section.completed));
-  const { validationAttempt, showErrors, handleNextClick } = useHubNavigationValidation(allChildrenCompleted);
+  const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allChildrenCompleted);
 
   return (
     <ErrorSummaryProvider actionData={validationAttempt}>
@@ -202,7 +202,7 @@ export default function ProtectedRenewChildChildrensApplication({ loaderData, pa
       <ProgressStepper activeStep="childrensApplication" className="mb-8" />
       <div className="max-w-prose space-y-8">
         <ErrorSummary />
-        {state.children.map((child) => {
+        {state.children.map((child, index) => {
           const sections = childrenSections[child.id];
           invariant(sections, `Expected child sections to be defined for child ${child.id}`);
           const completedSectionsCount = Object.values(sections).filter((section) => section.completed).length;
@@ -232,8 +232,8 @@ export default function ProtectedRenewChildChildrensApplication({ loaderData, pa
                 <ChildSinCardContent child={child} />
                 <ChildSinCardFooter child={child} params={params} sectionCompleted={true} />
               </Card>
-              <HubSectionCard id={`child-${child.id}-parent-guardian-section`} hasError={showErrors && !sections.parentGuardian.completed} className="my-4">
-                {showErrors && !sections.parentGuardian.completed && <HubSectionError cardId={`child-${child.id}-parent-guardian-section`} sectionTitle={t(($) => $.childrensApplication.parentGuardianCardTitle)} />}
+              <HubSectionCard id={`child-${index + 1}-parent-guardian-section`} hasError={showErrors && !sections.parentGuardian.completed} className="my-4">
+                {showErrors && !sections.parentGuardian.completed && <HubSectionError cardId={`child-${index + 1}-parent-guardian-section`} sectionTitle={t(($) => $.childrensApplication.parentGuardianCardTitle)} />}
                 <CardHeader>
                   <CardTitle asChild>
                     <h3>{t(($) => $.childrensApplication.parentGuardianCardTitle)}</h3>
@@ -243,8 +243,8 @@ export default function ProtectedRenewChildChildrensApplication({ loaderData, pa
                 <ChildParentGuardianCardContent child={child} />
                 <ChildParentGuardianCardFooter child={child} sectionCompleted={sections.parentGuardian.completed} params={params} />
               </HubSectionCard>
-              <HubSectionCard id={`child-${child.id}-dental-insurance-section`} hasError={showErrors && !sections.dentalInsurance.completed} className="my-4">
-                {showErrors && !sections.dentalInsurance.completed && <HubSectionError cardId={`child-${child.id}-dental-insurance-section`} sectionTitle={t(($) => $.childrensApplication.childDentalInsuranceCardTitle)} />}
+              <HubSectionCard id={`child-${index + 1}-dental-insurance-section`} hasError={showErrors && !sections.dentalInsurance.completed} className="my-4">
+                {showErrors && !sections.dentalInsurance.completed && <HubSectionError cardId={`child-${index + 1}-dental-insurance-section`} sectionTitle={t(($) => $.childrensApplication.childDentalInsuranceCardTitle)} />}
                 <CardHeader>
                   <CardTitle asChild>
                     <h3>{t(($) => $.childrensApplication.childDentalInsuranceCardTitle)}</h3>
@@ -254,8 +254,8 @@ export default function ProtectedRenewChildChildrensApplication({ loaderData, pa
                 <ChildDentalInsuranceCardContent child={child} />
                 <ChildDentalInsuranceCardFooter childId={child.id} dentalInsurance={child.dentalInsurance} sectionCompleted={sections.dentalInsurance.completed} params={params} />
               </HubSectionCard>
-              <HubSectionCard id={`child-${child.id}-dental-benefits-section`} hasError={showErrors && !sections.dentalBenefits.completed} className="my-4">
-                {showErrors && !sections.dentalBenefits.completed && <HubSectionError cardId={`child-${child.id}-dental-benefits-section`} sectionTitle={t(($) => $.childrensApplication.childDentalBenefitsCardTitle)} />}
+              <HubSectionCard id={`child-${index + 1}-dental-benefits-section`} hasError={showErrors && !sections.dentalBenefits.completed} className="my-4">
+                {showErrors && !sections.dentalBenefits.completed && <HubSectionError cardId={`child-${index + 1}-dental-benefits-section`} sectionTitle={t(($) => $.childrensApplication.childDentalBenefitsCardTitle)} />}
                 <CardHeader>
                   <CardTitle asChild>
                     <h3>{t(($) => $.childrensApplication.childDentalBenefitsCardTitle)}</h3>
@@ -270,16 +270,17 @@ export default function ProtectedRenewChildChildrensApplication({ loaderData, pa
         })}
 
         <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-          <NavigationButtonLink
+          <HubNextButton
             variant="primary"
-            direction="next"
+            canContinue={allChildrenCompleted}
+            onValidationFailed={triggerValidation}
             routeId="protected/application/$id/renewal-children/submit"
             params={params}
-            onClick={handleNextClick}
+
             data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Continue click"
           >
             {t(($) => $.childrensApplication.submitBtn)}
-          </NavigationButtonLink>
+          </HubNextButton>
           <NavigationButtonLink
             variant="secondary"
             direction="previous"
