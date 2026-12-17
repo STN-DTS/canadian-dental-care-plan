@@ -90,6 +90,18 @@ test('only returns allowlisted system codes from genuine errors', () => {
   expect(operationalErrorCode(Object.assign(new Error('synthetic-secret'), { code: 'ETIMEDOUT' }))).toBe('ETIMEDOUT');
   expect(operationalErrorCode(Object.assign(new Error('synthetic-secret'), { code: 'UND_ERR_CONNECT_TIMEOUT' }))).toBe('UND_ERR_CONNECT_TIMEOUT');
   expect(operationalErrorCode(Object.assign(new Error('synthetic-secret'), { code: 'UND_ERR_SOCKET' }))).toBe('UND_ERR_SOCKET');
+  expect(operationalErrorCode(new DOMException('The operation was aborted due to timeout', 'TimeoutError'))).toBe('TimeoutError');
+  expect(operationalErrorCode(new DOMException('The operation was aborted', 'AbortError'))).toBe('AbortError');
+  expect(operationalErrorCode(new DOMException('synthetic-secret', 'NotAllowedError'))).toBeUndefined();
+  expect(
+    operationalErrorCode(
+      Object.defineProperty(new DOMException('synthetic-secret', 'TimeoutError'), 'name', {
+        get() {
+          throw new Error('Must not execute getter');
+        },
+      }),
+    ),
+  ).toBeUndefined();
   expect(operationalErrorCode(Object.assign(new Error('synthetic-secret'), { code: 'synthetic-token-canary' }))).toBeUndefined();
   expect(operationalErrorCode({ code: 'ECONNREFUSED' })).toBeUndefined();
   expect(

@@ -49,8 +49,14 @@ export function operationalErrorType(error: unknown): string {
   return 'Error';
 }
 
+const admittedDomExceptionNames = new Set(['TimeoutError', 'AbortError']);
+
 /** Returns only known system codes from verified Errors, without invoking getters. */
 export function operationalErrorCode(error: unknown): string | undefined {
+  if (error instanceof DOMException && Object.getPrototypeOf(error) === DOMException.prototype && !Object.hasOwn(error, 'name')) {
+    return admittedDomExceptionNames.has(error.name) ? error.name : undefined;
+  }
+
   if (!Error.isError(error)) {
     return undefined;
   }

@@ -289,7 +289,7 @@ export class DefaultHttpClient implements HttpClient {
     } catch (error) {
       const { retries, backoffMs, retryOnTransportError, metricPrefix, requestMethod, getLastResponseStatus } = options;
       const isRetryCondition = isAppError(error) && isRetryConditionError(error);
-      const retryable = isAppError(error) ? isRetryCondition : retryOnTransportError;
+      const retryable = !options.init.signal?.aborted && (isAppError(error) ? isRetryCondition : retryOnTransportError);
       const retryCount = attemptNumber - 1;
 
       if (!retryable || retryCount >= retries) {
