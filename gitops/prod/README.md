@@ -183,3 +183,20 @@ scheduling guarantees, Linux CPU shares under contention, and `frontend`
 
 - `reloader` in `deployments.yaml` omits the `GOMAXPROCS` `resourceFieldRef`
   that previously referenced `limits.cpu`.
+
+## Audit log archiving (Fluentd)
+
+`fluentd-archiver` (`deployments.yaml`, `strategy: Recreate`) receives forwarded
+audit events on TCP `24224` and writes daily UTC archives to
+`/logs/audit-YYYY-MM-DD.log.gz` on the `32Gi` `ReadWriteOnce` `audit-logs` PVC:
+
+- `configs/fluentd-archiver/fluentd.conf` uses `append true`, `compress gzip`,
+  and a file-backed buffer isolated at `/logs/buffer` (`timekey 1d`,
+  `timekey_use_utc true`, `flush_mode interval`, `flush_interval 5m`,
+  `flush_at_shutdown true`, `chunk_limit_size 32m`, `total_limit_size 1g`).
+- Appended `.log.gz` archives are RFC 1952 concatenated multi-member gzip
+  streams. Read them with tools that support multi-member gzip (`gzip -dc`,
+  `gunzip`, `zcat`, `zgrep`), or re-pack into a single-member `.gz` before
+  sharing with external audit tools that stop after the first member.
+- `terminationGracePeriodSeconds: 60` gives `flush_at_shutdown true` headroom to
+  finish compressing and appending staged chunks on pod stop.

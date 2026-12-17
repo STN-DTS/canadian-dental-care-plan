@@ -62,10 +62,31 @@ spec:
             - --config
             - /etc/fluentd.conf
           image: docker.io/fluentd:v1.19.4-debian-1.0@sha256:fb4e1deac4edad76800a2106a83dedbb36b4b5595062675b8e7076f21ccc26e6
+          livenessProbe:
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            tcpSocket:
+              port: fluentd
           name: fluentd-archiver
           ports:
             - containerPort: 24224
               name: fluentd
+          readinessProbe:
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            tcpSocket:
+              port: fluentd
+          resources:
+            limits:
+              memory: 512Mi
+            requests:
+              cpu: 100m
+              memory: 256Mi
+          startupProbe:
+            failureThreshold: 12
+            periodSeconds: 5
+            tcpSocket:
+              port: fluentd
           volumeMounts:
             - mountPath: /logs
               name: audit-logs
@@ -74,6 +95,7 @@ spec:
               subPath: fluentd.conf
       securityContext:
         fsGroup: 101
+      terminationGracePeriodSeconds: 60
       volumes:
         - name: audit-logs
           persistentVolumeClaim:
