@@ -29,7 +29,8 @@ The production Redis `StatefulSet` runs three replicas with `redis` and
   stable pod DNS names, preserves
   Sentinel `myid`, enables AOF on every node, and aligns `/data` permissions for
   the `redis` user without modifying `lost+found`.
-- `configs/redis/primary.conf` configures AOF persistence with
+- `configs/redis/primary.conf` configures AOF persistence (`appendonly yes` with
+  `save ""` to disable redundant periodic `dump.rdb` snapshots) alongside
   `maxmemory 512mb` and `maxmemory-policy volatile-lru` inside a `1Gi` container
   memory limit (`512Mi` request), preserving fork copy-on-write headroom.
 - `configs/redis/sentinel.conf` sets `slowlog-log-slower-than 100000` (100 ms)
