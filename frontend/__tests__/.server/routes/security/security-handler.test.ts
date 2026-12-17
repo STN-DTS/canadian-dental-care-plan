@@ -218,6 +218,24 @@ describe('DefaultSecurityHandler', () => {
       expect(mockFormData.get).toBeCalledWith('h-captcha-response');
       expect(getClientIpAddress).toHaveBeenCalledWith(mockRequest);
     });
+
+    it('should pass an empty string rather than "null" when h-captcha-response is absent from FormData', async () => {
+      mockHCaptchaValidator.validateHCaptchaResponse.mockResolvedValue({ isValid: true });
+
+      const mockFormData = mock<FormData>();
+      mockFormData.get.calledWith('h-captcha-response').mockReturnValue(null);
+      const mockRequest = mock<Request>();
+      const mockOnInvalidHCaptcha = vi.fn();
+      vi.mocked(getClientIpAddress).mockReturnValue('192.168.0.1');
+
+      await securityHandler.validateHCaptchaResponse({ formData: mockFormData, request: mockRequest }, mockOnInvalidHCaptcha);
+
+      expect(mockHCaptchaValidator.validateHCaptchaResponse).toHaveBeenCalledWith({
+        hCaptchaResponse: '',
+        ipAddress: '192.168.0.1',
+      });
+      expect(mockOnInvalidHCaptcha).not.toHaveBeenCalled();
+    });
   });
 
   describe('validateRequestMethod', () => {
