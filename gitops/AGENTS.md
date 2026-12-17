@@ -12,6 +12,11 @@ These rules supplement the [root guidance](../AGENTS.md) for files under
   and secret references unless the requested change explicitly alters them.
 - Keep credentials out of manifests. Follow existing External Secrets
   patterns rather than embedding secret values.
+- Keep `requests.cpu`, `requests.memory`, and `limits.memory` on workloads, and
+  omit `limits.cpu` on long-running Deployments and StatefulSets to avoid CFS
+  throttling (retain `limits.cpu` for multi-process batch CronJobs such as
+  `renovate`). Do not flag omitted `limits.cpu` as a defect or re-add it unless
+  explicitly required.
 - From the repository root, render an affected nonprod overlay with
   `kubectl kustomize gitops/nonprod/overlays/<environment>`. Render
   `gitops/prod` for production changes.

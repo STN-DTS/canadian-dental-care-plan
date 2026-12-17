@@ -102,6 +102,15 @@ Do not deploy `base/redis-sentinel` with `replicas: 1`:
   `maxUnavailable: 1`, which protects voluntary node drains in 3-pod overlays
   (not node failures or StatefulSet rollouts). `base/redis-standalone` omits the
   PDB because `maxUnavailable: 1` provides no protection on a single pod.
+- **Sentinel off-CPU warning threshold.** Redis 8.12 enables `off-cpu-tracking`
+  by default and gates `Slow command off-CPU` and `Event loop cycle off-CPU`
+  warnings on `slowlog-log-slower-than` (default `10000` µs / 10 ms). Because
+  Sentinel resolves announced pod hostnames synchronously during 2-second
+  `HELLO` exchanges against CoreDNS, routine lookups routinely exceed 10 ms.
+  `base/redis-sentinel/configs/sentinel.conf` sets `slowlog-log-slower-than 100000`
+  (100 ms) so `off-cpu-tracking` remains enabled for real stalls while avoiding
+  routine DNS warning noise. The data-serving `redis` container retains the
+  default 10 ms threshold.
 
 ### Migrating an overlay between Sentinel and Standalone
 
@@ -328,6 +337,24 @@ first sync.
 After deployment, check in perf and staging that `SENTINEL MASTER myprimary`
 reports `num-slaves` 2 and `num-other-sentinels` 2, and that
 `SENTINEL GET-MASTER-ADDR-BY-NAME myprimary` returns a pod DNS name.
+
+## Pod CPU limits
+
+Nonproduction Deployments and StatefulSets omit `limits.cpu` while keeping
+`requests.cpu`, `requests.memory`, and `limits.memory`. Linux CFS CPU quotas
+can throttle short bursts (for example, Redis Sentinel or Node.js event-loop
+work) even when the node has idle CPU. Retaining `requests.cpu` preserves
+scheduling guarantees, Linux CPU shares under contention, and `frontend`
+`HorizontalPodAutoscaler` utilization targets (which are calculated against
+`requests.cpu`). Retaining `limits.memory` prevents a leaking container from
+starving the node.
+
+- `base/reloader/deployments.yaml` omits the `GOMAXPROCS` `resourceFieldRef`
+  that previously referenced `limits.cpu`.
+- The batch `renovate` CronJob in `overlays/shared/renovate/cronjobs.yaml`
+  retains `limits.cpu: '2'` to bound multi-process batch runs on shared nodes.
+- Production manifests under `gitops/prod/` are independent and updated
+  separately after nonproduction verification.
 
 ## Container images
 
