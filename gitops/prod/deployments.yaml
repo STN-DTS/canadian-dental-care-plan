@@ -52,6 +52,7 @@ spec:
       app.kubernetes.io/name: fluentd-archiver
   strategy:
     type: Recreate
+    rollingUpdate: null
   template:
     metadata:
       labels:
