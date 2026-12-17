@@ -14,6 +14,7 @@ import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_AUTH_SESSION_VALID } from '~/.server/logging/log-attributes';
 import { randomString } from '~/.server/utils/crypto-utils';
 import { throwAppError } from '~/.server/utils/error-utils';
+import type { HttpStatusCode } from '~/constants/http-status-codes';
 import { ErrorCodes } from '~/errors/error-codes';
 
 /**
@@ -147,7 +148,9 @@ export async function fetchServerMetadata(authServerUrl: string, fetchFn?: Fetch
     : await fetch(discoveryUrl);
 
   if (discoveryResponse.status !== 200) {
-    throwAppError('Discovery document fetch non-200.', ErrorCodes.AUTH_OIDC_SERVER_METADATA_FETCH_FAILED);
+    throwAppError('Discovery document fetch non-200.', ErrorCodes.AUTH_OIDC_SERVER_METADATA_FETCH_FAILED, {
+      httpStatusCode: discoveryResponse.status as HttpStatusCode,
+    });
   }
 
   const serverMetadata = (await discoveryResponse.json()) as ServerMetadata;
@@ -162,7 +165,9 @@ export async function fetchServerMetadata(authServerUrl: string, fetchFn?: Fetch
     : await fetch(serverMetadata.jwks_uri);
 
   if (jwksResponse.status !== 200) {
-    throwAppError('JWKS fetch non-200.', ErrorCodes.AUTH_OIDC_JWKS_FETCH_FAILED);
+    throwAppError('JWKS fetch non-200.', ErrorCodes.AUTH_OIDC_JWKS_FETCH_FAILED, {
+      httpStatusCode: jwksResponse.status as HttpStatusCode,
+    });
   }
 
   const jwkSet = (await jwksResponse.json()) as JWKSet;
@@ -232,7 +237,9 @@ export async function fetchAccessToken(serverMetadata: ServerMetadata, serverJwk
     : await fetch(serverMetadata.token_endpoint, fetchOptions);
 
   if (response.status !== 200) {
-    throwAppError('Token endpoint non-200.', ErrorCodes.AUTH_OIDC_ACCESS_TOKEN_FETCH_FAILED);
+    throwAppError('Token endpoint non-200.', ErrorCodes.AUTH_OIDC_ACCESS_TOKEN_FETCH_FAILED, {
+      httpStatusCode: response.status as HttpStatusCode,
+    });
   }
 
   const tokenEndpointResponse = (await response.json()) as TokenEndpointResponse;
@@ -270,7 +277,9 @@ export async function fetchUserInfo(serverMetadata: ServerMetadata, serverJwks: 
     : await fetch(serverMetadata.userinfo_endpoint, fetchOptions);
 
   if (response.status !== 200) {
-    throwAppError('Userinfo endpoint non-200.', ErrorCodes.AUTH_OIDC_USER_INFO_FETCH_FAILED);
+    throwAppError('Userinfo endpoint non-200.', ErrorCodes.AUTH_OIDC_USER_INFO_FETCH_FAILED, {
+      httpStatusCode: response.status as HttpStatusCode,
+    });
   }
 
   const userInfoResponse = (await response.json()) as UserinfoResponse;
@@ -308,7 +317,9 @@ export async function validateSession(authUrl: string, clientId: string, session
     : await fetch(validateUrl);
 
   if (response.status !== 200) {
-    throwAppError('Session validation endpoint non-200.', ErrorCodes.AUTH_OIDC_SESSION_VALIDATION_FAILED);
+    throwAppError('Session validation endpoint non-200.', ErrorCodes.AUTH_OIDC_SESSION_VALIDATION_FAILED, {
+      httpStatusCode: response.status as HttpStatusCode,
+    });
   }
 
   // RAOIDC will return simply 'true' or 'false'
