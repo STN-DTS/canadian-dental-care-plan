@@ -137,7 +137,7 @@ export default function ViewGovernmentDentalBenefits({ loaderData, params }: Rou
                     )}
                   </div>
                   <div className="mt-4 sm:mt-6">
-                    <InlineLink routeId="protected/profile/dental-benefits/:childId/edit" params={childParams}>
+                    <InlineLink routeId="protected/profile/dental-benefits/$childId/edit" params={childParams}>
                       {t(($) => $.dentalBenefits.updateLinkText)}
                     </InlineLink>
                   </div>

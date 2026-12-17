@@ -151,9 +151,9 @@ function requestCounter(log: Logger, context: ReadonlyContext, request: Readonly
     // into a dotted, metric-friendly form:
     //   route id 'user/$id/profile' + method POST -> 'user._id.profile.posts'
     //   - '/' becomes '.' (path separators -> metric segments)
-    //   - '$' becomes '_' (dynamic params, e.g. $id -> _id)
+    //   - '$' and ':' become '_' (dynamic params, e.g. $id or :id -> _id)
     //   - 's' is appended to the lowercased method (e.g. 'post' becomes 'posts')
-    const metricPrefix = `${routeId.replaceAll('/', '.').replaceAll('$', '_')}.${request.method.toLowerCase()}s`;
+    const metricPrefix = `${routeId.replaceAll('/', '.').replaceAll(/[$:]/g, '_')}.${request.method.toLowerCase()}s`;
 
     const { appContainer } = context.get(appContext);
     const instrumentationService = appContainer.get(TYPES.InstrumentationService);
