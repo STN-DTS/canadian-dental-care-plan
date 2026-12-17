@@ -48,8 +48,16 @@ The strategy preserves the PVC and its access mode. It does not provide high
 availability or guarantee lossless forwarding. After an approved rollout, verify
 frontend Fluentd buffering and eventual archive delivery across the pause.
 
-Production uses separate manifests. The equivalent release work is tracked in
-[release issue #5537](https://github.com/STN-DTS/canadian-dental-care-plan/issues/5537).
+`base/fluentd-archiver/configs/fluentd.conf` writes daily UTC archives to
+`/logs/audit-YYYY-MM-DD.log.gz` using `compress gzip` with `append true` and a
+file-backed buffer at `/logs/buffer` (`flush_mode interval`, `flush_interval 5m`,
+`flush_at_shutdown true`, `chunk_limit_size 16m`, `total_limit_size 64m` for the
+`256Mi` nonproduction PVC). Appended files are RFC 1952 multi-member gzip
+streams; read them with tools that support concatenated members (`gzip -dc`,
+`gunzip`, `zcat`, `zgrep`).
+
+Production uses separate manifests under `gitops/prod/` with larger buffer caps
+for its `32Gi` PVC.
 
 ## Redis topologies (Standalone vs Sentinel HA)
 

@@ -22,6 +22,27 @@ spec:
           ports:
             - name: fluentd
               containerPort: 24224
+          startupProbe:
+            tcpSocket:
+              port: fluentd
+            failureThreshold: 12
+            periodSeconds: 5
+          readinessProbe:
+            tcpSocket:
+              port: fluentd
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: fluentd
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
           volumeMounts:
             - name: audit-logs
               mountPath: /logs
@@ -30,6 +51,7 @@ spec:
               subPath: fluentd.conf
       securityContext:
         fsGroup: 101 # `fluent` gid
+      terminationGracePeriodSeconds: 60
       volumes:
         - name: audit-logs
           persistentVolumeClaim:
