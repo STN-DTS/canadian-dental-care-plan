@@ -1,0 +1,37 @@
+import type { ComponentProps } from 'react';
+
+import { useTranslation } from 'react-i18next';
+
+import { Card } from '~/components/card';
+import { InputError } from '~/components/input-error';
+import { cn } from '~/utils/tw-utils';
+
+interface HubSectionCardProps extends ComponentProps<typeof Card> {
+  id: string;
+  hasError: boolean;
+}
+
+/**
+ * Wrapper around {@link Card} for hub page sections that applies focusable
+ * error styling matching the document upload error pattern when validation fails.
+ */
+export function HubSectionCard({ id, hasError, className, ...props }: HubSectionCardProps) {
+  return (
+    <Card id={id} tabIndex={hasError ? -1 : undefined} aria-describedby={hasError ? `${id}-error` : undefined} className={cn(hasError && 'border-red-500 focus:border-red-500 focus:ring-3 focus:ring-red-500 focus:outline-hidden', className)} {...props} />
+  );
+}
+
+interface HubSectionErrorProps {
+  cardId: string;
+  sectionTitle: string;
+  className?: string;
+}
+
+/**
+ * Displays an incomplete-section validation error inside a {@link HubSectionCard}
+ * and registers it with the nearest `<ErrorSummaryProvider>`.
+ */
+export function HubSectionError({ cardId, sectionTitle, className }: HubSectionErrorProps) {
+  const { t } = useTranslation('common');
+  return <InputError id={`${cardId}-error`} className={cn('mx-6', className)} fieldId={cardId} message={t(($) => $.hubNavigationValidation.incompleteSection, { section: sectionTitle })} />;
+}

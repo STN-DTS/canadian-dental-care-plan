@@ -11,11 +11,14 @@ import type { ApplicationFlow } from '~/.server/routes/helpers/protected-applica
 import { getFixedT } from '~/.server/utils/locale-utils';
 import { AppPageTitle } from '~/components/app-page-title';
 import { ButtonLink } from '~/components/buttons';
-import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
+import { CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
 import { DefinitionList, DefinitionListItem } from '~/components/definition-list';
+import { ErrorSummary } from '~/components/error-summary';
+import { ErrorSummaryProvider } from '~/components/error-summary-provider';
+import { HubSectionCard, HubSectionError } from '~/components/hub-section-card';
 import { NavigationButtonLink } from '~/components/navigation-buttons';
 import { StatusTag } from '~/components/status-tag';
-import { useSectionsStatus } from '~/hooks';
+import { useHubNavigationValidation, useSectionsStatus } from '~/hooks';
 import { pageIds } from '~/page-ids';
 import { mergeMeta } from '~/utils/meta-utils';
 import type { RouteHandleData } from '~/utils/route-utils';
@@ -78,16 +81,19 @@ export default function ProtectedTypeOfApplication({ loaderData, params }: Route
   const { t } = useTranslation('protectedApplication');
 
   const { completedSectionsLabel, allSectionsCompleted } = useSectionsStatus(sections);
+  const { validationAttempt, showErrors, handleNextClick } = useHubNavigationValidation(allSectionsCompleted);
 
   return (
-    <>
+    <ErrorSummaryProvider actionData={validationAttempt}>
       <AppPageTitle>{t(($) => $.renewalSelection.pageTitle)}</AppPageTitle>
       <div className="max-w-prose space-y-8">
+        <ErrorSummary />
         <div className="space-y-4">
           <p>{t(($) => $.completeAllSections)}</p>
           <p>{completedSectionsLabel}</p>
         </div>
-        <Card>
+        <HubSectionCard id="renewal-selection-section" hasError={showErrors && !sections.applicantClientIdsToRenew.completed}>
+          {showErrors && !sections.applicantClientIdsToRenew.completed && <HubSectionError cardId="renewal-selection-section" sectionTitle={t(($) => $.renewalSelection.typeApplicationHeading)} />}
           <CardHeader>
             <CardTitle>{t(($) => $.renewalSelection.typeApplicationHeading)}</CardTitle>
             <CardAction>{sections.applicantClientIdsToRenew.completed && <StatusTag status="complete" />}</CardAction>
@@ -124,9 +130,9 @@ export default function ProtectedTypeOfApplication({ loaderData, params }: Route
               {defaultState.applicantClientIdsToRenew === undefined ? t(($) => $.renewalSelection.addTypeApplication) : t(($) => $.renewalSelection.editTypeApplication)}
             </ButtonLink>
           </CardFooter>
-        </Card>
+        </HubSectionCard>
         <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-          <NavigationButtonLink disabled={!allSectionsCompleted} variant="primary" direction="next" to={nextRouteId} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Continue click">
+          <NavigationButtonLink variant="primary" direction="next" to={nextRouteId} onClick={handleNextClick} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Continue click">
             {t(($) => $.renewalSelection.application)}
           </NavigationButtonLink>
           <NavigationButtonLink variant="secondary" direction="previous" routeId="protected/application/$id/eligibility-requirements" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Back click">
@@ -134,6 +140,6 @@ export default function ProtectedTypeOfApplication({ loaderData, params }: Route
           </NavigationButtonLink>
         </div>
       </div>
-    </>
+    </ErrorSummaryProvider>
   );
 }

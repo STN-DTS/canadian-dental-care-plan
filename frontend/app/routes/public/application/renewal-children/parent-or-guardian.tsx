@@ -10,11 +10,14 @@ import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { Address } from '~/components/address';
 import { AppPageTitle } from '~/components/app-page-title';
 import { ButtonLink } from '~/components/buttons';
-import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
+import { CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
 import { DefinitionList, DefinitionListItem } from '~/components/definition-list';
+import { ErrorSummary } from '~/components/error-summary';
+import { ErrorSummaryProvider } from '~/components/error-summary-provider';
+import { HubSectionCard, HubSectionError } from '~/components/hub-section-card';
 import { NavigationButtonLink } from '~/components/navigation-buttons';
 import { StatusTag } from '~/components/status-tag';
-import { useSectionsStatus } from '~/hooks';
+import { useHubNavigationValidation, useSectionsStatus } from '~/hooks';
 import { pageIds } from '~/page-ids';
 import { ProgressStepper } from '~/routes/public/application/renewal-children/progress-stepper';
 import { mergeMeta } from '~/utils/meta-utils';
@@ -89,17 +92,20 @@ export default function NewChildParentOrGuardian({ loaderData, params }: Route.C
   const { t } = useTranslation(['applicationRenewalChild', 'application']);
 
   const { completedSectionsLabel, allSectionsCompleted } = useSectionsStatus(sections);
+  const { validationAttempt, showErrors, handleNextClick } = useHubNavigationValidation(allSectionsCompleted);
 
   return (
-    <>
+    <ErrorSummaryProvider actionData={validationAttempt}>
       <AppPageTitle>{t(($) => $.parentOrGuardian.pageHeading)}</AppPageTitle>
       <ProgressStepper activeStep="parentOrGuardian" className="mb-8" />
       <div className="max-w-prose space-y-8">
+        <ErrorSummary />
         <div className="space-y-4">
           <p>{t(($) => $.completeAllSections, { ns: 'application' })}</p>
           <p>{completedSectionsLabel}</p>
         </div>
-        <Card>
+        <HubSectionCard id="marital-status-section" hasError={showErrors && !sections.maritalStatus.completed}>
+          {showErrors && !sections.maritalStatus.completed && <HubSectionError cardId="marital-status-section" sectionTitle={t(($) => $.parentOrGuardian.maritalStatus)} />}
           <CardHeader>
             <CardTitle asChild>
               <h2>{t(($) => $.parentOrGuardian.maritalStatus)}</h2>
@@ -136,9 +142,10 @@ export default function NewChildParentOrGuardian({ loaderData, params }: Route.C
               {state.maritalStatus === undefined ? t(($) => $.parentOrGuardian.addMaritalStatus) : t(($) => $.parentOrGuardian.editMaritalStatus)}
             </ButtonLink>
           </CardFooter>
-        </Card>
+        </HubSectionCard>
 
-        <Card>
+        <HubSectionCard id="phone-number-section" hasError={showErrors && !sections.phoneNumber.completed}>
+          {showErrors && !sections.phoneNumber.completed && <HubSectionError cardId="phone-number-section" sectionTitle={t(($) => $.parentOrGuardian.phoneNumber)} />}
           <CardHeader>
             <CardTitle asChild>
               <h2>{t(($) => $.parentOrGuardian.phoneNumber)}</h2>
@@ -169,9 +176,10 @@ export default function NewChildParentOrGuardian({ loaderData, params }: Route.C
               {sections.phoneNumber.completed ? t(($) => $.parentOrGuardian.editPhoneNumber) : t(($) => $.parentOrGuardian.addPhoneNumber)}
             </ButtonLink>
           </CardFooter>
-        </Card>
+        </HubSectionCard>
 
-        <Card>
+        <HubSectionCard id="address-section" hasError={showErrors && !sections.address.completed}>
+          {showErrors && !sections.address.completed && <HubSectionError cardId="address-section" sectionTitle={t(($) => $.parentOrGuardian.mailingAndHomeAddress)} />}
           <CardHeader>
             <CardTitle asChild>
               <h2>{t(($) => $.parentOrGuardian.mailingAndHomeAddress)}</h2>
@@ -222,9 +230,10 @@ export default function NewChildParentOrGuardian({ loaderData, params }: Route.C
               {sections.address.completed ? t(($) => $.parentOrGuardian.editAddress) : t(($) => $.parentOrGuardian.addAddress)}
             </ButtonLink>
           </CardFooter>
-        </Card>
+        </HubSectionCard>
 
-        <Card>
+        <HubSectionCard id="communication-preferences-section" hasError={showErrors && !sections.communicationPreferences.completed}>
+          {showErrors && !sections.communicationPreferences.completed && <HubSectionError cardId="communication-preferences-section" sectionTitle={t(($) => $.parentOrGuardian.communicationPreferences)} />}
           <CardHeader>
             <CardTitle asChild>
               <h2>{t(($) => $.parentOrGuardian.communicationPreferences)}</h2>
@@ -257,15 +266,15 @@ export default function NewChildParentOrGuardian({ loaderData, params }: Route.C
               {sections.communicationPreferences.completed ? t(($) => $.parentOrGuardian.editCommunicationPreferences) : t(($) => $.parentOrGuardian.addCommunicationPreferences)}
             </ButtonLink>
           </CardFooter>
-        </Card>
+        </HubSectionCard>
 
         <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
           <NavigationButtonLink
-            disabled={!allSectionsCompleted}
             variant="primary"
             direction="next"
             routeId="public/application/$id/renewal-children/childrens-application"
             params={params}
+            onClick={handleNextClick}
             data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Continue click"
           >
             {t(($) => $.parentOrGuardian.childrensApplication)}
@@ -275,6 +284,6 @@ export default function NewChildParentOrGuardian({ loaderData, params }: Route.C
           </NavigationButtonLink>
         </div>
       </div>
-    </>
+    </ErrorSummaryProvider>
   );
 }

@@ -16,11 +16,14 @@ import type { ProtectedApplicationDentalFederalBenefitsState, ProtectedApplicati
 import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { AppPageTitle } from '~/components/app-page-title';
 import { Button, ButtonLink } from '~/components/buttons';
-import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
+import { CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
 import { CsrfTokenInput } from '~/components/csrf-token-input';
+import { ErrorSummary } from '~/components/error-summary';
+import { ErrorSummaryProvider } from '~/components/error-summary-provider';
+import { HubSectionCard, HubSectionError } from '~/components/hub-section-card';
 import { NavigationButtonLink } from '~/components/navigation-buttons';
 import { StatusTag } from '~/components/status-tag';
-import { useSectionsStatus } from '~/hooks';
+import { useHubNavigationValidation, useSectionsStatus } from '~/hooks';
 import { pageIds } from '~/page-ids';
 import { ProgressStepper } from '~/routes/protected/application/renewal-adult/progress-stepper';
 import { mergeMeta } from '~/utils/meta-utils';
@@ -144,22 +147,25 @@ export default function ProtectedRenewAdultDentalInsurance({ loaderData, params 
   const { t } = useTranslation(['protectedApplicationRenewalAdult', 'protectedApplication']);
 
   const { completedSectionsLabel, allSectionsCompleted } = useSectionsStatus(sections);
+  const { validationAttempt, showErrors, handleNextClick } = useHubNavigationValidation(allSectionsCompleted);
 
   const fetcher = useFetcher<typeof action>();
 
   return (
-    <>
+    <ErrorSummaryProvider actionData={validationAttempt}>
       <AppPageTitle>{t(($) => $.dentalInsurance.pageHeading)}</AppPageTitle>
       <fetcher.Form method="post" noValidate>
         <CsrfTokenInput />
         <ProgressStepper activeStep="dentalInsurance" className="mb-8" />
         <div className="max-w-prose space-y-8">
+          <ErrorSummary />
           <div className="space-y-4">
             <p>{t(($) => $.completeAllSections, { ns: 'protectedApplication' })}</p>
             <p>{completedSectionsLabel}</p>
           </div>
 
-          <Card>
+          <HubSectionCard id="dental-insurance-section" hasError={showErrors && !sections.dentalInsurance.completed}>
+            {showErrors && !sections.dentalInsurance.completed && <HubSectionError cardId="dental-insurance-section" sectionTitle={t(($) => $.dentalInsurance.accessToDentalInsurance)} />}
             <CardHeader>
               <CardTitle asChild>
                 <h2>{t(($) => $.dentalInsurance.accessToDentalInsurance)}</h2>
@@ -168,9 +174,10 @@ export default function ProtectedRenewAdultDentalInsurance({ loaderData, params 
             </CardHeader>
             <DentalInsuranceCardContent />
             <DentalInsuranceCardFooter />
-          </Card>
+          </HubSectionCard>
 
-          <Card>
+          <HubSectionCard id="dental-benefits-section" hasError={showErrors && !sections.dentalBenefits.completed}>
+            {showErrors && !sections.dentalBenefits.completed && <HubSectionError cardId="dental-benefits-section" sectionTitle={t(($) => $.dentalInsurance.otherBenefits)} />}
             <CardHeader>
               <CardTitle asChild>
                 <h2>{t(($) => $.dentalInsurance.otherBenefits)}</h2>
@@ -179,15 +186,15 @@ export default function ProtectedRenewAdultDentalInsurance({ loaderData, params 
             </CardHeader>
             <DentalBenefitsCardContent />
             <DentalBenefitsCardFooter />
-          </Card>
+          </HubSectionCard>
 
           <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
             <NavigationButtonLink
-              disabled={!allSectionsCompleted}
               variant="primary"
               direction="next"
               routeId="protected/application/$id/renewal-adult/submit"
               params={params}
+              onClick={handleNextClick}
               data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Adult:Continue click"
             >
               {t(($) => $.dentalInsurance.submit)}
@@ -204,7 +211,7 @@ export default function ProtectedRenewAdultDentalInsurance({ loaderData, params 
           </div>
         </div>
       </fetcher.Form>
-    </>
+    </ErrorSummaryProvider>
   );
 }
 

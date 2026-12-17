@@ -11,11 +11,14 @@ import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { Address } from '~/components/address';
 import { AppPageTitle } from '~/components/app-page-title';
 import { ButtonLink } from '~/components/buttons';
-import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
+import { CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
 import { DefinitionList, DefinitionListItem } from '~/components/definition-list';
+import { ErrorSummary } from '~/components/error-summary';
+import { ErrorSummaryProvider } from '~/components/error-summary-provider';
+import { HubSectionCard, HubSectionError } from '~/components/hub-section-card';
 import { NavigationButtonLink } from '~/components/navigation-buttons';
 import { StatusTag } from '~/components/status-tag';
-import { useSectionsStatus } from '~/hooks';
+import { useHubNavigationValidation, useSectionsStatus } from '~/hooks';
 import { pageIds } from '~/page-ids';
 import { ProgressStepper } from '~/routes/public/application/intake-adult/progress-stepper';
 import { mergeMeta } from '~/utils/meta-utils';
@@ -86,17 +89,20 @@ export default function NewAdultContactInformation({ loaderData, params }: Route
   const { t } = useTranslation(['applicationIntakeAdult', 'application']);
 
   const { completedSectionsLabel, allSectionsCompleted } = useSectionsStatus(sections);
+  const { validationAttempt, showErrors, handleNextClick } = useHubNavigationValidation(allSectionsCompleted);
 
   return (
-    <>
+    <ErrorSummaryProvider actionData={validationAttempt}>
       <AppPageTitle>{t(($) => $.contactInformation.pageHeading)}</AppPageTitle>
       <ProgressStepper activeStep="contactInformation" className="mb-8" />
       <div className="max-w-prose space-y-8">
+        <ErrorSummary />
         <div className="space-y-4">
           <p>{t(($) => $.completeAllSections, { ns: 'application' })}</p>
           <p>{completedSectionsLabel}</p>
         </div>
-        <Card>
+        <HubSectionCard id="phone-number-section" hasError={showErrors && !sections.phoneNumber.completed}>
+          {showErrors && !sections.phoneNumber.completed && <HubSectionError cardId="phone-number-section" sectionTitle={t(($) => $.contactInformation.phoneNumber)} />}
           <CardHeader>
             <CardTitle asChild>
               <h2>{t(($) => $.contactInformation.phoneNumber)}</h2>
@@ -127,9 +133,10 @@ export default function NewAdultContactInformation({ loaderData, params }: Route
               {sections.phoneNumber.completed ? t(($) => $.contactInformation.editPhoneNumber) : t(($) => $.contactInformation.addPhoneNumber)}
             </ButtonLink>
           </CardFooter>
-        </Card>
+        </HubSectionCard>
 
-        <Card>
+        <HubSectionCard id="address-section" hasError={showErrors && !sections.address.completed}>
+          {showErrors && !sections.address.completed && <HubSectionError cardId="address-section" sectionTitle={t(($) => $.contactInformation.mailingAndHomeAddress)} />}
           <CardHeader>
             <CardTitle asChild>
               <h2>{t(($) => $.contactInformation.mailingAndHomeAddress)}</h2>
@@ -180,9 +187,10 @@ export default function NewAdultContactInformation({ loaderData, params }: Route
               {sections.address.completed ? t(($) => $.contactInformation.editAddress) : t(($) => $.contactInformation.addAddress)}
             </ButtonLink>
           </CardFooter>
-        </Card>
+        </HubSectionCard>
 
-        <Card>
+        <HubSectionCard id="communication-preferences-section" hasError={showErrors && !sections.communicationPreferences.completed}>
+          {showErrors && !sections.communicationPreferences.completed && <HubSectionError cardId="communication-preferences-section" sectionTitle={t(($) => $.contactInformation.communicationPreferences)} />}
           <CardHeader>
             <CardTitle asChild>
               <h2>{t(($) => $.contactInformation.communicationPreferences)}</h2>
@@ -215,15 +223,15 @@ export default function NewAdultContactInformation({ loaderData, params }: Route
               {sections.communicationPreferences.completed ? t(($) => $.contactInformation.editCommunicationPreferences) : t(($) => $.contactInformation.addCommunicationPreferences)}
             </ButtonLink>
           </CardFooter>
-        </Card>
+        </HubSectionCard>
 
         <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
           <NavigationButtonLink
-            disabled={!allSectionsCompleted}
             variant="primary"
             direction="next"
             routeId="public/application/$id/intake-adult/dental-insurance"
             params={params}
+            onClick={handleNextClick}
             data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Intake_Adult:Continue click"
           >
             {t(($) => $.contactInformation.nextBtn)}
@@ -233,6 +241,6 @@ export default function NewAdultContactInformation({ loaderData, params }: Route
           </NavigationButtonLink>
         </div>
       </div>
-    </>
+    </ErrorSummaryProvider>
   );
 }

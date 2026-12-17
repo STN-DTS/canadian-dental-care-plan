@@ -16,12 +16,15 @@ import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { Address } from '~/components/address';
 import { AppPageTitle } from '~/components/app-page-title';
 import { Button, ButtonLink } from '~/components/buttons';
-import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
+import { CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
 import { CsrfTokenInput } from '~/components/csrf-token-input';
 import { DefinitionList, DefinitionListItem } from '~/components/definition-list';
+import { ErrorSummary } from '~/components/error-summary';
+import { ErrorSummaryProvider } from '~/components/error-summary-provider';
+import { HubSectionCard, HubSectionError } from '~/components/hub-section-card';
 import { NavigationButtonLink } from '~/components/navigation-buttons';
 import { StatusTag } from '~/components/status-tag';
-import { useSectionsStatus } from '~/hooks';
+import { useHubNavigationValidation, useSectionsStatus } from '~/hooks';
 import { pageIds } from '~/page-ids';
 import { ProgressStepper } from '~/routes/protected/application/renewal-children/progress-stepper';
 import { mergeMeta } from '~/utils/meta-utils';
@@ -205,23 +208,26 @@ export default function ProtectedRenewChildParentOrGuardian({ loaderData, params
   const { t } = useTranslation(['protectedApplicationRenewalChild', 'protectedApplication']);
 
   const { completedSectionsLabel, allSectionsCompleted } = useSectionsStatus(sections);
+  const { validationAttempt, showErrors, handleNextClick } = useHubNavigationValidation(allSectionsCompleted);
 
   const fetcher = useFetcher<typeof action>();
 
   return (
-    <>
+    <ErrorSummaryProvider actionData={validationAttempt}>
       <AppPageTitle>{t(($) => $.parentOrGuardian.pageHeading)}</AppPageTitle>
       <fetcher.Form method="post" noValidate>
         <CsrfTokenInput />
         <ProgressStepper activeStep="parentOrGuardian" className="mb-8" />
         <div className="max-w-prose space-y-8">
+          <ErrorSummary />
           <div className="space-y-4">
             <p>{t(($) => $.completeAllSections, { ns: 'protectedApplication' })}</p>
             <p>{completedSectionsLabel}</p>
             <p>{t(($) => $.confirmInformation, { ns: 'protectedApplication' })}</p>
           </div>
 
-          <Card>
+          <HubSectionCard id="marital-status-section" hasError={showErrors && !sections.maritalStatus.completed}>
+            {showErrors && !sections.maritalStatus.completed && <HubSectionError cardId="marital-status-section" sectionTitle={t(($) => $.parentOrGuardian.maritalStatus)} />}
             <CardHeader>
               <CardTitle asChild>
                 <h2>{t(($) => $.parentOrGuardian.maritalStatus)}</h2>
@@ -258,9 +264,10 @@ export default function ProtectedRenewChildParentOrGuardian({ loaderData, params
                 {state.maritalStatus === undefined ? t(($) => $.parentOrGuardian.addMaritalStatus) : t(($) => $.parentOrGuardian.editMaritalStatus)}
               </ButtonLink>
             </CardFooter>
-          </Card>
+          </HubSectionCard>
 
-          <Card>
+          <HubSectionCard id="phone-number-section" hasError={showErrors && !sections.phoneNumber.completed}>
+            {showErrors && !sections.phoneNumber.completed && <HubSectionError cardId="phone-number-section" sectionTitle={t(($) => $.parentOrGuardian.phoneNumber)} />}
             <CardHeader>
               <CardTitle asChild>
                 <h2>{t(($) => $.parentOrGuardian.phoneNumber)}</h2>
@@ -269,9 +276,10 @@ export default function ProtectedRenewChildParentOrGuardian({ loaderData, params
             </CardHeader>
             <PhoneNumberCardContent />
             <PhoneNumberCardFooter />
-          </Card>
+          </HubSectionCard>
 
-          <Card>
+          <HubSectionCard id="address-section" hasError={showErrors && !sections.address.completed}>
+            {showErrors && !sections.address.completed && <HubSectionError cardId="address-section" sectionTitle={t(($) => $.parentOrGuardian.mailingAndHomeAddress)} />}
             <CardHeader>
               <CardTitle asChild>
                 <h2>{t(($) => $.parentOrGuardian.mailingAndHomeAddress)}</h2>
@@ -280,9 +288,10 @@ export default function ProtectedRenewChildParentOrGuardian({ loaderData, params
             </CardHeader>
             <MailingAndHomeAddressCardContent />
             <MailingAndHomeAddressCardFooter />
-          </Card>
+          </HubSectionCard>
 
-          <Card>
+          <HubSectionCard id="communication-preferences-section" hasError={showErrors && !sections.communicationPreferences.completed}>
+            {showErrors && !sections.communicationPreferences.completed && <HubSectionError cardId="communication-preferences-section" sectionTitle={t(($) => $.parentOrGuardian.communicationPreferences)} />}
             <CardHeader>
               <CardTitle asChild>
                 <h2>{t(($) => $.parentOrGuardian.communicationPreferences)}</h2>
@@ -291,9 +300,10 @@ export default function ProtectedRenewChildParentOrGuardian({ loaderData, params
             </CardHeader>
             <CommunicationPreferencesCardContent />
             <CommunicationPreferencesCardFooter />
-          </Card>
+          </HubSectionCard>
 
-          <Card>
+          <HubSectionCard id="email-section" hasError={showErrors && !sections.email.completed}>
+            {showErrors && !sections.email.completed && <HubSectionError cardId="email-section" sectionTitle={t(($) => $.parentOrGuardian.email)} />}
             <CardHeader>
               <CardTitle asChild>
                 <h2>{t(($) => $.parentOrGuardian.email)}</h2>
@@ -315,15 +325,15 @@ export default function ProtectedRenewChildParentOrGuardian({ loaderData, params
                 {sections.email.completed ? t(($) => $.parentOrGuardian.editEmail) : t(($) => $.parentOrGuardian.addEmail)}
               </ButtonLink>
             </CardFooter>
-          </Card>
+          </HubSectionCard>
 
           <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
             <NavigationButtonLink
-              disabled={!allSectionsCompleted}
               variant="primary"
               direction="next"
               routeId="protected/application/$id/renewal-children/childrens-application"
               params={params}
+              onClick={handleNextClick}
               data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Continue click"
             >
               {t(($) => $.parentOrGuardian.nextBtn)}
@@ -334,7 +344,7 @@ export default function ProtectedRenewChildParentOrGuardian({ loaderData, params
           </div>
         </div>
       </fetcher.Form>
-    </>
+    </ErrorSummaryProvider>
   );
 }
 

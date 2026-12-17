@@ -25,10 +25,14 @@ test.describe('Protected intake application', () => {
     await protectedApplicationIntake.completeMaritalStatusSection();
 
     await protectedApplicationIntake.expectHeading('Your contact information');
-    await expect(protectedApplicationIntake.nextLink).toBeDisabled();
+    await protectedApplicationIntake.next();
+    await protectedApplicationIntake.expectHeading('Your contact information');
+    await expect(page.getByText('You must complete the "Email address" section before continuing.').first()).toBeVisible();
     await protectedApplicationIntake.addContactInformation();
     await protectedApplicationIntake.expectHeading('Your contact information');
-    await expect(protectedApplicationIntake.nextLink).toBeDisabled();
+    await protectedApplicationIntake.next();
+    await protectedApplicationIntake.expectHeading('Your contact information');
+    await expect(page.getByText('You must complete the "Email address" section before continuing.').first()).toBeVisible();
     await protectedApplicationIntake.addVerifiedEmailAddress(email);
     await protectedApplicationIntake.expectHeading('Your contact information');
     await protectedApplicationIntake.next();

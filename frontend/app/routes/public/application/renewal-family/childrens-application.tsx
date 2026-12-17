@@ -14,12 +14,16 @@ import { removeChildState, savePublicApplicationState, validateApplicationFlow }
 import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { AppPageTitle } from '~/components/app-page-title';
 import { Button, ButtonLink } from '~/components/buttons';
-import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
+import { CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
 import { CsrfTokenInput } from '~/components/csrf-token-input';
 import { DefinitionList, DefinitionListItem } from '~/components/definition-list';
+import { ErrorSummary } from '~/components/error-summary';
+import { ErrorSummaryProvider } from '~/components/error-summary-provider';
+import { HubSectionCard, HubSectionError } from '~/components/hub-section-card';
+import { InputError } from '~/components/input-error';
 import { NavigationButtonLink } from '~/components/navigation-buttons';
 import { StatusTag } from '~/components/status-tag';
-import { useCurrentLanguage, useFetcherActionComplete, useFetcherSubmissionState } from '~/hooks';
+import { useCurrentLanguage, useFetcherActionComplete, useFetcherSubmissionState, useHubNavigationValidation } from '~/hooks';
 import { pageIds } from '~/page-ids';
 import { ProgressStepper } from '~/routes/public/application/renewal-family/progress-stepper';
 import { formatClientNumber } from '~/utils/application-code-utils';
@@ -161,14 +165,16 @@ export default function NewFamilyChildrensApplication({ loaderData, params }: Ro
   });
 
   const allChildrenCompleted = state.children.length > 0 && childrenSections.every((child) => Object.values(child.sections).every((section) => section.completed));
+  const { validationAttempt, showErrors, handleNextClick } = useHubNavigationValidation(allChildrenCompleted);
   const totalSectionsCount = childrenSections.reduce((total, child) => total + Object.values(child.sections).length, 0);
   const completedSectionsCount = childrenSections.reduce((total, child) => total + Object.values(child.sections).filter((section) => section.completed).length, 0);
 
   return (
-    <>
+    <ErrorSummaryProvider actionData={validationAttempt}>
       <AppPageTitle>{t(($) => $.childrensApplication.pageTitle)}</AppPageTitle>
       <ProgressStepper activeStep="childrensApplication" className="mb-8" />
       <div className="max-w-prose space-y-8">
+        <ErrorSummary />
         <div className="space-y-4">
           <p>{t(($) => $.completeAllSections, { ns: 'application' })}</p>
           <p>
@@ -215,7 +221,15 @@ export default function NewFamilyChildrensApplication({ loaderData, params }: Ro
                   </fetcher.Form>
                 )}
               </div>
-              <Card className="my-2">
+              <HubSectionCard id={`child-${child.id}-information-section`} hasError={showErrors && !sections.childInformation.completed} className="my-2">
+                {showErrors && !sections.childInformation.completed && (
+                  <HubSectionError
+                    cardId={`child-${child.id}-information-section`}
+                    sectionTitle={t(($) => $.childrensApplication.childInformationCardTitle, {
+                      childNumber: index + 1,
+                    })}
+                  />
+                )}
                 <CardHeader>
                   <CardTitle asChild>
                     <h3>
@@ -259,8 +273,9 @@ export default function NewFamilyChildrensApplication({ loaderData, params }: Ro
                         })}
                   </ButtonLink>
                 </CardFooter>
-              </Card>
-              <Card className="my-2">
+              </HubSectionCard>
+              <HubSectionCard id={`child-${child.id}-dental-insurance-section`} hasError={showErrors && !sections.childDentalInsurance.completed} className="my-2">
+                {showErrors && !sections.childDentalInsurance.completed && <HubSectionError cardId={`child-${child.id}-dental-insurance-section`} sectionTitle={t(($) => $.childrensApplication.childDentalInsuranceCardTitle)} />}
                 <CardHeader>
                   <CardTitle asChild>
                     <h3>{t(($) => $.childrensApplication.childDentalInsuranceCardTitle)}</h3>
@@ -293,8 +308,9 @@ export default function NewFamilyChildrensApplication({ loaderData, params }: Ro
                     {child.dentalInsurance === undefined ? t(($) => $.childrensApplication.addChildDentalInsurance) : t(($) => $.childrensApplication.editChildDentalInsurance)}
                   </ButtonLink>
                 </CardFooter>
-              </Card>
-              <Card className="my-2">
+              </HubSectionCard>
+              <HubSectionCard id={`child-${child.id}-dental-benefits-section`} hasError={showErrors && !sections.childDentalBenefits.completed} className="my-2">
+                {showErrors && !sections.childDentalBenefits.completed && <HubSectionError cardId={`child-${child.id}-dental-benefits-section`} sectionTitle={t(($) => $.childrensApplication.childDentalBenefitsCardTitle)} />}
                 <CardHeader>
                   <CardTitle asChild>
                     <h3>{t(($) => $.childrensApplication.childDentalBenefitsCardTitle)}</h3>
@@ -335,12 +351,13 @@ export default function NewFamilyChildrensApplication({ loaderData, params }: Ro
                     {child.dentalBenefits === undefined ? t(($) => $.childrensApplication.addChildDentalBenefits) : t(($) => $.childrensApplication.editChildDentalBenefits)}
                   </ButtonLink>
                 </CardFooter>
-              </Card>
+              </HubSectionCard>
             </div>
           );
         })}
         <fetcher.Form method="post" noValidate>
           <CsrfTokenInput />
+          {showErrors && state.children.length === 0 && <InputError id="no-children-error" className="mb-4" fieldId="add-child" message={t(($) => $.hubNavigationValidation.noChildren, { ns: 'common' })} />}
           <Button
             variant="primary"
             id="add-child"
@@ -356,11 +373,11 @@ export default function NewFamilyChildrensApplication({ loaderData, params }: Ro
 
         <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
           <NavigationButtonLink
-            disabled={!allChildrenCompleted}
             variant="primary"
             direction="next"
             routeId="public/application/$id/renewal-family/submit"
             params={params}
+            onClick={handleNextClick}
             data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Renewal_Family:Continue click"
           >
             {t(($) => $.childrensApplication.submitBtn)}
@@ -370,6 +387,6 @@ export default function NewFamilyChildrensApplication({ loaderData, params }: Ro
           </NavigationButtonLink>
         </div>
       </div>
-    </>
+    </ErrorSummaryProvider>
   );
 }

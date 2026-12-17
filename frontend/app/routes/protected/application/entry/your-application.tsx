@@ -7,11 +7,14 @@ import { getContextualAgeCategoryFromDate, getInitialApplicationFlowUrl, getProt
 import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { AppPageTitle } from '~/components/app-page-title';
 import { ButtonLink } from '~/components/buttons';
-import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
+import { CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
 import { DefinitionList, DefinitionListItem } from '~/components/definition-list';
+import { ErrorSummary } from '~/components/error-summary';
+import { ErrorSummaryProvider } from '~/components/error-summary-provider';
+import { HubSectionCard, HubSectionError } from '~/components/hub-section-card';
 import { NavigationButtonLink } from '~/components/navigation-buttons';
 import { StatusTag } from '~/components/status-tag';
-import { useSectionsStatus } from '~/hooks';
+import { useHubNavigationValidation, useSectionsStatus } from '~/hooks';
 import { pageIds } from '~/page-ids';
 import { formatClientNumber } from '~/utils/application-code-utils';
 import { parseDateString, toLocaleDateString } from '~/utils/date-utils';
@@ -94,16 +97,19 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
   const formattedDateOfBirth = parsedDateOfBirth ? toLocaleDateString(parsedDateOfBirth, locale) : undefined;
 
   const { completedSectionsLabel, allSectionsCompleted } = useSectionsStatus(sections);
+  const { validationAttempt, showErrors, handleNextClick } = useHubNavigationValidation(allSectionsCompleted);
 
   return (
-    <>
+    <ErrorSummaryProvider actionData={validationAttempt}>
       <AppPageTitle>{t(($) => $.yourApplication.pageTitle)}</AppPageTitle>
       <div className="max-w-prose space-y-8">
+        <ErrorSummary />
         <div className="space-y-4">
           <p>{t(($) => $.completeAllSections)}</p>
           <p>{completedSectionsLabel}</p>
         </div>
-        <Card>
+        <HubSectionCard id="type-of-application-section" hasError={showErrors && !sections.typeOfApplication.completed}>
+          {showErrors && !sections.typeOfApplication.completed && <HubSectionError cardId="type-of-application-section" sectionTitle={t(($) => $.yourApplication.typeApplicationHeading)} />}
           <CardHeader>
             <CardTitle>{t(($) => $.yourApplication.typeApplicationHeading)}</CardTitle>
             <CardAction>{sections.typeOfApplication.completed && <StatusTag status="complete" />}</CardAction>
@@ -131,8 +137,9 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
               {defaultState.typeOfApplication === undefined ? t(($) => $.yourApplication.addTypeApplication) : t(($) => $.yourApplication.editTypeApplication)}
             </ButtonLink>
           </CardFooter>
-        </Card>
-        <Card>
+        </HubSectionCard>
+        <HubSectionCard id="personal-information-section" hasError={showErrors && !sections.personalInformation.completed}>
+          {showErrors && !sections.personalInformation.completed && <HubSectionError cardId="personal-information-section" sectionTitle={t(($) => $.yourApplication.personalInfoHeading)} />}
           <CardHeader>
             <CardTitle>{t(($) => $.yourApplication.personalInfoHeading)}</CardTitle>
             <CardAction>{sections.personalInformation.completed && <StatusTag status="complete" />}</CardAction>
@@ -166,9 +173,10 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
               {defaultState.personalInformation === undefined ? t(($) => $.yourApplication.addPersonalInformation) : t(($) => $.yourApplication.editPersonalInformation)}
             </ButtonLink>
           </CardFooter>
-        </Card>
+        </HubSectionCard>
         {showNewOrReturningMemberSection && (
-          <Card>
+          <HubSectionCard id="new-or-returning-member-section" hasError={showErrors && !sections.newOrReturningMember?.completed}>
+            {showErrors && !sections.newOrReturningMember?.completed && <HubSectionError cardId="new-or-returning-member-section" sectionTitle={t(($) => $.yourApplication.newOrReturningHeading)} />}
             <CardHeader>
               <CardTitle>{t(($) => $.yourApplication.newOrReturningHeading)}</CardTitle>
               <CardAction>{sections.newOrReturningMember?.completed && <StatusTag status="complete" />}</CardAction>
@@ -188,10 +196,10 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
                 {defaultState.newOrReturningMember === undefined ? t(($) => $.yourApplication.addAnswer) : t(($) => $.yourApplication.editAnswer)}
               </ButtonLink>
             </CardFooter>
-          </Card>
+          </HubSectionCard>
         )}
         <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-          <NavigationButtonLink disabled={!allSectionsCompleted} variant="primary" direction="next" to={nextRouteId} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Continue click">
+          <NavigationButtonLink variant="primary" direction="next" to={nextRouteId} onClick={handleNextClick} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Continue click">
             {t(($) => $.yourApplication.application)}
           </NavigationButtonLink>
           <NavigationButtonLink variant="secondary" direction="previous" routeId="protected/application/$id/eligibility-requirements" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Back click">
@@ -199,6 +207,6 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
           </NavigationButtonLink>
         </div>
       </div>
-    </>
+    </ErrorSummaryProvider>
   );
 }
