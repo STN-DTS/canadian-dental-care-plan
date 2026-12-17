@@ -111,6 +111,11 @@ Do not deploy `base/redis-sentinel` with `replicas: 1`:
   (100 ms) so `off-cpu-tracking` remains enabled for real stalls while avoiding
   routine DNS warning noise. The data-serving `redis` container retains the
   default 10 ms threshold.
+- **Persistence (`appendonly yes` with `save ""`).** Both `base/redis-sentinel`
+  (`configs/primary.conf`) and `base/redis-standalone` (`--save ''`) disable
+  periodic `dump.rdb` snapshots because AOF is enabled (with Redis's default RDB
+  preamble on AOF rewrites), avoiding redundant 5-minute `BGSAVE` forks, disk
+  I/O, and log noise. Replica full sync still runs on demand.
 
 ### Migrating an overlay between Sentinel and Standalone
 

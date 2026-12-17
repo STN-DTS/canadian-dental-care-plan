@@ -28,6 +28,8 @@ spec:
         - name: redis
           image: docker.io/redis:8.12.2-trixie@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030
           args:
+            - --save
+            - ''
             - --appendonly
             - 'yes'
             - --appendfilename
