@@ -12,6 +12,7 @@ export * from './use-fetcher-submission-state';
 export * from './use-hcaptcha-fetcher-submit';
 export * from './use-hcaptcha';
 export * from './use-hints';
+export * from './use-hub-navigation-validation';
 export * from './use-nonce';
 export * from './use-postal-code-required-country-ids';
 export * from './use-prompt-on-unsaved-changes';

@@ -14,12 +14,16 @@ import { removeChildState, saveProtectedApplicationState, validateApplicationFlo
 import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { AppPageTitle } from '~/components/app-page-title';
 import { Button, ButtonLink } from '~/components/buttons';
-import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
+import { CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
 import { CsrfTokenInput } from '~/components/csrf-token-input';
 import { DefinitionList, DefinitionListItem } from '~/components/definition-list';
+import { ErrorSummary } from '~/components/error-summary';
+import { ErrorSummaryProvider } from '~/components/error-summary-provider';
+import { HubNextButton, HubSectionCard, HubSectionError } from '~/components/hub-section-card';
+import { InputError } from '~/components/input-error';
 import { NavigationButtonLink } from '~/components/navigation-buttons';
 import { StatusTag } from '~/components/status-tag';
-import { useCurrentLanguage, useFetcherActionComplete, useFetcherSubmissionState } from '~/hooks';
+import { useCurrentLanguage, useFetcherActionComplete, useFetcherSubmissionState, useHubNavigationValidation } from '~/hooks';
 import { pageIds } from '~/page-ids';
 import { ProgressStepper } from '~/routes/protected/application/intake-children/progress-stepper';
 import { parseDateString, toLocaleDateString } from '~/utils/date-utils';
@@ -160,12 +164,14 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
   });
 
   const allChildrenCompleted = state.children.length > 0 && childrenSections.every((child) => Object.values(child.sections).every((section) => section.completed));
+  const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allChildrenCompleted);
 
   return (
-    <>
+    <ErrorSummaryProvider actionData={validationAttempt}>
       <AppPageTitle>{t(($) => $.childrensApplication.pageTitle)}</AppPageTitle>
       <ProgressStepper activeStep="childrensApplication" className="mb-8" />
       <div className="max-w-prose space-y-8">
+        <ErrorSummary />
         {state.children.map((child, index) => {
           const childName = `${child.information?.firstName} ${child.information?.lastName}`;
           const dateOfBirth = child.information?.dateOfBirth ? toLocaleDateString(parseDateString(child.information.dateOfBirth), currentLanguage) : '';
@@ -194,7 +200,15 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
                   })}
                 </p>
               </div>
-              <Card className="my-2">
+              <HubSectionCard id={`child-${index + 1}-information-section`} hasError={showErrors && !sections.childInformation.completed} className="my-2">
+                {showErrors && !sections.childInformation.completed && (
+                  <HubSectionError
+                    cardId={`child-${index + 1}-information-section`}
+                    sectionTitle={t(($) => $.childrensApplication.childInformationCardTitle, {
+                      childNumber: index + 1,
+                    })}
+                  />
+                )}
                 <CardHeader>
                   <CardTitle asChild>
                     <h3>
@@ -236,8 +250,9 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
                         })}
                   </ButtonLink>
                 </CardFooter>
-              </Card>
-              <Card className="my-2">
+              </HubSectionCard>
+              <HubSectionCard id={`child-${index + 1}-dental-insurance-section`} hasError={showErrors && !sections.childDentalInsurance.completed} className="my-2">
+                {showErrors && !sections.childDentalInsurance.completed && <HubSectionError cardId={`child-${index + 1}-dental-insurance-section`} sectionTitle={t(($) => $.childrensApplication.childDentalInsuranceCardTitle)} childNumber={index + 1} />}
                 <CardHeader>
                   <CardTitle asChild>
                     <h3>{t(($) => $.childrensApplication.childDentalInsuranceCardTitle)}</h3>
@@ -280,8 +295,9 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
                         })}
                   </ButtonLink>
                 </CardFooter>
-              </Card>
-              <Card className="my-2">
+              </HubSectionCard>
+              <HubSectionCard id={`child-${index + 1}-dental-benefits-section`} hasError={showErrors && !sections.childDentalBenefits.completed} className="my-2">
+                {showErrors && !sections.childDentalBenefits.completed && <HubSectionError cardId={`child-${index + 1}-dental-benefits-section`} sectionTitle={t(($) => $.childrensApplication.childDentalBenefitsCardTitle)} childNumber={index + 1} />}
                 <CardHeader>
                   <CardTitle asChild>
                     <h3>{t(($) => $.childrensApplication.childDentalBenefitsCardTitle)}</h3>
@@ -334,7 +350,7 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
                         })}
                   </ButtonLink>
                 </CardFooter>
-              </Card>
+              </HubSectionCard>
               {state.children.length > 1 && (
                 <fetcher.Form method="post" noValidate>
                   <CsrfTokenInput />
@@ -359,6 +375,7 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
         })}
         <fetcher.Form method="post" noValidate>
           <CsrfTokenInput />
+          {showErrors && state.children.length === 0 && <InputError id="no-children-error" className="mb-4" fieldId="add-child" message={t(($) => $.hubNavigationValidation.noChildren, { ns: 'common' })} />}
           <Button
             variant="primary"
             id="add-child"
@@ -373,16 +390,17 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
         </fetcher.Form>
 
         <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-          <NavigationButtonLink
-            disabled={!allChildrenCompleted}
+          <HubNextButton
             variant="primary"
-            direction="next"
+            canContinue={allChildrenCompleted}
+            onValidationFailed={triggerValidation}
             routeId="protected/application/$id/intake-children/submit"
             params={params}
+
             data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Continue click"
           >
             {t(($) => $.childrensApplication.submitBtn)}
-          </NavigationButtonLink>
+          </HubNextButton>
           <NavigationButtonLink
             variant="secondary"
             direction="previous"
@@ -394,6 +412,6 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
           </NavigationButtonLink>
         </div>
       </div>
-    </>
+    </ErrorSummaryProvider>
   );
 }

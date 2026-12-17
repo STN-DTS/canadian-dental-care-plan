@@ -72,6 +72,11 @@ const ns = {
     previous: "Précédent",
     next: "Suivant",
   },
+  hubNavigationValidation: {
+    incompleteSection: "Vous devez compléter la section «\u00A0{{section}}\u00A0» avant de continuer.",
+    incompleteChildSection: "Vous devez compléter la section «\u00A0{{section}}\u00A0» pour l'enfant {{childNumber}} avant de continuer.",
+    noChildren: "Vous devez ajouter au moins un enfant avant de continuer.",
+  },
   stepper: {
     status: {
       completed: "\u0020completé",

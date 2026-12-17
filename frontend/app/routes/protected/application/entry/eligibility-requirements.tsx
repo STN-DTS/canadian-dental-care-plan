@@ -10,10 +10,12 @@ import { getProtectedApplicationState } from '~/.server/routes/helpers/protected
 import { getFixedT } from '~/.server/utils/locale-utils';
 import { AppPageTitle } from '~/components/app-page-title';
 import { ButtonLink } from '~/components/buttons';
-import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
-import { NavigationButtonLink } from '~/components/navigation-buttons';
+import { CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
+import { ErrorSummary } from '~/components/error-summary';
+import { ErrorSummaryProvider } from '~/components/error-summary-provider';
+import { HubNextButton, HubSectionCard, HubSectionError } from '~/components/hub-section-card';
 import { StatusTag } from '~/components/status-tag';
-import { useSectionsStatus } from '~/hooks';
+import { useHubNavigationValidation, useSectionsStatus } from '~/hooks';
 import { pageIds } from '~/page-ids';
 import { mergeMeta } from '~/utils/meta-utils';
 import type { RouteHandleData } from '~/utils/route-utils';
@@ -59,16 +61,19 @@ export default function ProtectedApplicationEligibilityRequirements({ loaderData
   const { t } = useTranslation('protectedApplication');
 
   const { completedSectionsLabel, allSectionsCompleted } = useSectionsStatus(sections);
+  const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allSectionsCompleted);
 
   return (
-    <>
+    <ErrorSummaryProvider actionData={validationAttempt}>
       <AppPageTitle>{t(($) => $.eligibilityRequirements.pageHeading)}</AppPageTitle>
       <div className="max-w-prose space-y-8">
+        <ErrorSummary />
         <div className="space-y-4">
           <p>{t(($) => $.completeAllSections)}</p>
           <p>{completedSectionsLabel}</p>
         </div>
-        <Card>
+        <HubSectionCard id="terms-and-conditions-section" hasError={showErrors && !sections.termsAndConditions.completed}>
+          {showErrors && !sections.termsAndConditions.completed && <HubSectionError cardId="terms-and-conditions-section" sectionTitle={t(($) => $.eligibilityRequirements.termsConditionsSection.title)} />}
           <CardHeader>
             <CardTitle>{t(($) => $.eligibilityRequirements.termsConditionsSection.title)}</CardTitle>
             <CardAction>{sections.termsAndConditions.completed && <StatusTag status="complete" />}</CardAction>
@@ -114,8 +119,9 @@ export default function ProtectedApplicationEligibilityRequirements({ loaderData
               </ButtonLink>
             )}
           </CardFooter>
-        </Card>
-        <Card>
+        </HubSectionCard>
+        <HubSectionCard id="tax-filing-section" hasError={showErrors && !sections.taxFiling.completed}>
+          {showErrors && !sections.taxFiling.completed && <HubSectionError cardId="tax-filing-section" sectionTitle={t(($) => $.eligibilityRequirements.taxFilingSection.title)} />}
           <CardHeader>
             <CardTitle>{t(($) => $.eligibilityRequirements.taxFilingSection.title)}</CardTitle>
             <CardAction>{sections.taxFiling.completed && <StatusTag status="complete" />}</CardAction>
@@ -153,18 +159,19 @@ export default function ProtectedApplicationEligibilityRequirements({ loaderData
               </ButtonLink>
             )}
           </CardFooter>
-        </Card>
-        <NavigationButtonLink
-          disabled={!allSectionsCompleted}
+        </HubSectionCard>
+        <HubNextButton
           variant="primary"
-          direction="next"
+          canContinue={allSectionsCompleted}
+          onValidationFailed={triggerValidation}
           routeId={`protected/application/$id/${isIntake ? 'your-application' : 'renew'}`}
           params={params}
+
           data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Continue click"
         >
           {t(($) => $.eligibilityRequirements.nextButton[isIntake ? 'intake' : 'renewal'])}
-        </NavigationButtonLink>
+        </HubNextButton>
       </div>
-    </>
+    </ErrorSummaryProvider>
   );
 }

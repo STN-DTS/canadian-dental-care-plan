@@ -9,10 +9,13 @@ import { validateApplicationFlow } from '~/.server/routes/helpers/public-applica
 import { getFixedT, getLocale } from '~/.server/utils/locale-utils';
 import { AppPageTitle } from '~/components/app-page-title';
 import { ButtonLink } from '~/components/buttons';
-import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
+import { CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
+import { ErrorSummary } from '~/components/error-summary';
+import { ErrorSummaryProvider } from '~/components/error-summary-provider';
+import { HubNextButton, HubSectionCard, HubSectionError } from '~/components/hub-section-card';
 import { NavigationButtonLink } from '~/components/navigation-buttons';
 import { StatusTag } from '~/components/status-tag';
-import { useSectionsStatus } from '~/hooks';
+import { useHubNavigationValidation, useSectionsStatus } from '~/hooks';
 import { pageIds } from '~/page-ids';
 import { ProgressStepper } from '~/routes/public/application/renewal-family/progress-stepper';
 import { mergeMeta } from '~/utils/meta-utils';
@@ -76,17 +79,20 @@ export default function NewFamilyDentalInsurance({ loaderData, params }: Route.C
   const { t } = useTranslation(['applicationRenewalFamily', 'application']);
 
   const { completedSectionsLabel, allSectionsCompleted } = useSectionsStatus(sections);
+  const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allSectionsCompleted);
 
   return (
-    <>
+    <ErrorSummaryProvider actionData={validationAttempt}>
       <AppPageTitle>{t(($) => $.dentalInsurance.pageHeading)}</AppPageTitle>
       <ProgressStepper activeStep="dentalInsurance" className="mb-8" />
       <div className="max-w-prose space-y-8">
+        <ErrorSummary />
         <div className="space-y-4">
           <p>{t(($) => $.completeAllSections, { ns: 'application' })}</p>
           <p>{completedSectionsLabel}</p>
         </div>
-        <Card>
+        <HubSectionCard id="dental-insurance-section" hasError={showErrors && !sections.dentalInsurance.completed}>
+          {showErrors && !sections.dentalInsurance.completed && <HubSectionError cardId="dental-insurance-section" sectionTitle={t(($) => $.dentalInsurance.accessToDentalInsurance)} />}
           <CardHeader>
             <CardTitle asChild>
               <h2>{t(($) => $.dentalInsurance.accessToDentalInsurance)}</h2>
@@ -115,9 +121,10 @@ export default function NewFamilyDentalInsurance({ loaderData, params }: Route.C
               {state.dentalInsurance === undefined ? t(($) => $.dentalInsurance.addAnswer) : t(($) => $.dentalInsurance.editAccessToDentalInsurance)}
             </ButtonLink>
           </CardFooter>
-        </Card>
+        </HubSectionCard>
 
-        <Card>
+        <HubSectionCard id="dental-benefits-section" hasError={showErrors && !sections.dentalBenefits.completed}>
+          {showErrors && !sections.dentalBenefits.completed && <HubSectionError cardId="dental-benefits-section" sectionTitle={t(($) => $.dentalInsurance.otherBenefits)} />}
           <CardHeader>
             <CardTitle asChild>
               <h2>{t(($) => $.dentalInsurance.otherBenefits)}</h2>
@@ -158,24 +165,25 @@ export default function NewFamilyDentalInsurance({ loaderData, params }: Route.C
               {state.dentalBenefits === undefined ? t(($) => $.dentalInsurance.addAnswer) : t(($) => $.dentalInsurance.editAccessToGovernmentBenefits)}
             </ButtonLink>
           </CardFooter>
-        </Card>
+        </HubSectionCard>
 
         <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-          <NavigationButtonLink
-            disabled={!allSectionsCompleted}
+          <HubNextButton
             variant="primary"
-            direction="next"
+            canContinue={allSectionsCompleted}
+            onValidationFailed={triggerValidation}
             routeId="public/application/$id/renewal-family/childrens-application"
             params={params}
+
             data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Renewal_Family:Continue click"
           >
             {t(($) => $.dentalInsurance.childrensApplication)}
-          </NavigationButtonLink>
+          </HubNextButton>
           <NavigationButtonLink variant="secondary" direction="previous" routeId="public/application/$id/renewal-family/contact-information" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Renewal_Family:Back click">
             {t(($) => $.dentalInsurance.contactInformation)}
           </NavigationButtonLink>
         </div>
       </div>
-    </>
+    </ErrorSummaryProvider>
   );
 }

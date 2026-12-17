@@ -6,10 +6,12 @@ import { getPublicApplicationState } from '~/.server/routes/helpers/public-appli
 import { getFixedT } from '~/.server/utils/locale-utils';
 import { AppPageTitle } from '~/components/app-page-title';
 import { ButtonLink } from '~/components/buttons';
-import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
-import { NavigationButtonLink } from '~/components/navigation-buttons';
+import { CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
+import { ErrorSummary } from '~/components/error-summary';
+import { ErrorSummaryProvider } from '~/components/error-summary-provider';
+import { HubNextButton, HubSectionCard, HubSectionError } from '~/components/hub-section-card';
 import { StatusTag } from '~/components/status-tag';
-import { useSectionsStatus } from '~/hooks';
+import { useHubNavigationValidation, useSectionsStatus } from '~/hooks';
 import { pageIds } from '~/page-ids';
 import { mergeMeta } from '~/utils/meta-utils';
 import type { RouteHandleData } from '~/utils/route-utils';
@@ -47,16 +49,19 @@ export default function ApplyIndex({ loaderData, params }: Route.ComponentProps)
   const { t } = useTranslation('application');
 
   const { completedSectionsLabel, allSectionsCompleted } = useSectionsStatus(sections);
+  const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allSectionsCompleted);
 
   return (
-    <>
+    <ErrorSummaryProvider actionData={validationAttempt}>
       <AppPageTitle>{t(($) => $.eligibilityRequirements.pageHeading)}</AppPageTitle>
       <div className="max-w-prose space-y-8">
+        <ErrorSummary />
         <div className="space-y-4">
           <p>{t(($) => $.completeAllSections, { ns: 'application' })}</p>
           <p>{completedSectionsLabel}</p>
         </div>
-        <Card>
+        <HubSectionCard id="terms-and-conditions-section" hasError={showErrors && !sections.termsAndConditions.completed}>
+          {showErrors && !sections.termsAndConditions.completed && <HubSectionError cardId="terms-and-conditions-section" sectionTitle={t(($) => $.eligibilityRequirements.termsConditionsSection.title)} />}
           <CardHeader>
             <CardTitle asChild>
               <h2>{t(($) => $.eligibilityRequirements.termsConditionsSection.title)}</h2>
@@ -104,8 +109,9 @@ export default function ApplyIndex({ loaderData, params }: Route.ComponentProps)
               </ButtonLink>
             )}
           </CardFooter>
-        </Card>
-        <Card>
+        </HubSectionCard>
+        <HubSectionCard id="tax-filing-section" hasError={showErrors && !sections.taxFiling.completed}>
+          {showErrors && !sections.taxFiling.completed && <HubSectionError cardId="tax-filing-section" sectionTitle={t(($) => $.eligibilityRequirements.taxFilingSection.title)} />}
           <CardHeader>
             <CardTitle asChild>
               <h2>{t(($) => $.eligibilityRequirements.taxFilingSection.title)}</h2>
@@ -149,11 +155,18 @@ export default function ApplyIndex({ loaderData, params }: Route.ComponentProps)
               </ButtonLink>
             )}
           </CardFooter>
-        </Card>
-        <NavigationButtonLink disabled={!allSectionsCompleted} variant="primary" direction="next" routeId="public/application/$id/your-application" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Entry:Continue click">
+        </HubSectionCard>
+        <HubNextButton
+          variant="primary"
+          canContinue={allSectionsCompleted}
+          onValidationFailed={triggerValidation}
+          routeId="public/application/$id/your-application"
+          params={params}
+          data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Entry:Continue click"
+        >
           {t(($) => $.eligibilityRequirements.nextButton)}
-        </NavigationButtonLink>
+        </HubNextButton>
       </div>
-    </>
+    </ErrorSummaryProvider>
   );
 }

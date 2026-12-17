@@ -63,7 +63,9 @@ export class ProtectedApplicationRenewal extends ApplicationPage {
 
   async completeAdultSections(email: string, onFileAction: OnFileAction = 'unchanged') {
     await this.expectHeading('Your marital status');
-    await expect(this.nextLink).toBeDisabled();
+    await this.next();
+    await this.expectHeading('Your marital status');
+    await expect(this.main.getByText('You must complete the "Marital status" section before continuing.').first()).toBeVisible();
     await this.addMaritalStatus('Single');
     await this.expectHeading('Your marital status');
     await this.next();
