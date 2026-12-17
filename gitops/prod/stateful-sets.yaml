@@ -1,6 +1,9 @@
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
+  annotations:
+    # reload the pod whenever the secrets change
+    secret.reloader.stakater.com/auto: 'true'
   labels:
     app.kubernetes.io/name: redis
   name: redis
@@ -23,17 +26,20 @@ spec:
             - --masterauth
             - $(REDIS_PASSWORD)
           command: [bash, /etc/start-redis.sh]
+          env:
+            - name: SKIP_FIX_PERMS
+              value: '1'
           envFrom:
             - secretRef:
                 name: redis
-          image: docker.io/redis:8.8.0
+          image: docker.io/redis:8.12.2-trixie@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030
+          lifecycle:
+            preStop:
+              exec:
+                command: [bash, /etc/prestop-redis.sh]
           livenessProbe:
             exec:
-              command:
-                - /usr/local/bin/redis-cli
-                - --pass
-                - $(REDIS_PASSWORD)
-                - ping
+              command: [sh, -c, 'REDISCLI_AUTH="$REDIS_PASSWORD" /usr/local/bin/redis-cli ping']
             initialDelaySeconds: 10
           name: redis
           ports:
@@ -41,19 +47,15 @@ spec:
               name: redis
           readinessProbe:
             exec:
-              command:
-                - /usr/local/bin/redis-cli
-                - --pass
-                - $(REDIS_PASSWORD)
-                - ping
+              command: [sh, -c, 'REDISCLI_AUTH="$REDIS_PASSWORD" /usr/local/bin/redis-cli ping']
             initialDelaySeconds: 10
           resources:
             limits:
               cpu: 500m
-              memory: 512Mi
+              memory: 1Gi
             requests:
               cpu: 250m
-              memory: 256Mi
+              memory: 512Mi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -63,17 +65,48 @@ spec:
             - mountPath: /etc/start-redis.sh
               name: config
               subPath: start-redis.sh
+            - mountPath: /etc/prestop-redis.sh
+              name: config
+              subPath: prestop-redis.sh
         - args:
             - /data/sentinel.conf
             - --sentinel
-          image: docker.io/redis:8.8.0
+          env:
+            - name: SKIP_FIX_PERMS
+              value: '1'
+          image: docker.io/redis:8.12.2-trixie@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030
+          lifecycle:
+            preStop:
+              exec:
+                command: [bash, /etc/prestop-sentinel.sh]
+          livenessProbe:
+            exec:
+              command: [/usr/local/bin/redis-cli, -p, '26379', ping]
+            initialDelaySeconds: 10
           name: redis-sentinel
           ports:
             - containerPort: 26379
               name: sentinel
+          readinessProbe:
+            exec:
+              command: [/usr/local/bin/redis-cli, -p, '26379', ping]
+            initialDelaySeconds: 10
+          resources:
+            limits:
+              cpu: 100m
+              memory: 128Mi
+            requests:
+              cpu: 50m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
           volumeMounts:
             - mountPath: /data
               name: data
+            - mountPath: /etc/prestop-sentinel.sh
+              name: config
+              subPath: prestop-sentinel.sh
       initContainers:
         - command:
             - bash
@@ -81,8 +114,15 @@ spec:
           envFrom:
             - secretRef:
                 name: redis
-          image: docker.io/redis:8.8.0
+          image: docker.io/redis:8.12.2-trixie@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030
           name: init
+          resources:
+            limits:
+              cpu: 250m
+              memory: 256Mi
+            requests:
+              cpu: 100m
+              memory: 128Mi
           volumeMounts:
             - mountPath: /data
               name: data
@@ -92,12 +132,17 @@ spec:
             - mountPath: /etc/primary.conf
               name: config
               subPath: primary.conf
-            - mountPath: /etc/replica.conf
-              name: config
-              subPath: replica.conf
             - mountPath: /etc/sentinel.conf
               name: config
               subPath: sentinel.conf
+      terminationGracePeriodSeconds: 60
+      topologySpreadConstraints:
+        - labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: redis
+          maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
       volumes:
         - configMap:
             name: redis

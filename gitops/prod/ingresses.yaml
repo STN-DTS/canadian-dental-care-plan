@@ -4,6 +4,8 @@ metadata:
   name: frontend
   labels:
     app.kubernetes.io/name: frontend
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 60m
 spec:
   ingressClassName: nginx
   tls:
@@ -28,6 +30,8 @@ metadata:
   name: frontend-internal
   labels:
     app.kubernetes.io/name: frontend
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 60m
 spec:
   ingressClassName: nginx
   tls:

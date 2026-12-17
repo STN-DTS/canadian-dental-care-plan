@@ -82,6 +82,7 @@ metadata:
   name: redis-headless
 spec:
   clusterIP: None
+  publishNotReadyAddresses: true
   ports:
     - name: redis
       port: 6379

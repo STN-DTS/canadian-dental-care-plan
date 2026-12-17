@@ -16,6 +16,7 @@ resources:
   - ./pvcs.yaml
   - ./deployments.yaml
   - ./stateful-sets.yaml
+  - ./pdbs.yaml
   - ./hpas.yaml
   - ./external-secrets.yaml
   # - ./ingresses.yaml
@@ -49,8 +50,9 @@ configMapGenerator:
   - name: redis
     files:
       - ./configs/redis/init.sh
+      - ./configs/redis/prestop-redis.sh
+      - ./configs/redis/prestop-sentinel.sh
       - ./configs/redis/primary.conf
-      - ./configs/redis/replica.conf
       - ./configs/redis/sentinel.conf
       - ./configs/redis/start-redis.sh
   - name: oauth-proxy

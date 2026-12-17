@@ -2,12 +2,7 @@
 # Prepares the Redis and Sentinel configuration for this pod.
 #
 # The running Sentinels decide the role, so a recreated pod rejoins the current
-# primary. When no Sentinel answers, such as when every pod restarts, the
-# primary saved in this pod's sentinel.conf decides. The StatefulSet ordinal
-# (0 = primary) is used only when neither is available.
-#
-# Redis and Sentinel announce stable pod DNS names instead of pod IP addresses,
-# so the saved primary still points at the right pod after pods are recreated.
+# primary. Only a controlled cold start may name a primary without Sentinel.
 #
 
 set -euo pipefail
@@ -17,7 +12,6 @@ discovery_timeout_seconds=90
 pod_name=$(hostname)
 [[ $pod_name =~ ^(.+)-([0-9]+)$ ]] || { echo "Unexpected hostname: $pod_name" >&2; exit 1; }
 statefulset_name=${BASH_REMATCH[1]}
-pod_ordinal=${BASH_REMATCH[2]}
 pod_ip=$(hostname -i | awk '{ print $1 }')
 
 # Derive the headless service from the Kubernetes StatefulSet FQDN
@@ -31,34 +25,39 @@ if [[ $pod_fqdn == "$pod_name".*.svc.* ]]; then
 else
   headless_service=${template_host#*.}${statefulset_name#redis}
 fi
-seed_host=${statefulset_name}-0.${headless_service}
 pod_host=${pod_name}.${headless_service}
-
-# Only DNS names are kept. Older Sentinel configs saved pod IP addresses, which change when pods are recreated.
-saved_host='' saved_port=''
-if [[ -f /data/sentinel.conf ]]; then
-  read -r _ _ _ saved_host saved_port _ < <(grep '^sentinel monitor myprimary ' /data/sentinel.conf || true) || true
-  [[ $saved_host == *."$headless_service" && $saved_port =~ ^[0-9]+$ ]] || saved_host='' saved_port=''
+bootstrap_host=''
+if [[ -n ${BOOTSTRAP_PRIMARY:-} ]]; then
+  # Both Sentinel StatefulSets have three pods. Require an exact pod name.
+  if [[ $BOOTSTRAP_PRIMARY != "$statefulset_name"-[012] ]]; then
+    echo "BOOTSTRAP_PRIMARY must name a pod in $statefulset_name (0-2)." >&2
+    exit 1
+  fi
+  bootstrap_host=$BOOTSTRAP_PRIMARY.$headless_service
 fi
 
 #
 # Prints "host port flags" when every Sentinel that answers agrees on the primary.
 # The flags are the union of the Sentinels' flags for the primary, such as o_down.
-# Returns 1 when no Sentinel answers and 2 when they disagree.
+# Returns 1 for silence and 2 for conflicting or incomplete replies.
 #
 sentinel_primary() {
-  local peer answer flags=''
+  local peer reply host port peer_flags flags=''
   local -A answers=()
   for peer in $(getent ahostsv4 "$headless_service" | awk '{ print $1 }' | sort -u || true); do
     [[ $peer == "$pod_ip" ]] && continue
-    answer=$(timeout 3 redis-cli -h "$peer" -p 26379 --raw sentinel get-master-addr-by-name myprimary 2>/dev/null | paste -sd ' ') || continue
-    [[ $answer =~ ^[^[:space:]]+\ [0-9]+$ ]] || continue
-    answers[$answer]=1
-    flags+=,$(timeout 3 redis-cli -h "$peer" -p 26379 --raw sentinel master myprimary 2>/dev/null | awk 'found { print; exit } $0 == "flags" { found = 1 }' || true)
+    # Read address and failover flags from the same Sentinel snapshot.
+    reply=$(timeout 3 redis-cli -h "$peer" -p 26379 --raw sentinel master myprimary 2>/dev/null) || continue
+    read -r host port peer_flags < <(awk 'NR % 2 { key = $0; next }
+      { fields[key] = $0 }
+      END { print fields["ip"], fields["port"], fields["flags"] }' <<< "$reply")
+    [[ -n $host && $port =~ ^[0-9]+$ && ,$peer_flags, == *,master,* ]] || return 2
+    answers["$host $port"]=1
+    flags+=,$peer_flags
   done
   case ${#answers[@]} in
   0) return 1 ;;
-  1) echo "${!answers[@]} ${flags#,}" ;;
+  1) echo "${!answers[*]} ${flags#,}" ;;
   *) return 2 ;;
   esac
 }
@@ -68,48 +67,42 @@ is_primary() {
 }
 
 role=''
-primary_host=$seed_host
-primary_port=$seed_port
+sentinel_seen=false
 deadline=$((SECONDS + discovery_timeout_seconds))
 while ((SECONDS < deadline)); do
   if answer=$(sentinel_primary); then
+    sentinel_seen=true
     read -r host port flags <<< "$answer"
-    failing_over=false
-    [[ ,$flags, == *,o_down,* || ,$flags, == *,failover_in_progress,* ]] && failing_over=true
-    if [[ $host == "$pod_host" || $host == "$pod_ip" ]]; then
-      # Sentinel still lists this pod as primary. Wait if it is already failing over away from it.
-      if ! $failing_over; then
-        role=primary primary_host=$pod_host primary_port=$port
-        break
-      fi
-      echo "Sentinel is failing over away from this pod. Waiting."
-    elif is_primary "$host" "$port" || { [[ $host == "$saved_host" ]] && ! $failing_over; }; then
-      # A primary that is still starting is accepted when this pod saved the same one, such as when every pod restarts.
+    if [[ ,$flags, == *,o_down,* || ,$flags, == *,failover_in_progress,* ]]; then
+      echo "Sentinel reports an unavailable primary or failover. Waiting."
+    elif [[ $host == "$pod_host" || $host == "$pod_ip" ]]; then
+      role=primary primary_host=$pod_host primary_port=$port
+      break
+    elif [[ $host == "$bootstrap_host" ]] || is_primary "$host" "$port"; then
+      # OrderedReady can start replicas before the designated bootstrap primary.
       role=replica primary_host=$host primary_port=$port
       break
     else
       echo "Sentinel reports primary $host:$port, but it does not answer as a primary yet. Waiting."
     fi
   elif (($? == 1)); then
-    echo "No Sentinel answered."
-    break
+    echo "No Sentinel answered. Waiting."
   else
-    echo "Sentinels disagree on the primary. Waiting."
+    sentinel_seen=true
+    echo "Sentinel replies conflict or are incomplete. Waiting."
   fi
   sleep 2
 done
 
-if [[ -z $role && -n $saved_host ]]; then
-  echo "Using the primary saved in sentinel.conf."
-  primary_host=$saved_host primary_port=$saved_port
-  [[ $saved_host == "$pod_host" ]] && role=primary || role=replica
-fi
 if [[ -z $role ]]; then
-  echo "Using the StatefulSet ordinal to choose the role."
-  primary_host=$seed_host primary_port=$seed_port
-  ((pod_ordinal == 0)) && role=primary || role=replica
+  if $sentinel_seen || [[ -z $bootstrap_host ]]; then
+    echo "Cannot determine a safe Redis primary after discovery. Aborting initialization." >&2
+    exit 1
+  fi
+  echo "No Sentinel answered during discovery. Bootstrapping with $bootstrap_host."
+  primary_host=$bootstrap_host primary_port=$seed_port
+  [[ $pod_host == "$bootstrap_host" ]] && role=primary || role=replica
 fi
-[[ $role == primary ]] && primary_host=$pod_host
 echo "Configuring this pod as $role (primary $primary_host:$primary_port)."
 
 # Every node keeps the primary's append-only file settings, so a replica promoted by Sentinel restarts with its data.
