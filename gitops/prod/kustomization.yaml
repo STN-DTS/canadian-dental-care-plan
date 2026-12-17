@@ -18,8 +18,8 @@ resources:
   - ./stateful-sets.yaml
   - ./hpas.yaml
   - ./external-secrets.yaml
-  - ./ingresses.yaml
-  # - ./ingresses-maintenance.yaml
+  # - ./ingresses.yaml
+  - ./ingresses-maintenance.yaml
   # - ./ingresses-apply-maintenance.yaml
   # - ./ingresses-letters-maintenance.yaml
   # - ./ingresses-renew-error-404.yaml
@@ -42,10 +42,10 @@ configMapGenerator:
       - ./configs/maintenance/503.html
       - ./configs/maintenance/config.conf
     literals:
-      - startTimeEn=June 2, 2026, at 12:00 a.m. (EDT)
-      - startTimeFr=2 juin 2026 à 00 h 00 (HAE)
-      - endTimeEn=June 2, 2026, at 7:00 a.m. (EDT)
-      - endTimeFr=2 juin 2026 à 07 h 00 (HAE)
+      - startTimeEn=December 16, 2026, at 10:00 p.m. (EST)
+      - startTimeFr=16 décembre 2026 à 22 h 00 (HNE)
+      - endTimeEn=December 17, 2026, at 7:00 a.m. (EST)
+      - endTimeFr=17 décembre 2026 à 07 h 00 (HNE)
   - name: redis
     files:
       - ./configs/redis/init.sh
