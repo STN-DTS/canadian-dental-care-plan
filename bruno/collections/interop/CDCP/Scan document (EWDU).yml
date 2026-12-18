@@ -1,0 +1,39 @@
+info:
+  name: Scan document (EWDU)
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: '{{BASE_URI}}/client-correspondence/document-upload/upload/v1/api/Scan'
+  body:
+    type: json
+    data: |-
+      {
+        "username": "{{EWDU_USERNAME}}",
+        "password": "{{EWDU_PASSWORD}}",
+        "programActivityIdentificationID": "{{EWDU_PROGRAM_ACTIVITY_ID}}",
+        "filename": "pilot-test.txt",
+        "binary": "VGhlIHF1aWNrIGJyb3duIGZveCBqdW1wcyBvdmVyIDEzIGxhenkgZG9ncy4="
+      }
+  auth:
+    type: oauth2
+    flow: client_credentials
+    accessTokenUrl: '{{EWDU_OAUTH_TOKEN_URL}}'
+    credentials:
+      clientId: '{{EWDU_OAUTH_CLIENT_ID}}'
+      clientSecret: '{{EWDU_OAUTH_CLIENT_SECRET}}'
+      placement: body
+    scope: '{{EWDU_OAUTH_SCOPE}}'
+    tokenConfig:
+      id: ewdu-client-credentials
+      placement:
+        header: Bearer
+    settings:
+      autoFetchToken: true
+      autoRefreshToken: true
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: false

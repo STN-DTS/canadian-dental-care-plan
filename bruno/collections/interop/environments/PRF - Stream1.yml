@@ -1,0 +1,15 @@
+name: PRF - Stream1
+color: '#B2344D'
+variables:
+  - name: VAULT_STREAM
+    value: prf-stream1
+  - name: BASE_URI
+    value: https://services-nonprd-api.dev.service.gc.ca/prf/stream1
+  - name: EWDU_USERNAME
+    value: CDCP
+  - name: EWDU_PASSWORD
+    value: '{{?EWDU Password (not in PRF Vault overlay)}}'
+  - name: EWDU_PROGRAM_ACTIVITY_ID
+    value: CDCP
+  - name: EWDU_OAUTH_TOKEN_URL
+    value: https://login.microsoftonline.com/9ed55846-8a81-4246-acd8-b1a01abfc0d1/oauth2/v2.0/token

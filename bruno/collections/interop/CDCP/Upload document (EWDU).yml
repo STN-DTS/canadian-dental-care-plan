@@ -1,0 +1,55 @@
+info:
+  name: Upload document (EWDU)
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: '{{BASE_URI}}/client-correspondence/document-upload/upload/v1/api/SPOUploadDocument'
+  body:
+    type: json
+    data: |-
+      {
+        "username": "{{EWDU_USERNAME}}",
+        "password": "{{EWDU_PASSWORD}}",
+        "programActivityIdentificationID": "{{EWDU_PROGRAM_ACTIVITY_ID}}",
+        "filename": "{{FileName}}",
+        "binary": "VGhlIHF1aWNrIGJyb3duIGZveCBqdW1wcyBvdmVyIDEzIGxhenkgZG9ncy4=",
+        "subjectPersonIdentificationID": "{{ClientId}}",
+        "documentCategoryText": "{{DocumentCategoryCode}}",
+        "originalDocumentCreationDate": "{{$isoTimestamp}}",
+        "originalDocumentLastModifiedDate": "{{$isoTimestamp}}",
+        "transactionEntryUserID": "CDCP",
+        "persist": true,
+        "commit": true
+      }
+  auth:
+    type: oauth2
+    flow: client_credentials
+    accessTokenUrl: '{{EWDU_OAUTH_TOKEN_URL}}'
+    credentials:
+      clientId: '{{EWDU_OAUTH_CLIENT_ID}}'
+      clientSecret: '{{EWDU_OAUTH_CLIENT_SECRET}}'
+      placement: body
+    scope: '{{EWDU_OAUTH_SCOPE}}'
+    tokenConfig:
+      id: ewdu-client-credentials
+      placement:
+        header: Bearer
+    settings:
+      autoFetchToken: true
+      autoRefreshToken: true
+
+runtime:
+  variables:
+    - name: ClientId
+      value: '{{?ClientId (Subject Person UUID)}}'
+    - name: DocumentCategoryCode
+      value: '{{?Document Category Code (e.g. 002)}}'
+    - name: FileName
+      value: pilot-test.txt
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: false

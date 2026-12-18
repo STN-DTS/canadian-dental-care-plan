@@ -1,0 +1,18 @@
+info:
+  name: Get evidentiary document types
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: '{{BASE_URI}}/dental-care/code-list/pp/v1/esdc_evidentiarydocumenttypes?$select=esdc_evidentiarydocumenttypeid,esdc_value,esdc_nameenglish,esdc_namefrench,statecode'
+  params:
+    - name: $select
+      value: esdc_evidentiarydocumenttypeid,esdc_value,esdc_nameenglish,esdc_namefrench,statecode
+      type: query
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: false

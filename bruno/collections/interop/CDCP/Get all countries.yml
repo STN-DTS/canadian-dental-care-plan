@@ -1,0 +1,21 @@
+info:
+  name: Get all countries
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: '{{BASE_URI}}/dental-care/code-list/pp/v1/esdc_countries?$select=esdc_countryid,esdc_nameenglish,esdc_namefrench,esdc_countrycodealpha3&$filter=statecode eq 0 and esdc_enabledentalapplicationportal eq true'
+  params:
+    - name: $select
+      value: esdc_countryid,esdc_nameenglish,esdc_namefrench,esdc_countrycodealpha3
+      type: query
+    - name: $filter
+      value: statecode eq 0 and esdc_enabledentalapplicationportal eq true
+      type: query
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: false

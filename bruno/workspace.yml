@@ -1,0 +1,12 @@
+opencollection: 1.0.0
+info:
+  name: CDCP
+  type: workspace
+
+collections:
+  - name: Interop
+    path: collections/interop
+
+specs:
+
+docs: ''

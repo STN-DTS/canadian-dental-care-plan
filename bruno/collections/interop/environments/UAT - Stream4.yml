@@ -1,0 +1,11 @@
+name: UAT - Stream4
+color: '#6A34B2'
+variables:
+  - name: VAULT_STREAM
+    value: uat-stream4
+  - name: BASE_URI
+    value: https://services-nonprd-api.dev.service.gc.ca/uat/stream4
+  - name: EWDU_USERNAME
+    value: CDCP
+  - name: EWDU_PROGRAM_ACTIVITY_ID
+    value: CDCP

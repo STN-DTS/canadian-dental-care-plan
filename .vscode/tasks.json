@@ -1,0 +1,40 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Squid proxy tunnel (nonprod :3128)",
+      "type": "shell",
+      "command": "kubectl",
+      "args": ["--namespace", "canada-dental-care-plan", "port-forward", "service/squid-proxy-shared", "3128:3128"],
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      "problemMatcher": {
+        "owner": "cdcp-squid-proxy",
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^Forwarding from",
+          "endsPattern": "^Forwarding from (127\\.0\\.0\\.1|\\[::1\\]):3128 -> 3128$"
+        }
+      }
+    },
+    {
+      "label": "Vault login (OIDC)",
+      "type": "shell",
+      "command": "node",
+      "args": ["bruno/collections/interop/lib/vault-secrets.cjs", "--login"],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+info:
+  name: CDCP
+  type: folder
+  seq: 1
+
+request:
+  headers:
+    - name: Ocp-Apim-Subscription-Key
+      value: '{{API_SUB_KEY}}'
+  auth: inherit

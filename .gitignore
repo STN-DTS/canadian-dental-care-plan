@@ -736,3 +736,7 @@ FodyWeavers.xsd
 **/tmp/
 
 .github/actions/sign-container-image/cosign.key
+
+# Defense-in-depth: never commit local Bruno .env files (secrets are loaded in memory from Vault)
+bruno/**/.env
+bruno/**/.env.*

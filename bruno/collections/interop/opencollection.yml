@@ -1,0 +1,48 @@
+opencollection: 1.0.0
+
+info:
+  name: Interop
+  version: '1'
+
+bundled: false
+
+config:
+  proxy:
+    inherit: false
+    config:
+      protocol: http
+      hostname: localhost
+      port: 3128
+      auth:
+        disabled: true
+        username: ''
+        password: ''
+      bypassProxy: ''
+
+request:
+  scripts:
+    - type: before-request
+      code: |-
+        let loadVaultSecrets;
+        try {
+          ({ loadVaultSecrets } = require('./lib/vault-secrets.cjs'));
+        } catch (error) {
+          throw new Error(
+            'Unable to load Vault secret helper. Switch the Interop collection to Developer Mode in Bruno (Safe Mode blocks Node.js child_process). Original error: ' +
+              (error?.message ?? String(error))
+          );
+        }
+        await loadVaultSecrets(bru, req);
+
+extensions:
+  bruno:
+    ignore:
+      - node_modules
+      - .git
+      - .env
+      - .env.*
+      - lib
+    presets:
+      request:
+        type: http
+        url: ''

@@ -1,0 +1,11 @@
+name: UAT - Stream2
+color: '#d28ade'
+variables:
+  - name: VAULT_STREAM
+    value: uat-stream2
+  - name: BASE_URI
+    value: https://services-nonprd-api.dev.service.gc.ca/uat/stream2
+  - name: EWDU_USERNAME
+    value: CDCP
+  - name: EWDU_PROGRAM_ACTIVITY_ID
+    value: CDCP
