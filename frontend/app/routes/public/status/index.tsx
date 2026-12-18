@@ -1,7 +1,6 @@
 import { redirect, useFetcher } from 'react-router';
 
 import { faChevronRight } from '@fortawesome/free-solid-svg-icons';
-import HCaptcha from '@hcaptcha/react-hcaptcha';
 import { Trans, useTranslation } from 'react-i18next';
 import * as z from 'zod';
 
@@ -17,7 +16,7 @@ import { ErrorSummaryProvider } from '~/components/error-summary-provider';
 import { InlineLink } from '~/components/inline-link';
 import { InputRadios } from '~/components/input-radios';
 import { LoadingButton } from '~/components/loading-button';
-import { useHCaptchaFetcherSubmit } from '~/hooks';
+import { useFetcherSubmissionState } from '~/hooks';
 import { pageIds } from '~/page-ids';
 import { mergeMeta } from '~/utils/meta-utils';
 import type { RouteHandleData } from '~/utils/route-utils';
@@ -54,9 +53,6 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
   const securityHandler = appContainer.get(TYPES.SecurityHandler);
   securityHandler.validateFeatureEnabled('status');
-  await securityHandler.validateHCaptchaResponse({ formData, request }, () => {
-    throw redirect(getPathById('public/unable-to-process-request', params));
-  });
 
   const t = await getFixedT(url, 'status');
   const formDataSchema = z.object({
@@ -88,7 +84,7 @@ export default function StatusChecker({ loaderData, params }: Route.ComponentPro
   const fetcher = useFetcher<typeof action>();
   const errors = fetcher.data?.errors;
 
-  const { isSubmitting, handleSubmit, hCaptchaRef, hCaptchaSitekey, hCaptchaEnabled } = useHCaptchaFetcherSubmit(fetcher);
+  const { isSubmitting } = useFetcherSubmissionState(fetcher);
 
   const hcaptchaTermsOfService = <InlineLink to={t(($) => $.links.hcaptcha)} className="external-link" newTabIndicator target="_blank" />;
   const microsoftDataPrivacyPolicy = <InlineLink to={t(($) => $.links.microsoftDataPrivacyPolicy)} className="external-link" newTabIndicator target="_blank" />;
@@ -157,9 +153,8 @@ export default function StatusChecker({ loaderData, params }: Route.ComponentPro
         <p className="mb-4 italic">{t(($) => $.form.completeFields)}</p>
         <ErrorSummaryProvider actionData={fetcher.data}>
           <ErrorSummary />
-          <fetcher.Form method="post" onSubmit={handleSubmit} noValidate autoComplete="off" data-gc-analytics-formname="ESDC-EDSC: Canadian Dental Care Plan Status Checker">
+          <fetcher.Form method="post" noValidate autoComplete="off" data-gc-analytics-formname="ESDC-EDSC: Canadian Dental Care Plan Status Checker">
             <CsrfTokenInput />
-            {hCaptchaEnabled && <HCaptcha size="invisible" sitekey={hCaptchaSitekey} ref={hCaptchaRef} />}
             <InputRadios
               id="status-check-for"
               name="statusCheckFor"
