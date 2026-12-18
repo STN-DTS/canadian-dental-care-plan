@@ -77,7 +77,7 @@ const ns = {
     whatsNext: "You will receive a letter confirming eligibility",
     beginProcess: "We have received your application. You will be sent a letter within 30 calendar days with more information and any next steps.",
     proofOfCoverage:
-      "If any of your T4 or T4A tax slips show you or your child(ren) have access to dental insurance or coverage you'll be asked to provide proof that you're not covered. This applies to your tax slips, and if applicable, your spouse's or common-law partner's tax slips.",
+      "If any of your T4 or T4A tax slips show you or your child(ren) have access to dental insurance or coverage, you'll be asked to provide proof that you're not covered. This applies to your tax slips, and if applicable, your spouse's or common-law partner's tax slips.",
     checkStatus: "Check the status of your application",
     cdcpChecker: "You can use the <cdcpLink>Canadian Dental Care Plan Status Checker</cdcpLink> or call 1\u2011833\u2011537\u20114342 to track the progress of your application.",
     useCode: "You will need your application code or member ID.",
@@ -86,7 +86,7 @@ const ns = {
     getUpdatesInfo: "Once your application is processed, you can sign into MSCA to:",
     view: "View your member status",
     update: "Update your contact information and communication preferences",
-    access: "Access letters sent",
+    access: "Access the letters sent by Service Canada",
     mscaLinkAccount: "https://www.canada.ca/en/employment-social-development/services/my-account.html",
     mscaLinkChecker: "https://www.canada.ca/en/services/benefits/dental/dental-care-plan/apply.html#status",
     howInsurance: "How do I use my Canadian Dental Care Plan benefits",

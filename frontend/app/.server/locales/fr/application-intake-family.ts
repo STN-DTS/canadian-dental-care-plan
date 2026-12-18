@@ -82,7 +82,7 @@ const ns = {
     getUpdatesInfo: "Une fois votre demande traitée, vous pouvez vous connecter à MDSC pour\u00A0:",
     view: "Consulter votre statut de membre",
     update: "Mettre à jour vos coordonnées et vos préférences de communication",
-    access: "Accéder aux lettres envoyées",
+    access: "Accéder aux lettres envoyées par Service Canada",
     mscaLinkAccount: "https://www.canada.ca/fr/emploi-developpement-social/services/mon-dossier.html",
     mscaLinkChecker: "https://www.canada.ca/fr/services/prestations/dentaire/regime-soins-dentaires/demande.html#etat",
     howInsurance: "Comment utiliser le Régime canadien de soins dentaires",
