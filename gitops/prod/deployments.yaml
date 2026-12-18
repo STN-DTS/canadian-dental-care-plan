@@ -221,6 +221,7 @@ spec:
             - mountPath: /etc/oauth-proxy.conf
               name: oauth-proxy-conf
               subPath: config.conf
+      terminationGracePeriodSeconds: 60
       volumes:
         - configMap:
             name: frontend-fluentd

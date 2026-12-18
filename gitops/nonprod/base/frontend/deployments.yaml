@@ -48,6 +48,7 @@ spec:
           volumeMounts:
             - name: audit-logs
               mountPath: /app/logs
+      terminationGracePeriodSeconds: 60
       volumes:
         - name: audit-logs
           emptyDir: {}
