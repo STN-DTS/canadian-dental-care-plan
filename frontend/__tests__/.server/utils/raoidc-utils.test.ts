@@ -205,10 +205,10 @@ describe('raoidc-utils', () => {
         httpStatusCode: 502,
       });
 
-      const jwksFailFetch: FetchFn = async (input) => await Promise.resolve(String(input).endsWith('/.well-known/openid-configuration') ? new Response(JSON.stringify(serverMetadata), { status: 200 }) : new Response(null, { status: 500 }));
+      const jwksFailFetch: FetchFn = async (input) => await Promise.resolve(String(input).endsWith('/.well-known/openid-configuration') ? new Response(JSON.stringify(serverMetadata), { status: 200 }) : new Response(null, { status: 503 }));
       await expect(fetchServerMetadata('https://auth.example.com', jwksFailFetch)).rejects.toMatchObject({
         errorCode: ErrorCodes.AUTH_OIDC_JWKS_FETCH_FAILED,
-        httpStatusCode: 500,
+        httpStatusCode: 503,
       });
     });
   });
