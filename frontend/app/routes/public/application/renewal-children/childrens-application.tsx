@@ -261,7 +261,7 @@ export default function NewChildChildrensApplication({ loaderData, params }: Rou
                     params={{ ...params, childId: child.id }}
                     startIcon={sections.childInformation.completed ? faPenToSquare : faCirclePlus}
                     size="lg"
-                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Edit child information click"
+                    data-gc-analytics-customclick={child.information === undefined ? 'ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Add child information click' : 'ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Edit child information click'}
                   >
                     {child.information === undefined
                       ? t(($) => $.childrensApplication.addChildInformation, {
@@ -297,7 +297,9 @@ export default function NewChildChildrensApplication({ loaderData, params }: Rou
                     params={{ ...params, childId: child.id }}
                     startIcon={sections.childDentalInsurance.completed ? faPenToSquare : faCirclePlus}
                     size="lg"
-                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Edit child dental insurance click"
+                    data-gc-analytics-customclick={
+                      child.dentalInsurance === undefined ? 'ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Add child dental insurance click' : 'ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Edit child dental insurance click'
+                    }
                     aria-label={
                       child.dentalInsurance === undefined
                         ? `${t(($) => $.childrensApplication.addAnswer)} - ${t(($) => $.childrensApplication.childDentalInsuranceCardTitle)}`
@@ -340,7 +342,9 @@ export default function NewChildChildrensApplication({ loaderData, params }: Rou
                     params={{ ...params, childId: child.id }}
                     startIcon={sections.childDentalBenefits.completed ? faPenToSquare : faCirclePlus}
                     size="lg"
-                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Edit child dental benefits click"
+                    data-gc-analytics-customclick={
+                      child.dentalBenefits === undefined ? 'ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Add child dental benefits click' : 'ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Edit child dental benefits click'
+                    }
                     aria-label={
                       child.dentalBenefits === undefined
                         ? `${t(($) => $.childrensApplication.addAnswer)} - ${t(($) => $.childrensApplication.childDentalBenefitsCardTitle)}`
