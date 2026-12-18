@@ -23,7 +23,7 @@ Integration environment 2 for the Canadian Dental Care Plan.
 
 ## Patches
 
-- `patches/deployments.yaml` — Pins the frontend image and configures frontend secret/config references and legacy log mount
+- `patches/deployments.yaml` — Pins the frontend image and configures frontend secret/config references
 
 ## Configuration Overrides
 

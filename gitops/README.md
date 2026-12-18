@@ -113,14 +113,17 @@ with the previous Vault password. Never bypass primary verification.
 Document-upload OAuth uses the same Entra issuer in every environment. Select
 the frontend `ExternalSecret` credentials for the Interop environment and
 stream used by the document-upload endpoint, including any endpoint override.
-Stream 1 credentials are mapped for int1 (int), staging and uat1 (uat), perf
-(prf), and production (prd). Dev and training use the mock provider.
+Stream 1 credentials are mapped for int1 and isams (int), staging and uat1
+(uat), perf (prf), and production (prd). Dev, int1, int2, isams, otto, perf,
+training, and uat2 use the mock provider.
 
 Int2, uat2, and otto use UAT streams 3, 2, and 4 respectively; matching OAuth
-credentials have not been configured. The default provider also requires an
-EWDU encapsulation password at startup, even when document upload is disabled;
-only uat1 currently maps one. Before rollout, configure the missing credentials
-and confirm that `vault-backend` can read the referenced Vault paths.
+credentials have not been configured, so those overlays use the mock provider.
+The default provider also requires an EWDU encapsulation password at startup,
+even when document upload is disabled; staging, uat1, and production map it.
+Before switching additional overlays to the default provider, configure the
+missing credentials and confirm that `vault-backend` can read the referenced
+Vault paths.
 
 Nonproduction overlays compose shared optional sidecars such as `oauth-proxy`
 via Kustomize Components (`nonprod/base/oauth-proxy/`) and use strategic merge

@@ -24,7 +24,7 @@ User acceptance testing environment 2 for the Canadian Dental Care Plan.
 
 ## Patches
 
-- `patches/deployments.yaml` — Pins the frontend image and configures frontend secret/config references and legacy log mount
+- `patches/deployments.yaml` — Pins the frontend image and configures frontend secret/config references
 - `patches/deployments-maintenance.yaml` — Maintenance page deployment overrides
 
 ## Configuration Overrides
