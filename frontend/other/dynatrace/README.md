@@ -102,6 +102,17 @@ Low-cardinality attributes registered for indexing and metric extraction
 | `log.cdcp.document_upload.files.failed`   | `k8s.namespace.name="canada-dental-care-plan" AND otel.event.name="cdcp.document_upload.attempt.completed"` | Attribute value: `cdcp.document_upload.files.failed_count`   | —                                         |
 | `log.cdcp.document_upload.attempts`       | `k8s.namespace.name="canada-dental-care-plan" AND otel.event.name="cdcp.document_upload.attempt.completed"` | Occurrence of log records                                    | `cdcp.document_upload.attempt.outcome`    |
 
+### 4. Audit Log Level (`loglevel="NONE"`)
+
+Production JSON logs serialize `timestamp`, `level`, `label`, and `message`
+first (`orderJsonFields()` in `winston-format.ts`). Standard levels (`info`,
+`warn`, `error`) classify natively in Dynatrace OneAgent, while application
+audit records (`"level":"audit"`, `"otel.event.name":"cdcp.audit.recorded"`) are
+normalized to `loglevel="NONE"` with `dt.ingest.warnings: ["common_attr_corrected"]`
+because `AUDIT` is not a built-in Dynatrace log level. Keeping `loglevel="NONE"`
+for audit records is intentional — it provides a clean filter for audit events
+without requiring an extra Dynatrace log processing rule.
+
 ## Planned Vendor-Neutral Business Metrics (Future)
 
 To make dashboards portable across Dynatrace (Classic/Grail), Datadog, and
