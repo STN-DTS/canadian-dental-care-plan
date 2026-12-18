@@ -187,9 +187,10 @@ The token exchange authenticates CDCP with a client assertion signed by
 matching public key. The sample keys in `.env.example` are not registered with
 RAOIDC. With them, the token exchange fails or the tokens cannot be decrypted.
 
-Use the nonprod key pair. It is stored in Vault under `cdcp-dev`, properties
-`AUTH_JWT_PRIVATE_KEY` and `AUTH_JWT_PUBLIC_KEY`. It is also synced into the
-`frontend-<env>` Kubernetes secrets, for example:
+Use the nonprod key pair. It is stored in Vault under `overlays/<env>` (for
+example `overlays/uat1`), properties `AUTH_JWT_PRIVATE_KEY` and
+`AUTH_JWT_PUBLIC_KEY`. It is also synced into the `frontend-<env>` Kubernetes
+secrets, for example:
 
 ```sh
 kubectl --namespace canada-dental-care-plan \
