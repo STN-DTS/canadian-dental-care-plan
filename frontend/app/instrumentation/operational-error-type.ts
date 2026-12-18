@@ -50,15 +50,31 @@ export function operationalErrorType(error: unknown): string {
 }
 
 const admittedDomExceptionNames = new Set(['TimeoutError', 'AbortError']);
+const domExceptionNameGetter = Object.getOwnPropertyDescriptor(DOMException.prototype, 'name')?.get;
+
+function domExceptionName(error: Error): string | undefined {
+  if (isProxy(error) || Object.getPrototypeOf(error) !== DOMException.prototype || Object.hasOwn(error, 'name') || !domExceptionNameGetter) {
+    return undefined;
+  }
+
+  try {
+    const name: unknown = domExceptionNameGetter.call(error);
+    return typeof name === 'string' && admittedDomExceptionNames.has(name) ? name : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Returns only known system codes from verified Errors, without invoking getters. */
 export function operationalErrorCode(error: unknown): string | undefined {
-  if (error instanceof DOMException && Object.getPrototypeOf(error) === DOMException.prototype && !Object.hasOwn(error, 'name')) {
-    return admittedDomExceptionNames.has(error.name) ? error.name : undefined;
-  }
-
   if (!Error.isError(error)) {
     return undefined;
+  }
+
+  const domName = domExceptionName(error);
+
+  if (domName) {
+    return domName;
   }
 
   const code: unknown = Object.getOwnPropertyDescriptor(error, 'code')?.value;

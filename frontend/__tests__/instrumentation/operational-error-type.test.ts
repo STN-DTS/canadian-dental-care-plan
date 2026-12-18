@@ -102,6 +102,28 @@ test('only returns allowlisted system codes from genuine errors', () => {
       }),
     ),
   ).toBeUndefined();
+  expect(operationalErrorCode(Object.setPrototypeOf(new Error('synthetic-secret'), DOMException.prototype))).toBeUndefined();
+  expect(
+    operationalErrorCode(
+      new Proxy(new Error('synthetic-secret'), {
+        getPrototypeOf() {
+          throw new Error('Must not execute trap');
+        },
+      }),
+    ),
+  ).toBeUndefined();
+  expect(
+    operationalErrorCode(
+      new Proxy(
+        {},
+        {
+          getPrototypeOf() {
+            throw new Error('Must not execute trap');
+          },
+        },
+      ),
+    ),
+  ).toBeUndefined();
   expect(operationalErrorCode(Object.assign(new Error('synthetic-secret'), { code: 'synthetic-token-canary' }))).toBeUndefined();
   expect(operationalErrorCode({ code: 'ECONNREFUSED' })).toBeUndefined();
   expect(

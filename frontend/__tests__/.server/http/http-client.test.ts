@@ -382,6 +382,38 @@ describe('DefaultHttpClient', () => {
       });
     });
 
+    it('does not log, count, or execute a retry when the AbortSignal aborts during backoff', async () => {
+      const { client, log } = createClientWithLogger();
+      const controller = new AbortController();
+      const error = transportError('ECONNRESET');
+      mockFetch.mockImplementationOnce(async () => {
+        setTimeout(() => controller.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError')), 10);
+        return await Promise.reject(error);
+      });
+
+      await expect(
+        client.instrumentedFetch('http.client.test.posts', 'https://api.example.test/siteverify', {
+          method: 'POST',
+          signal: controller.signal,
+          retryOptions: { retries: 1, backoffMs: 200 },
+        }),
+      ).rejects.toMatchObject({
+        name: 'AppError',
+        errorCode: ErrorCodes.API_HTTP_REQUEST_FAILED,
+        cause: error,
+      });
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(mockInstrumentationService.incrementCounter).not.toHaveBeenCalled();
+      expect(log.warn).toHaveBeenCalledExactlyOnceWith('HTTP request did not complete', {
+        'cdcp.operation.name': 'http.client.test.posts',
+        'http.request.method': 'POST',
+        'server.address': 'api.example.test',
+        'url.path': '/siteverify',
+        'error.type': 'ECONNRESET',
+      });
+    });
+
     it('records outbound HTTP duration histogram with bounded attributes on success and HTTP error statuses', async () => {
       const nowSpy = vi.spyOn(performance, 'now').mockReturnValueOnce(1000).mockReturnValueOnce(1250).mockReturnValueOnce(2000).mockReturnValueOnce(2500);
       mockFetch.mockResolvedValueOnce(new Response('ok-canary', { status: 200 })).mockResolvedValueOnce(new Response('err-canary', { status: 404 }));
