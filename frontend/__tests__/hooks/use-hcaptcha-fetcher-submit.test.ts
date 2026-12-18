@@ -103,13 +103,19 @@ describe('useHCaptchaFetcherSubmit', () => {
     expect(fetcher.submit).toHaveBeenCalledOnce();
   });
 
-  it('should continue without a token when hCaptcha execution rejects', async () => {
+  it('should continue without a token and drop any stale DOM token when hCaptcha execution rejects', async () => {
     const { captcha } = configureCaptcha();
     vi.mocked(captcha.execute).mockRejectedValueOnce(new Error('Captcha failed'));
+    const form = createForm();
+    const staleTokenInput = document.createElement('textarea');
+    staleTokenInput.name = 'h-captcha-response';
+    staleTokenInput.value = 'stale-token';
+    form.append(staleTokenInput);
+
     const fetcher = createFetcher();
     const { result } = renderHook(() => useHCaptchaFetcherSubmit(fetcher));
 
-    await act(async () => await result.current.handleSubmit(createSubmitEvent(createForm())));
+    await act(async () => await result.current.handleSubmit(createSubmitEvent(form)));
 
     const submittedData = vi.mocked(fetcher.submit).mock.calls[0]?.[0] as FormData;
     expect(submittedData.has('h-captcha-response')).toBe(false);

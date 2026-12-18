@@ -32,7 +32,7 @@ describe('DefaultHCaptchaRepository', () => {
     repository = new DefaultHCaptchaRepository(mockServerConfig, mockHttpClient);
   });
 
-  it('sends verification values in a retryable request body with timeout/proxy and omits secrets from diagnostics', async () => {
+  it('sends verification values without transport retries, with timeout/proxy, and omits secrets from diagnostics', async () => {
     mockHttpClient.instrumentedFetch.mockResolvedValueOnce(
       new Response('upstream failure', {
         status: 500,
@@ -57,7 +57,7 @@ describe('DefaultHCaptchaRepository', () => {
     expect(options?.headers).toEqual({ 'Content-Type': 'application/x-www-form-urlencoded' });
     expect(options?.proxyUrl).toBe('http://proxy.example.test:8080');
     expect(options?.signal).toBeInstanceOf(AbortSignal);
-    expect(options?.retryOptions).toEqual({ retries: 1, backoffMs: 100 });
+    expect(options?.retryOptions).toEqual({ retryOnTransportError: false });
 
     const body = new URLSearchParams(String(options?.body));
     expect(body.get('sitekey')).toBe('synthetic-hcaptcha-sitekey');
@@ -70,5 +70,34 @@ describe('DefaultHCaptchaRepository', () => {
     expect(diagnostics).not.toContain('synthetic-response-token');
     expect(diagnostics).not.toContain('192.0.2.10');
     expect(diagnostics).not.toContain('upstream failure');
+  });
+
+  it('returns parsed success: false payloads including error-codes so health checks stay green', async () => {
+    mockHttpClient.instrumentedFetch.mockResolvedValueOnce(
+      Response.json({
+        success: false,
+        'error-codes': ['invalid-input-response'],
+      }),
+    );
+
+    await expect(repository.checkHealth()).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ['missing success boolean', { score: 0.1 }],
+    ['non-boolean success', { success: 'true' }],
+    ['non-finite score', { success: true, score: '0.5' }],
+    ['non-array error-codes', { success: false, 'error-codes': 'invalid-input-response' }],
+  ])('throws when hCaptcha returns a malformed 200 payload (%s)', async (_label, payload) => {
+    mockHttpClient.instrumentedFetch.mockResolvedValueOnce(Response.json(payload));
+
+    await expect(
+      repository.verifyHCaptchaResponse({
+        hCaptchaResponse: 'synthetic-response-token',
+      }),
+    ).rejects.toMatchObject({
+      errorCode: ErrorCodes.API_CAPTCHA_VERIFY_FAILED,
+      message: 'hCaptcha verification response was malformed.',
+    });
   });
 });

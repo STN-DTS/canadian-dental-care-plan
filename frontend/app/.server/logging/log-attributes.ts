@@ -127,6 +127,9 @@ export const ATTR_CDCP_DOCUMENT_UPLOAD_FLOW_UPLOADED_TOTAL = 'cdcp.document_uplo
 /** string: feature key from the application feature configuration; never arbitrary user input. */
 export const ATTR_CDCP_FEATURE_NAME = 'cdcp.feature.name';
 
+/** string[]: allowlisted hCaptcha siteverify error codes from the documented enum; never raw tokens or unknown upstream strings. */
+export const ATTR_CDCP_HCAPTCHA_ERROR_CODES = 'cdcp.hcaptcha.error_codes';
+
 /** number: configured hCaptcha rejection threshold; same score scale as cdcp.hcaptcha.score. */
 export const ATTR_CDCP_HCAPTCHA_MAX_SCORE = 'cdcp.hcaptcha.max_score';
 

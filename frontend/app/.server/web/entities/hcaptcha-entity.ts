@@ -6,4 +6,5 @@ export type HCaptchaVerifyRequestEntity = Readonly<{
 export type HCaptchaVerifyResponseEntity = Readonly<{
   success: boolean;
   score?: number;
+  'error-codes'?: readonly string[];
 }>;

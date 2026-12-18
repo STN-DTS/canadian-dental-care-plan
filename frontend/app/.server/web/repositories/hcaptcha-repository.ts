@@ -13,6 +13,28 @@ import { ErrorCodes } from '~/errors/error-codes';
 
 const HCAPTCHA_VERIFY_TIMEOUT_MS = 3_000;
 
+function isHCaptchaVerifyResponseEntity(value: unknown): value is HCaptchaVerifyResponseEntity {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  const record = value as Record<string, unknown>;
+
+  if (typeof record.success !== 'boolean') {
+    return false;
+  }
+
+  if (record.score !== undefined && (typeof record.score !== 'number' || !Number.isFinite(record.score))) {
+    return false;
+  }
+
+  if (record['error-codes'] !== undefined && !Array.isArray(record['error-codes'])) {
+    return false;
+  }
+
+  return true;
+}
+
 export interface HCaptchaRepository {
   /**
    * Verifies a user's hCaptcha response.
@@ -76,8 +98,8 @@ export class DefaultHCaptchaRepository implements HCaptchaRepository {
       proxyUrl: this.serverConfig.HTTP_PROXY_URL,
       signal: AbortSignal.timeout(HCAPTCHA_VERIFY_TIMEOUT_MS),
       retryOptions: {
-        retries: 1,
-        backoffMs: 100,
+        // hCaptcha tokens are single-use; replaying after a lost response can return already-seen-response.
+        retryOnTransportError: false,
       },
     });
 
@@ -85,7 +107,13 @@ export class DefaultHCaptchaRepository implements HCaptchaRepository {
       throwAppError('hCaptcha verification call failed.', ErrorCodes.API_CAPTCHA_VERIFY_FAILED);
     }
 
-    const hCaptchaVerifyResponseEntity = (await response.json()) as HCaptchaVerifyResponseEntity;
+    const rawPayload: unknown = await response.json();
+
+    if (!isHCaptchaVerifyResponseEntity(rawPayload)) {
+      throwAppError('hCaptcha verification response was malformed.', ErrorCodes.API_CAPTCHA_VERIFY_FAILED);
+    }
+
+    const hCaptchaVerifyResponseEntity = rawPayload;
 
     if (hCaptchaVerifyResponseEntity.success) {
       this.log.trace('hCaptcha verification successful');
