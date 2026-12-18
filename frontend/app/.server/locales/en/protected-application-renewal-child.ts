@@ -59,7 +59,7 @@ const ns = {
     declarationDescription: "You must read and confirm your agreement by clicking each box below.",
     infoIsCorrect:
       "I confirm that all the information I provided in the application is correct and I understand that it will be verified with my tax information. If applicable, it will also be verified with my spouse or common-law partner's tax information.",
-    iUnderstand: "I understand the CDCP eligibility criteria and I confirm that I meet all the requirements.",
+    iUnderstand: "I understand the eligibility criteria and confirm that I meet all the requirements. I understand that if I am no longer eligible during the coverage period, my coverage will end.",
     falseInfo: "I understand that giving false information means that I could lose my CDCP coverage.",
     errorMessage: {
       acknowledgeInfoRequired: "You must confirm that all information provided is correct to proceed",
