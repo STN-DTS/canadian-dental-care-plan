@@ -6,6 +6,7 @@ import type { Counter } from '@opentelemetry/api';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
 import { ATTR_ERROR_TYPE, ATTR_HTTP_REQUEST_METHOD, ATTR_URL_PATH } from '@opentelemetry/semantic-conventions';
+import { Response as FetchResponse } from 'undici';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
@@ -19,6 +20,7 @@ import type { InstrumentationService } from '~/.server/observability/instrumenta
 import { createOtelInstrumentation } from '~/.server/observability/otel-instrumentation';
 import { withAppErrorResponses } from '~/.server/utils/app-error-boundary';
 import { deleteSingleton, setSingleton } from '~/.server/utils/instance-registry';
+import { validateSession } from '~/.server/utils/raoidc-utils';
 import type { Session } from '~/.server/web/session';
 import { HttpStatusCodes } from '~/constants/http-status-codes';
 import { handleError } from '~/entry.server';
@@ -28,6 +30,7 @@ import { ErrorCodes } from '~/errors/error-codes';
 type Phase = 'loader' | 'action' | 'middleware' | 'middleware-after';
 
 type Scenario = {
+  documentLoader?: LoaderFunction;
   /** Where the route handlers throw `error`; omit for a successful request. */
   phase?: Phase;
   error?: unknown;
@@ -62,7 +65,7 @@ function createAppError(): AppError {
   return Object.assign(error, { privateDetail: 'synthetic-private-custom-property' });
 }
 
-function createBuild({ phase, error, basename }: Scenario = {}): ServerBuild {
+function createBuild({ phase, error, basename, documentLoader }: Scenario = {}): ServerBuild {
   const throwIn = (current: Phase) => {
     if (phase === current) {
       throw error;
@@ -102,7 +105,7 @@ function createBuild({ phase, error, basename }: Scenario = {}): ServerBuild {
     },
     routes: {
       root: { id: 'root', path: '/', module: { default: () => null, middleware: [fixtureMiddleware] } },
-      'routes/document': { id: 'routes/document', parentId: 'root', path: 'document', module: { default: () => null, ErrorBoundary: () => null, loader, action } },
+      'routes/document': { id: 'routes/document', parentId: 'root', path: 'document', module: { default: () => null, ErrorBoundary: () => null, loader: documentLoader ?? loader, action } },
       // @ts-expect-error Resource routes have no default export, despite the ServerBuild module type.
       'routes/resource': { id: 'routes/resource', parentId: 'root', path: 'resource', module: { loader, action } },
     },
@@ -337,6 +340,21 @@ describe('withAppErrorResponses', () => {
 
     expect(response.status).toBe(500);
     expect(server.logger.error).toHaveBeenCalledExactlyOnceWith(error, expect.any(Object));
+  });
+
+  it.each([404, 204])('logs RAOIDC session status %i but returns a public 500 AppError', async (status) => {
+    const server = createServer({
+      documentLoader: async () => await validateSession('https://auth.example.com', 'client-id', 'session-id', async () => await Promise.resolve(new FetchResponse(null, { status }))),
+    });
+
+    const response = await server.fetch('/document', 'GET');
+    const errorCode = ErrorCodes.AUTH_OIDC_SESSION_VALIDATION_FAILED;
+
+    expect(response.status).toBe(500);
+    expect(JSON.parse(await response.text()).errors).toEqual({
+      'routes/document': { status: 500, statusText: '', internal: false, data: { name: 'AppError', errorCode, correlationId: expect.any(String) } },
+    });
+    expect(server.logger.error).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ errorCode, meta: { upstreamHttpStatusCode: status } }), expect.objectContaining({ [ATTR_ERROR_TYPE]: 'AppError' }));
   });
 
   it('caches the adapted build per build without modifying the original', () => {

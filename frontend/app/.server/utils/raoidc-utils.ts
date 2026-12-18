@@ -14,7 +14,6 @@ import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_AUTH_SESSION_VALID } from '~/.server/logging/log-attributes';
 import { randomString } from '~/.server/utils/crypto-utils';
 import { throwAppError } from '~/.server/utils/error-utils';
-import type { HttpStatusCode } from '~/constants/http-status-codes';
 import { ErrorCodes } from '~/errors/error-codes';
 
 /**
@@ -149,7 +148,7 @@ export async function fetchServerMetadata(authServerUrl: string, fetchFn?: Fetch
 
   if (discoveryResponse.status !== 200) {
     throwAppError('Discovery document fetch non-200.', ErrorCodes.AUTH_OIDC_SERVER_METADATA_FETCH_FAILED, {
-      httpStatusCode: discoveryResponse.status as HttpStatusCode,
+      meta: { upstreamHttpStatusCode: discoveryResponse.status },
     });
   }
 
@@ -166,7 +165,7 @@ export async function fetchServerMetadata(authServerUrl: string, fetchFn?: Fetch
 
   if (jwksResponse.status !== 200) {
     throwAppError('JWKS fetch non-200.', ErrorCodes.AUTH_OIDC_JWKS_FETCH_FAILED, {
-      httpStatusCode: jwksResponse.status as HttpStatusCode,
+      meta: { upstreamHttpStatusCode: jwksResponse.status },
     });
   }
 
@@ -238,7 +237,7 @@ export async function fetchAccessToken(serverMetadata: ServerMetadata, serverJwk
 
   if (response.status !== 200) {
     throwAppError('Token endpoint non-200.', ErrorCodes.AUTH_OIDC_ACCESS_TOKEN_FETCH_FAILED, {
-      httpStatusCode: response.status as HttpStatusCode,
+      meta: { upstreamHttpStatusCode: response.status },
     });
   }
 
@@ -278,7 +277,7 @@ export async function fetchUserInfo(serverMetadata: ServerMetadata, serverJwks: 
 
   if (response.status !== 200) {
     throwAppError('Userinfo endpoint non-200.', ErrorCodes.AUTH_OIDC_USER_INFO_FETCH_FAILED, {
-      httpStatusCode: response.status as HttpStatusCode,
+      meta: { upstreamHttpStatusCode: response.status },
     });
   }
 
@@ -318,7 +317,7 @@ export async function validateSession(authUrl: string, clientId: string, session
 
   if (response.status !== 200) {
     throwAppError('Session validation endpoint non-200.', ErrorCodes.AUTH_OIDC_SESSION_VALIDATION_FAILED, {
-      httpStatusCode: response.status as HttpStatusCode,
+      meta: { upstreamHttpStatusCode: response.status },
     });
   }
 

@@ -179,7 +179,7 @@ describe('raoidc-utils', () => {
       await expect(fetchUserInfo(serverMetadata, serverJwks, 'access-1', client, userInfoFetch)).rejects.toBeInstanceOf(joseErrors.JWTClaimValidationFailed);
     });
 
-    it('includes httpStatusCode on AppError when OIDC endpoints return non-200 responses', async () => {
+    it('keeps non-200 OIDC statuses in metadata without changing the application status', async () => {
       const errorFetch =
         (status: number): FetchFn =>
         async () =>
@@ -187,28 +187,33 @@ describe('raoidc-utils', () => {
 
       await expect(fetchAccessToken(serverMetadata, serverJwks, 'code-1', client, 'verifier-1', 'https://app.example.test/auth/callback/raoidc', errorFetch(400))).rejects.toMatchObject({
         errorCode: ErrorCodes.AUTH_OIDC_ACCESS_TOKEN_FETCH_FAILED,
-        httpStatusCode: 400,
+        httpStatusCode: 500,
+        meta: { upstreamHttpStatusCode: 400 },
       });
 
       await expect(fetchUserInfo(serverMetadata, serverJwks, 'access-1', client, errorFetch(401))).rejects.toMatchObject({
         errorCode: ErrorCodes.AUTH_OIDC_USER_INFO_FETCH_FAILED,
-        httpStatusCode: 401,
+        httpStatusCode: 500,
+        meta: { upstreamHttpStatusCode: 401 },
       });
 
       await expect(validateSession('https://auth.example.com', 'client-id', 'session-id', errorFetch(503))).rejects.toMatchObject({
         errorCode: ErrorCodes.AUTH_OIDC_SESSION_VALIDATION_FAILED,
-        httpStatusCode: 503,
+        httpStatusCode: 500,
+        meta: { upstreamHttpStatusCode: 503 },
       });
 
       await expect(fetchServerMetadata('https://auth.example.com', errorFetch(502))).rejects.toMatchObject({
         errorCode: ErrorCodes.AUTH_OIDC_SERVER_METADATA_FETCH_FAILED,
-        httpStatusCode: 502,
+        httpStatusCode: 500,
+        meta: { upstreamHttpStatusCode: 502 },
       });
 
       const jwksFailFetch: FetchFn = async (input) => await Promise.resolve(String(input).endsWith('/.well-known/openid-configuration') ? new Response(JSON.stringify(serverMetadata), { status: 200 }) : new Response(null, { status: 503 }));
       await expect(fetchServerMetadata('https://auth.example.com', jwksFailFetch)).rejects.toMatchObject({
         errorCode: ErrorCodes.AUTH_OIDC_JWKS_FETCH_FAILED,
-        httpStatusCode: 503,
+        httpStatusCode: 500,
+        meta: { upstreamHttpStatusCode: 503 },
       });
     });
   });
