@@ -5,11 +5,17 @@ import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
-import { ATTR_CDCP_HCAPTCHA_MAX_SCORE, ATTR_CDCP_HCAPTCHA_SCORE } from '~/.server/logging/log-attributes';
+import { ATTR_CDCP_HCAPTCHA_ERROR_CODES, ATTR_CDCP_HCAPTCHA_MAX_SCORE, ATTR_CDCP_HCAPTCHA_SCORE } from '~/.server/logging/log-attributes';
 import { userLogAttributes } from '~/.server/logging/user-log-attributes';
 import { Traced } from '~/.server/observability/decorator';
-import type { HCaptchaVerifyRequestDto } from '~/.server/web/dtos';
+import type { HCaptchaErrorCode, HCaptchaVerifyRequestDto } from '~/.server/web/dtos';
 import type { HCaptchaService } from '~/.server/web/services';
+
+/**
+ * hCaptcha siteverify error codes caused by server-side configuration rather than client token tampering.
+ * These fail open so a secret or sitekey misconfiguration cannot silently lock out all users.
+ */
+const HCAPTCHA_CONFIGURATION_ERROR_CODES: ReadonlySet<HCaptchaErrorCode> = new Set(['missing-input-secret', 'invalid-input-secret', 'bad-request', 'missing-remoteip', 'not-using-dummy-passcode', 'sitekey-secret-mismatch']);
 
 /**
  * Parameters for hCaptcha validation.
@@ -67,14 +73,39 @@ export class DefaultHCaptchaValidator implements HCaptchaValidator {
 
     try {
       const hCaptchaVerifyRequestDto: HCaptchaVerifyRequestDto = { hCaptchaResponse, ipAddress };
-      const { score } = await this.hCaptchaService.verifyHCaptchaResponse(hCaptchaVerifyRequestDto);
+      const { success, score, errorCodes } = await this.hCaptchaService.verifyHCaptchaResponse(hCaptchaVerifyRequestDto);
+
+      if (!success) {
+        const hasConfigurationError = errorCodes?.some((code) => HCAPTCHA_CONFIGURATION_ERROR_CODES.has(code)) ?? false;
+        const errorCodeAttributes = errorCodes && errorCodes.length > 0 ? { [ATTR_CDCP_HCAPTCHA_ERROR_CODES]: [...errorCodes] } : {};
+
+        if (hasConfigurationError) {
+          this.log.error('hCaptcha verification failed due to server configuration error; gracefully passing validation', {
+            ...userLogAttributes(),
+            ...errorCodeAttributes,
+            [ATTR_ERROR_TYPE]: 'hcaptcha_configuration_error',
+          });
+          return { isValid: true };
+        }
+
+        this.log.warn('hCaptcha verification unsuccessful', {
+          ...userLogAttributes(),
+          ...errorCodeAttributes,
+          [ATTR_ERROR_TYPE]: 'hcaptcha_verification_failed',
+        });
+        return {
+          isValid: false,
+          errorMessage: 'hCaptcha response validation failed; hCaptcha verification was unsuccessful.',
+        };
+      }
+
       this.log.trace('hCaptcha verification score received', {
         ...userLogAttributes(),
         [ATTR_CDCP_HCAPTCHA_SCORE]: score,
         [ATTR_CDCP_HCAPTCHA_MAX_SCORE]: this.serverConfig.HCAPTCHA_MAX_SCORE,
       });
 
-      if (score && score > this.serverConfig.HCAPTCHA_MAX_SCORE) {
+      if (score !== undefined && score > this.serverConfig.HCAPTCHA_MAX_SCORE) {
         this.log.warn('hCaptcha score exceeds max threshold', {
           ...userLogAttributes(),
           [ATTR_CDCP_HCAPTCHA_SCORE]: score,
