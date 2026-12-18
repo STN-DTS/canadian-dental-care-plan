@@ -15,6 +15,7 @@ import { DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } f
 import { InputCheckbox } from '~/components/input-checkbox';
 import { InputRadios } from '~/components/input-radios';
 import { LoadingButton } from '~/components/loading-button';
+import type { CustomClickAnalyticsArea } from '~/constants/adobe-analytics';
 import { useFetcherSubmissionState } from '~/hooks';
 
 export interface CanadianAddress {
@@ -41,7 +42,7 @@ export interface AddressInvalidResponse {
 export type AddressResponse = AddressSuggestionResponse | AddressInvalidResponse;
 
 interface AddressSuggestionDialogContentProps {
-  analyticsArea: string;
+  analyticsArea: CustomClickAnalyticsArea;
   enteredAddress: CanadianAddress;
   suggestedAddress: CanadianAddress;
   formAction: string;
@@ -136,7 +137,7 @@ export function AddressSuggestionDialogContent({ analyticsArea, enteredAddress, 
       </div>
       <DialogFooter>
         <DialogClose asChild>
-          <Button id="dialog.corrected-address-close-button" disabled={isSubmitting} variant="secondary" size="sm" data-gc-analytics-customclick={`ESDC-EDSC:${analyticsArea}:Dialog Back - Address Suggestion click`}>
+          <Button id="dialog.corrected-address-close-button" disabled={isSubmitting} variant="secondary" size="sm" data-gc-analytics-customclick={`ESDC-EDSC:${analyticsArea}:Address suggestion dialog - Back click`}>
             {t(($) => $.dialog.addressSuggestion.cancelButton)}
           </Button>
         </DialogClose>
@@ -150,7 +151,7 @@ export function AddressSuggestionDialogContent({ analyticsArea, enteredAddress, 
             loading={isSubmitting}
             variant="primary"
             size="sm"
-            data-gc-analytics-customclick={`ESDC-EDSC:${analyticsArea}:Dialog Use Selected Address - Address Suggestion click`}
+            data-gc-analytics-customclick={`ESDC-EDSC:${analyticsArea}:Address suggestion dialog - Use selected address click`}
           >
             {t(($) => $.dialog.addressSuggestion.useSelectedAddressButton)}
           </LoadingButton>
@@ -161,7 +162,7 @@ export function AddressSuggestionDialogContent({ analyticsArea, enteredAddress, 
 }
 
 interface AddressInvalidDialogContentProps {
-  analyticsArea: string;
+  analyticsArea: CustomClickAnalyticsArea;
   invalidAddress: CanadianAddress;
   formAction: string;
   syncAddresses?: boolean;
@@ -225,7 +226,7 @@ export function AddressInvalidDialogContent({ analyticsArea, formAction, invalid
       </div>
       <DialogFooter>
         <DialogClose asChild>
-          <Button id="dialog.address-invalid-close-button" variant="secondary" size="sm" data-gc-analytics-customclick={`ESDC-EDSC:${analyticsArea}:Dialog Back - Address Invalid click`}>
+          <Button id="dialog.address-invalid-close-button" variant="secondary" size="sm" data-gc-analytics-customclick={`ESDC-EDSC:${analyticsArea}:Address invalid dialog - Back click`}>
             {t(($) => $.dialog.addressInvalid.closeButton)}
           </Button>
         </DialogClose>
@@ -240,7 +241,7 @@ export function AddressInvalidDialogContent({ analyticsArea, formAction, invalid
             disabled={!isCheckboxChecked}
             variant="primary"
             size="sm"
-            data-gc-analytics-customclick={`ESDC-EDSC:${analyticsArea}:Dialog Use entered address - Address Invalid click`}
+            data-gc-analytics-customclick={`ESDC-EDSC:${analyticsArea}:Address invalid dialog - Use entered address click`}
           >
             {t(($) => $.dialog.addressInvalid.continueButton)}
           </LoadingButton>

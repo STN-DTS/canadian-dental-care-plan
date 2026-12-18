@@ -342,7 +342,7 @@ export default function ProtectedNewFamilyChildrensApplication({ loaderData, par
                     variant="secondary"
                     size="sm"
                     aria-label={deleteAriaLabel}
-                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Family:Remove child - Child(ren) application click"
+                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Family:Child(ren) application - Remove child click"
                   >
                     {t(($) => $.childrensApplication.removeChild)}
                   </Button>
@@ -361,7 +361,7 @@ export default function ProtectedNewFamilyChildrensApplication({ loaderData, par
             value={FORM_ACTION.add}
             disabled={isSubmitting}
             aria-label={t(($) => $.childrensApplication.addChildAccessibleName, { childNumber: state.children.length + 1 })}
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Family:Add child - Child(ren) application click"
+            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Family:Child(ren) application - Add child click"
           >
             {t(($) => $.childrensApplication.addChild)}
           </Button>

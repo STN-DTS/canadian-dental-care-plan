@@ -8,6 +8,8 @@
  */
 import { createContext, use } from 'react';
 
+import type { ValidationErrorAnalyticsArea } from '~/constants/adobe-analytics';
+
 /**
  * Validation error associated with a field-level control.
  *
@@ -103,7 +105,7 @@ export interface ErrorSummaryContextValue {
    * Adobe Analytics area prefix for validation error events
    * (for example `'CDCP Online Application'` or `'CDCP Applicant Profile-Protected'`).
    */
-  readonly analyticsArea: string;
+  readonly analyticsArea: ValidationErrorAnalyticsArea;
 }
 
 /**

@@ -25,7 +25,7 @@ describe('SessionTimeout', () => {
   });
 
   const setup = (props: Partial<SessionTimeoutProps> = {}) => {
-    const defaultProps = {
+    const defaultProps: SessionTimeoutProps = {
       analyticsArea: 'CDCP Online Application Form',
       promptBeforeIdle: 30_000,
       timeout: 60_000,

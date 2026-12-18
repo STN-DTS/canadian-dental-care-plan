@@ -80,7 +80,7 @@ export default function ViewCommunicationPreferences({ loaderData, params }: Rou
           variant="primary"
           id="back-button"
           to={t(($) => $.header.menuDashboardHref, { ns: 'gcweb', baseUri: SCCH_BASE_URI })}
-          data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Return to dashboard - My communication preferences click"
+          data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:My communication preferences - Return to dashboard click"
         >
           {t(($) => $.communicationPreferences.returnButton)}
         </ButtonLink>

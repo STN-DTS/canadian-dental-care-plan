@@ -6,6 +6,7 @@ import { ErrorSummaryContext } from '~/components/error-summary-context';
 import type { ErrorSummaryContextValue, NewError } from '~/components/error-summary-context';
 import { ErrorSummaryEffects } from '~/components/error-summary-effects';
 import { errorSummaryReducer, initialErrorSummaryState, sortRegisteredErrors } from '~/components/error-summary-registry';
+import type { ValidationErrorAnalyticsArea } from '~/constants/adobe-analytics';
 
 /**
  * Form content and validation trigger accepted by {@link ErrorSummaryProvider}.
@@ -30,7 +31,7 @@ interface ErrorSummaryProviderProps {
    * Adobe Analytics area prefix for validation error events emitted by this provider
    * (for example `'CDCP Online Application'` or `'CDCP Applicant Profile-Protected'`).
    */
-  readonly analyticsArea: string;
+  readonly analyticsArea: ValidationErrorAnalyticsArea;
 }
 
 /**

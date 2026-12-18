@@ -260,7 +260,7 @@ export default function ApplicationSpokeMaritalStatus({ loaderData, params }: Ro
               )}
             </div>
             <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton id="save-button" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Save - Marital status click">
+              <LoadingButton id="save-button" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Marital status - Save click">
                 {t(($) => $.maritalStatus.saveBtn)}
               </LoadingButton>
               <ButtonLink
@@ -269,7 +269,7 @@ export default function ApplicationSpokeMaritalStatus({ loaderData, params }: Ro
                 routeId={getRouteFromApplicationFlow(applicationFlow)}
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Back - Marital status click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Marital status - Back click"
               >
                 {t(($) => $.maritalStatus.backBtn)}
               </ButtonLink>

@@ -8,13 +8,14 @@ import { useIdleTimer } from 'react-idle-timer';
 
 import { Button } from '~/components/buttons';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '~/components/dialog';
+import type { CustomClickAnalyticsArea } from '~/constants/adobe-analytics';
 
 export interface SessionTimeoutProps extends Required<Pick<IIdleTimerProps, 'promptBeforeIdle' | 'timeout'>> {
   /**
    * Adobe Analytics area prefix for session timeout dialog click events
    * (for example `'CDCP Online Application Form'` or `'CDCP Applicant Profile-Protected'`).
    */
-  analyticsArea: string;
+  analyticsArea: CustomClickAnalyticsArea;
 
   /**
    * Function to call when the session end is triggered.

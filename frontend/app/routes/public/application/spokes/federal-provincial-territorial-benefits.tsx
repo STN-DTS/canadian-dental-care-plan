@@ -330,7 +330,7 @@ export default function ApplicationSpokeFederalProvincialTerritorialBenefits({ l
               />
             </fieldset>
             <div className="mt-8 flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton variant="primary" id="save-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Save - Access to other dental benefits click">
+              <LoadingButton variant="primary" id="save-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Access to other dental benefits - Save click">
                 {t(($) => $.dentalBenefits.saveBtn)}
               </LoadingButton>
               <ButtonLink
@@ -339,7 +339,7 @@ export default function ApplicationSpokeFederalProvincialTerritorialBenefits({ l
                 routeId={`public/application/$id/${applicationFlow}/dental-insurance`}
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Back - Access to other dental benefits click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Access to other dental benefits - Back click"
               >
                 {t(($) => $.dentalBenefits.backBtn)}
               </ButtonLink>

@@ -91,7 +91,7 @@ CA
   >
     <button
       class="inline-flex items-center justify-center rounded-sm border-2 align-middle font-lato outline-offset-4 px-3 py-2 text-sm border-[#2B4380] font-medium text-[#2B4380] hover:bg-[#D7E5F5] focus:bg-[#D7E5F5] disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-70"
-      data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Dialog Back - Address Invalid click"
+      data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Address invalid dialog - Back click"
       id="dialog.address-invalid-close-button"
       type="button"
     >
@@ -102,7 +102,7 @@ CA
     >
       <button
         class="inline-flex items-center justify-center rounded-sm border-2 align-middle font-lato outline-offset-4 px-3 py-2 text-sm border-[#26374A] bg-[#26374A] font-medium text-white hover:border-[#2B4380] hover:bg-[#2B4380] focus:border-[#2B4380] focus:bg-[#2B4380] disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-70"
-        data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Dialog Use entered address - Address Invalid click"
+        data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Address invalid dialog - Use entered address click"
         disabled=""
         id="dialog.address-invalid-use-entered-address-button"
         name="_action"
@@ -285,7 +285,7 @@ CA
   >
     <button
       class="inline-flex items-center justify-center rounded-sm border-2 align-middle font-lato outline-offset-4 px-3 py-2 text-sm border-[#2B4380] font-medium text-[#2B4380] hover:bg-[#D7E5F5] focus:bg-[#D7E5F5] disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-70"
-      data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Dialog Back - Address Suggestion click"
+      data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Address suggestion dialog - Back click"
       id="dialog.corrected-address-close-button"
       type="button"
     >
@@ -296,7 +296,7 @@ CA
     >
       <button
         class="inline-flex items-center justify-center rounded-sm border-2 align-middle font-lato outline-offset-4 px-3 py-2 text-sm border-[#26374A] bg-[#26374A] font-medium text-white hover:border-[#2B4380] hover:bg-[#2B4380] focus:border-[#2B4380] focus:bg-[#2B4380] disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-70"
-        data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Dialog Use Selected Address - Address Suggestion click"
+        data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Address suggestion dialog - Use selected address click"
         id="dialog.corrected-address-use-selected-address-button"
         name="_action"
         type="submit"

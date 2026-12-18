@@ -293,7 +293,11 @@ export default function ChildInformation({ loaderData, params }: Route.Component
   const fetcherStatus = typeof fetcher.data === 'object' && 'status' in fetcher.data ? fetcher.data.status : undefined;
   const errors = typeof fetcher.data === 'object' && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
 
-  const { ErrorAlert } = useErrorAlert(fetcherStatus === 'not-eligible', 'child-not-eligible', 'CDCP Online Application-Protected');
+  const { ErrorAlert } = useErrorAlert({
+    showErrorAlert: fetcherStatus === 'not-eligible',
+    errorAlertId: 'child-not-eligible',
+    analyticsArea: 'CDCP Online Application-Protected',
+  });
   const contactServiceCanada = <InlineLink to={t(($) => $.termsConditions.links.serviceCanada)} className="external-link" newTabIndicator target="_blank" />;
 
   const [hasSocialInsuranceNumberValue, setHasSocialInsuranceNumberValue] = useState(defaultState?.hasSocialInsuranceNumber ?? true);
@@ -443,7 +447,7 @@ export default function ChildInformation({ loaderData, params }: Route.Component
             />
           </div>
           <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-            <LoadingButton id="save-button" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Save - Child Information click">
+            <LoadingButton id="save-button" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Child Information - Save click">
               {t(($) => $.children.information.saveBtn)}
             </LoadingButton>
             <ButtonLink
@@ -452,7 +456,7 @@ export default function ChildInformation({ loaderData, params }: Route.Component
               routeId={`protected/application/$id/${applicationFlow}/childrens-application`}
               params={params}
               disabled={isSubmitting}
-              data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Back - Child Information click"
+              data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Child Information - Back click"
             >
               {t(($) => $.children.information.backBtn)}
             </ButtonLink>

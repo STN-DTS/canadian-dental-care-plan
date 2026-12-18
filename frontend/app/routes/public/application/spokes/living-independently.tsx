@@ -114,7 +114,7 @@ export default function ApplyFlowLivingIndependently({ loaderData, params }: Rou
               errorMessage={errors?.livingIndependently}
             />
             <div className="mt-8 flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton variant="primary" id="continue-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Continue - Living independently click">
+              <LoadingButton variant="primary" id="continue-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Living independently - Continue click">
                 {t(($) => $.livingIndependently.saveBtn)}
               </LoadingButton>
               <ButtonLink
@@ -123,7 +123,7 @@ export default function ApplyFlowLivingIndependently({ loaderData, params }: Rou
                 routeId="public/application/$id/personal-information"
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Back - Living independently click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Living independently - Back click"
               >
                 {t(($) => $.livingIndependently.backBtn)}
               </ButtonLink>

@@ -291,7 +291,7 @@ export default function AccessToDentalInsuranceQuestion({ loaderData, params }: 
               </div>
             )}
             <div className="mt-8 flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton id="save-button" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Save - Child access to other dental insurance click">
+              <LoadingButton id="save-button" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Child access to other dental insurance - Save click">
                 {t(($) => $.children.dentalInsurance.saveBtn)}
               </LoadingButton>
               <ButtonLink
@@ -300,7 +300,7 @@ export default function AccessToDentalInsuranceQuestion({ loaderData, params }: 
                 routeId={`public/application/$id/${applicationFlow}/childrens-application`}
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Back - Child access to other dental insurance click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Child access to other dental insurance - Back click"
               >
                 {t(($) => $.children.dentalInsurance.backBtn)}
               </ButtonLink>

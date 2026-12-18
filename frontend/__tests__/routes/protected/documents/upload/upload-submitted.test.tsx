@@ -274,7 +274,7 @@ describe.each(['en', 'fr'] as const)('submitted documents page (%s)', (locale) =
     expect(screen.getByText(documents.submitted.nextSteps.letter)).toBeInTheDocument();
     const returnLink = screen.getByRole('link', { name: documents.submitted.returnButton });
     expect(returnLink).toHaveAttribute('href', `${baseUri}/${locale}/${locale === 'en' ? 'my-dashboard' : 'mon-tableau-de-bord'}`);
-    expect(returnLink).toHaveAttribute('data-gc-analytics-customclick', 'ESDC-EDSC:CDCP Applicant Documents-Protected:Return to dashboard - Documents submitted click');
+    expect(returnLink).toHaveAttribute('data-gc-analytics-customclick', 'ESDC-EDSC:CDCP Applicant Documents-Protected:Documents submitted - Return to dashboard click');
   });
 
   it('uses the real paired locale template and renders markup-like filenames and type names only as text', async () => {

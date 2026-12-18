@@ -397,7 +397,7 @@ export default function MailingAddress({ loaderData, params }: Route.ComponentPr
                     name="_action"
                     value={FORM_ACTION.submit}
                     loading={isSubmitting}
-                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Continue - Mailing address click"
+                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Mailing address - Continue click"
                   >
                     {copyAddressChecked ? t(($) => $.address.saveBtn) : t(($) => $.address.continue)}
                   </LoadingButton>
@@ -431,7 +431,7 @@ export default function MailingAddress({ loaderData, params }: Route.ComponentPr
                 routeId={getRouteFromApplicationFlow(applicationFlow)}
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Back - Mailing address click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Mailing address - Back click"
               >
                 {t(($) => $.address.back)}
               </ButtonLink>

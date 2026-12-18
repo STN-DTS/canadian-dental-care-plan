@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ErrorSummary } from '~/components/error-summary';
 import { ErrorSummaryProvider } from '~/components/error-summary-provider';
 import { InputError } from '~/components/input-error';
+import type { ValidationErrorAnalyticsArea } from '~/constants/adobe-analytics';
 import * as adobeAnalytics from '~/utils/adobe-analytics.client';
 
 vi.mock(import('~/utils/adobe-analytics.client'), () => ({
@@ -21,7 +22,7 @@ Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
 
 interface SummaryHarnessProps {
   actionData: unknown;
-  analyticsArea?: string;
+  analyticsArea?: ValidationErrorAnalyticsArea;
   errors: ReadonlyArray<{ id: string; fieldId: string; message: string }>;
   targetOrder?: ReadonlyArray<string>;
 }

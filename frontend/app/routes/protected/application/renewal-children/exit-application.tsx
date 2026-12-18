@@ -69,11 +69,11 @@ export default function ProtectedRenewChildrenExitApplication({ loaderData, para
             params={params}
             disabled={isSubmitting}
             startIcon={faChevronLeft}
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Back - Exiting the application click"
+            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Exiting the application - Back click"
           >
             {t(($) => $.exitApplication.backBtn)}
           </ButtonLink>
-          <LoadingButton variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Exit - Exiting the application click">
+          <LoadingButton variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Exiting the application - Exit click">
             {t(($) => $.exitApplication.exitBtn)}
           </LoadingButton>
         </fetcher.Form>

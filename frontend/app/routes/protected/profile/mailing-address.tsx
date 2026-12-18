@@ -409,7 +409,7 @@ export default function EditMailingAddress({ loaderData, params }: Route.Compone
                     name="_action"
                     value={FORM_ACTION.submit}
                     loading={isSubmitting}
-                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Continue - Mailing address click"
+                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Mailing address - Continue click"
                   >
                     {copyAddressChecked ? t(($) => $.mailingAddress.saveBtn) : t(($) => $.mailingAddress.continueBtn)}
                   </LoadingButton>
@@ -437,7 +437,7 @@ export default function EditMailingAddress({ loaderData, params }: Route.Compone
                   </>
                 )}
               </Dialog>
-              <ButtonLink variant="secondary" id="back-button" routeId="protected/profile/contact-information" params={params} disabled={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Back - Mailing address click">
+              <ButtonLink variant="secondary" id="back-button" routeId="protected/profile/contact-information" params={params} disabled={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Mailing address - Back click">
                 {t(($) => $.mailingAddress.backBtn)}
               </ButtonLink>
             </div>

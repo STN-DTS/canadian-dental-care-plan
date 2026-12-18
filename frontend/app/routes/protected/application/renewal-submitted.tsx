@@ -59,7 +59,7 @@ export default function RenewalApplicationSubmitted({ loaderData, params }: Rout
         </div>
         <fetcher.Form method="post" noValidate className="flex flex-wrap items-center gap-3">
           <CsrfTokenInput />
-          <LoadingButton type="submit" variant="primary" id="proceed-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Exit - Renewal application submitted click">
+          <LoadingButton type="submit" variant="primary" id="proceed-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Renewal application submitted - Exit click">
             {t(($) => $.renewalSubmitted.exitBtn)}
           </LoadingButton>
         </fetcher.Form>

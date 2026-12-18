@@ -373,7 +373,7 @@ export default function ProtectedAccessToDentalInsuranceQuestion({ loaderData, p
               />
             </fieldset>
             <div className="mt-8 flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton variant="primary" id="continue-button" name="_action" value={FORM_ACTION.save} loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Save - Access to other dental benefits click">
+              <LoadingButton variant="primary" id="continue-button" name="_action" value={FORM_ACTION.save} loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Access to other dental benefits - Save click">
                 {t(($) => $.editDentalBenefits.button.saveBtn)}
               </LoadingButton>
               <ButtonLink
@@ -382,7 +382,7 @@ export default function ProtectedAccessToDentalInsuranceQuestion({ loaderData, p
                 routeId="protected/profile/dental-benefits"
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Back - Access to other dental benefits click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Access to other dental benefits - Back click"
               >
                 {t(($) => $.editDentalBenefits.button.back)}
               </ButtonLink>

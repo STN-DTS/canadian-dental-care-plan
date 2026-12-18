@@ -62,7 +62,7 @@ export default function DataUnavailable({ loaderData }: Route.ComponentProps) {
             id="back-button"
             to={t(($) => $.header.menuDashboardHref, { ns: 'gcweb', baseUri: SCCH_BASE_URI })}
             variant="primary"
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected:Return to dashboard - You have not applied for CDCP click"
+            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected:You have not applied for CDCP - Return to dashboard click"
           >
             {t(($) => $.backButton)}
           </ButtonLink>

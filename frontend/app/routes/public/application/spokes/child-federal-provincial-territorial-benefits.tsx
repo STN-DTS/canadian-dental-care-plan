@@ -371,7 +371,7 @@ export default function SpokeChildAccessToDentalDentalBenefits({ loaderData, par
             </fieldset>
 
             <div className="mt-8 flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton variant="primary" id="save-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Save - Child access to other federal, provincial or territorial dental benefits click">
+              <LoadingButton variant="primary" id="save-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Child access to other federal, provincial or territorial dental benefits - Save click">
                 {t(($) => $.children.dentalBenefits.saveBtn)}
               </LoadingButton>
               <ButtonLink
@@ -380,7 +380,7 @@ export default function SpokeChildAccessToDentalDentalBenefits({ loaderData, par
                 routeId={`public/application/$id/${applicationFlow}/childrens-application`}
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Back - Child access to other federal, provincial or territorial dental benefits click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Child access to other federal, provincial or territorial dental benefits - Back click"
               >
                 {t(($) => $.children.dentalBenefits.backBtn)}
               </ButtonLink>

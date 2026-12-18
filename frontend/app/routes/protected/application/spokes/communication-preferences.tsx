@@ -234,7 +234,7 @@ export default function ApplicationSpokeCommunicationPreferences({ loaderData, p
               />
             </div>
             <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton variant="primary" id="save-button" loading={isSubmittingOrSuccess} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Save - Communication preferences click">
+              <LoadingButton variant="primary" id="save-button" loading={isSubmittingOrSuccess} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Communication preferences - Save click">
                 {t(($) => $.communicationPreferences.save)}
               </LoadingButton>
               <ButtonLink
@@ -243,7 +243,7 @@ export default function ApplicationSpokeCommunicationPreferences({ loaderData, p
                 routeId={getRouteFromApplicationFlow(applicationFlow)}
                 params={params}
                 disabled={isSubmittingOrSuccess}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Back - Communication preferences click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Communication preferences - Back click"
               >
                 {t(($) => $.communicationPreferences.back)}
               </ButtonLink>

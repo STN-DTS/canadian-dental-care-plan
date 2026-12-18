@@ -81,10 +81,10 @@ export default function ApplyFlowParentOrGuardian({ loaderData, params }: Route.
       </div>
       <fetcher.Form method="post" onSubmit={handleSubmit} noValidate className="flex flex-wrap items-center gap-3">
         <CsrfTokenInput />
-        <ButtonLink id="back-button" variant="secondary" routeId={getBackButtonRouteId()} params={params} disabled={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Back - Parent or guardian needs to apply click">
+        <ButtonLink id="back-button" variant="secondary" routeId={getBackButtonRouteId()} params={params} disabled={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Parent or guardian needs to apply - Back click">
           {t(($) => $.parentOrGuardian.backBtn)}
         </ButtonLink>
-        <LoadingButton type="submit" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Exit - Parent or guardian needs to apply click">
+        <LoadingButton type="submit" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Parent or guardian needs to apply - Exit click">
           {t(($) => $.parentOrGuardian.exitBtn)}
         </LoadingButton>
       </fetcher.Form>

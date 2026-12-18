@@ -175,7 +175,7 @@ export default function ProtectedProfileEligibility({ loaderData, params }: Rout
             baseUri: SCCH_BASE_URI,
             ns: 'gcweb',
           })}
-          data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Return to dashboard - Member eligibility click"
+          data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Member eligibility - Return to dashboard click"
         >
           {t(($) => $.eligibility.returnButton)}
         </ButtonLink>

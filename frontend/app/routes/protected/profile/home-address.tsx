@@ -385,7 +385,7 @@ export default function EditHomeAddress({ loaderData, params }: Route.ComponentP
                     name="_action"
                     value={FORM_ACTION.submit}
                     loading={isSubmitting}
-                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Continue - Home address click"
+                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Home address - Continue click"
                   >
                     {t(($) => $.homeAddress.saveBtn)}
                   </LoadingButton>
@@ -406,7 +406,7 @@ export default function EditHomeAddress({ loaderData, params }: Route.ComponentP
                   </>
                 )}
               </Dialog>
-              <ButtonLink variant="secondary" id="back-button" routeId="protected/profile/contact-information" params={params} disabled={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Back - Home address click">
+              <ButtonLink variant="secondary" id="back-button" routeId="protected/profile/contact-information" params={params} disabled={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Home address - Back click">
                 {t(($) => $.homeAddress.backBtn)}
               </ButtonLink>
             </div>

@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef } from 'react';
 
 import { useErrorSummaryContext } from '~/components/error-summary-context';
 import type { ErrorMessage, ErrorSummaryContextValue } from '~/components/error-summary-context';
+import type { ValidationErrorAnalyticsArea } from '~/constants/adobe-analytics';
 import * as adobeAnalytics from '~/utils/adobe-analytics.client';
 
 /**
@@ -135,7 +136,7 @@ function focusErrorSummary(summaryId: string): void {
  *
  * @param errors The current errors in summary display order.
  */
-function reportValidationErrorsToAnalytics(errors: ReadonlyArray<ErrorMessage>, analyticsArea: string): void {
+function reportValidationErrorsToAnalytics(errors: ReadonlyArray<ErrorMessage>, analyticsArea: ValidationErrorAnalyticsArea): void {
   if (!adobeAnalytics.isConfigured()) {
     return;
   }

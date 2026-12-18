@@ -85,11 +85,11 @@ export default function ApplyForYourself({ loaderData, params }: Route.Component
             routeId="public/application/$id/children/$childId/information"
             params={params}
             disabled={isSubmitting}
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Back - Child apply for yourself click"
+            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Child apply for yourself - Back click"
           >
             {t(($) => $.children.cannotApplyChild.backBtn)}
           </ButtonLink>
-          <LoadingButton type="submit" variant="primary" id="proceed-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Exit - Child apply for yourself click">
+          <LoadingButton type="submit" variant="primary" id="proceed-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Child apply for yourself - Exit click">
             {t(($) => $.children.cannotApplyChild.exitBtn)}
           </LoadingButton>
         </fetcher.Form>

@@ -270,7 +270,7 @@ export default function ApplicationSpokeCommunicationPreferences({ loaderData, p
               />
             </div>
             <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton variant="primary" id="continue-button" loading={isSubmittingOrSuccess} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Continue - Communication preferences click">
+              <LoadingButton variant="primary" id="continue-button" loading={isSubmittingOrSuccess} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Communication preferences - Continue click">
                 {preferredMethod === COMMUNICATION_METHOD_SUNLIFE_EMAIL_ID || preferredNotification === COMMUNICATION_METHOD_GC_DIGITAL_ID ? t(($) => $.communicationPreferences.continue) : t(($) => $.communicationPreferences.save)}
               </LoadingButton>
               <ButtonLink
@@ -279,7 +279,7 @@ export default function ApplicationSpokeCommunicationPreferences({ loaderData, p
                 routeId={getRouteFromApplicationFlow(applicationFlow)}
                 params={params}
                 disabled={isSubmittingOrSuccess}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Back - Communication preferences click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Communication preferences - Back click"
               >
                 {t(($) => $.communicationPreferences.back)}
               </ButtonLink>

@@ -355,7 +355,7 @@ export default function HomeAddress({ loaderData, params }: Route.ComponentProps
                     name="_action"
                     value={FORM_ACTION.submit}
                     loading={isSubmitting}
-                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Continue - Home address click"
+                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Home address - Continue click"
                   >
                     {t(($) => $.address.saveBtn)}
                   </LoadingButton>
@@ -382,7 +382,7 @@ export default function HomeAddress({ loaderData, params }: Route.ComponentProps
                 routeId={`public/application/$id/mailing-address`}
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Back - Home address click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Home address - Back click"
               >
                 {t(($) => $.address.back)}
               </ButtonLink>

@@ -266,7 +266,11 @@ export default function ApplicationPersonalInformation({ loaderData, params }: R
   const errors = typeof fetcher.data === 'object' && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
   const fetcherDataWithStatus = typeof fetcher.data === 'object' && 'status' in fetcher.data ? fetcher.data : undefined;
 
-  const { ErrorAlert } = useErrorAlert(fetcherDataWithStatus?.status === 'client-not-found', 'client-not-found', 'CDCP Online Application');
+  const { ErrorAlert } = useErrorAlert({
+    showErrorAlert: fetcherDataWithStatus?.status === 'client-not-found',
+    errorAlertId: 'client-not-found',
+    analyticsArea: 'CDCP Online Application',
+  });
   const contactServiceCanada = <InlineLink to={t(($) => $.termsConditions.links.serviceCanada)} className="external-link" newTabIndicator target="_blank" />;
 
   return (
@@ -370,7 +374,7 @@ export default function ApplicationPersonalInformation({ loaderData, params }: R
               />
             </div>
             <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton id="save-button" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Save - Applicant information click">
+              <LoadingButton id="save-button" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Applicant information - Save click">
                 {t(($) => $.personalInformation.saveBtn)}
               </LoadingButton>
               <ButtonLink
@@ -379,7 +383,7 @@ export default function ApplicationPersonalInformation({ loaderData, params }: R
                 routeId={`public/application/$id/your-application`}
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Back - Applicant information click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Applicant information - Back click"
               >
                 {t(($) => $.personalInformation.backBtn)}
               </ButtonLink>

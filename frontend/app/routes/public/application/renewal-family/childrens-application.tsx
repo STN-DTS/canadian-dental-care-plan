@@ -214,7 +214,7 @@ export default function NewFamilyChildrensApplication({ loaderData, params }: Ro
                       variant="secondary"
                       size="sm"
                       aria-label={deleteAriaLabel}
-                      data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Renewal_Family:Remove child - Child(ren) application click"
+                      data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Renewal_Family:Child(ren) application - Remove child click"
                     >
                       {t(($) => $.childrensApplication.removeChild)}
                     </Button>
@@ -369,7 +369,7 @@ export default function NewFamilyChildrensApplication({ loaderData, params }: Ro
             value={FORM_ACTION.add}
             disabled={isSubmitting}
             aria-label={t(($) => $.childrensApplication.addChildAccessibleName, { childNumber: state.children.length + 1 })}
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Renewal_Family:Add child - Child(ren) application click"
+            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Renewal_Family:Child(ren) application - Add child click"
           >
             {t(($) => $.childrensApplication.addChild)}
           </Button>

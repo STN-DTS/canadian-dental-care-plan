@@ -285,7 +285,7 @@ export default function EditCommunicationPreferences({ loaderData, params }: Rou
               />
             </div>
             <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton variant="primary" id="save-button" loading={isSubmittingOrSuccess} data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Save - Communication preferences click">
+              <LoadingButton variant="primary" id="save-button" loading={isSubmittingOrSuccess} data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Communication preferences - Save click">
                 {submitButtonText}
               </LoadingButton>
               <ButtonLink
@@ -294,7 +294,7 @@ export default function EditCommunicationPreferences({ loaderData, params }: Rou
                 routeId="protected/profile/communication-preferences"
                 params={params}
                 disabled={isSubmittingOrSuccess}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Back - Communication preferences click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Communication preferences - Back click"
               >
                 {t(($) => $.editCommunicationPreferences.back)}
               </ButtonLink>

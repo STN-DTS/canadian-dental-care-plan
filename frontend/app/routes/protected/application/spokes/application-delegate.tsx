@@ -80,11 +80,11 @@ export default function ApplicationDelegate({ loaderData, params }: Route.Compon
             routeId="protected/application/$id/type-application"
             params={params}
             disabled={isSubmitting}
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Back - Applying on behalf of someone click"
+            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Applying on behalf of someone - Back click"
           >
             {t(($) => $.applicationDelegate.backBtn)}
           </ButtonLink>
-          <LoadingButton type="submit" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Exit - Applying on behalf of someone click">
+          <LoadingButton type="submit" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Applying on behalf of someone - Exit click">
             {t(($) => $.applicationDelegate.exitBtn)}
           </LoadingButton>
         </fetcher.Form>

@@ -170,7 +170,7 @@ export default function ChildSocialInsuranceNumber({ loaderData, params }: Route
               />
             </div>
             <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton variant="primary" id="save-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Continue - Child social insurance number click">
+              <LoadingButton variant="primary" id="save-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Child social insurance number - Continue click">
                 {t(($) => $.children.socialInsuranceNumber.saveBtn)}
               </LoadingButton>
               <ButtonLink
@@ -179,7 +179,7 @@ export default function ChildSocialInsuranceNumber({ loaderData, params }: Route
                 routeId={`protected/application/$id/${applicationFlow}/childrens-application`}
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Back - Child social insurance number click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Child social insurance number - Back click"
               >
                 {t(($) => $.children.socialInsuranceNumber.backBtn)}
               </ButtonLink>

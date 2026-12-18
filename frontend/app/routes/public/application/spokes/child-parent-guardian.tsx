@@ -69,11 +69,11 @@ export default function ParentOrGuardian({ loaderData, params }: Route.Component
           routeId="public/application/$id/children/$childId/information"
           params={params}
           disabled={isSubmitting}
-          data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Back - Child parent or guardian needs to apply click"
+          data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Child parent or guardian needs to apply - Back click"
         >
           {t(($) => $.children.parentOrGuardian.backBtn)}
         </ButtonLink>
-        <LoadingButton type="submit" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Exit - Child parent or guardian needs to apply click">
+        <LoadingButton type="submit" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Child parent or guardian needs to apply - Exit click">
           {t(($) => $.children.parentOrGuardian.exitBtn)}
         </LoadingButton>
       </fetcher.Form>

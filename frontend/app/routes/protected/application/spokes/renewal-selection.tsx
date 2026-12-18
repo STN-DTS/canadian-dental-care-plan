@@ -196,7 +196,7 @@ export default function ProtectedSpokesRenewalSelection({ loaderData, params }: 
               required
             />
             <div className="mt-8 flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton variant="primary" id="save-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Save - Renewal selection click">
+              <LoadingButton variant="primary" id="save-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Renewal selection - Save click">
                 {t(($) => $.renewalSelection.saveBtn)}
               </LoadingButton>
               <ButtonLink
@@ -205,7 +205,7 @@ export default function ProtectedSpokesRenewalSelection({ loaderData, params }: 
                 routeId="protected/application/$id/renew"
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Back - Renewal selection click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Renewal selection - Back click"
               >
                 {t(($) => $.renewalSelection.backBtn)}
               </ButtonLink>

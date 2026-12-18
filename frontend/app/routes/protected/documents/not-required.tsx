@@ -84,7 +84,7 @@ export default function NotRequired({ loaderData, params }: Route.ComponentProps
             baseUri: SCCH_BASE_URI,
             ns: 'gcweb',
           })}
-          data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Documents-Protected:Return to dashboard - Documents not required click"
+          data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Documents-Protected:Documents not required - Return to dashboard click"
         >
           {t(($) => $.notRequired.returnButton)}
         </ButtonLink>

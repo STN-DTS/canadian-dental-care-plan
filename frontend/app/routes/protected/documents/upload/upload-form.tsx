@@ -70,7 +70,7 @@ export default function DocumentsUpload({ loaderData }: Route.ComponentProps) {
               baseUri: SCCH_BASE_URI,
               ns: 'gcweb',
             })}
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Documents-Protected:Return to dashboard - Upload my documents click"
+            data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Documents-Protected:Upload my documents - Return to dashboard click"
           >
             {t(($) => $.index.returnDashboard)}
           </ButtonLink>

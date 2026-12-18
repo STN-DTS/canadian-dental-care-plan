@@ -1,3 +1,4 @@
+import type { ValidationErrorAnalyticsArea } from '~/constants/adobe-analytics';
 import { getClientEnv } from '~/utils/env-utils';
 import { isURL } from '~/utils/string-utils';
 
@@ -76,7 +77,7 @@ export function pushPageviewEvent(locationUrl: string | URL) {
  * @param fieldIds - The failing field IDs (never localized messages or user input).
  * @param area - The Adobe Analytics area prefix (for example `'CDCP Online Application'` or `'CDCP Applicant Profile-Protected'`).
  */
-export function pushValidationErrorEvent(fieldIds: ReadonlyArray<string>, area: string) {
+export function pushValidationErrorEvent(fieldIds: ReadonlyArray<string>, area: ValidationErrorAnalyticsArea) {
   withAdobeAnalytics((adobeDataLayer) => {
     const joinedFieldIds = fieldIds.join('|');
     const errorName = `ESDC-EDSC:${area}:${joinedFieldIds}`;
