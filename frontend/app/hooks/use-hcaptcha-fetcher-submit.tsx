@@ -17,9 +17,6 @@ export type UseHCaptchaFetcherSubmitResult = Readonly<
     /** Whether the `hcaptcha` feature is enabled. */
     hCaptchaEnabled: boolean;
 
-    /** The callback to pass to the `<HCaptcha />` component's `onLoad` property. */
-    hCaptchaOnLoad: () => void;
-
     /** The configured public hCaptcha site key. */
     hCaptchaSitekey: string;
   }
@@ -36,7 +33,6 @@ export type UseHCaptchaFetcherSubmitResult = Readonly<
  *   isSubmitting,
  *   hCaptchaEnabled,
  *   hCaptchaRef,
- *   hCaptchaOnLoad,
  *   hCaptchaSitekey
  * } = useHCaptchaFetcherSubmit(fetcher);
  *
@@ -47,7 +43,6 @@ export type UseHCaptchaFetcherSubmitResult = Readonly<
  *         size="invisible"
  *         sitekey={hCaptchaSitekey}
  *         ref={hCaptchaRef}
- *         onLoad={hCaptchaOnLoad}
  *       />
  *     )}
  *     <button type="submit" disabled={isSubmitting}>Submit</button>
@@ -56,7 +51,7 @@ export type UseHCaptchaFetcherSubmitResult = Readonly<
  */
 export function useHCaptchaFetcherSubmit<TFetcher extends Pick<ReturnType<typeof useFetcher>, 'formData' | 'state' | 'submit'>>(fetcher: TFetcher, options?: UseSafeFetcherSubmitOptions): UseHCaptchaFetcherSubmitResult {
   const hCaptchaEnabled = useFeature('hcaptcha');
-  const { captchaRef, onLoad, sitekey } = useHCaptcha();
+  const { captchaRef, sitekey } = useHCaptcha();
 
   const { onSubmit, ...restOptions } = options ?? {};
 
@@ -94,7 +89,6 @@ export function useHCaptchaFetcherSubmit<TFetcher extends Pick<ReturnType<typeof
   return {
     handleSubmit,
     hCaptchaEnabled,
-    hCaptchaOnLoad: onLoad,
     hCaptchaRef: captchaRef,
     hCaptchaSitekey: sitekey,
     isSubmitting,

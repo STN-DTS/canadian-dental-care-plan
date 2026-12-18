@@ -88,7 +88,7 @@ export default function StatusChecker({ loaderData, params }: Route.ComponentPro
   const fetcher = useFetcher<typeof action>();
   const errors = fetcher.data?.errors;
 
-  const { isSubmitting, handleSubmit, hCaptchaRef, hCaptchaOnLoad, hCaptchaSitekey, hCaptchaEnabled } = useHCaptchaFetcherSubmit(fetcher);
+  const { isSubmitting, handleSubmit, hCaptchaRef, hCaptchaSitekey, hCaptchaEnabled } = useHCaptchaFetcherSubmit(fetcher);
 
   const hcaptchaTermsOfService = <InlineLink to={t(($) => $.links.hcaptcha)} className="external-link" newTabIndicator target="_blank" />;
   const microsoftDataPrivacyPolicy = <InlineLink to={t(($) => $.links.microsoftDataPrivacyPolicy)} className="external-link" newTabIndicator target="_blank" />;
@@ -159,7 +159,7 @@ export default function StatusChecker({ loaderData, params }: Route.ComponentPro
           <ErrorSummary />
           <fetcher.Form method="post" onSubmit={handleSubmit} noValidate autoComplete="off" data-gc-analytics-formname="ESDC-EDSC: Canadian Dental Care Plan Status Checker">
             <CsrfTokenInput />
-            {hCaptchaEnabled && <HCaptcha size="invisible" sitekey={hCaptchaSitekey} ref={hCaptchaRef} onLoad={hCaptchaOnLoad} />}
+            {hCaptchaEnabled && <HCaptcha size="invisible" sitekey={hCaptchaSitekey} ref={hCaptchaRef} />}
             <InputRadios
               id="status-check-for"
               name="statusCheckFor"

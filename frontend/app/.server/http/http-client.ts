@@ -288,8 +288,10 @@ export class DefaultHttpClient implements HttpClient {
       return await this.fetchWithRetryConditions(options);
     } catch (error) {
       const { retries, backoffMs, retryOnTransportError, metricPrefix, requestMethod, getLastResponseStatus } = options;
+      const signal = options.init.signal ?? undefined;
+      const isAborted = () => Boolean(signal?.aborted);
       const isRetryCondition = isAppError(error) && isRetryConditionError(error);
-      const retryable = isAppError(error) ? isRetryCondition : retryOnTransportError;
+      const retryable = !isAborted() && (isAppError(error) ? isRetryCondition : retryOnTransportError);
       const retryCount = attemptNumber - 1;
 
       if (!retryable || retryCount >= retries) {
@@ -299,7 +301,18 @@ export class DefaultHttpClient implements HttpClient {
       const lastResponseStatus = isRetryCondition ? getLastResponseStatus() : undefined;
       const retryErrorType = lastResponseStatus !== undefined ? String(lastResponseStatus) : (findOperationalErrorCode(error) ?? 'http_request_failed');
 
-      await sleep((retryCount + 1) * backoffMs);
+      try {
+        await sleep((retryCount + 1) * backoffMs, undefined, { signal });
+      } catch (sleepError) {
+        if (!isAborted()) {
+          throw sleepError;
+        }
+      }
+
+      if (isAborted()) {
+        throw error;
+      }
+
       this.instrumentationService.incrementCounter(
         HTTP_CLIENT_RETRIES_METRIC_NAME,
         {
