@@ -140,7 +140,7 @@ export default function ApplicationSpokeDentalInsurance({ loaderData, params }: 
   return (
     <>
       <AppPageTitle>{t(($) => $.dentalInsurance.title)}</AppPageTitle>
-      <ErrorSummaryProvider actionData={fetcher.data}>
+      <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application-Protected">
         <div className="max-w-prose">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>

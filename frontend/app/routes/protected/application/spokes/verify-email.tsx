@@ -192,7 +192,7 @@ export default function ApplicationVerifyEmail({ loaderData, params }: Route.Com
 
   const fetcherStatus = typeof fetcher.data === 'object' && 'status' in fetcher.data ? fetcher.data : undefined;
   const errors = typeof fetcher.data === 'object' && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
-  const { ErrorAlert } = useErrorAlert(fetcherStatus?.status === 'verification-code-mismatch');
+  const { ErrorAlert } = useErrorAlert(fetcherStatus?.status === 'verification-code-mismatch', 'verification-code-mismatch', 'CDCP Online Application-Protected');
 
   // Adjust the state while rendering to ensure the dialog opens when the verification code is sent
   const [prevFetcherStatus, setPrevFetcherStatus] = useState(fetcherStatus);
@@ -237,7 +237,7 @@ export default function ApplicationVerifyEmail({ loaderData, params }: Route.Com
             <Trans ns="protectedApplicationSpokes" i18nKey={($) => $.verifyEmail.verificationCodeAlert.detail} components={{ requestLink }} />
           </p>
         </ErrorAlert>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application-Protected">
           <p className="mb-4">{t(($) => $.verifyEmail.verificationCode, { email: defaultState })}</p>
           <p className="mb-4">{t(($) => $.verifyEmail.requestNew)}</p>
           <Collapsible summary={t(($) => $.verifyEmail.cannotValidate.heading)}>

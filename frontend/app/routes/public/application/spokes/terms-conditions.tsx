@@ -293,7 +293,7 @@ export default function ApplyIndex({ loaderData, params }: Route.ComponentProps)
         <p className="my-8" id="application-consent">
           {t(($) => $.termsConditions.apply.applicationConsent)}
         </p>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application">
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />
             <ErrorSummary />

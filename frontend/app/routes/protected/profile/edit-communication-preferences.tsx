@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { JSX, ReactNode } from 'react';
 
 import { data, useFetcher, useNavigate } from 'react-router';
@@ -179,6 +179,7 @@ export default function EditCommunicationPreferences({ loaderData, params }: Rou
 
   const navigate = useNavigate();
   const fetcher = useFetcher<typeof action>();
+  const formRef = useRef<HTMLFormElement>(null);
   const { isSubmitting } = useFetcherSubmissionState(fetcher);
   const errors = fetcher.data && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
   const success = fetcher.data && 'success' in fetcher.data && fetcher.data.success === true;
@@ -198,12 +199,12 @@ export default function EditCommunicationPreferences({ loaderData, params }: Rou
         const formValues = new Map<string, { elementType: 'radio'; value: string }>();
 
         function getCheckedValue(name: string, fieldId: string) {
-          const selectedEl = document.querySelector<HTMLInputElement>(`input[name="${CSS.escape(name)}"]:checked`);
+          const selectedEl = formRef.current?.querySelector<HTMLInputElement>(`input[name="${CSS.escape(name)}"]:checked`);
 
           if (selectedEl) {
             formValues.set(fieldId, {
               elementType: 'radio',
-              value: selectedEl.attributes.getNamedItem('data-gc-analytics-value')?.value ?? selectedEl.value,
+              value: selectedEl.dataset.gcAnalyticsValue ?? selectedEl.value,
             });
           }
         }
@@ -260,9 +261,9 @@ export default function EditCommunicationPreferences({ loaderData, params }: Rou
       <AppPageTitle>{t(($) => $.editCommunicationPreferences.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
         <p className="mb-4 italic">{t(($) => $.requiredLabel)}</p>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Applicant Profile-Protected">
           <ErrorSummary />
-          <fetcher.Form method="post" noValidate>
+          <fetcher.Form ref={formRef} method="post" noValidate>
             <CsrfTokenInput />
             <div className="mb-8 space-y-6">
               <InputRadios id="preferred-language" name="preferredLanguage" legend={t(($) => $.editCommunicationPreferences.preferredLanguage)} options={preferredLanguageOptions} errorMessage={errors?.preferredLanguage} required />

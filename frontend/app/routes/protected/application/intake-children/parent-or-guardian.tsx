@@ -96,7 +96,7 @@ export default function ProtectedNewChildParentOrGuardian({ loaderData, params }
   const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allSectionsCompleted);
 
   return (
-    <ErrorSummaryProvider actionData={validationAttempt}>
+    <ErrorSummaryProvider actionData={validationAttempt} analyticsArea="CDCP Online Application-Protected">
       <AppPageTitle>{t(($) => $.parentOrGuardian.pageHeading)}</AppPageTitle>
       <ProgressStepper activeStep="parentOrGuardian" className="mb-8" />
       <div className="max-w-prose space-y-8">

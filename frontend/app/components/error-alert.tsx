@@ -25,9 +25,10 @@ export function ErrorAlert({ className, children, type = 'danger', tabIndex = -1
  * Custom hook for managing the error alert and its focus/scroll behavior
  *
  * @param showErrorAlert Determines if the error alert should be shown. If true, the error alert component will be rendered.
- * @param errorAlertId The optional ID to be assigned to the error alert component used to focus and scroll to the alert (defaults to 'error-alert').
+ * @param errorAlertId Descriptive ID assigned to the error alert component and reported to Adobe Analytics (e.g. `'verification-code-mismatch'`).
+ * @param analyticsArea Adobe Analytics area prefix for validation error events (e.g. `'CDCP Online Application'` or `'CDCP Applicant Profile-Protected'`).
  */
-export function useErrorAlert(showErrorAlert: boolean, errorAlertId: string = 'error-alert') {
+export function useErrorAlert(showErrorAlert: boolean, errorAlertId: string, analyticsArea: string) {
   const alertRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -36,10 +37,10 @@ export function useErrorAlert(showErrorAlert: boolean, errorAlertId: string = 'e
       alertRef.current.focus();
 
       if (adobeAnalytics.isConfigured()) {
-        adobeAnalytics.pushValidationErrorEvent([errorAlertId]);
+        adobeAnalytics.pushValidationErrorEvent([errorAlertId], analyticsArea);
       }
     }
-  }, [errorAlertId, showErrorAlert]);
+  }, [analyticsArea, errorAlertId, showErrorAlert]);
 
   const errorAlertComponent = useCallback(
     ({ children }: PropsWithChildren) => {

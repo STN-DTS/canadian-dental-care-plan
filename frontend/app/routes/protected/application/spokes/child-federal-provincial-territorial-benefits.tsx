@@ -251,7 +251,7 @@ export default function ChildFederalProvincialTerritorialBenefits({ loaderData, 
   return (
     <>
       <AppPageTitle>{t(($) => $.children.dentalBenefits.title, { childName })}</AppPageTitle>
-      <ErrorSummaryProvider actionData={fetcher.data}>
+      <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application-Protected">
         <div className="max-w-prose">
           <p className="mb-4">{t(($) => $.children.dentalBenefits.accessToDental)}</p>
           <p className="mb-4">{t(($) => $.children.dentalBenefits.eligibilityCriteria)}</p>

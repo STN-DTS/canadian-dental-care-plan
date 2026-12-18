@@ -97,7 +97,7 @@ export default function ApplyFlowLivingIndependently({ loaderData, params }: Rou
       <div className="max-w-prose">
         <p className="mb-6">{t(($) => $.livingIndependently.description)}</p>
         <p className="mb-4 italic">{t(($) => $.requiredLabel, { ns: 'protectedApplication' })}</p>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application-Protected">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />

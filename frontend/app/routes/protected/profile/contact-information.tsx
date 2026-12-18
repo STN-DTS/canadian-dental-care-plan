@@ -147,7 +147,7 @@ export default function ViewContactInformation({ loaderData, params }: Route.Com
             baseUri: SCCH_BASE_URI,
             ns: 'gcweb',
           })}
-          data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Return to dashboard - My contact information return button click"
+          data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Return to dashboard - My contact information click"
         >
           {t(($) => $.contactInformation.returnButton)}
         </ButtonLink>

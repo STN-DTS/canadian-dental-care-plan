@@ -266,7 +266,7 @@ export default function ApplicationPersonalInformation({ loaderData, params }: R
   const errors = typeof fetcher.data === 'object' && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
   const fetcherDataWithStatus = typeof fetcher.data === 'object' && 'status' in fetcher.data ? fetcher.data : undefined;
 
-  const { ErrorAlert } = useErrorAlert(fetcherDataWithStatus?.status === 'client-not-found');
+  const { ErrorAlert } = useErrorAlert(fetcherDataWithStatus?.status === 'client-not-found', 'client-not-found', 'CDCP Online Application');
   const contactServiceCanada = <InlineLink to={t(($) => $.termsConditions.links.serviceCanada)} className="external-link" newTabIndicator target="_blank" />;
 
   return (
@@ -293,7 +293,7 @@ export default function ApplicationPersonalInformation({ loaderData, params }: R
             </p>
           )}
         </ErrorAlert>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application">
           <ErrorSummary />
           <p className="mb-4">{t(($) => $.personalInformation.formInstructionsSin, { context: applicationContext })}</p>
           <p className="mb-6">

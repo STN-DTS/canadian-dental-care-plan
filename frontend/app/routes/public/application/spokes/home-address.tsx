@@ -275,7 +275,7 @@ export default function HomeAddress({ loaderData, params }: Route.ComponentProps
       <AppPageTitle>{t(($) => $.address.homeAddress.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
         <p className="mb-4 italic">{t(($) => $.optionalLabel, { ns: 'application' })}</p>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />
@@ -363,9 +363,16 @@ export default function HomeAddress({ loaderData, params }: Route.ComponentProps
                 {!isSubmitting && addressDialogContent && (
                   <>
                     {addressDialogContent.status === 'address-suggestion' && (
-                      <AddressSuggestionDialogContent enteredAddress={addressDialogContent.enteredAddress} suggestedAddress={addressDialogContent.suggestedAddress} formAction={FORM_ACTION.useSelectedAddress} />
+                      <AddressSuggestionDialogContent
+                        analyticsArea="CDCP Online Application Form-Spoke"
+                        enteredAddress={addressDialogContent.enteredAddress}
+                        suggestedAddress={addressDialogContent.suggestedAddress}
+                        formAction={FORM_ACTION.useSelectedAddress}
+                      />
                     )}
-                    {addressDialogContent.status === 'address-invalid' && <AddressInvalidDialogContent addressContext="homeAddress" invalidAddress={addressDialogContent.invalidAddress} formAction={FORM_ACTION.useInvalidAddress} />}
+                    {addressDialogContent.status === 'address-invalid' && (
+                      <AddressInvalidDialogContent analyticsArea="CDCP Online Application Form-Spoke" addressContext="homeAddress" invalidAddress={addressDialogContent.invalidAddress} formAction={FORM_ACTION.useInvalidAddress} />
+                    )}
                   </>
                 )}
               </Dialog>

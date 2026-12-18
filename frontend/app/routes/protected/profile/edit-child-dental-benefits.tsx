@@ -275,7 +275,7 @@ export default function AccessToDentalInsuranceQuestion({ loaderData, params }: 
         <p className="mb-4">{t(($) => $.editChildDentalBenefits.accessToDental)}</p>
         <p className="mb-4">{t(($) => $.editChildDentalBenefits.eligibilityCriteria)}</p>
         <p className="mb-4 italic">{t(($) => $.requiredLabel)}</p>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Applicant Profile-Protected">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />

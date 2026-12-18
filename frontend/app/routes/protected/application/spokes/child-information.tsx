@@ -293,7 +293,7 @@ export default function ChildInformation({ loaderData, params }: Route.Component
   const fetcherStatus = typeof fetcher.data === 'object' && 'status' in fetcher.data ? fetcher.data.status : undefined;
   const errors = typeof fetcher.data === 'object' && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
 
-  const { ErrorAlert } = useErrorAlert(fetcherStatus === 'not-eligible');
+  const { ErrorAlert } = useErrorAlert(fetcherStatus === 'not-eligible', 'child-not-eligible', 'CDCP Online Application-Protected');
   const contactServiceCanada = <InlineLink to={t(($) => $.termsConditions.links.serviceCanada)} className="external-link" newTabIndicator target="_blank" />;
 
   const [hasSocialInsuranceNumberValue, setHasSocialInsuranceNumberValue] = useState(defaultState?.hasSocialInsuranceNumber ?? true);
@@ -332,7 +332,7 @@ export default function ChildInformation({ loaderData, params }: Route.Component
   ];
 
   return (
-    <ErrorSummaryProvider actionData={fetcher.data}>
+    <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application-Protected">
       <AppPageTitle>
         {t(($) => $.children.information.pageTitle, {
           childName: childName,

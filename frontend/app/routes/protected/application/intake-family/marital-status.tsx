@@ -63,7 +63,7 @@ export default function ProtectedNewFamilyMaritalStatus({ loaderData, params }: 
   const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allSectionsCompleted);
 
   return (
-    <ErrorSummaryProvider actionData={validationAttempt}>
+    <ErrorSummaryProvider actionData={validationAttempt} analyticsArea="CDCP Online Application-Protected">
       <AppPageTitle>{t(($) => $.maritalStatus.pageHeading)}</AppPageTitle>
       <ProgressStepper activeStep="maritalStatus" className="mb-8" />
       <div className="max-w-prose space-y-8">

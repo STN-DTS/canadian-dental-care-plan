@@ -98,6 +98,12 @@ export interface ErrorSummaryContextValue {
    * Advances the validation counter once; calls without a pending run are ignored.
    */
   readonly completeValidation: () => void;
+
+  /**
+   * Adobe Analytics area prefix for validation error events
+   * (for example `'CDCP Online Application'` or `'CDCP Applicant Profile-Protected'`).
+   */
+  readonly analyticsArea: string;
 }
 
 /**

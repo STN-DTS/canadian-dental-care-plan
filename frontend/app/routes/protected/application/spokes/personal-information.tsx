@@ -219,7 +219,7 @@ export default function ApplicationPersonalInformation({ loaderData, params }: R
     <>
       <AppPageTitle>{t(($) => $.personalInformation.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application-Protected">
           <ErrorSummary />
           <p className="mb-4">{t(($) => $.personalInformation.formInstructionsSin)}</p>
           <p className="mb-6">{t(($) => $.personalInformation.formInstructionsInfo)}</p>

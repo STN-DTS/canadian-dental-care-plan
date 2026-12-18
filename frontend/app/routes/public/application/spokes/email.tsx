@@ -141,7 +141,7 @@ export default function ApplicationEmail({ loaderData, params }: Route.Component
     <>
       <AppPageTitle>{t(($) => $.email.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />

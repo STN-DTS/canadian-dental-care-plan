@@ -340,7 +340,7 @@ export default function ApplyFlowChildInformation({ loaderData, params }: Route.
   const fetcherDataWithStatus = typeof fetcher.data === 'object' && 'status' in fetcher.data ? fetcher.data : undefined;
   const errors = typeof fetcher.data === 'object' && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
 
-  const { ErrorAlert } = useErrorAlert(fetcherDataWithStatus?.status === 'not-eligible');
+  const { ErrorAlert } = useErrorAlert(fetcherDataWithStatus?.status === 'not-eligible', 'child-not-eligible', 'CDCP Online Application');
   const contactServiceCanada = <InlineLink to={t(($) => $.termsConditions.links.serviceCanada)} className="external-link" newTabIndicator target="_blank" />;
 
   const [hasSocialInsuranceNumberValue, setHasSocialInsuranceNumberValue] = useState(defaultState?.hasSocialInsuranceNumber ?? true);
@@ -379,7 +379,7 @@ export default function ApplyFlowChildInformation({ loaderData, params }: Route.
   ];
 
   return (
-    <ErrorSummaryProvider actionData={fetcher.data}>
+    <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application">
       <AppPageTitle>{t(($) => $.children.information.pageTitle, { childName: childName })}</AppPageTitle>
       <div className="max-w-prose">
         <ErrorAlert>

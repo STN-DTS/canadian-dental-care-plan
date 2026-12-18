@@ -8,9 +8,15 @@ import { getApplicant } from '~/.server/context/applicant-context';
 import { getSessionStorages } from '~/.server/context/session-storages-context';
 import type { AppealUploadEligibilityDto } from '~/.server/domain/dtos';
 import { AppealUploadEligibilityStorageKey } from '~/.server/routes/data/session-storage-keys';
+import { transformAdobeAnalyticsUrl } from '~/route-helpers/adobe-analytics-route-helpers';
 import { getPathById } from '~/utils/route-utils';
+import type { RouteHandleData } from '~/utils/route-utils';
 
 import type { Route } from './+types/upload-layout';
+
+export const handle = {
+  transformAdobeAnalyticsUrl,
+} as const satisfies RouteHandleData;
 
 /**
  * Loads appeal upload eligibility for a client number, reading from

@@ -135,7 +135,7 @@ export default function ProtectedNewChildrenSubmit({ loaderData, params }: Route
   return (
     <>
       <AppPageTitle>{t(($) => $.submit.pageHeading)}</AppPageTitle>
-      <ErrorSummaryProvider actionData={fetcher.data}>
+      <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application-Protected">
         <ProgressStepper activeStep="submit" className="mb-8" />
         <div className="max-w-prose space-y-8">
           <AppErrorAlert actionData={fetcher.data} isSubmitting={isSubmitting} />
@@ -150,7 +150,7 @@ export default function ProtectedNewChildrenSubmit({ loaderData, params }: Route
                   ))}
                 </ul>
               </div>
-              <ButtonLink variant="primary" routeId="protected/application/$id/your-application" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Action click">
+              <ButtonLink variant="primary" routeId="protected/application/$id/your-application" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Review application click">
                 {t(($) => $.submit.reviewApplication)}
               </ButtonLink>
             </div>

@@ -25,6 +25,12 @@ interface ErrorSummaryProviderProps {
    * registration changes alone do not start validation or request focus.
    */
   readonly actionData: unknown;
+
+  /**
+   * Adobe Analytics area prefix for validation error events emitted by this provider
+   * (for example `'CDCP Online Application'` or `'CDCP Applicant Profile-Protected'`).
+   */
+  readonly analyticsArea: string;
 }
 
 /**
@@ -41,9 +47,10 @@ interface ErrorSummaryProviderProps {
  *
  * @param children Form content that consumes or contributes to the summary.
  * @param actionData Current action result; a changed value starts a new run.
+ * @param analyticsArea Adobe Analytics area prefix for validation errors.
  * @returns The provider wrapping form content and summary side effects.
  */
-export function ErrorSummaryProvider({ children, actionData }: ErrorSummaryProviderProps): JSX.Element {
+export function ErrorSummaryProvider({ children, actionData, analyticsArea }: ErrorSummaryProviderProps): JSX.Element {
   const [state, dispatch] = useReducer(errorSummaryReducer, initialErrorSummaryState);
   const summaryId = useId();
 
@@ -103,8 +110,8 @@ export function ErrorSummaryProvider({ children, actionData }: ErrorSummaryProvi
    * Shared registry API whose identity remains stable until exposed data changes.
    */
   const contextValue = useMemo<ErrorSummaryContextValue>(
-    () => ({ errors, registerError, summaryId, unregisterError, pendingValidation: state.pendingValidation, validationRun: state.validationRun, completeValidation }),
-    [errors, registerError, summaryId, unregisterError, state.pendingValidation, state.validationRun, completeValidation],
+    () => ({ errors, registerError, summaryId, unregisterError, pendingValidation: state.pendingValidation, validationRun: state.validationRun, completeValidation, analyticsArea }),
+    [errors, registerError, summaryId, unregisterError, state.pendingValidation, state.validationRun, completeValidation, analyticsArea],
   );
 
   return (

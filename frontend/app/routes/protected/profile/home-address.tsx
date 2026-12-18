@@ -305,7 +305,7 @@ export default function EditHomeAddress({ loaderData, params }: Route.ComponentP
       <AppPageTitle>{t(($) => $.homeAddress.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
         <p className="mb-4 italic">{t(($) => $.optionalLabel)}</p>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Applicant Profile-Protected">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />
@@ -393,9 +393,16 @@ export default function EditHomeAddress({ loaderData, params }: Route.ComponentP
                 {!isSubmitting && addressDialogContent && (
                   <>
                     {addressDialogContent.status === 'address-suggestion' && (
-                      <AddressSuggestionDialogContent enteredAddress={addressDialogContent.enteredAddress} suggestedAddress={addressDialogContent.suggestedAddress} formAction={FORM_ACTION.useSelectedAddress} />
+                      <AddressSuggestionDialogContent
+                        analyticsArea="CDCP Applicant Profile-Protected"
+                        enteredAddress={addressDialogContent.enteredAddress}
+                        suggestedAddress={addressDialogContent.suggestedAddress}
+                        formAction={FORM_ACTION.useSelectedAddress}
+                      />
                     )}
-                    {addressDialogContent.status === 'address-invalid' && <AddressInvalidDialogContent addressContext="homeAddress" invalidAddress={addressDialogContent.invalidAddress} formAction={FORM_ACTION.useInvalidAddress} />}
+                    {addressDialogContent.status === 'address-invalid' && (
+                      <AddressInvalidDialogContent analyticsArea="CDCP Applicant Profile-Protected" addressContext="homeAddress" invalidAddress={addressDialogContent.invalidAddress} formAction={FORM_ACTION.useInvalidAddress} />
+                    )}
                   </>
                 )}
               </Dialog>

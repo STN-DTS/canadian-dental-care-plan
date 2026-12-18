@@ -142,7 +142,7 @@ export default function ApplyFlowNewOrExistingMember({ loaderData, params }: Rou
       <AppPageTitle>{t(($) => $.newOrReturningMember.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
         <p className="mb-4 italic">{t(($) => $.requiredLabel, { ns: 'application' })}</p>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />

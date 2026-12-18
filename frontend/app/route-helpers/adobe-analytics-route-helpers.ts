@@ -7,17 +7,17 @@ import { isValidId } from '~/utils/id-utils';
  * which is critical for grouping analytics data for logically identical pages.
  *
  * @param url - The input URL string (absolute) or URL object to transform.
- * @param replacement - The string to replace valid IDs with. Defaults to 'id:',
- *                      which acts to remove the segment entirely from the resulting path.
+ * @param replacement - The string to replace valid IDs with. Defaults to ':id:';
+ *                      passing '' removes the ID segment entirely from the resulting path.
  * @returns A new URL object ensuring the pathname has been sanitized.
  *
  * @example
- * // Remove ID segments (default)
+ * // Replace ID segments with the default placeholder
  * const url = transformAdobeAnalyticsUrl('https://example.com/users/550e8400-e29b-41d4-a716-446655440000/details');
  * console.log(url.pathname); // Output: "/users/:id:/details"
  *
  * @example
- * // Replace ID segments with a placeholder
+ * // Remove ID segments completely
  * const url = transformAdobeAnalyticsUrl('https://example.com/users/550e8400-e29b-41d4-a716-446655440000/details', '');
  * console.log(url.pathname); // Output: "/users/details"
  */

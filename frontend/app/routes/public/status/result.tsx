@@ -90,7 +90,7 @@ export default function StatusCheckerResult({ loaderData, params }: Route.Compon
   return (
     <>
       <AppPageTitle>{t(($) => $.result.pageTitle)}</AppPageTitle>
-      <fetcher.Form method="post" noValidate autoComplete="off" data-gc-analytics-formname="ESDC-EDSC: Canadian Dental Care Plan Status Checker">
+      <fetcher.Form method="post" noValidate autoComplete="off" data-gc-analytics-formname="ESDC-EDSC:Canadian Dental Care Plan Status Checker">
         <CsrfTokenInput />
         <div className="max-w-prose">
           {statusResult.clientFriendlyStatus ? (
@@ -102,12 +102,12 @@ export default function StatusCheckerResult({ loaderData, params }: Route.Compon
             <StatusNotFound />
           )}
           <div className="mt-12">
-            <Button id="cancel-button" name="_action" value={FORM_ACTION.cancel} disabled={isSubmitting} variant="primary" endIcon={faChevronRight}>
+            <Button id="cancel-button" name="_action" value={FORM_ACTION.cancel} disabled={isSubmitting} variant="primary" endIcon={faChevronRight} data-gc-analytics-customclick="ESDC-EDSC:CDCP Status Checker:Check another status click">
               {t(($) => $.result.checkAnother)}
             </Button>
           </div>
           <div className="mt-6">
-            <Button id="exit-button" name="_action" value={FORM_ACTION.exit} disabled={isSubmitting} className="mt-6" variant="secondary">
+            <Button id="exit-button" name="_action" value={FORM_ACTION.exit} disabled={isSubmitting} className="mt-6" variant="secondary" data-gc-analytics-customclick="ESDC-EDSC:CDCP Status Checker:Exit click">
               {t(($) => $.result.exitBtn)}
             </Button>
           </div>

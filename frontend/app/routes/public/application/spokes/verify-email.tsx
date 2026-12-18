@@ -192,7 +192,7 @@ export default function ApplicationVerifyEmail({ loaderData, params }: Route.Com
 
   const fetcherStatus = typeof fetcher.data === 'object' && 'status' in fetcher.data ? fetcher.data : undefined;
   const errors = typeof fetcher.data === 'object' && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
-  const { ErrorAlert } = useErrorAlert(fetcherStatus?.status === 'verification-code-mismatch');
+  const { ErrorAlert } = useErrorAlert(fetcherStatus?.status === 'verification-code-mismatch', 'verification-code-mismatch', 'CDCP Online Application');
 
   const communicationLink = <InlineLink routeId="public/application/$id/communication-preferences" params={params} />;
 
@@ -239,7 +239,7 @@ export default function ApplicationVerifyEmail({ loaderData, params }: Route.Com
             <Trans ns="applicationSpokes" i18nKey={($) => $.verifyEmail.verificationCodeAlert.detail} components={{ requestLink }} />
           </p>
         </ErrorAlert>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application">
           <p className="mb-4">
             {t(($) => $.verifyEmail.verificationCode, {
               email: defaultState,

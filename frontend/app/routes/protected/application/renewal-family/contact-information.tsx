@@ -208,7 +208,7 @@ export default function ProtectedRenewFamilyContactInformation({ loaderData, par
   const fetcher = useFetcher<typeof action>();
 
   return (
-    <ErrorSummaryProvider actionData={validationAttempt}>
+    <ErrorSummaryProvider actionData={validationAttempt} analyticsArea="CDCP Online Application-Protected">
       <AppPageTitle>{t(($) => $.contactInformation.pageHeading)}</AppPageTitle>
       <fetcher.Form method="post" noValidate>
         <CsrfTokenInput />

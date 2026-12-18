@@ -95,7 +95,7 @@ export default function ProtectedApplicantInformation({ loaderData, params }: Ro
             baseUri: SCCH_BASE_URI,
             ns: 'gcweb',
           })}
-          data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Return to dashboard - Applicant information return button click"
+          data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Return to dashboard - Applicant information click"
         >
           {t(($) => $.applicantInformation.returnButton)}
         </ButtonLink>

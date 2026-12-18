@@ -123,7 +123,7 @@ export default function PhoneNumber({ loaderData, params }: Route.ComponentProps
     <>
       <AppPageTitle>{t(($) => $.phoneNumber.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Applicant Profile-Protected">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />

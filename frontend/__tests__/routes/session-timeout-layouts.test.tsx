@@ -65,6 +65,7 @@ describe('layout session timeout dispatch', () => {
     vi.mocked(useClientEnv).mockReturnValue({ SESSION_TIMEOUT_PROMPT_SECONDS: 300, SESSION_TIMEOUT_SECONDS: 1140 } as ReturnType<typeof useClientEnv>);
     vi.mocked(useCurrentLanguage).mockReturnValue({ currentLanguage: 'fr', altLanguage: 'en' });
     vi.mocked(useLocation).mockReturnValue({ pathname: '/fr/protege/profil', search: '?tab=1', hash: '', state: null, key: 'k' });
+    vi.mocked(useMatches).mockReturnValue([]);
     vi.mocked(useNavigate).mockReturnValue(navigate);
     submitSession.mockResolvedValue({ ok: true, status: 200 });
     vi.mocked(useApiSession).mockReturnValue({ submit: submitSession });
@@ -74,6 +75,7 @@ describe('layout session timeout dispatch', () => {
     vi.mocked(useMatches).mockReturnValue([{ id: 'public/application/$id/terms-conditions-fr', params: { id: 'flow-1', lang: 'fr' }, pathname: '/fr/demande/flow-1/conditions', loaderData: undefined, handle: undefined }]);
 
     const { rerender } = render(<PublicLayoutRoute />);
+    expect(capturedTimeoutProps!.analyticsArea).toBe('CDCP Online Application Form');
     await capturedTimeoutProps!.onSessionExtend();
     await capturedTimeoutProps!.onSessionEnd();
 
@@ -84,6 +86,7 @@ describe('layout session timeout dispatch', () => {
     vi.mocked(useMatches).mockReturnValue([{ id: 'public/status/myself-fr', params: { lang: 'fr' }, pathname: '/fr/etat/moi-meme', loaderData: undefined, handle: undefined }]);
 
     rerender(<PublicLayoutRoute />);
+    expect(capturedTimeoutProps!.analyticsArea).toBe('CDCP Status Checker');
     await capturedTimeoutProps!.onSessionEnd();
     expect(submitSession).toHaveBeenCalledExactlyOnceWith({ action: 'end', locale: 'fr', redirectTo: 'cdcp-website-status' });
 
@@ -91,17 +94,33 @@ describe('layout session timeout dispatch', () => {
     vi.mocked(useMatches).mockReturnValue([{ id: 'public/unable-to-process-request-fr', params: { lang: 'fr' }, pathname: '/fr/incapable-traiter-demande', loaderData: undefined, handle: undefined }]);
 
     rerender(<PublicLayoutRoute />);
+    expect(capturedTimeoutProps!.analyticsArea).toBe('CDCP Online Application Form');
     await capturedTimeoutProps!.onSessionEnd();
     expect(submitSession).toHaveBeenCalledExactlyOnceWith({ action: 'end', locale: 'fr', redirectTo: 'cdcp-website' });
   });
 
   it('extends via /api/session and logs out with current locale across protected routes', async () => {
-    render(<ProtectedLayoutRoute />);
+    vi.mocked(useMatches).mockReturnValue([{ id: 'protected/profile/eligibility-fr', params: { lang: 'fr' }, pathname: '/fr/protege/profil/admissibilite', loaderData: undefined, handle: undefined }]);
+
+    const { rerender } = render(<ProtectedLayoutRoute />);
+    expect(capturedTimeoutProps!.analyticsArea).toBe('CDCP Applicant Profile-Protected');
     await expect(capturedTimeoutProps!.onSessionExtend()).resolves.toBe(true);
     await capturedTimeoutProps!.onSessionEnd();
 
     expect(submitSession).toHaveBeenCalledExactlyOnceWith({ action: 'extend' });
     expect(navigate).toHaveBeenCalledExactlyOnceWith('/auth/logout?locale=fr');
+
+    vi.mocked(useMatches).mockReturnValue([{ id: 'protected/documents/upload/upload-form-fr', params: { lang: 'fr' }, pathname: '/fr/protege/documents/televerser/id', loaderData: undefined, handle: undefined }]);
+    rerender(<ProtectedLayoutRoute />);
+    expect(capturedTimeoutProps!.analyticsArea).toBe('CDCP Applicant Documents-Protected');
+
+    vi.mocked(useMatches).mockReturnValue([{ id: 'protected/letters/index-fr', params: { lang: 'fr' }, pathname: '/fr/protege/lettres', loaderData: undefined, handle: undefined }]);
+    rerender(<ProtectedLayoutRoute />);
+    expect(capturedTimeoutProps!.analyticsArea).toBe('CDCP Letters-Protected');
+
+    vi.mocked(useMatches).mockReturnValue([{ id: 'protected/application/$id/your-application-fr', params: { lang: 'fr' }, pathname: '/fr/protege/demande/id/votre-demande', loaderData: undefined, handle: undefined }]);
+    rerender(<ProtectedLayoutRoute />);
+    expect(capturedTimeoutProps!.analyticsArea).toBe('CDCP Online Application Form-Protected');
   });
 
   it('redirects to /auth/login and returns false when /api/session extend responds with 401 on protected routes', async () => {

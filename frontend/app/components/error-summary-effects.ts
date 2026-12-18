@@ -71,15 +71,15 @@ export function useErrorSummaryFocusHandler(context: ErrorSummaryContextValue | 
  * @param context The provider context, or undefined outside a provider.
  */
 export function useErrorSummaryAnalyticsReporter(context: ErrorSummaryContextValue | undefined): void {
-  const { errors, validationRun } = context ?? {};
+  const { analyticsArea, errors, validationRun } = context ?? {};
   const previousValidationRun = useRef(validationRun);
 
   const reportCurrentErrors = useEffectEvent(() => {
-    if (!hasSummaryErrors(errors)) {
+    if (!hasSummaryErrors(errors) || analyticsArea === undefined) {
       return;
     }
 
-    reportValidationErrorsToAnalytics(errors);
+    reportValidationErrorsToAnalytics(errors, analyticsArea);
   });
 
   useEffect(() => {
@@ -135,12 +135,15 @@ function focusErrorSummary(summaryId: string): void {
  *
  * @param errors The current errors in summary display order.
  */
-function reportValidationErrorsToAnalytics(errors: ReadonlyArray<ErrorMessage>): void {
+function reportValidationErrorsToAnalytics(errors: ReadonlyArray<ErrorMessage>, analyticsArea: string): void {
   if (!adobeAnalytics.isConfigured()) {
     return;
   }
 
-  adobeAnalytics.pushValidationErrorEvent(errors.map(({ fieldId }) => fieldId));
+  adobeAnalytics.pushValidationErrorEvent(
+    errors.map(({ fieldId }) => fieldId),
+    analyticsArea,
+  );
 }
 
 /**

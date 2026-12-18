@@ -94,7 +94,7 @@ export default function DocumentsSubmitted({ loaderData }: Route.ComponentProps)
               baseUri: SCCH_BASE_URI,
               ns: 'gcweb',
             })}
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Documents-Protected:Return to dashboard - Documents submitted button click"
+            data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Documents-Protected:Return to dashboard - Documents submitted click"
           >
             {t(($) => $.submitted.returnButton)}
           </ButtonLink>

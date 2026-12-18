@@ -213,7 +213,7 @@ export default function ProtectedProfileVerifyEmail({ loaderData, params }: Rout
 
   const fetcherStatus = typeof fetcher.data === 'object' && 'status' in fetcher.data ? fetcher.data : undefined;
   const errors = typeof fetcher.data === 'object' && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
-  const { ErrorAlert } = useErrorAlert(fetcherStatus?.status === 'verification-code-mismatch');
+  const { ErrorAlert } = useErrorAlert(fetcherStatus?.status === 'verification-code-mismatch', 'verification-code-mismatch', 'CDCP Applicant Profile-Protected');
 
   const communicationLink = <InlineLink routeId="protected/profile/communication-preferences" params={params} />;
 
@@ -262,7 +262,7 @@ export default function ProtectedProfileVerifyEmail({ loaderData, params }: Rout
             {t(($) => $.verifyEmail.verificationCodeAlert.requestNewCode)}
           </LoadingButton>
         </ErrorAlert>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Applicant Profile-Protected">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />

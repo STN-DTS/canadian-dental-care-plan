@@ -11,6 +11,12 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 
 export interface SessionTimeoutProps extends Required<Pick<IIdleTimerProps, 'promptBeforeIdle' | 'timeout'>> {
   /**
+   * Adobe Analytics area prefix for session timeout dialog click events
+   * (for example `'CDCP Online Application Form'` or `'CDCP Applicant Profile-Protected'`).
+   */
+  analyticsArea: string;
+
+  /**
    * Function to call when the session end is triggered.
    */
   onSessionEnd: () => Promise<void> | void;
@@ -28,7 +34,7 @@ export interface SessionTimeoutProps extends Required<Pick<IIdleTimerProps, 'pro
  * before the session expires. It integrates with Remix's to activate the IdleTimer on route changes,
  * fetcher submissions, and form submissions.
  */
-const SessionTimeout = ({ promptBeforeIdle, timeout, onSessionEnd, onSessionExtend }: SessionTimeoutProps) => {
+const SessionTimeout = ({ analyticsArea, promptBeforeIdle, timeout, onSessionEnd, onSessionExtend }: SessionTimeoutProps) => {
   const { t } = useTranslation('gcweb');
   const isExtendingRef = useRef(false);
 
@@ -162,10 +168,10 @@ const SessionTimeout = ({ promptBeforeIdle, timeout, onSessionEnd, onSessionExte
         </DialogHeader>
         {t(($) => $.sessionTimeout.description, { timeRemaining })}
         <DialogFooter>
-          <Button id="end-session-button" variant="secondary" size="sm" onClick={handleOnEndSessionButtonClick} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form:End session now">
+          <Button id="end-session-button" variant="secondary" size="sm" onClick={handleOnEndSessionButtonClick} data-gc-analytics-customclick={`ESDC-EDSC:${analyticsArea}:End session now click`}>
             {t(($) => $.sessionTimeout.endSession)}
           </Button>
-          <Button id="continue-session-button" variant="primary" size="sm" onClick={handleOnExtendSessionButtonClick} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form:Continue session">
+          <Button id="continue-session-button" variant="primary" size="sm" onClick={handleOnExtendSessionButtonClick} data-gc-analytics-customclick={`ESDC-EDSC:${analyticsArea}:Continue session click`}>
             {t(($) => $.sessionTimeout.continueSession)}
           </Button>
         </DialogFooter>

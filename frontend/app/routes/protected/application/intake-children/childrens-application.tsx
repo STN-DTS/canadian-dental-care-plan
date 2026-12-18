@@ -167,7 +167,7 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
   const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allChildrenCompleted);
 
   return (
-    <ErrorSummaryProvider actionData={validationAttempt}>
+    <ErrorSummaryProvider actionData={validationAttempt} analyticsArea="CDCP Online Application-Protected">
       <AppPageTitle>{t(($) => $.childrensApplication.pageTitle)}</AppPageTitle>
       <ProgressStepper activeStep="childrensApplication" className="mb-8" />
       <div className="max-w-prose space-y-8">

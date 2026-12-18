@@ -171,7 +171,7 @@ export default function StubLogin({ loaderData, params }: Route.ComponentProps) 
     <PublicLayout>
       <AppPageTitle>{t(($) => $.index.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Stub Login">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate className="space-y-6">
             <CsrfTokenInput />

@@ -103,7 +103,7 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
   const isTypeOfApplicationTypeMismatched = typeOfApplicationSectionCompletionResult === 'TYPE-MISMATCHED';
 
   return (
-    <ErrorSummaryProvider actionData={validationAttempt}>
+    <ErrorSummaryProvider actionData={validationAttempt} analyticsArea="CDCP Online Application">
       <AppPageTitle>{t(($) => $.yourApplication.pageTitle)}</AppPageTitle>
       <div className="max-w-prose space-y-8">
         <ErrorSummary />

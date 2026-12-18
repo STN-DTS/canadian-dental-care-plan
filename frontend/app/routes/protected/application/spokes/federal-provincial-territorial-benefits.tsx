@@ -220,7 +220,7 @@ export default function ApplicationSpokeFederalProvincialTerritorialBenefits({ l
     <>
       <AppPageTitle>{t(($) => $.dentalBenefits.title)}</AppPageTitle>
       <div className="max-w-prose">
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application-Protected">
           <p className="mb-4">{t(($) => $.dentalBenefits.accessToDental)}</p>
           <p className="mb-4">{t(($) => $.dentalBenefits.eligibilityCriteria)}</p>
           <p className="mb-4 italic">{t(($) => $.requiredLabel, { ns: 'protectedApplication' })}</p>

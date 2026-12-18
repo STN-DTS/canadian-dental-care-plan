@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { data, useFetcher, useNavigate } from 'react-router';
 
@@ -146,6 +146,7 @@ export default function ApplicationSpokeCommunicationPreferences({ loaderData, p
 
   const navigate = useNavigate();
   const fetcher = useFetcher<typeof action>();
+  const formRef = useRef<HTMLFormElement>(null);
   const { isSubmitting } = useFetcherSubmissionState(fetcher);
   const errors = fetcher.data && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
   const success = fetcher.data && 'success' in fetcher.data && fetcher.data.success === true;
@@ -165,12 +166,12 @@ export default function ApplicationSpokeCommunicationPreferences({ loaderData, p
         const formValues = new Map<string, { elementType: 'radio'; value: string }>();
 
         function getCheckedValue(name: string, fieldId: string) {
-          const selectedEl = document.querySelector<HTMLInputElement>(`input[name="${CSS.escape(name)}"]:checked`);
+          const selectedEl = formRef.current?.querySelector<HTMLInputElement>(`input[name="${CSS.escape(name)}"]:checked`);
 
           if (selectedEl) {
             formValues.set(fieldId, {
               elementType: 'radio',
-              value: selectedEl.attributes.getNamedItem('data-gc-analytics-value')?.value ?? selectedEl.value,
+              value: selectedEl.dataset.gcAnalyticsValue ?? selectedEl.value,
             });
           }
         }
@@ -210,14 +211,14 @@ export default function ApplicationSpokeCommunicationPreferences({ loaderData, p
   return (
     <>
       <AppPageTitle>{t(($) => $.communicationPreferences.pageTitle)}</AppPageTitle>
-      <ErrorSummaryProvider actionData={fetcher.data}>
+      <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application-Protected">
         <div className="max-w-prose">
           <ContextualAlert type="info" id="dental-insurance-confirmation-no">
             <p>{t(($) => $.communicationPreferences.alert)}</p>
           </ContextualAlert>
           <p className="my-4 italic">{t(($) => $.requiredLabel, { ns: 'protectedApplication' })}</p>
           <ErrorSummary />
-          <fetcher.Form method="post" noValidate>
+          <fetcher.Form ref={formRef} method="post" noValidate>
             <CsrfTokenInput />
             <div className="mb-8 space-y-6">
               <InputRadios id="preferred-language" name="preferredLanguage" legend={t(($) => $.communicationPreferences.preferredLanguage)} options={preferredLanguageOptions} errorMessage={errors?.preferredLanguage} required />

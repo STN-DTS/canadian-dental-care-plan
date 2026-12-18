@@ -151,15 +151,15 @@ describe('pushValidationErrorEvent', () => {
   it('does not send an event if window.adobeDataLayer is not defined', () => {
     const spyConsoleWarnSpy = vi.spyOn(console, 'warn').mockImplementationOnce(() => {});
 
-    pushValidationErrorEvent([]);
+    pushValidationErrorEvent([], 'CDCP Online Application');
 
     expect(spyConsoleWarnSpy).toHaveBeenCalledWith('window.adobeDataLayer is not defined. This could mean your adobe analytics script has not loaded on the page yet.');
   });
 
-  it('sends a error event with the correct error name', () => {
+  it('sends an error event with the correct area prefix and error name', () => {
     window.adobeDataLayer = { push: vi.fn() };
 
-    pushValidationErrorEvent(['first-name', 'last-name', 'date-picker-date-of-birth-month', 'date-picker-date-of-birth-day', 'date-picker-date-of-birth-year']);
+    pushValidationErrorEvent(['first-name', 'last-name', 'date-picker-date-of-birth-month', 'date-picker-date-of-birth-day', 'date-picker-date-of-birth-year'], 'CDCP Online Application');
 
     expect(window.adobeDataLayer.push).toHaveBeenCalledWith({
       event: 'error',
@@ -169,19 +169,35 @@ describe('pushValidationErrorEvent', () => {
     });
   });
 
-  it('sends a error event with the correct error name when length exceeds 255 characters', () => {
+  it('uses the provided non-application area prefix', () => {
     window.adobeDataLayer = { push: vi.fn() };
 
-    pushValidationErrorEvent([
-      'input-radio-type-of-application-option-0',
-      'input-radio-tax-filing-2023-option-0',
-      'date-picker-date-of-birth-month',
-      'date-picker-date-of-birth-day',
-      'date-picker-date-of-birth-year',
-      'first-name',
-      'last-name',
-      'input-radio-marital-status-option-0',
-    ]);
+    pushValidationErrorEvent(['verification-code-mismatch'], 'CDCP Applicant Profile-Protected');
+
+    expect(window.adobeDataLayer.push).toHaveBeenCalledWith({
+      event: 'error',
+      error: {
+        name: 'ESDC-EDSC:CDCP Applicant Profile-Protected:verification-code-mismatch',
+      },
+    });
+  });
+
+  it('truncates the error name to 255 characters when length exceeds the Adobe Analytics limit', () => {
+    window.adobeDataLayer = { push: vi.fn() };
+
+    pushValidationErrorEvent(
+      [
+        'input-radio-type-of-application-option-0',
+        'input-radio-tax-filing-2023-option-0',
+        'date-picker-date-of-birth-month',
+        'date-picker-date-of-birth-day',
+        'date-picker-date-of-birth-year',
+        'first-name',
+        'last-name',
+        'input-radio-marital-status-option-0',
+      ],
+      'CDCP Online Application',
+    );
 
     expect(window.adobeDataLayer.push).toHaveBeenCalledWith({
       event: 'error',
@@ -219,18 +235,18 @@ describe('pushFormSubmitEvent', () => {
     window.adobeDataLayer = { push: vi.fn() };
 
     pushFormSubmitEvent(
-      'my-form',
+      'ESDC-EDSC:CDCP Communication preferences in MSCA profile',
       new Map([
-        ['first-name', { elementType: 'radio', value: 'John' }],
-        ['newsletter', { elementType: 'checkbox', value: 'yes' }],
+        ['preferred-language', { elementType: 'radio', value: 'EN' }],
+        ['preferred-method', { elementType: 'checkbox', value: 'DIGITAL' }],
       ]),
     );
 
     expect(window.adobeDataLayer.push).toHaveBeenCalledWith({
       event: 'formSubmit',
       form: {
-        name: 'my-form',
-        list: 'radio:first-name:John|checkbox:newsletter:yes',
+        name: 'ESDC-EDSC:CDCP Communication preferences in MSCA profile',
+        list: 'radio:preferred-language:EN|checkbox:preferred-method:DIGITAL',
       },
     });
   });
@@ -249,17 +265,16 @@ describe('pushFormSubmitEvent', () => {
     });
   });
 
-  it('logs the exception when pushing form values fails', () => {
-    const error = new Error('Synthetic Adobe Analytics failure');
+  it('does not log exception details when pushing form values fails', () => {
     window.adobeDataLayer = {
       push: () => {
-        throw error;
+        throw new Error('999999998 999999999 analytics-person@example.invalid analytics-token-canary');
       },
     };
     const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     pushFormSubmitEvent('my-form', new Map());
 
-    expect(consoleWarnSpy).toHaveBeenCalledExactlyOnceWith('Failed to push form submit event to Adobe Analytics.', error);
+    expect(consoleWarnSpy).toHaveBeenCalledExactlyOnceWith('An error occurred while pushing an event to Adobe Analytics.');
   });
 });

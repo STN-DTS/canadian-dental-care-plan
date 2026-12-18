@@ -195,7 +195,7 @@ export default function ProtectedProfileEmailAddress({ loaderData, params }: Rou
     <>
       <AppPageTitle>{t(($) => $.email.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Applicant Profile-Protected">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />

@@ -314,7 +314,7 @@ export default function MailingAddress({ loaderData, params }: Route.ComponentPr
       <AppPageTitle>{t(($) => $.address.mailingAddress.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
         <p className="mb-4 italic">{t(($) => $.optionalLabel, { ns: 'protectedApplication' })}</p>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application-Protected">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />
@@ -405,10 +405,22 @@ export default function MailingAddress({ loaderData, params }: Route.ComponentPr
                 {!isSubmitting && addressDialogContent && (
                   <>
                     {addressDialogContent.status === 'address-suggestion' && (
-                      <AddressSuggestionDialogContent enteredAddress={addressDialogContent.enteredAddress} suggestedAddress={addressDialogContent.suggestedAddress} syncAddresses={copyAddressChecked} formAction={FORM_ACTION.useSelectedAddress} />
+                      <AddressSuggestionDialogContent
+                        analyticsArea="CDCP Online Application Form-Protected-Spoke"
+                        enteredAddress={addressDialogContent.enteredAddress}
+                        suggestedAddress={addressDialogContent.suggestedAddress}
+                        syncAddresses={copyAddressChecked}
+                        formAction={FORM_ACTION.useSelectedAddress}
+                      />
                     )}
                     {addressDialogContent.status === 'address-invalid' && (
-                      <AddressInvalidDialogContent addressContext="mailingAddress" invalidAddress={addressDialogContent.invalidAddress} syncAddresses={copyAddressChecked} formAction={FORM_ACTION.useInvalidAddress} />
+                      <AddressInvalidDialogContent
+                        analyticsArea="CDCP Online Application Form-Protected-Spoke"
+                        addressContext="mailingAddress"
+                        invalidAddress={addressDialogContent.invalidAddress}
+                        syncAddresses={copyAddressChecked}
+                        formAction={FORM_ACTION.useInvalidAddress}
+                      />
                     )}
                   </>
                 )}

@@ -85,7 +85,7 @@ export default function ApplicationTypeOfApplication({ loaderData, params }: Rou
       <AppPageTitle>{t(($) => $.typeOfApplication.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
         <p className="mt-8 mb-4 italic">{t(($) => $.requiredLabel, { ns: 'application' })}</p>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />

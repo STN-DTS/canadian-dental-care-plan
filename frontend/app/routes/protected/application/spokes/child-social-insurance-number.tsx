@@ -37,7 +37,9 @@ export const handle = {
   pageIdentifier: pageIds.protected.application.spokes.childSocialInsuranceNumber,
 } as const satisfies RouteHandleData;
 
-export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
+export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => {
+  return getTitleMetaTags(loaderData.meta.title, loaderData.meta.dcTermsTitle);
+});
 
 export async function loader({ params, url }: Route.LoaderArgs) {
   const state = await getProtectedApplicationState({ params });
@@ -147,7 +149,7 @@ export default function ChildSocialInsuranceNumber({ loaderData, params }: Route
     <>
       <AppPageTitle>{t(($) => $.children.socialInsuranceNumber.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application-Protected">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />

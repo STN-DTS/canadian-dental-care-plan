@@ -250,7 +250,7 @@ export default function SpokeChildAccessToDentalDentalBenefits({ loaderData, par
   return (
     <>
       <AppPageTitle>{t(($) => $.children.dentalBenefits.title, { childName })}</AppPageTitle>
-      <ErrorSummaryProvider actionData={fetcher.data}>
+      <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application">
         <div className="max-w-prose">
           <p className="mb-4">{t(($) => $.children.dentalBenefits.accessToDental)}</p>
           <p className="mb-4">{t(($) => $.children.dentalBenefits.eligibilityCriteria)}</p>

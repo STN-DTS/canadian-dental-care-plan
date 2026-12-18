@@ -52,7 +52,7 @@ export default function ApplyIndex({ loaderData, params }: Route.ComponentProps)
   const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allSectionsCompleted);
 
   return (
-    <ErrorSummaryProvider actionData={validationAttempt}>
+    <ErrorSummaryProvider actionData={validationAttempt} analyticsArea="CDCP Online Application">
       <AppPageTitle>{t(($) => $.eligibilityRequirements.pageHeading)}</AppPageTitle>
       <div className="max-w-prose space-y-8">
         <ErrorSummary />

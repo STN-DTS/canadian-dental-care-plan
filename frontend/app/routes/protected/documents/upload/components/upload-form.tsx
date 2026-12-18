@@ -68,7 +68,7 @@ export function DocumentUploadForm({ documentTypes }: DocumentUploadFormProps) {
   }, [documentTypes, t]);
 
   return (
-    <ErrorSummaryProvider actionData={actionData}>
+    <ErrorSummaryProvider actionData={actionData} analyticsArea="CDCP Applicant Documents-Protected">
       <ErrorSummary className="wrap-anywhere" />
       <fetcher.Form
         ref={formRef}

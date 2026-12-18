@@ -177,7 +177,7 @@ export default function ChildDentalInsurance({ loaderData, params }: Route.Compo
   return (
     <>
       <AppPageTitle>{t(($) => $.children.dentalInsurance.title, { childName })}</AppPageTitle>
-      <ErrorSummaryProvider actionData={fetcher.data}>
+      <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application-Protected">
         <div className="max-w-prose">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>

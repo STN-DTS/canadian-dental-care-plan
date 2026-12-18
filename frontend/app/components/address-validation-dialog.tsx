@@ -41,13 +41,14 @@ export interface AddressInvalidResponse {
 export type AddressResponse = AddressSuggestionResponse | AddressInvalidResponse;
 
 interface AddressSuggestionDialogContentProps {
+  analyticsArea: string;
   enteredAddress: CanadianAddress;
   suggestedAddress: CanadianAddress;
   formAction: string;
   syncAddresses?: boolean;
 }
 
-export function AddressSuggestionDialogContent({ enteredAddress, suggestedAddress, formAction, syncAddresses = false }: AddressSuggestionDialogContentProps) {
+export function AddressSuggestionDialogContent({ analyticsArea, enteredAddress, suggestedAddress, formAction, syncAddresses = false }: AddressSuggestionDialogContentProps) {
   const { t } = useTranslation('common');
   const fetcher = useFetcher();
   const { isSubmitting } = useFetcherSubmissionState(fetcher);
@@ -135,7 +136,7 @@ export function AddressSuggestionDialogContent({ enteredAddress, suggestedAddres
       </div>
       <DialogFooter>
         <DialogClose asChild>
-          <Button id="dialog.corrected-address-close-button" disabled={isSubmitting} variant="secondary" size="sm" data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form:Dialog Back - Address Suggestion click">
+          <Button id="dialog.corrected-address-close-button" disabled={isSubmitting} variant="secondary" size="sm" data-gc-analytics-customclick={`ESDC-EDSC:${analyticsArea}:Dialog Back - Address Suggestion click`}>
             {t(($) => $.dialog.addressSuggestion.cancelButton)}
           </Button>
         </DialogClose>
@@ -149,7 +150,7 @@ export function AddressSuggestionDialogContent({ enteredAddress, suggestedAddres
             loading={isSubmitting}
             variant="primary"
             size="sm"
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form:Dialog Use Selected Address - Address Suggestion click"
+            data-gc-analytics-customclick={`ESDC-EDSC:${analyticsArea}:Dialog Use Selected Address - Address Suggestion click`}
           >
             {t(($) => $.dialog.addressSuggestion.useSelectedAddressButton)}
           </LoadingButton>
@@ -160,13 +161,14 @@ export function AddressSuggestionDialogContent({ enteredAddress, suggestedAddres
 }
 
 interface AddressInvalidDialogContentProps {
+  analyticsArea: string;
   invalidAddress: CanadianAddress;
   formAction: string;
   syncAddresses?: boolean;
   addressContext: 'homeAddress' | 'mailingAddress';
 }
 
-export function AddressInvalidDialogContent({ formAction, invalidAddress, syncAddresses = false, addressContext }: AddressInvalidDialogContentProps) {
+export function AddressInvalidDialogContent({ analyticsArea, formAction, invalidAddress, syncAddresses = false, addressContext }: AddressInvalidDialogContentProps) {
   const { t } = useTranslation('common');
   const fetcher = useFetcher();
   const { isSubmitting } = useFetcherSubmissionState(fetcher);
@@ -223,7 +225,7 @@ export function AddressInvalidDialogContent({ formAction, invalidAddress, syncAd
       </div>
       <DialogFooter>
         <DialogClose asChild>
-          <Button id="dialog.address-invalid-close-button" variant="secondary" size="sm" data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form:Dialog Back - Address Invalid click">
+          <Button id="dialog.address-invalid-close-button" variant="secondary" size="sm" data-gc-analytics-customclick={`ESDC-EDSC:${analyticsArea}:Dialog Back - Address Invalid click`}>
             {t(($) => $.dialog.addressInvalid.closeButton)}
           </Button>
         </DialogClose>
@@ -238,7 +240,7 @@ export function AddressInvalidDialogContent({ formAction, invalidAddress, syncAd
             disabled={!isCheckboxChecked}
             variant="primary"
             size="sm"
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form:Dialog Use entered address - Address Invalid click"
+            data-gc-analytics-customclick={`ESDC-EDSC:${analyticsArea}:Dialog Use entered address - Address Invalid click`}
           >
             {t(($) => $.dialog.addressInvalid.continueButton)}
           </LoadingButton>

@@ -127,9 +127,9 @@ export default function StatusCheckerMyself({ loaderData, params }: Route.Compon
       <AppPageTitle>{t(($) => $.myself.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
         <p className="mb-4 italic">{t(($) => $.myself.form.completeFields)}</p>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Status Checker">
           <ErrorSummary />
-          <fetcher.Form method="post" onSubmit={handleSubmit} noValidate autoComplete="off" data-gc-analytics-formname="ESDC-EDSC: Canadian Dental Care Plan Status Checker">
+          <fetcher.Form method="post" onSubmit={handleSubmit} noValidate autoComplete="off" data-gc-analytics-formname="ESDC-EDSC:Canadian Dental Care Plan Status Checker">
             <CsrfTokenInput />
             {hCaptchaEnabled && <HCaptcha size="invisible" sitekey={hCaptchaSitekey} ref={hCaptchaRef} />}
             <div className="mb-8 space-y-6">
