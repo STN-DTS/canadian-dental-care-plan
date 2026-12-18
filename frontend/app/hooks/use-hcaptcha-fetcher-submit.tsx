@@ -71,7 +71,8 @@ export function useHCaptchaFetcherSubmit<TFetcher extends Pick<ReturnType<typeof
           const { response } = await captcha.execute({ async: true });
           newData.set('h-captcha-response', response);
         } catch {
-          /* intentionally ignore and proceed with submission */
+          // Drop any stale DOM token so failed execution falls through as missing rather than invalid.
+          newData.delete('h-captcha-response');
         } finally {
           captcha.resetCaptcha();
         }
