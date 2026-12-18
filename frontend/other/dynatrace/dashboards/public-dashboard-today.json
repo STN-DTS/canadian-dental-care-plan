@@ -2166,62 +2166,20 @@
       "queries": [
         {
           "id": "B",
-          "metric": "http.client.interop-api.status.posts.requests.status.400.count",
           "spaceAggregation": "AUTO",
           "timeAggregation": "DEFAULT",
           "splitBy": [],
-          "sortBy": "DESC",
-          "sortByDimension": "",
-          "filterBy": {
-            "filterOperator": "AND",
-            "nestedFilters": [
-              {
-                "filter": "service.name",
-                "filterType": "DIMENSION",
-                "filterOperator": "OR",
-                "nestedFilters": [],
-                "criteria": [
-                  {
-                    "value": "canadian-dental-care-plan",
-                    "evaluator": "EQ"
-                  }
-                ]
-              }
-            ],
-            "criteria": []
-          },
-          "limit": 20,
+          "metricSelector": "http.client.interop-api.status.posts.requests.status.\"400\".count:filter(and(or(eq(\"service.name\",\"canadian-dental-care-plan\")))):splitBy():sort(value(auto,descending)):limit(20):default(0, always)\n+ http.client.interop-api.status-fnlndob.posts.requests.status.\"400\".count:filter(and(or(eq(\"service.name\",\"canadian-dental-care-plan\")))):splitBy():sort(value(auto,descending)):limit(20):default(0, always)",
           "rate": "NONE",
           "enabled": true,
           "histogram": false
         },
         {
           "id": "C",
-          "metric": "http.client.interop-api.status.posts.requests.status.500.count",
           "spaceAggregation": "AUTO",
           "timeAggregation": "DEFAULT",
           "splitBy": [],
-          "sortBy": "DESC",
-          "sortByDimension": "",
-          "filterBy": {
-            "filterOperator": "AND",
-            "nestedFilters": [
-              {
-                "filter": "service.name",
-                "filterType": "DIMENSION",
-                "filterOperator": "OR",
-                "nestedFilters": [],
-                "criteria": [
-                  {
-                    "value": "canadian-dental-care-plan",
-                    "evaluator": "EQ"
-                  }
-                ]
-              }
-            ],
-            "criteria": []
-          },
-          "limit": 20,
+          "metricSelector": "http.client.interop-api.status.posts.requests.status.\"500\".count:filter(and(or(eq(\"service.name\",\"canadian-dental-care-plan\")))):splitBy():sort(value(auto,descending)):limit(20):default(0, always)\n+ http.client.interop-api.status-fnlndob.posts.requests.status.\"500\".count:filter(and(or(eq(\"service.name\",\"canadian-dental-care-plan\")))):splitBy():sort(value(auto,descending)):limit(20):default(0, always)",
           "rate": "NONE",
           "enabled": true,
           "histogram": false
@@ -2268,7 +2226,7 @@
               "min": "AUTO",
               "max": "AUTO",
               "position": "LEFT",
-              "queryIds": ["A", "B", "C"],
+              "queryIds": ["B", "C"],
               "defaultAxis": true
             }
           ]
@@ -2309,7 +2267,7 @@
         "resolution": ""
       },
       "metricExpressions": [
-        "resolution=null&(http.client.interop-api.status.posts.requests.status.\"400\".count:filter(and(or(eq(\"service.name\",\"canadian-dental-care-plan\")))):splitBy():sort(value(auto,descending)):limit(20)):limit(100):names,(http.client.interop-api.status.posts.requests.status.\"500\".count:filter(and(or(eq(\"service.name\",\"canadian-dental-care-plan\")))):splitBy():sort(value(auto,descending)):limit(20)):limit(100):names"
+        "resolution=null&(http.client.interop-api.status.posts.requests.status.\"400\".count:filter(and(or(eq(\"service.name\",\"canadian-dental-care-plan\")))):splitBy():sort(value(auto,descending)):limit(20):default(0,always)+http.client.interop-api.status-fnlndob.posts.requests.status.\"400\".count:filter(and(or(eq(\"service.name\",\"canadian-dental-care-plan\")))):splitBy():sort(value(auto,descending)):limit(20):default(0,always)):limit(100):names,(http.client.interop-api.status.posts.requests.status.\"500\".count:filter(and(or(eq(\"service.name\",\"canadian-dental-care-plan\")))):splitBy():sort(value(auto,descending)):limit(20):default(0,always)+http.client.interop-api.status-fnlndob.posts.requests.status.\"500\".count:filter(and(or(eq(\"service.name\",\"canadian-dental-care-plan\")))):splitBy():sort(value(auto,descending)):limit(20):default(0,always)):limit(100):names"
       ]
     },
     {

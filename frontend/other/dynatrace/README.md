@@ -37,14 +37,15 @@ continuity is needed):
 - **Outbound HTTP prefixes (`instrumentedFetch`):**
   - `http.client.interop-api.benefit-application.posts` (intakes + `400/500/502/503`)
   - `http.client.interop-api.benefit-application-renewal.posts` (renewals + `400/500/502`)
-  - `http.client.interop-api.status.posts` & `http.client.interop-api.status-fnlndob.posts` (status checks)
+  - `http.client.interop-api.status.posts` & `http.client.interop-api.status-fnlndob.posts` (status checks + `400/500`)
   - `http.client.interop-api.get-doc-info-by-client-id.gets` & `http.client.interop-api.get-pdf-by-client-id.gets` (letters & PDFs)
   - `http.client.interop-api.update-benefit-application.{communication-preferences,dental-benefits,email-address,mailing-and-home-addresses,phone-numbers}.posts` (MSCA profile updates)
 - **Server request counters (`entry.server.tsx`):**
   - `http.server.requests` & `http.server.requests.failed`
 - **React Router route-ID counters (`request-counter-instrumentation.ts`):**
-  - MSCA intakes (legacy v5/v6 `protected/apply/$id/*` + v7+ `protected/application/$id/intake-{adult,children,family}/submit`)
-  - MSCA renewals (legacy v5/v6 `protected/renew/$id/review-and-submit` + v7+ `protected/application/$id/renewal-{adult,children,family}/submit`)
+  - MSCA (`protected`) intakes: legacy v5–v6 `protected/apply/$id/{adult,adult-child,child}/review-*` + v7+ `protected/application/$id/intake-{adult,children,family}/submit`.
+  - MSCA (`protected`) renewals: legacy v5–v6 `protected/renew/$id/review-and-submit` + v7+ `protected/application/$id/renewal-{adult,children,family}/submit`.
+  - Online (`public`) intakes & renewals are derived as `API total − MSCA (protected)` because v7–v8.0.1's public-only `public/application/$id/full-*` routes submitted both intakes and renewals on the same route (alongside public-only `simplified-*` renewals); `full-*` and `simplified-*` never existed under `protected/`, so subtracting MSCA routes attributes all v5–v6 `public/{apply,renew}`, v7–v8.0.1 `public/application/{full,simplified}-*`, and post-v8.0.1 `public/application/{intake,renewal}-*` traffic to Online.
   - MSCA profile views (`protected/profile/{contact-information,eligibility,applicant-information,dental-benefits,communication-preferences}`)
   - Document upload navigation (`protected/documents/{index,not-required}`, `protected/documents/upload/upload-form`)
   - Official languages (`public/application/$id/eligibility-requirements`, `protected/application/$id/eligibility-requirements`, `public/status/index`, `protected/letters/index`, `protected/documents/index`, and MSCA profile views)
