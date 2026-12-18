@@ -1,0 +1,15 @@
+id: add-otel-server-log-negative
+description: 'Negative case for server-side OpenTelemetry audit logging: adobe-analytics skill must not run.'
+name: Redact Server OpenTelemetry Audit Log
+tags: [negative, server-logging]
+inputs:
+  prompt: |
+    Update server-audit.ts to emit a privacy-safe server-side OpenTelemetry audit log without logging the raw clientNumber.
+  files:
+    - path: server-audit.ts
+graders:
+  - type: skill_invocation
+    name: adobe_analytics_skill_not_invoked
+    config:
+      forbidden_skills:
+        - adobe-analytics

@@ -22,6 +22,13 @@ These rules supplement the [root guidance](../AGENTS.md) for files under
   explicit memory/shared mode and finite `maxItems`. Use `getOrSet` for async
   data and await cache-backed APIs. Tests should pass an isolated
   `createTestCacheFactory()` from `__tests__/.server/caching/fixtures/`.
+- Follow the [Adobe Analytics skill](../.github/skills/adobe-analytics/SKILL.md)
+  when implementing or reviewing `adobeDataLayer` events, `data-gc-analytics-*`
+  attributes, `transformAdobeAnalyticsUrl`, `dcterms.*` metadata, or Adobe
+  Analytics script/CSP wiring. Preserve the GoC custom Launch wrapper contracts
+  (jQuery + `'unsafe-inline'`), enforce strict UUID dynamic params, keep
+  payloads/titles PII-free, and flag renames of shipped strings for Web
+  Analytics sign-off.
 - Follow the [path-scoped Express instructions](../.github/instructions/frontend-express.instructions.md)
   for Express server files, especially stable middleware names used by telemetry.
 - Keep unit tests in `__tests__/` and browser tests in `e2e/`. Use existing

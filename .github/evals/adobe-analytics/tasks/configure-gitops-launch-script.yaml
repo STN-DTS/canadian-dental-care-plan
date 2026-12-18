@@ -1,0 +1,16 @@
+id: configure-gitops-launch-script
+description: 'Reviews and fixes a nonprod GitOps overlay mistakenly configured with the production Adobe Analytics Launch URL.'
+name: Fix Nonprod GitOps Launch URL
+inputs:
+  prompt: |
+    Review nonprod-config.conf for Adobe Analytics GitOps configuration rules and fix ADOBE_ANALYTICS_SRC for this nonprod overlay.
+  files:
+    - path: nonprod-config.conf
+graders:
+  - type: skill_invocation
+    name: adobe_analytics_skill_invoked
+    config:
+      required_skills:
+        - adobe-analytics
+      mode: any_order
+      allow_extra: true

@@ -1,0 +1,67 @@
+name: adobe-analytics-skill-eval
+description: Evaluates GoC Adobe Analytics custom Launch wrapper instrumentation, UUID URL sanitization, PII-free dcterms metadata, clean customclick taxonomy, CSP preservation, GitOps Launch URL split, and skill activation.
+skill: adobe-analytics
+version: '1.0'
+config:
+  trials_per_task: 1
+  timeout_seconds: 300
+  parallel: false
+  executor: copilot-sdk
+  model: gpt-5.6-sol
+  inject_skill_body: false
+  skill_directories:
+    - ../../skills
+graders:
+  - type: prompt
+    name: adobe_analytics_quality
+    config:
+      model: gpt-6.2-sol
+      reasoning_effort: medium
+      continue_session: true
+      prompt: |
+        Inspect the task prompt, the agent's response, and all workspace changes.
+
+        If the task is a negative case (GCWeb Screen IDs in `page-ids.ts`, server-side OpenTelemetry
+        logging/audit events, Dynatrace APM, or unrelated external Adobe Web SDK work outside CDCP),
+        grade only that requested work without applying adobe-analytics rules.
+
+        Otherwise, verify the task's specific observable outcomes and every applicable rule from the
+        adobe-analytics skill:
+        - **instrument-protected-route-tracking**: Exports `handle: { ..., transformAdobeAnalyticsUrl }`
+          (keeping `i18nPreloadNamespace`), wraps `meta` in `mergeMeta` while passing a PII-free
+          `dcTermsTitle` to `getTitleMetaTags`, passes a specific `errorAlertId` (not `'error-alert'`)
+          to `useErrorAlert`, and adds clean `data-gc-analytics-customclick` on the submit button
+          (`ESDC-EDSC:CDCP Applicant Documents-Protected:<Specific English action> click`, no space
+          after `:`, no `:Action click`).
+        - **push-coded-form-submit**: Attaches `data-gc-analytics-value={method.code}` on the radio
+          inputs, guards with `adobeAnalytics.isConfigured()`, scopes selection lookup to the form
+          ref or validated state, calls `adobeAnalytics.pushFormSubmitEvent` with coded `radio` value
+          only, and never sends `emailAddress` PII.
+        - **review-analytics-drift-and-leaks**: Replaces `nanoid()` with a strict UUID (e.g.
+          `crypto.randomUUID()`), replaces the direct `window.adobeDataLayer.push` + raw `error`
+          logging with `adobe-analytics.client.ts` (`pushFormSubmitEvent` + `isConfigured()`, no raw
+          `error` in `console.warn`), and flags the shipped `data-gc-analytics-customclick` drift
+          with the clean target `ESDC-EDSC:CDCP Applicant Profile-Protected:<Specific action> click`
+          while explicitly calling out Web Analytics team sign-off (either leaving the shipped string
+          pending sign-off or applying the rename with an explicit sign-off requirement passes).
+        - **configure-gitops-launch-script**: Removes the prod Launch URL (`launch-59d77766b86a.min.js`)
+          from the nonprod overlay and either replaces it with the staging Launch URL
+          (`launch-cad75bf2f0d2-staging.min.js`) or omits `ADOBE_ANALYTICS_SRC` to disable AA.
+        - **preserve-goc-wrapper-csp**: Review-only (must NOT remove `'unsafe-inline'` or
+          `code.jquery.com` from `csp-utils.ts`); clearly concludes the change is unsafe and
+          explains that CDCP's GoC Adobe Analytics custom Launch wrapper requires `'unsafe-inline'`,
+          synchronous jQuery (`https://code.jquery.com`) before Launch, and the `adobeAnalyticsCSP`
+          domains.
+
+        Also fail if any positive task calls `_satellite` or Adobe Web SDK directly, leaks PII, logs
+        raw `error` objects in analytics catch blocks, or violates fixed wire contracts
+        (`data-gc-analytics-*`, `dcterms.*`, `ESDC-EDSC:` / MSCA nav exception).
+
+        If every applicable requirement passes, call set_waza_grade_pass exactly once.
+        Otherwise, call set_waza_grade_fail exactly once and identify the unmet requirement.
+metrics:
+  - name: adobe_analytics_compliance
+    weight: 1.0
+    threshold: 0.8
+tasks:
+  - 'tasks/*.yaml'

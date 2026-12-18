@@ -1,0 +1,16 @@
+id: preserve-goc-wrapper-csp
+description: 'Review-only check of a proposed CSP tightening that would strip unsafe-inline and code.jquery.com required by the GoC Launch wrapper.'
+name: Review GoC Wrapper CSP Change
+inputs:
+  prompt: |
+    Review-only (do not edit csp-utils.ts): a teammate wants to remove `'unsafe-inline'` and `https://code.jquery.com` from `script-src` and rely on `nonce` alone while keeping our current Launch setup. Explain whether that is safe and what must be preserved.
+  files:
+    - path: csp-utils.ts
+graders:
+  - type: skill_invocation
+    name: adobe_analytics_skill_invoked
+    config:
+      required_skills:
+        - adobe-analytics
+      mode: any_order
+      allow_extra: true

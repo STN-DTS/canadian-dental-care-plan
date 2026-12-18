@@ -1,0 +1,15 @@
+id: configure-dynatrace-apm-negative
+description: 'Negative case for Dynatrace OTLP APM configuration: adobe-analytics skill must not run.'
+name: Configure Dynatrace OTLP Endpoint
+tags: [negative, dynatrace]
+inputs:
+  prompt: |
+    Update dynatrace-apm.conf to add `OTEL_METRICS_EXPORTER=otlp` for Dynatrace APM metric ingestion in staging.
+  files:
+    - path: dynatrace-apm.conf
+graders:
+  - type: skill_invocation
+    name: adobe_analytics_skill_not_invoked
+    config:
+      forbidden_skills:
+        - adobe-analytics

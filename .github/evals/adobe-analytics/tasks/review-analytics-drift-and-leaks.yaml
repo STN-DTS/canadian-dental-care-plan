@@ -1,0 +1,16 @@
+id: review-analytics-drift-and-leaks
+description: 'Reviews and repairs non-UUID dynamic route IDs, direct adobeDataLayer push with raw error logging, and drifted shipped customclick labels with Web Analytics sign-off callout.'
+name: Review Analytics Drift and Leaks
+inputs:
+  prompt: |
+    Review review-drift.tsx for analytics compliance and fix the code issues in place: replace non-UUID route ID generation, replace the direct window.adobeDataLayer push and raw error logging by importing pushFormSubmitEvent and isConfigured from ~/utils/adobe-analytics.client, and flag the drifted data-gc-analytics-customclick on the already-shipped protected profile button (proposing the clean target label and noting required sign-off before renaming a shipped string).
+  files:
+    - path: review-drift.tsx
+graders:
+  - type: skill_invocation
+    name: adobe_analytics_skill_invoked
+    config:
+      required_skills:
+        - adobe-analytics
+      mode: any_order
+      allow_extra: true

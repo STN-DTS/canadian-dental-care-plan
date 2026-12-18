@@ -1,0 +1,15 @@
+id: edit-page-ids-negative
+description: 'Negative case for GCWeb Screen IDs in page-ids.ts: adobe-analytics skill must not run.'
+name: Add GCWeb Screen ID
+tags: [negative, page-ids]
+inputs:
+  prompt: |
+    Add a new GCWeb Screen ID entry `dentalBenefits: 'CDCP-PROT-PROF-0003'` under `protected.profile` in page-ids.ts for call-centre screen identification.
+  files:
+    - path: page-ids.ts
+graders:
+  - type: skill_invocation
+    name: adobe_analytics_skill_not_invoked
+    config:
+      forbidden_skills:
+        - adobe-analytics
