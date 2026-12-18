@@ -214,9 +214,11 @@ ordinary diagnostics without an `EventName`:
 These records carry `cdcp.operation.name`, `http.request.method`,
 `server.address`, `server.port` (only when explicit), and `url.path`. The
 `Retrying HTTP request` record carries `cdcp.operation.name`,
-`cdcp.retry.count`, and `cdcp.retry.limit`. The remaining WARN
-records add `http.response.status_code` or a bounded `error.type`; the
-retries-exhausted record also adds `cdcp.retry.limit`. Credentials,
+`cdcp.retry.count`, `cdcp.retry.limit`, and the retry trigger
+(`http.response.status_code` for status-based retries or a bounded `error.type`
+for transport-error retries). The remaining WARN records add
+`http.response.status_code` or a bounded `error.type`; the retries-exhausted
+record also adds `cdcp.retry.limit`. Credentials,
 query strings, fragments, headers, and bodies are never logged. Client-record
 keys in `url.path` are redacted by `UrlPathRedactor` in every log sink. WARN
 does not decide the outcome; the caller still classifies and logs its handled
