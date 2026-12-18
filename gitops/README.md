@@ -79,10 +79,11 @@ Changing Vault alone no longer triggers a rollout. Changing the Redis
 can trigger a sync. Before applying the policy, confirm Vault and the live
 Secret are in sync. If they differ, use the maintenance window below.
 
-Production uses `cdcp-prod`. Dev, perf, and staging share `cdcp-dev`:
-coordinate **all** consumers of that Vault property in one window. Complete
-steps 1–2 in every affected Sentinel environment before changing Vault once,
-and wait for every target Secret to sync before restarting.
+Production uses `cdcp-prod`. Each nonproduction overlay uses its own Vault
+secret (`overlays/<environment>`, for example `overlays/dev`, `overlays/perf`,
+and `overlays/staging`), so Sentinel password rotations can be performed per
+environment. Complete steps 1–2 before changing Vault, and wait for the target
+Secret to sync before restarting.
 
 1. Block traffic and stop all Redis clients, including the frontend. Keep
    autoscaling and GitOps reconciliation from restoring workloads early.

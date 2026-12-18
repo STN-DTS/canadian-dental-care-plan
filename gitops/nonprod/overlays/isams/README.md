@@ -33,7 +33,7 @@ Nonproduction integration environment for validating iSAMS OIDC (`AUTH_PROVIDER=
 
 ## Required Vault Properties (`overlays/isams`)
 
-Before deploying this overlay, ensure the following properties exist in HashiCorp Vault under `overlays/isams` (alongside the shared overlay properties copied from `cdcp-dev`, with `INTEROP_API_SUBSCRIPTION_KEY` mapped for Interop int/stream1):
+Before deploying this overlay, ensure the following properties exist in HashiCorp Vault under `overlays/isams` (alongside the standard per-overlay properties, with `INTEROP_API_SUBSCRIPTION_KEY` mapped for Interop int/stream1):
 
 - `AUTH_ISAMS_SIGNING_PRIVATE_KEY` — RSA-2048+ signing key (`-sig`, mapped to `AUTH_JWT_PRIVATE_KEY`)
 - `AUTH_ISAMS_CLIENT_ID` — iSAMS client ID
