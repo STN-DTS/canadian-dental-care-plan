@@ -7,6 +7,9 @@ const ns = {
   completeAllSections: "Veuillez remplir toutes les sections.",
   allOptional: "Tous les champs sont facultatifs.",
   confirmInformation: "Veuillez confirmer l'exactitude des renseignements figurant à votre dossier.",
+  communicationPreferencesAlert: "Les communications du gouvernement du Canada seront uniquement disponibles dans Mon dossier Service Canada.",
+  yes: "Oui",
+  no: "Non",
   next: "Suivant",
   previous: "Précédent",
   eligibilityRequirements: {

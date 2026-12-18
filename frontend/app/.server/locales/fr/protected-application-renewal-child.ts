@@ -93,6 +93,7 @@ const ns = {
     editChildDentalInsurance: "Modifier la réponse sur l'accès à une assurance dentaire privée",
     editChildDentalBenefits: "Modifier la réponse sur l'accès aux prestations dentaires gouvernementales",
     addChildDentalBenefits: "Ajouter l'accès aux prestations dentaires gouvernementales",
+    updateDentalBenefitsHelp: "Devez-vous mettre à jour les renseignements concernant la couverture dentaire offerte par d'autres programmes provinciaux, territoriaux ou fédéraux?",
     updateDentalBenefits: "Mettre à jour l'accès de mon enfant aux prestations dentaires gouvernementales",
     benefitsNotChanged: "L'accès de mon enfant aux prestations dentaires gouvernementales n'a pas changé",
     addAnswer: "Ajouter une réponse",

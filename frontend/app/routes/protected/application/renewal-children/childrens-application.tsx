@@ -3,7 +3,7 @@ import type { JSX } from 'react';
 import { data, redirect, useFetcher } from 'react-router';
 
 import { invariant } from '@dts-stn/invariant';
-import { faCircleCheck, faPenToSquare } from '@fortawesome/free-regular-svg-icons';
+import { faPenToSquare } from '@fortawesome/free-regular-svg-icons';
 import { faCirclePlus } from '@fortawesome/free-solid-svg-icons';
 import { Option } from 'effect';
 import { useTranslation } from 'react-i18next';
@@ -627,39 +627,32 @@ function ChildDentalBenefitsCardFooter({ child, sectionCompleted, params }: { ch
   }
 
   return (
-    <CardFooter className="mx-6 divide-y border-t px-0">
-      <div className="w-full">
-        <ButtonLink
-          id={`update-child-benefits-${child.id}`}
-          variant="link"
-          className="mb-5 p-0"
-          routeId="protected/application/$id/children/$childId/federal-provincial-territorial-benefits"
-          params={{ ...params, childId: child.id }}
-          startIcon={faPenToSquare}
-          size="lg"
-          data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Action click"
-        >
-          {t(($) => $.childrensApplication.updateDentalBenefits)}
-        </ButtonLink>
-      </div>
-      <fetcher.Form method="post" noValidate>
+    <CardFooter className="mx-6 gap-4 border-t px-0">
+      <p id={`update-child-benefits-prompt-${child.id}`}>{t(($) => $.childrensApplication.updateDentalBenefitsHelp)}</p>
+      <fetcher.Form method="post" noValidate className="flex flex-wrap items-center gap-3">
         <CsrfTokenInput />
         <input type="hidden" name="childId" value={child.id} />
-        <div className="w-full">
-          <Button
-            id={`complete-benefits-${child.id}`}
-            name="_action"
-            value={FORM_ACTION.DENTAL_BENEFITS_NOT_CHANGED}
-            disabled={isSubmitting}
-            variant="link"
-            className="mt-5 p-0"
-            startIcon={faCircleCheck}
-            size="lg"
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Action click"
-          >
-            <span className="text-left">{t(($) => $.childrensApplication.benefitsNotChanged)}</span>
-          </Button>
-        </div>
+        <Button
+          id={`complete-benefits-${child.id}`}
+          name="_action"
+          value={FORM_ACTION.DENTAL_BENEFITS_NOT_CHANGED}
+          disabled={isSubmitting}
+          variant="primary"
+          aria-describedby={`update-child-benefits-prompt-${child.id}`}
+          data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Action click"
+        >
+          {t(($) => $.no, { ns: 'protectedApplication' })}
+        </Button>
+        <ButtonLink
+          id={`update-child-benefits-${child.id}`}
+          variant="primary"
+          routeId="protected/application/$id/children/$childId/federal-provincial-territorial-benefits"
+          params={{ ...params, childId: child.id }}
+          aria-describedby={`update-child-benefits-prompt-${child.id}`}
+          data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Action click"
+        >
+          {t(($) => $.yes, { ns: 'protectedApplication' })}
+        </ButtonLink>
       </fetcher.Form>
     </CardFooter>
   );

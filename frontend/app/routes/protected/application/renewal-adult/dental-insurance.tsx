@@ -2,7 +2,7 @@ import type { JSX } from 'react';
 
 import { data, useFetcher, useLoaderData, useParams } from 'react-router';
 
-import { faCircleCheck, faPenToSquare } from '@fortawesome/free-regular-svg-icons';
+import { faPenToSquare } from '@fortawesome/free-regular-svg-icons';
 import { faCirclePlus } from '@fortawesome/free-solid-svg-icons';
 import { useTranslation } from 'react-i18next';
 import * as z from 'zod';
@@ -400,34 +400,29 @@ function DentalBenefitsCardFooter(): JSX.Element {
 
   if (clientApplication.dentalBenefits) {
     return (
-      <CardFooter className="mx-6 divide-y border-t px-0">
-        <div className="w-full">
-          <ButtonLink
-            id="update-button-government-benefits"
-            variant="link"
-            className="mb-5 p-0"
-            routeId="protected/application/$id/federal-provincial-territorial-benefits"
-            params={params}
-            startIcon={faPenToSquare}
-            size="lg"
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Adult:Update button government benefits click"
-          >
-            {t(($) => $.dentalInsurance.updateMyAccess)}
-          </ButtonLink>
-        </div>
-        <div className="w-full">
+      <CardFooter className="mx-6 gap-4 border-t px-0">
+        <p id="update-benefits-prompt">{t(($) => $.dentalInsurance.updateAccessHelp)}</p>
+        <div className="flex flex-wrap items-center gap-3">
           <Button
             id="complete-benefits-button"
             name="_action"
             value={FORM_ACTION.DENTAL_BENEFITS_NOT_CHANGED}
-            variant="link"
-            className="mt-5 p-0"
-            startIcon={faCircleCheck}
-            size="lg"
+            variant="primary"
+            aria-describedby="update-benefits-prompt"
             data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Adult:Complete benefits click"
           >
-            <span className="text-left">{t(($) => $.dentalInsurance.accessNotChanged)}</span>
+            {t(($) => $.no, { ns: 'protectedApplication' })}
           </Button>
+          <ButtonLink
+            id="update-button-government-benefits"
+            variant="primary"
+            routeId="protected/application/$id/federal-provincial-territorial-benefits"
+            params={params}
+            aria-describedby="update-benefits-prompt"
+            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Adult:Update button government benefits click"
+          >
+            {t(($) => $.yes, { ns: 'protectedApplication' })}
+          </ButtonLink>
         </div>
       </CardFooter>
     );

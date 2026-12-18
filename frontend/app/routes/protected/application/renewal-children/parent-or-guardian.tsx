@@ -2,7 +2,7 @@ import type { JSX } from 'react';
 
 import { data, useFetcher, useLoaderData, useParams } from 'react-router';
 
-import { faCircleCheck, faPenToSquare } from '@fortawesome/free-regular-svg-icons';
+import { faPenToSquare } from '@fortawesome/free-regular-svg-icons';
 import { faCirclePlus } from '@fortawesome/free-solid-svg-icons';
 import { useTranslation } from 'react-i18next';
 import * as z from 'zod';
@@ -17,6 +17,7 @@ import { Address } from '~/components/address';
 import { AppPageTitle } from '~/components/app-page-title';
 import { Button, ButtonLink } from '~/components/buttons';
 import { CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '~/components/card';
+import { ContextualAlert } from '~/components/contextual-alert';
 import { CsrfTokenInput } from '~/components/csrf-token-input';
 import { DefinitionList, DefinitionListItem } from '~/components/definition-list';
 import { ErrorSummary } from '~/components/error-summary';
@@ -443,34 +444,29 @@ function PhoneNumberCardFooter(): JSX.Element {
 
   if (clientApplication.phoneNumber) {
     return (
-      <CardFooter className="mx-6 divide-y border-t px-0">
-        <div className="w-full">
-          <ButtonLink
-            id="update-phone-button"
-            variant="link"
-            className="mb-5 p-0"
-            routeId="protected/application/$id/phone-number"
-            params={params}
-            startIcon={faPenToSquare}
-            size="lg"
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Update phone click"
-          >
-            {t(($) => $.parentOrGuardian.updatePhoneNumber)}
-          </ButtonLink>
-        </div>
-        <div className="w-full">
+      <CardFooter className="mx-6 gap-4 border-t px-0">
+        <p id="update-phone-prompt">{t(($) => $.parentOrGuardian.updatePhoneNumberHelp)}</p>
+        <div className="flex flex-wrap items-center gap-3">
           <Button
             id="complete-phone-button"
-            variant="link"
+            variant="primary"
             name="_action"
             value={FORM_ACTION.PHONE_NUMBER_NOT_CHANGED}
-            className="mt-5 p-0"
-            startIcon={faCircleCheck}
-            size="lg"
+            aria-describedby="update-phone-prompt"
             data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Complete phone click"
           >
-            <span className="text-left">{t(($) => $.parentOrGuardian.phoneNumberUnchanged)}</span>
+            {t(($) => $.no, { ns: 'protectedApplication' })}
           </Button>
+          <ButtonLink
+            id="update-phone-button"
+            variant="primary"
+            routeId="protected/application/$id/phone-number"
+            params={params}
+            aria-describedby="update-phone-prompt"
+            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Update phone click"
+          >
+            {t(($) => $.yes, { ns: 'protectedApplication' })}
+          </ButtonLink>
         </div>
       </CardFooter>
     );
@@ -632,34 +628,29 @@ function MailingAndHomeAddressCardFooter(): JSX.Element {
 
   if (clientApplication.mailingAddress && clientApplication.homeAddress) {
     return (
-      <CardFooter className="mx-6 divide-y border-t px-0">
-        <div className="w-full">
-          <ButtonLink
-            id="update-address-button"
-            variant="link"
-            className="mb-5 p-0"
-            routeId="protected/application/$id/mailing-address"
-            params={params}
-            startIcon={faPenToSquare}
-            size="lg"
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Update address click"
-          >
-            {t(($) => $.parentOrGuardian.updateAddress)}
-          </ButtonLink>
-        </div>
-        <div className="w-full">
+      <CardFooter className="mx-6 gap-4 border-t px-0">
+        <p id="update-address-prompt">{t(($) => $.parentOrGuardian.updateAddressHelp)}</p>
+        <div className="flex flex-wrap items-center gap-3">
           <Button
             id="complete-address-button"
-            variant="link"
-            className="mt-5 p-0"
+            variant="primary"
             name="_action"
             value={FORM_ACTION.ADDRESS_NOT_CHANGED}
-            startIcon={faCircleCheck}
-            size="lg"
+            aria-describedby="update-address-prompt"
             data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Complete address click"
           >
-            <span className="text-left">{t(($) => $.parentOrGuardian.addressUnchanged)}</span>
+            {t(($) => $.no, { ns: 'protectedApplication' })}
           </Button>
+          <ButtonLink
+            id="update-address-button"
+            variant="primary"
+            routeId="protected/application/$id/mailing-address"
+            params={params}
+            aria-describedby="update-address-prompt"
+            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Update address click"
+          >
+            {t(($) => $.yes, { ns: 'protectedApplication' })}
+          </ButtonLink>
         </div>
       </CardFooter>
     );
@@ -703,7 +694,7 @@ function MailingAndHomeAddressCardFooter(): JSX.Element {
  */
 function CommunicationPreferencesCardContent(): JSX.Element {
   const { t } = useTranslation(['protectedApplicationRenewalChild', 'protectedApplication']);
-  const { state, clientApplication } = useLoaderData<typeof loader>();
+  const { state, clientApplication, sections } = useLoaderData<typeof loader>();
 
   if (state.communicationPreferences) {
     return (
@@ -718,10 +709,15 @@ function CommunicationPreferencesCardContent(): JSX.Element {
 
   if (clientApplication.communicationPreferences) {
     return (
-      <CardContent>
+      <CardContent className="space-y-4">
+        {!sections.communicationPreferences.completed && (
+          <ContextualAlert type="info">
+            <p>{t(($) => $.communicationPreferencesAlert, { ns: 'protectedApplication' })}</p>
+          </ContextualAlert>
+        )}
         <DefinitionList layout="single-column">
           <DefinitionListItem term={t(($) => $.parentOrGuardian.preferredLanguage)}>{clientApplication.communicationPreferences.preferredLanguage}</DefinitionListItem>
-          <DefinitionListItem term={t(($) => $.parentOrGuardian.preferredMethod)}>{clientApplication.communicationPreferences.preferredMethod}</DefinitionListItem>{' '}
+          <DefinitionListItem term={t(($) => $.parentOrGuardian.preferredMethod)}>{clientApplication.communicationPreferences.preferredMethod}</DefinitionListItem>
         </DefinitionList>
       </CardContent>
     );
@@ -780,34 +776,29 @@ function CommunicationPreferencesCardFooter(): JSX.Element {
 
   if (clientApplication.communicationPreferences) {
     return (
-      <CardFooter className="mx-6 divide-y border-t px-0">
-        <div className="w-full">
-          <ButtonLink
-            id="update-comms-button"
-            variant="link"
-            className="mb-5 p-0"
-            routeId="protected/application/$id/communication-preferences"
-            params={params}
-            startIcon={faPenToSquare}
-            size="lg"
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Update comms click"
-          >
-            {t(($) => $.parentOrGuardian.updateCommunicationPreferences)}
-          </ButtonLink>
-        </div>
-        <div className="w-full">
+      <CardFooter className="mx-6 gap-4 border-t px-0">
+        <p id="update-comms-prompt">{t(($) => $.parentOrGuardian.updateCommunicationPreferencesHelp)}</p>
+        <div className="flex flex-wrap items-center gap-3">
           <Button
             id="complete-comms-button"
-            variant="link"
+            variant="primary"
             name="_action"
             value={FORM_ACTION.COMMUNICATION_PREFERENCES_NOT_CHANGED}
-            className="mt-5 p-0"
-            startIcon={faCircleCheck}
-            size="lg"
+            aria-describedby="update-comms-prompt"
             data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Complete comms click"
           >
-            <span className="text-left">{t(($) => $.parentOrGuardian.communicationPreferencesUnchanged)}</span>
+            {t(($) => $.no, { ns: 'protectedApplication' })}
           </Button>
+          <ButtonLink
+            id="update-comms-button"
+            variant="primary"
+            routeId="protected/application/$id/communication-preferences"
+            params={params}
+            aria-describedby="update-comms-prompt"
+            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Update comms click"
+          >
+            {t(($) => $.yes, { ns: 'protectedApplication' })}
+          </ButtonLink>
         </div>
       </CardFooter>
     );

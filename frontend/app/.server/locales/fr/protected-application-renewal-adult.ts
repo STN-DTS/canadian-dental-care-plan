@@ -33,6 +33,7 @@ const ns = {
     dentalBenefitsIndicateStatus: "Dites-nous si vous avez accès à une couverture dentaire offerte par d'autres programmes provinciaux, territoriaux ou fédéraux.",
     addAccessToGovernmentBenefits: "Ajouter l'accès aux prestations dentaires gouvernementales",
     editAccessToGovernmentBenefits: "Modifier mes renseignements",
+    updateAccessHelp: "Devez-vous mettre à jour les renseignements concernant la couverture dentaire offerte par d'autres programmes provinciaux, territoriaux ou fédéraux?",
     addAnswer: "Ajouter une réponse",
     contactInformation: "Vos coordonnées",
     submit: "Soumettre",

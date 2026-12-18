@@ -7,6 +7,9 @@ const ns = {
   completeAllSections: "Complete all sections.",
   allOptional: "All fields are optional.",
   confirmInformation: "Please confirm the information we have on file for you.",
+  communicationPreferencesAlert: "Communications from the Government of Canada will only be available in My Service Canada Account.",
+  yes: "Yes",
+  no: "No",
   next: "Next",
   previous: "Previous",
   eligibilityRequirements: {
