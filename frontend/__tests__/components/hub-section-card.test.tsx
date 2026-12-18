@@ -45,7 +45,7 @@ function HubHarness({ sections }: HubHarnessProps) {
 
   return (
     <MemoryRouter>
-      <ErrorSummaryProvider actionData={validationAttempt}>
+      <ErrorSummaryProvider actionData={validationAttempt} analyticsArea="CDCP Online Application">
         <ErrorSummary data-testid="error-summary" />
         <HubSectionCard id="first-section" hasError={showErrors && !sections.first.completed}>
           {showErrors && !sections.first.completed && <HubSectionError cardId="first-section" sectionTitle="First section" />}
@@ -74,7 +74,7 @@ function MultiChildHarness() {
 
   return (
     <MemoryRouter>
-      <ErrorSummaryProvider actionData={validationAttempt}>
+      <ErrorSummaryProvider actionData={validationAttempt} analyticsArea="CDCP Online Application">
         <ErrorSummary data-testid="error-summary" />
         <HubSectionCard id="child-1-dental-insurance-section" hasError={showErrors}>
           {showErrors && <HubSectionError cardId="child-1-dental-insurance-section" sectionTitle="Access to private dental insurance or coverage" childNumber={1} />}

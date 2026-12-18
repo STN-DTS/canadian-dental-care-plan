@@ -66,11 +66,11 @@ export default function ApplicationSpokeDentalInsuranceExitApplication({ loaderD
             routeId="public/application/$id/dental-insurance"
             params={params}
             disabled={isSubmitting}
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Back - Exiting the application click"
+            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Exiting the application - Back click"
           >
             {t(($) => $.dentalInsuranceExitApplication.backBtn)}
           </ButtonLink>
-          <LoadingButton variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Exit - Exiting the application click">
+          <LoadingButton variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Exiting the application - Exit click">
             {t(($) => $.dentalInsuranceExitApplication.exitBtn)}
           </LoadingButton>
         </fetcher.Form>

@@ -80,11 +80,11 @@ export default function ApplicationFileYourTaxes({ loaderData, params }: Route.C
             routeId="protected/application/$id/tax-filing"
             params={params}
             disabled={isSubmitting}
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Back - File your taxes click"
+            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:File your taxes - Back click"
           >
             {t(($) => $.fileYourTaxes.backBtn)}
           </ButtonLink>
-          <LoadingButton type="submit" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Exit - File your taxes click">
+          <LoadingButton type="submit" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:File your taxes - Exit click">
             {t(($) => $.fileYourTaxes.exitBtn)}
           </LoadingButton>
         </fetcher.Form>

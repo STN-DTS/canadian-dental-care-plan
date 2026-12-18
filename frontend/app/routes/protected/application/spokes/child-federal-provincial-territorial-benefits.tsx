@@ -251,7 +251,7 @@ export default function ChildFederalProvincialTerritorialBenefits({ loaderData, 
   return (
     <>
       <AppPageTitle>{t(($) => $.children.dentalBenefits.title, { childName })}</AppPageTitle>
-      <ErrorSummaryProvider actionData={fetcher.data}>
+      <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application-Protected">
         <div className="max-w-prose">
           <p className="mb-4">{t(($) => $.children.dentalBenefits.accessToDental)}</p>
           <p className="mb-4">{t(($) => $.children.dentalBenefits.eligibilityCriteria)}</p>
@@ -376,7 +376,7 @@ export default function ChildFederalProvincialTerritorialBenefits({ loaderData, 
                 variant="primary"
                 id="save-button"
                 loading={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Save - Child access to other federal, provincial or territorial dental benefits click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Child access to other federal, provincial or territorial dental benefits - Save click"
               >
                 {t(($) => $.children.dentalBenefits.saveBtn)}
               </LoadingButton>
@@ -386,7 +386,7 @@ export default function ChildFederalProvincialTerritorialBenefits({ loaderData, 
                 routeId={`protected/application/$id/${applicationFlow}/childrens-application`}
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Back - Child access to other federal, provincial or territorial dental benefits click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Child access to other federal, provincial or territorial dental benefits - Back click"
               >
                 {t(($) => $.children.dentalBenefits.backBtn)}
               </ButtonLink>

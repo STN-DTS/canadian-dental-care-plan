@@ -68,7 +68,7 @@ export function DocumentUploadForm({ documentTypes }: DocumentUploadFormProps) {
   }, [documentTypes, t]);
 
   return (
-    <ErrorSummaryProvider actionData={actionData}>
+    <ErrorSummaryProvider actionData={actionData} analyticsArea="CDCP Applicant Documents-Protected">
       <ErrorSummary className="wrap-anywhere" />
       <fetcher.Form
         ref={formRef}
@@ -208,7 +208,7 @@ export function DocumentUploadForm({ documentTypes }: DocumentUploadFormProps) {
                     event.preventDefault();
                     event.currentTarget.form?.requestSubmit();
                   }}
-                  data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Documents-Protected:Submit - Upload my documents click"
+                  data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Documents-Protected:Upload my documents - Submit click"
                 >
                   {hasUploadedDocuments ? t(($) => $.upload.submitRemaining) : t(($) => $.upload.submit)}
                 </LoadingButton>

@@ -127,7 +127,7 @@ export default function LettersIndex({ loaderData, params }: Route.ComponentProp
           <ul className="divide-y border-y">
             {letters.map((letter) => {
               const letterType = letterTypes.find(({ id }) => id === letter.letterTypeId);
-              const gcAnalyticsCustomClickValue = `ESDC-EDSC:CDCP Letters Click:${letterType?.nameEn ?? letter.letterTypeId}`;
+              const gcAnalyticsCustomClickValue = `ESDC-EDSC:CDCP Letters-Protected:${letterType?.nameEn ?? letter.letterTypeId} click`;
               const letterName = letterType ? (currentLanguage === 'fr' ? letterType.nameFr : letterType.nameEn) : letter.letterTypeId;
 
               return (

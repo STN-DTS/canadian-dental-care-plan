@@ -219,7 +219,7 @@ export default function ApplicationPersonalInformation({ loaderData, params }: R
     <>
       <AppPageTitle>{t(($) => $.personalInformation.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application-Protected">
           <ErrorSummary />
           <p className="mb-4">{t(($) => $.personalInformation.formInstructionsSin)}</p>
           <p className="mb-6">{t(($) => $.personalInformation.formInstructionsInfo)}</p>
@@ -280,7 +280,7 @@ export default function ApplicationPersonalInformation({ loaderData, params }: R
               />
             </div>
             <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton id="save-button" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Save - Applicant information click">
+              <LoadingButton id="save-button" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Applicant information - Save click">
                 {t(($) => $.personalInformation.saveBtn)}
               </LoadingButton>
               <ButtonLink
@@ -289,7 +289,7 @@ export default function ApplicationPersonalInformation({ loaderData, params }: R
                 routeId={`protected/application/$id/your-application`}
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Back - Applicant information click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Applicant information - Back click"
               >
                 {t(($) => $.personalInformation.backBtn)}
               </ButtonLink>

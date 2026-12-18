@@ -305,7 +305,7 @@ export default function EditHomeAddress({ loaderData, params }: Route.ComponentP
       <AppPageTitle>{t(($) => $.homeAddress.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
         <p className="mb-4 italic">{t(($) => $.optionalLabel)}</p>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Applicant Profile-Protected">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />
@@ -385,7 +385,7 @@ export default function EditHomeAddress({ loaderData, params }: Route.ComponentP
                     name="_action"
                     value={FORM_ACTION.submit}
                     loading={isSubmitting}
-                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Continue - Home address click"
+                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Home address - Continue click"
                   >
                     {t(($) => $.homeAddress.saveBtn)}
                   </LoadingButton>
@@ -393,13 +393,20 @@ export default function EditHomeAddress({ loaderData, params }: Route.ComponentP
                 {!isSubmitting && addressDialogContent && (
                   <>
                     {addressDialogContent.status === 'address-suggestion' && (
-                      <AddressSuggestionDialogContent enteredAddress={addressDialogContent.enteredAddress} suggestedAddress={addressDialogContent.suggestedAddress} formAction={FORM_ACTION.useSelectedAddress} />
+                      <AddressSuggestionDialogContent
+                        analyticsArea="CDCP Applicant Profile-Protected"
+                        enteredAddress={addressDialogContent.enteredAddress}
+                        suggestedAddress={addressDialogContent.suggestedAddress}
+                        formAction={FORM_ACTION.useSelectedAddress}
+                      />
                     )}
-                    {addressDialogContent.status === 'address-invalid' && <AddressInvalidDialogContent addressContext="homeAddress" invalidAddress={addressDialogContent.invalidAddress} formAction={FORM_ACTION.useInvalidAddress} />}
+                    {addressDialogContent.status === 'address-invalid' && (
+                      <AddressInvalidDialogContent analyticsArea="CDCP Applicant Profile-Protected" addressContext="homeAddress" invalidAddress={addressDialogContent.invalidAddress} formAction={FORM_ACTION.useInvalidAddress} />
+                    )}
                   </>
                 )}
               </Dialog>
-              <ButtonLink variant="secondary" id="back-button" routeId="protected/profile/contact-information" params={params} disabled={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Back - Home address click">
+              <ButtonLink variant="secondary" id="back-button" routeId="protected/profile/contact-information" params={params} disabled={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Home address - Back click">
                 {t(($) => $.homeAddress.backBtn)}
               </ButtonLink>
             </div>

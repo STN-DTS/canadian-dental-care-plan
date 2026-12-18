@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from 'react';
 
 import type { AlertType } from '~/components/contextual-alert';
 import { ContextualAlert } from '~/components/contextual-alert';
+import type { ValidationErrorAnalyticsArea } from '~/constants/adobe-analytics';
 import * as adobeAnalytics from '~/utils/adobe-analytics.client';
 import { cn } from '~/utils/tw-utils';
 
@@ -21,13 +22,21 @@ export function ErrorAlert({ className, children, type = 'danger', tabIndex = -1
   );
 }
 
+export interface UseErrorAlertOptions {
+  /** Determines if the error alert should be shown. If true, the error alert component will be rendered. */
+  readonly showErrorAlert: boolean;
+  /** Descriptive ID assigned to the error alert component and reported to Adobe Analytics (e.g. `'verification-code-mismatch'`). */
+  readonly errorAlertId: string;
+  /** Adobe Analytics area prefix for validation error events (e.g. `'CDCP Online Application'` or `'CDCP Applicant Profile-Protected'`). */
+  readonly analyticsArea: ValidationErrorAnalyticsArea;
+}
+
 /**
- * Custom hook for managing the error alert and its focus/scroll behavior
+ * Custom hook for managing the error alert and its focus/scroll behavior.
  *
- * @param showErrorAlert Determines if the error alert should be shown. If true, the error alert component will be rendered.
- * @param errorAlertId The optional ID to be assigned to the error alert component used to focus and scroll to the alert (defaults to 'error-alert').
+ * @param options Configuration for displaying, identifying, and tracking the error alert.
  */
-export function useErrorAlert(showErrorAlert: boolean, errorAlertId: string = 'error-alert') {
+export function useErrorAlert({ showErrorAlert, errorAlertId, analyticsArea }: UseErrorAlertOptions) {
   const alertRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -36,10 +45,10 @@ export function useErrorAlert(showErrorAlert: boolean, errorAlertId: string = 'e
       alertRef.current.focus();
 
       if (adobeAnalytics.isConfigured()) {
-        adobeAnalytics.pushValidationErrorEvent([errorAlertId]);
+        adobeAnalytics.pushValidationErrorEvent([errorAlertId], analyticsArea);
       }
     }
-  }, [errorAlertId, showErrorAlert]);
+  }, [analyticsArea, errorAlertId, showErrorAlert]);
 
   const errorAlertComponent = useCallback(
     ({ children }: PropsWithChildren) => {

@@ -1,3 +1,4 @@
+import type { ValidationErrorAnalyticsArea } from '~/constants/adobe-analytics';
 import { getClientEnv } from '~/utils/env-utils';
 import { isURL } from '~/utils/string-utils';
 
@@ -70,13 +71,16 @@ export function pushPageviewEvent(locationUrl: string | URL) {
 
 /**
  * Pushes an `error` event for client-side form validation failures.
- * Field IDs are joined with `|` and prefixed with the application namespace.
+ * Field IDs are joined with `|` and prefixed with the organization and area namespace.
  * The resulting error name is truncated to 255 characters (Adobe Analytics limit).
+ *
+ * @param fieldIds - The failing field IDs (never localized messages or user input).
+ * @param area - The Adobe Analytics area prefix (for example `'CDCP Online Application'` or `'CDCP Applicant Profile-Protected'`).
  */
-export function pushValidationErrorEvent(fieldIds: ReadonlyArray<string>) {
+export function pushValidationErrorEvent(fieldIds: ReadonlyArray<string>, area: ValidationErrorAnalyticsArea) {
   withAdobeAnalytics((adobeDataLayer) => {
     const joinedFieldIds = fieldIds.join('|');
-    const errorName = `ESDC-EDSC:CDCP Online Application:${joinedFieldIds}`;
+    const errorName = `ESDC-EDSC:${area}:${joinedFieldIds}`;
     adobeDataLayer.push?.({
       event: 'error',
       error: {
@@ -96,20 +100,16 @@ export function pushValidationErrorEvent(fieldIds: ReadonlyArray<string>) {
  */
 export function pushFormSubmitEvent(formName: string, formValues: ReadonlyMap<string, { elementType: 'checkbox' | 'radio'; value: string }>) {
   withAdobeAnalytics((adobeDataLayer) => {
-    try {
-      // Format form values as `elementType:fieldId:value` and join with `|` to create a single string for Adobe Analytics.
-      const formattedFormValues = [...formValues.entries()].map(([fieldId, { elementType, value }]) => `${elementType}:${fieldId}:${value}`);
-      const listedValues = formattedFormValues.join('|');
+    // Format form values as `elementType:fieldId:value` and join with `|` to create a single string for Adobe Analytics.
+    const formattedFormValues = [...formValues.entries()].map(([fieldId, { elementType, value }]) => `${elementType}:${fieldId}:${value}`);
+    const listedValues = formattedFormValues.join('|');
 
-      adobeDataLayer.push?.({
-        event: 'formSubmit',
-        form: {
-          name: formName,
-          list: listedValues,
-        },
-      });
-    } catch (error) {
-      console.warn('Failed to push form submit event to Adobe Analytics.', error);
-    }
+    adobeDataLayer.push?.({
+      event: 'formSubmit',
+      form: {
+        name: formName,
+        list: listedValues,
+      },
+    });
   });
 }

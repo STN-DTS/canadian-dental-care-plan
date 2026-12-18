@@ -17,7 +17,7 @@ import { getSessionStorage } from '~/.server/routes/data/session-storage';
 import { AppealUploadEligibilityStorageKey } from '~/.server/routes/data/session-storage-keys';
 import type { SessionStorages } from '~/.server/routes/data/session-storage-registry';
 import type { Session } from '~/.server/web/session';
-import { middleware } from '~/routes/protected/documents/upload/upload-layout';
+import { handle, middleware } from '~/routes/protected/documents/upload/upload-layout';
 
 vi.mock(import('~/.server/routes/data/session-storage'));
 
@@ -99,5 +99,15 @@ describe('appealUploadEligibilityMiddleware', () => {
     });
     expect(appealUploadEligibilityService.findAppealUploadEligibility).toHaveBeenCalledOnce();
     expect(next).not.toHaveBeenCalled();
+  });
+});
+
+describe('upload-layout route handle', () => {
+  it('sanitizes dynamic upload UUID segments for Adobe Analytics pageview grouping', () => {
+    const uploadUrl = handle.transformAdobeAnalyticsUrl('https://example.test/en/protected/documents/upload/550e8400-e29b-41d4-a716-446655440000');
+    const submittedUrl = handle.transformAdobeAnalyticsUrl('https://example.test/fr/protege/documents/televerser/550e8400-e29b-41d4-a716-446655440000/soumis');
+
+    expect(uploadUrl.pathname).toBe('/en/protected/documents/upload/:id:');
+    expect(submittedUrl.pathname).toBe('/fr/protege/documents/televerser/:id:/soumis');
   });
 });

@@ -64,7 +64,7 @@ function PageFooter() {
         <section className="container py-6">
           <h2 className="mb-4">{t(($) => $.footer.mainBand.header.public)}</h2>
           <div className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
-            <Link className="hover:underline" to={t(($) => $.footer.mainBand.links.contactUs.publicHref)} data-gc-analytics-navigation={`Footer:Footer:${t(($) => $.footer.mainBand.links.contactUs.content)}`}>
+            <Link className="hover:underline" to={t(($) => $.footer.mainBand.links.contactUs.publicHref)} data-gc-analytics-navigation="Footer:Footer:Contact us">
               {t(($) => $.footer.mainBand.links.contactUs.content)}
             </Link>
           </div>
@@ -78,11 +78,11 @@ function PageFooter() {
               {t(($) => $.footer.gcCorporate)}
             </h3>
             <div className="flex flex-col items-start gap-2 text-sm leading-6 sm:flex-row sm:items-center sm:gap-4">
-              <Link className="text-slate-700 hover:underline" to={t(($) => $.footer.termsConditions.publicHref)} data-gc-analytics-navigation={`Footer:Footer:${t(($) => $.footer.termsConditions.text)}`}>
+              <Link className="text-slate-700 hover:underline" to={t(($) => $.footer.termsConditions.publicHref)} data-gc-analytics-navigation="Footer:Footer:Terms and conditions">
                 {t(($) => $.footer.termsConditions.text)}
               </Link>
               <div className="hidden size-0 rounded-full border-[3px] border-slate-700 sm:block"></div>
-              <Link className="text-slate-700 hover:underline" to={t(($) => $.footer.privacy.publicHref)} data-gc-analytics-navigation={`Footer:Footer:${t(($) => $.footer.privacy.text)}`}>
+              <Link className="text-slate-700 hover:underline" to={t(($) => $.footer.privacy.publicHref)} data-gc-analytics-navigation="Footer:Footer:Privacy">
                 {t(($) => $.footer.privacy.text)}
               </Link>
             </div>

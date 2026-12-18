@@ -36,6 +36,7 @@ describe('AddressInvalidDialogContent', () => {
     const { getByRole } = render(
       <Dialog open={true} defaultOpen={true}>
         <AddressInvalidDialogContent
+          analyticsArea="CDCP Online Application Form-Spoke"
           formAction="use-invalid-address"
           addressContext="mailingAddress"
           invalidAddress={{
@@ -64,6 +65,7 @@ describe('AddressSuggestionDialogContent', () => {
     const { getByRole } = render(
       <Dialog open={true} defaultOpen={true}>
         <AddressSuggestionDialogContent
+          analyticsArea="CDCP Online Application Form-Spoke"
           formAction="use-suggested-address"
           enteredAddress={{
             address: '1234 Retemele ST',

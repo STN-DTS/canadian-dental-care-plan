@@ -64,7 +64,7 @@ export default function ProtectedApplicationEligibilityRequirements({ loaderData
   const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allSectionsCompleted);
 
   return (
-    <ErrorSummaryProvider actionData={validationAttempt}>
+    <ErrorSummaryProvider actionData={validationAttempt} analyticsArea="CDCP Online Application-Protected">
       <AppPageTitle>{t(($) => $.eligibilityRequirements.pageHeading)}</AppPageTitle>
       <div className="max-w-prose space-y-8">
         <ErrorSummary />

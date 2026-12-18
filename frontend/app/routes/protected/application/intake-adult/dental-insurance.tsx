@@ -83,7 +83,7 @@ export default function NewAdultDentalInsurance({ loaderData, params }: Route.Co
   const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allSectionsCompleted);
 
   return (
-    <ErrorSummaryProvider actionData={validationAttempt}>
+    <ErrorSummaryProvider actionData={validationAttempt} analyticsArea="CDCP Online Application-Protected">
       <AppPageTitle>{t(($) => $.dentalInsurance.pageHeading)}</AppPageTitle>
       <ProgressStepper activeStep="dentalInsurance" className="mb-8" />
       <div className="max-w-prose space-y-8">

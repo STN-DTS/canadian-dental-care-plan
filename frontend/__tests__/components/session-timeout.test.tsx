@@ -25,7 +25,8 @@ describe('SessionTimeout', () => {
   });
 
   const setup = (props: Partial<SessionTimeoutProps> = {}) => {
-    const defaultProps = {
+    const defaultProps: SessionTimeoutProps = {
+      analyticsArea: 'CDCP Online Application Form',
       promptBeforeIdle: 30_000,
       timeout: 60_000,
       onSessionEnd: vi.fn(),
@@ -42,14 +43,14 @@ describe('SessionTimeout', () => {
     return render(<RoutesStub />);
   };
 
-  it('should render the session timeout dialog when prompted', () => {
+  it('should render the session timeout dialog when prompted with area-scoped analytics attributes', () => {
     mockIsPrompted.mockReturnValue(true);
 
-    setup();
+    setup({ analyticsArea: 'CDCP Applicant Profile-Protected' });
 
     expect(screen.getByText('sessionTimeout.header')).toBeInTheDocument();
-    expect(screen.getByText('sessionTimeout.endSession')).toBeInTheDocument();
-    expect(screen.getByText('sessionTimeout.continueSession')).toBeInTheDocument();
+    expect(screen.getByText('sessionTimeout.endSession')).toHaveAttribute('data-gc-analytics-customclick', 'ESDC-EDSC:CDCP Applicant Profile-Protected:End session now click');
+    expect(screen.getByText('sessionTimeout.continueSession')).toHaveAttribute('data-gc-analytics-customclick', 'ESDC-EDSC:CDCP Applicant Profile-Protected:Continue session click');
   });
 
   it('should call `onSessionEnd` when the "End Session" button is clicked', () => {

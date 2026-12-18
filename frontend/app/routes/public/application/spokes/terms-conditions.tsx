@@ -293,7 +293,7 @@ export default function ApplyIndex({ loaderData, params }: Route.ComponentProps)
         <p className="my-8" id="application-consent">
           {t(($) => $.termsConditions.apply.applicationConsent)}
         </p>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application">
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />
             <ErrorSummary />
@@ -348,7 +348,7 @@ export default function ApplyIndex({ loaderData, params }: Route.ComponentProps)
             </InputCheckbox>
 
             <div className="mt-8 flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton aria-describedby="application-consent" variant="primary" id="continue-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Continue - Terms and Conditions click">
+              <LoadingButton aria-describedby="application-consent" variant="primary" id="continue-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Terms and Conditions - Continue click">
                 {t(($) => $.termsConditions.apply.continueButton)}
               </LoadingButton>
               <ButtonLink
@@ -357,7 +357,7 @@ export default function ApplyIndex({ loaderData, params }: Route.ComponentProps)
                 routeId="public/application/$id/eligibility-requirements"
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Back - Terms and Conditions click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Terms and Conditions - Back click"
               >
                 {t(($) => $.termsConditions.apply.backButton)}
               </ButtonLink>

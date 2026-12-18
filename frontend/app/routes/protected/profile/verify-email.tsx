@@ -213,7 +213,11 @@ export default function ProtectedProfileVerifyEmail({ loaderData, params }: Rout
 
   const fetcherStatus = typeof fetcher.data === 'object' && 'status' in fetcher.data ? fetcher.data : undefined;
   const errors = typeof fetcher.data === 'object' && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
-  const { ErrorAlert } = useErrorAlert(fetcherStatus?.status === 'verification-code-mismatch');
+  const { ErrorAlert } = useErrorAlert({
+    showErrorAlert: fetcherStatus?.status === 'verification-code-mismatch',
+    errorAlertId: 'verification-code-mismatch',
+    analyticsArea: 'CDCP Applicant Profile-Protected',
+  });
 
   const communicationLink = <InlineLink routeId="protected/profile/communication-preferences" params={params} />;
 
@@ -262,7 +266,7 @@ export default function ProtectedProfileVerifyEmail({ loaderData, params }: Rout
             {t(($) => $.verifyEmail.verificationCodeAlert.requestNewCode)}
           </LoadingButton>
         </ErrorAlert>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Applicant Profile-Protected">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />
@@ -303,11 +307,11 @@ export default function ProtectedProfileVerifyEmail({ loaderData, params }: Rout
                 value={FORM_ACTION.submit}
                 disabled={isSubmitting}
                 loading={isSubmitting && submitAction === FORM_ACTION.submit}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Continue - Verify your email address click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Verify your email address - Continue click"
               >
                 {t(($) => $.verifyEmail.continue)}
               </LoadingButton>
-              <ButtonLink variant="secondary" id="back-button" to={backButtonTo} disabled={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Back - Verify your email address click">
+              <ButtonLink variant="secondary" id="back-button" to={backButtonTo} disabled={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Verify your email address - Back click">
                 {t(($) => $.verifyEmail.back)}
               </ButtonLink>
             </div>

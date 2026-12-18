@@ -151,9 +151,9 @@ export default function StatusChecker({ loaderData, params }: Route.ComponentPro
           </div>
         </Collapsible>
         <p className="mb-4 italic">{t(($) => $.form.completeFields)}</p>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Status Checker">
           <ErrorSummary />
-          <fetcher.Form method="post" noValidate autoComplete="off" data-gc-analytics-formname="ESDC-EDSC: Canadian Dental Care Plan Status Checker">
+          <fetcher.Form method="post" noValidate autoComplete="off" data-gc-analytics-formname="ESDC-EDSC:Canadian Dental Care Plan Status Checker">
             <CsrfTokenInput />
             <InputRadios
               id="status-check-for"

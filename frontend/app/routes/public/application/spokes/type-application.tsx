@@ -85,7 +85,7 @@ export default function ApplicationTypeOfApplication({ loaderData, params }: Rou
       <AppPageTitle>{t(($) => $.typeOfApplication.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
         <p className="mt-8 mb-4 italic">{t(($) => $.requiredLabel, { ns: 'application' })}</p>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />
@@ -103,7 +103,7 @@ export default function ApplicationTypeOfApplication({ loaderData, params }: Rou
               errorMessage={errors?.typeOfApplication}
             />
             <div className="mt-8 flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton variant="primary" id="save-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Save - Type of application click">
+              <LoadingButton variant="primary" id="save-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Type of application - Save click">
                 {t(($) => $.typeOfApplication.saveBtn)}
               </LoadingButton>
               <ButtonLink
@@ -112,7 +112,7 @@ export default function ApplicationTypeOfApplication({ loaderData, params }: Rou
                 routeId="public/application/$id/your-application"
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Back - Type of application click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Type of application - Back click"
               >
                 {t(($) => $.typeOfApplication.backBtn)}
               </ButtonLink>

@@ -124,7 +124,7 @@ export default function NewAdultSubmit({ loaderData, params }: Route.ComponentPr
   return (
     <>
       <AppPageTitle>{t(($) => $.submit.pageHeading)}</AppPageTitle>
-      <ErrorSummaryProvider actionData={fetcher.data}>
+      <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application">
         <ProgressStepper activeStep="submit" className="mb-8" />
         <div className="max-w-prose space-y-8">
           <AppErrorAlert actionData={fetcher.data} isSubmitting={isSubmitting} />
@@ -137,7 +137,7 @@ export default function NewAdultSubmit({ loaderData, params }: Route.ComponentPr
                   <li>{state.applicantName}</li>
                 </ul>
               </div>
-              <ButtonLink variant="primary" routeId="public/application/$id/your-application" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Intake_Adult:Action click">
+              <ButtonLink variant="primary" routeId="public/application/$id/your-application" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Intake_Adult:Review application click">
                 {t(($) => $.submit.reviewApplication)}
               </ButtonLink>
             </div>

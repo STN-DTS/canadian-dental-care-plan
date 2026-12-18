@@ -79,10 +79,10 @@ export default function ApplicationFileYourTaxes({ loaderData, params }: Route.C
         </div>
         <fetcher.Form method="post" onSubmit={handleSubmit} noValidate className="flex flex-wrap items-center gap-3">
           <CsrfTokenInput />
-          <ButtonLink id="back-button" variant="secondary" routeId="public/application/$id/tax-filing" params={params} disabled={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Back - File your taxes click">
+          <ButtonLink id="back-button" variant="secondary" routeId="public/application/$id/tax-filing" params={params} disabled={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:File your taxes - Back click">
             {t(($) => $.fileYourTaxes.backBtn)}
           </ButtonLink>
-          <LoadingButton type="submit" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Exit - File your taxes click">
+          <LoadingButton type="submit" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:File your taxes - Exit click">
             {t(($) => $.fileYourTaxes.exitBtn)}
           </LoadingButton>
         </fetcher.Form>

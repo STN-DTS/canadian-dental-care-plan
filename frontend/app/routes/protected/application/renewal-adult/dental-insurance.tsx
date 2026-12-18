@@ -152,7 +152,7 @@ export default function ProtectedRenewAdultDentalInsurance({ loaderData, params 
   const fetcher = useFetcher<typeof action>();
 
   return (
-    <ErrorSummaryProvider actionData={validationAttempt}>
+    <ErrorSummaryProvider actionData={validationAttempt} analyticsArea="CDCP Online Application-Protected">
       <AppPageTitle>{t(($) => $.dentalInsurance.pageHeading)}</AppPageTitle>
       <fetcher.Form method="post" noValidate>
         <CsrfTokenInput />

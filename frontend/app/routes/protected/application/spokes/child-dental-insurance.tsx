@@ -177,7 +177,7 @@ export default function ChildDentalInsurance({ loaderData, params }: Route.Compo
   return (
     <>
       <AppPageTitle>{t(($) => $.children.dentalInsurance.title, { childName })}</AppPageTitle>
-      <ErrorSummaryProvider actionData={fetcher.data}>
+      <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application-Protected">
         <div className="max-w-prose">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
@@ -291,7 +291,7 @@ export default function ChildDentalInsurance({ loaderData, params }: Route.Compo
               </div>
             )}
             <div className="mt-8 flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton id="save-button" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Save - Child access to other dental insurance click">
+              <LoadingButton id="save-button" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Child access to other dental insurance - Save click">
                 {t(($) => $.children.dentalInsurance.saveBtn)}
               </LoadingButton>
               <ButtonLink
@@ -300,7 +300,7 @@ export default function ChildDentalInsurance({ loaderData, params }: Route.Compo
                 routeId={`protected/application/$id/${applicationFlow}/childrens-application`}
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Back - Child access to other dental insurance click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Child access to other dental insurance - Back click"
               >
                 {t(($) => $.children.dentalInsurance.backBtn)}
               </ButtonLink>

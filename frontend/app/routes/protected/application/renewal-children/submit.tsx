@@ -135,7 +135,7 @@ export default function ProtectedRenewChildrenSubmit({ loaderData, params }: Rou
   return (
     <>
       <AppPageTitle>{t(($) => $.submit.pageHeading)}</AppPageTitle>
-      <ErrorSummaryProvider actionData={fetcher.data}>
+      <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application-Protected">
         <ProgressStepper activeStep="submit" className="mb-8" />
         <div className="max-w-prose space-y-8">
           <AppErrorAlert actionData={fetcher.data} isSubmitting={isSubmitting} />
@@ -150,7 +150,7 @@ export default function ProtectedRenewChildrenSubmit({ loaderData, params }: Rou
                   ))}
                 </ul>
               </div>
-              <ButtonLink variant="primary" routeId="protected/application/$id/renew" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Action click">
+              <ButtonLink variant="primary" routeId="protected/application/$id/renew" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Review application click">
                 {t(($) => $.submit.reviewApplication)}
               </ButtonLink>
             </div>

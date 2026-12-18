@@ -167,7 +167,7 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
   const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allChildrenCompleted);
 
   return (
-    <ErrorSummaryProvider actionData={validationAttempt}>
+    <ErrorSummaryProvider actionData={validationAttempt} analyticsArea="CDCP Online Application-Protected">
       <AppPageTitle>{t(($) => $.childrensApplication.pageTitle)}</AppPageTitle>
       <ProgressStepper activeStep="childrensApplication" className="mb-8" />
       <div className="max-w-prose space-y-8">
@@ -364,7 +364,7 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
                     variant="secondary"
                     size="sm"
                     aria-label={deleteAriaLabel}
-                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Remove child - Child(ren) application click"
+                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Child(ren) application - Remove child click"
                   >
                     {t(($) => $.childrensApplication.removeChild)}
                   </Button>
@@ -383,7 +383,7 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
             value={FORM_ACTION.add}
             disabled={isSubmitting}
             aria-label={t(($) => $.childrensApplication.addChildAccessibleName, { childNumber: state.children.length + 1 })}
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Add child - Child(ren) application click"
+            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Child(ren) application - Add child click"
           >
             {t(($) => $.childrensApplication.addChild)}
           </Button>

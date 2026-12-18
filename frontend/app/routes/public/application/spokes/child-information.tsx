@@ -340,7 +340,11 @@ export default function ApplyFlowChildInformation({ loaderData, params }: Route.
   const fetcherDataWithStatus = typeof fetcher.data === 'object' && 'status' in fetcher.data ? fetcher.data : undefined;
   const errors = typeof fetcher.data === 'object' && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
 
-  const { ErrorAlert } = useErrorAlert(fetcherDataWithStatus?.status === 'not-eligible');
+  const { ErrorAlert } = useErrorAlert({
+    showErrorAlert: fetcherDataWithStatus?.status === 'not-eligible',
+    errorAlertId: 'child-not-eligible',
+    analyticsArea: 'CDCP Online Application',
+  });
   const contactServiceCanada = <InlineLink to={t(($) => $.termsConditions.links.serviceCanada)} className="external-link" newTabIndicator target="_blank" />;
 
   const [hasSocialInsuranceNumberValue, setHasSocialInsuranceNumberValue] = useState(defaultState?.hasSocialInsuranceNumber ?? true);
@@ -379,7 +383,7 @@ export default function ApplyFlowChildInformation({ loaderData, params }: Route.
   ];
 
   return (
-    <ErrorSummaryProvider actionData={fetcher.data}>
+    <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application">
       <AppPageTitle>{t(($) => $.children.information.pageTitle, { childName: childName })}</AppPageTitle>
       <div className="max-w-prose">
         <ErrorAlert>
@@ -502,7 +506,7 @@ export default function ApplyFlowChildInformation({ loaderData, params }: Route.
             />
           </div>
           <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-            <LoadingButton id="save-button" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Save - Child Information click">
+            <LoadingButton id="save-button" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Child Information - Save click">
               {t(($) => $.children.information.saveBtn)}
             </LoadingButton>
             <ButtonLink
@@ -511,7 +515,7 @@ export default function ApplyFlowChildInformation({ loaderData, params }: Route.
               routeId={`public/application/$id/${applicationFlow}/childrens-application`}
               params={params}
               disabled={isSubmitting}
-              data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Back - Child Information click"
+              data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Child Information - Back click"
             >
               {t(($) => $.children.information.backBtn)}
             </ButtonLink>

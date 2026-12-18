@@ -15,47 +15,57 @@ custom Launch wrapper script.
   environments do not emit noisy warnings.
 - Inside helpers, wrap pushes with `withAdobeAnalytics((adobeDataLayer) => ...)`
   which checks configuration, `window.adobeDataLayer`, and catches exceptions
-  without logging raw error objects.
-- **Known legacy defect in `pushFormSubmitEvent`:** `adobe-analytics.client.ts`
-  currently contains an inner `catch (error) { console.warn('...', error); }`
-  that shadows `withAdobeAnalytics`'s redacted catch. Do not replicate this
-  pattern in new helpers; flag raw-error logging in reviews and remove the
-  inner catch (with a thrown-error canary test) whenever touching that helper.
+  without logging raw error objects. Never add an inner `catch (error)` that
+  logs raw exception objects to `console.warn`.
 
-| Helper                                      | `adobeDataLayer` payload                                              | Call sites & constraints                                                                                                                                                                        |
-| ------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pushPageviewEvent(url)`                    | `{ event: 'pageLoad', page: { url: '<host><pathname>' } }`            | Centralized in `frontend/app/root.tsx` on `location.pathname` changes; query string and hash stripped.                                                                                          |
-| `pushErrorEvent(403 \| 404 \| 500)`         | `{ event: 'error', error: { name: '404' } }`                          | Error layout components (`public-layout.tsx`, `protected-layout.tsx`).                                                                                                                          |
-| `pushValidationErrorEvent(fieldIds)`        | `{ event: 'error', error: { name: 'ESDC-EDSC:...:<id1>\|<id2>' } }`   | Auto-emitted once per validation run by `<ErrorSummaryProvider>` / `error-summary-effects.ts`, and by `useErrorAlert`. Field IDs only (never error text or user input); truncated to 255 chars. |
-| `pushFormSubmitEvent(formName, formValues)` | `{ event: 'formSubmit', form: { name, list: 'radio:id:code\|...' } }` | Coded `checkbox` or `radio` selections only (`ReadonlyMap<string, { elementType: 'checkbox' \| 'radio'; value: string }>`). Never send free text or PII.                                        |
+| Helper                                      | `adobeDataLayer` payload                                               | Call sites & constraints                                                                                                                                                                                                 |
+| ------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pushPageviewEvent(url)`                    | `{ event: 'pageLoad', page: { url: '<host><pathname>' } }`             | Centralized in `frontend/app/root.tsx` on `location.pathname` changes; query string and hash stripped.                                                                                                                   |
+| `pushErrorEvent(403 \| 404 \| 500)`         | `{ event: 'error', error: { name: '404' } }`                           | Error layout components (`public-layout.tsx`, `protected-layout.tsx`).                                                                                                                                                   |
+| `pushValidationErrorEvent(fieldIds, area)`  | `{ event: 'error', error: { name: 'ESDC-EDSC:<area>:<id1>\|<id2>' } }` | Auto-emitted once per validation run by `<ErrorSummaryProvider analyticsArea={...}>` / `error-summary-effects.ts`, and by `useErrorAlert`. Requires typed `ValidationErrorAnalyticsArea`. Field IDs only; max 255 chars. |
+| `pushFormSubmitEvent(formName, formValues)` | `{ event: 'formSubmit', form: { name, list: 'radio:id:code\|...' } }`  | Coded `checkbox` or `radio` selections only (`ReadonlyMap<string, { elementType: 'checkbox' \| 'radio'; value: string }>`). Never send free text or PII.                                                                 |
 
 ## Clean target taxonomy (`data-gc-analytics-*`)
 
 Wire attribute names and the `ESDC-EDSC:` org prefix are fixed by GoC Launch.
-Enforce clean, unambiguous values on all new code and aggressively flag legacy
-drift in reviews.
+Canonical area identifiers live in `frontend/app/constants/adobe-analytics.ts`
+(`CUSTOM_CLICK_ANALYTICS_AREA` / `CustomClickAnalyticsArea` and
+`VALIDATION_ERROR_ANALYTICS_AREA` / `ValidationErrorAnalyticsArea`, unified as
+`AnalyticsArea`). Enforce clean, unambiguous values on all new code and
+aggressively flag legacy drift in reviews.
 
 ### `data-gc-analytics-customclick`
 
 Canonical format:
 
 ```text
-ESDC-EDSC:<Area[-Protected][-Flow]>:<Specific English action> click
+ESDC-EDSC:<Area[-Protected][-Flow]>:[<Page or dialog> - ]<Specific English action> click
 ```
 
 Rules:
 
 - **No space after `:`** (`ESDC-EDSC:Area:Action click`, never `: Action click`).
-- **Match the route's actual area and flow**:
-  - Public application: `CDCP Online Application Form-{Entry|Spoke|Intake_Adult|Intake_Child|Intake_Family|Renewal_Adult|Renewal_Child|Renewal_Family}`
-  - Protected application: `CDCP Online Application Form-Protected-{Entry|Spoke|Intake_Adult|Intake_Child|Intake_Family|Renewal_Adult|Renewal_Child|Renewal_Family}`
+- **Keep Area at the product/journey level and place page/dialog context first
+  inside the action (`<Page> - <Action> click`)** when an area spans multiple
+  pages or dialogs (e.g.
+  `ESDC-EDSC:CDCP Applicant Documents-Protected:Documents submitted - Return to dashboard click`,
+  `ESDC-EDSC:CDCP Applicant Profile-Protected:Applicant information - Return to dashboard click`,
+  `ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Phone number - Save click`,
+  `ESDC-EDSC:CDCP Online Application Form-Spoke:Address suggestion dialog - Use selected address click`).
+  Keeping `<Page>` before `<Action>` preserves left-to-right hierarchy
+  (`Org : Area : Page - Action click`), groups clicks by page in flat Adobe
+  Analytics reports, and keeps `click` directly attached to the button action
+  rather than the page title. Do not explode Area into per-page sub-areas.
+- **Match the route's actual area and flow (`CustomClickAnalyticsArea`)**:
+  - Public application: `CDCP Online Application Form` (layout/timeout) and `CDCP Online Application Form-{Entry|Spoke|Intake_Adult|Intake_Child|Intake_Family|Renewal_Adult|Renewal_Child|Renewal_Family}`
+  - Protected application: `CDCP Online Application Form-Protected` (layout/timeout/data-unavailable) and `CDCP Online Application Form-Protected-{Entry|Spoke|Intake_Adult|Intake_Child|Intake_Family|Renewal_Adult|Renewal_Child|Renewal_Family}`
   - Protected profile: `CDCP Applicant Profile-Protected`
   - Protected documents: `CDCP Applicant Documents-Protected`
   - Protected letters: `CDCP Letters-Protected` (flag legacy `CDCP Letters Click:` drift)
-  - Public status checker: uses declarative `data-gc-analytics-formname` / `data-gc-analytics-formsubmit` today; if adding custom clicks there, use `ESDC-EDSC:CDCP Status Checker:<Specific English action> click` and confirm with Web Analytics if aligning with existing status reports.
+  - Public status checker: `CDCP Status Checker` (plus declarative `data-gc-analytics-formname="ESDC-EDSC:Canadian Dental Care Plan Status Checker"` / `data-gc-analytics-formsubmit="submit"`).
   - Never hardcode `CDCP Online Application Form` inside shared components when
-    rendered across profile, documents, or status routes; parameterize or pass
-    the caller's area context.
+    rendered across profile, documents, or status routes; require an explicit
+    `analyticsArea: CustomClickAnalyticsArea` prop from the caller.
 - **Specific, English, unambiguous action**:
   - Always write actions in English regardless of active UI locale.
   - Ban generic `:Action click` labels — name the actual control and context
@@ -65,8 +75,7 @@ Rules:
 - **MSCA protected header nav exception**: Uses the GoC MSCA namespace
   `ESDC-EDSC_MSCA-MSDC-SCH:Nav Menu:<item>` (`my-dashboard`, `inbox`, `profile`,
   `security`, `contact`, `signOut`). Verify `<item>` matches the actual link
-  (flag shipped copy-paste bugs such as Inbox emitting `my-dashboard`, and note
-  that renaming it to `inbox` requires Web Analytics sign-off before merging).
+  (for example Inbox must emit `inbox`, not `my-dashboard`).
 
 ### Form submissions (`pushFormSubmitEvent` vs. declarative form attributes)
 
@@ -77,28 +86,31 @@ Rules:
   validated submission state) rather than broad `document.querySelector` calls.
 - **Declarative form attributes**: `data-gc-analytics-formname` +
   `data-gc-analytics-formsubmit="submit"` (used on Status Checker) remain valid
-  wire attributes, but new values must omit any leading space after `:` and
+  wire attributes, but values must omit any leading space after `:` and
   pair every tracked submit control with `data-gc-analytics-formsubmit` or
   `data-gc-analytics-customclick`.
 
 ### Validation errors & inline error alerts
 
-- Let `<ErrorSummaryProvider>` drive field validation tracking automatically so
-  events fire once per validation run in DOM order.
-- Always pass a specific, descriptive `errorAlertId` to
-  `useErrorAlert(showErrorAlert, 'verification-code-mismatch')`; flag callers
-  that rely on the bare default `'error-alert'`.
-- `pushValidationErrorEvent(fieldIds)` currently hardcodes
-  `ESDC-EDSC:CDCP Online Application:` inside `adobe-analytics.client.ts`. Flag
-  non-application reuse (profile, documents, status) during reviews — fixing it
-  requires parameterizing the helper and getting Web Analytics sign-off before
-  changing shipped `error.name` values.
+- Let `<ErrorSummaryProvider actionData={...} analyticsArea={...}>` drive field
+  validation tracking automatically so events fire once per validation run in
+  DOM order. `analyticsArea` is required and typed as
+  `ValidationErrorAnalyticsArea`.
+- Always pass an options object with a specific, descriptive `errorAlertId` and
+  route-accurate `analyticsArea` to `useErrorAlert`:
+  `useErrorAlert({ showErrorAlert, errorAlertId: 'verification-code-mismatch', analyticsArea: 'CDCP Applicant Profile-Protected' })`.
+  Never use generic `'error-alert'` IDs.
+- Validation error areas (`ValidationErrorAnalyticsArea`) use:
+  `CDCP Online Application`, `CDCP Online Application-Protected`,
+  `CDCP Applicant Profile-Protected`, `CDCP Applicant Documents-Protected`,
+  `CDCP Status Checker`, and `CDCP Stub Login`.
 
 ### Footer navigation (`data-gc-analytics-navigation`)
 
-- Keep `Footer:Footer:<label>` wire shape. Flag localized interpolated labels
-  (`Footer:Footer:${t(...)}`) as drift when English-normalized reporting is
-  expected unless Web Analytics confirms Launch normalizes bilingual labels.
+- Keep `Footer:Footer:<English label>` wire shape (for example
+  `Footer:Footer:Contact us`, `Footer:Footer:Terms and conditions`,
+  `Footer:Footer:Privacy`). Flag localized interpolated labels
+  (`Footer:Footer:${t(...)}`) as drift.
 
 ### Breaking-change guardrail for already-shipped strings
 
@@ -131,13 +143,21 @@ useEffect(() => {
 ### Bad vs. good: custom click and inline error alert
 
 ```tsx
-// Bad: wrong flow prefix, space after colon, generic action, default errorAlertId
-const { ErrorAlert } = useErrorAlert(showAlert);
+// Bad: wrong flow prefix, space after colon, generic action, generic errorAlertId
+const { ErrorAlert } = useErrorAlert({
+  showErrorAlert: showAlert,
+  errorAlertId: 'error-alert',
+  analyticsArea: 'CDCP Online Application',
+});
 <ErrorAlert>{t('invalid-code')}</ErrorAlert>;
 <Button data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Intake_Adult: Action click">{t('save')}</Button>;
 
 // Good: accurate protected profile area, specific English action, specific errorAlertId
-const { ErrorAlert } = useErrorAlert(showAlert, 'invalid-verification-code');
+const { ErrorAlert } = useErrorAlert({
+  showErrorAlert: showAlert,
+  errorAlertId: 'invalid-verification-code',
+  analyticsArea: 'CDCP Applicant Profile-Protected',
+});
 <ErrorAlert>{t('invalid-code')}</ErrorAlert>;
-<Button data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Save communication preferences click">{t('save')}</Button>;
+<Button data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Profile-Protected:Communication preferences - Save click">{t('save')}</Button>;
 ```

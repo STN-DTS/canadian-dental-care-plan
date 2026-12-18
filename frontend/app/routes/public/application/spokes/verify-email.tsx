@@ -192,7 +192,11 @@ export default function ApplicationVerifyEmail({ loaderData, params }: Route.Com
 
   const fetcherStatus = typeof fetcher.data === 'object' && 'status' in fetcher.data ? fetcher.data : undefined;
   const errors = typeof fetcher.data === 'object' && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
-  const { ErrorAlert } = useErrorAlert(fetcherStatus?.status === 'verification-code-mismatch');
+  const { ErrorAlert } = useErrorAlert({
+    showErrorAlert: fetcherStatus?.status === 'verification-code-mismatch',
+    errorAlertId: 'verification-code-mismatch',
+    analyticsArea: 'CDCP Online Application',
+  });
 
   const communicationLink = <InlineLink routeId="public/application/$id/communication-preferences" params={params} />;
 
@@ -239,7 +243,7 @@ export default function ApplicationVerifyEmail({ loaderData, params }: Route.Com
             <Trans ns="applicationSpokes" i18nKey={($) => $.verifyEmail.verificationCodeAlert.detail} components={{ requestLink }} />
           </p>
         </ErrorAlert>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application">
           <p className="mb-4">
             {t(($) => $.verifyEmail.verificationCode, {
               email: defaultState,
@@ -266,7 +270,7 @@ export default function ApplicationVerifyEmail({ loaderData, params }: Route.Com
                 disabled={isSubmitting}
                 loading={isSubmitting && submitAction === FORM_ACTION.request}
                 value={FORM_ACTION.request}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Request new verification code - Verify email click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Verify email - Request new verification code click"
                 onClick={async () => {
                   const formData = new FormData();
                   formData.append('_action', FORM_ACTION.request);
@@ -287,11 +291,11 @@ export default function ApplicationVerifyEmail({ loaderData, params }: Route.Com
                 value={FORM_ACTION.submit}
                 disabled={isSubmitting}
                 loading={isSubmitting && submitAction === FORM_ACTION.submit}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Continue - Verify email click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Verify email - Continue click"
               >
                 {t(($) => $.verifyEmail.continue)}
               </LoadingButton>
-              <ButtonLink id="back-button" variant="secondary" routeId="public/application/$id/email" params={params} disabled={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Back - Verify email click">
+              <ButtonLink id="back-button" variant="secondary" routeId="public/application/$id/email" params={params} disabled={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Verify email - Back click">
                 {t(($) => $.verifyEmail.back)}
               </ButtonLink>
             </div>
@@ -305,7 +309,7 @@ export default function ApplicationVerifyEmail({ loaderData, params }: Route.Com
             <DialogDescription>{t(($) => $.verifyEmail.codeSent.detail, { email: defaultState })}</DialogDescription>
             <DialogFooter>
               <DialogClose asChild>
-                <Button id="modal-continue" disabled={isSubmitting} variant="primary" size="sm" data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Modal Continue - Verify email click">
+                <Button id="modal-continue" disabled={isSubmitting} variant="primary" size="sm" data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Verify email - Modal continue click">
                   {t(($) => $.verifyEmail.continue)}
                 </Button>
               </DialogClose>

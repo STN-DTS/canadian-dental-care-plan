@@ -126,7 +126,7 @@ export default function PhoneNumber({ loaderData, params }: Route.ComponentProps
     <>
       <AppPageTitle>{t(($) => $.phoneNumber.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />
@@ -177,7 +177,7 @@ export default function PhoneNumber({ loaderData, params }: Route.ComponentProps
               </div>
             </Collapsible>
             <div className="mt-8 flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton variant="primary" id="save-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Save - Phone number click">
+              <LoadingButton variant="primary" id="save-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Phone number - Save click">
                 {t(($) => $.phoneNumber.saveBtn)}
               </LoadingButton>
               <ButtonLink
@@ -186,7 +186,7 @@ export default function PhoneNumber({ loaderData, params }: Route.ComponentProps
                 routeId={getRouteFromApplicationFlow(applicationFlow)}
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Back - Phone number click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Phone number - Back click"
               >
                 {t(($) => $.phoneNumber.backBtn)}
               </ButtonLink>

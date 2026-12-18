@@ -192,7 +192,11 @@ export default function ApplicationVerifyEmail({ loaderData, params }: Route.Com
 
   const fetcherStatus = typeof fetcher.data === 'object' && 'status' in fetcher.data ? fetcher.data : undefined;
   const errors = typeof fetcher.data === 'object' && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
-  const { ErrorAlert } = useErrorAlert(fetcherStatus?.status === 'verification-code-mismatch');
+  const { ErrorAlert } = useErrorAlert({
+    showErrorAlert: fetcherStatus?.status === 'verification-code-mismatch',
+    errorAlertId: 'verification-code-mismatch',
+    analyticsArea: 'CDCP Online Application-Protected',
+  });
 
   // Adjust the state while rendering to ensure the dialog opens when the verification code is sent
   const [prevFetcherStatus, setPrevFetcherStatus] = useState(fetcherStatus);
@@ -237,7 +241,7 @@ export default function ApplicationVerifyEmail({ loaderData, params }: Route.Com
             <Trans ns="protectedApplicationSpokes" i18nKey={($) => $.verifyEmail.verificationCodeAlert.detail} components={{ requestLink }} />
           </p>
         </ErrorAlert>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application-Protected">
           <p className="mb-4">{t(($) => $.verifyEmail.verificationCode, { email: defaultState })}</p>
           <p className="mb-4">{t(($) => $.verifyEmail.requestNew)}</p>
           <Collapsible summary={t(($) => $.verifyEmail.cannotValidate.heading)}>
@@ -260,7 +264,7 @@ export default function ApplicationVerifyEmail({ loaderData, params }: Route.Com
                 disabled={isSubmitting}
                 loading={isSubmitting && submitAction === FORM_ACTION.request}
                 value={FORM_ACTION.request}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Request new verification code - Verify email click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Verify email - Request new verification code click"
                 onClick={async () => {
                   const formData = new FormData();
                   formData.append('_action', FORM_ACTION.request);
@@ -281,7 +285,7 @@ export default function ApplicationVerifyEmail({ loaderData, params }: Route.Com
                 value={FORM_ACTION.submit}
                 disabled={isSubmitting}
                 loading={isSubmitting && submitAction === FORM_ACTION.submit}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Continue - Verify email click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Verify email - Continue click"
               >
                 {t(($) => $.verifyEmail.continue)}
               </LoadingButton>
@@ -291,7 +295,7 @@ export default function ApplicationVerifyEmail({ loaderData, params }: Route.Com
                 routeId="protected/application/$id/email"
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Back - Verify email click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Verify email - Back click"
               >
                 {t(($) => $.verifyEmail.back)}
               </ButtonLink>
@@ -310,7 +314,7 @@ export default function ApplicationVerifyEmail({ loaderData, params }: Route.Com
             </DialogDescription>
             <DialogFooter>
               <DialogClose asChild>
-                <Button id="modal-continue" disabled={isSubmitting} variant="primary" size="sm" data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Modal Continue - Verify email click">
+                <Button id="modal-continue" disabled={isSubmitting} variant="primary" size="sm" data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Verify email - Modal continue click">
                   {t(($) => $.verifyEmail.continue)}
                 </Button>
               </DialogClose>

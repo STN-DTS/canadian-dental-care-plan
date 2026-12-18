@@ -146,11 +146,11 @@ export default function ParentGuardian({ loaderData, params }: Route.ComponentPr
               routeId={`protected/application/$id/${applicationFlow}/childrens-application`}
               params={params}
               disabled={isSubmitting}
-              data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Back - Child parent or guardian needs to apply click"
+              data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Child parent or guardian - Back click"
             >
               {t(($) => $.children.parentGuardian.backBtn)}
             </ButtonLink>
-            <LoadingButton id="save-button" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Save - Child Information click">
+            <LoadingButton id="save-button" variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Child parent or guardian - Save click">
               {t(($) => $.children.parentGuardian.saveBtn)}
             </LoadingButton>
           </div>

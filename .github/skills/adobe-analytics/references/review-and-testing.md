@@ -35,15 +35,17 @@ Flag every unmet item below during implementation or PR review (full rules in
    `dcterms.accessRights = '1'` on protected routes), pass PII-free
    `dcTermsTitle` to `getTitleMetaTags`, keep `property`/`name` keys aligned,
    and avoid `dcterms:title` typos.
-4. **Custom click taxonomy**: Exact area/flow prefix matching the route (with
-   `-Protected` where required), no space after `:`, specific English action
-   (no `:Action click`), consistent trailing `click`, and accurate MSCA nav
-   targets.
+4. **Custom click taxonomy**: Product/journey-level area from
+   `CustomClickAnalyticsArea` (with `-Protected` where required; multi-page
+   areas use `<Page> - <Action> click`), no space after `:`, specific English
+   action (no `:Action click`), consistent trailing `click`, and accurate MSCA
+   nav targets.
 5. **Forms, errors & redaction**: `pushFormSubmitEvent` sends coded
    `checkbox`/`radio` values only (from `data-gc-analytics-value`, scoped to
    the form/state), call sites guard with `isConfigured()`, `useErrorAlert`
-   passes a specific `errorAlertId` (not `'error-alert'`), and catch blocks
-   never log raw `error` objects (flag legacy `pushFormSubmitEvent` catch).
+   takes an options object with a specific `errorAlertId` (not `'error-alert'`)
+   and required `ValidationErrorAnalyticsArea`, `<ErrorSummaryProvider>` passes
+   required `analyticsArea`, and catch blocks never log raw `error` objects.
 6. **Web Analytics sign-off**: Any PR renaming an already-shipped `customclick`,
    `formName`, or `error.name` string explicitly calls out Web Analytics team
    sign-off before merging.

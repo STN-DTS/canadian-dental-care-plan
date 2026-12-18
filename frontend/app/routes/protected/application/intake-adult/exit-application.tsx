@@ -69,11 +69,11 @@ export default function NewAdultExitApplication({ loaderData, params }: Route.Co
             params={params}
             disabled={isSubmitting}
             startIcon={faChevronLeft}
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Adult:Back - Exiting the application click"
+            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Adult:Exiting the application - Back click"
           >
             {t(($) => $.exitApplication.backBtn)}
           </ButtonLink>
-          <LoadingButton variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Adult:Exit - Exiting the application click">
+          <LoadingButton variant="primary" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Adult:Exiting the application - Exit click">
             {t(($) => $.exitApplication.exitBtn)}
           </LoadingButton>
         </fetcher.Form>

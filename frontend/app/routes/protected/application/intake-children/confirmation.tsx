@@ -156,7 +156,7 @@ export default function ProtectedNewChildrenConfirmation({ loaderData, params }:
         <div>
           <p className="mt-4">{t(($) => $.confirm.printCopyImportant)}</p>
           <div className="mt-8 print:hidden">
-            <PrintButton variant="primary" size="lg" errorMessage={t(($) => $.confirm.printUnavailable)} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Print top - Application successfully submitted click">
+            <PrintButton variant="primary" size="lg" errorMessage={t(($) => $.confirm.printUnavailable)} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Application successfully submitted - Print top click">
               {t(($) => $.confirm.printBtn)}
             </PrintButton>
           </div>
@@ -173,7 +173,7 @@ export default function ProtectedNewChildrenConfirmation({ loaderData, params }:
               className="external-link"
               newTabIndicator
               target="_blank"
-              data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Confirmation survey button - Take the survey click"
+              data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Application successfully submitted - Take the survey click"
               variant="primary"
             >
               {t(($) => $.confirm.survey.button)}
@@ -336,12 +336,12 @@ export default function ProtectedNewChildrenConfirmation({ loaderData, params }:
           </div>
         </section>
         <div className="my-6 print:hidden">
-          <PrintButton size="lg" variant="primary" errorMessage={t(($) => $.confirm.printUnavailable)} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Print bottom - Application successfully submitted click">
+          <PrintButton size="lg" variant="primary" errorMessage={t(($) => $.confirm.printUnavailable)} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Application successfully submitted - Print bottom click">
             {t(($) => $.confirm.printBtn)}
           </PrintButton>
         </div>
         <Dialog>
-          <DialogTrigger className="print:hidden" data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Exit - Application successfully submitted click" asChild>
+          <DialogTrigger className="print:hidden" data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Application successfully submitted - Exit click" asChild>
             <Button variant="secondary">{t(($) => $.confirm.closeApplication)}</Button>
           </DialogTrigger>
           <DialogContent aria-describedby={undefined} className="sm:max-w-md">
@@ -352,7 +352,7 @@ export default function ProtectedNewChildrenConfirmation({ loaderData, params }:
             <p>{t(($) => $.confirm.modal.areYouSure)}</p>
             <DialogFooter>
               <DialogClose asChild>
-                <Button id="confirm-modal-back" variant="secondary" size="sm" data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Back exit modal - Application successfully submitted click">
+                <Button id="confirm-modal-back" variant="secondary" size="sm" data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Application successfully submitted - Back exit modal click">
                   {t(($) => $.confirm.modal.backBtn)}
                 </Button>
               </DialogClose>

@@ -37,7 +37,9 @@ export const handle = {
   pageIdentifier: pageIds.protected.application.spokes.childSocialInsuranceNumber,
 } as const satisfies RouteHandleData;
 
-export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
+export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => {
+  return getTitleMetaTags(loaderData.meta.title, loaderData.meta.dcTermsTitle);
+});
 
 export async function loader({ params, url }: Route.LoaderArgs) {
   const state = await getProtectedApplicationState({ params });
@@ -147,7 +149,7 @@ export default function ChildSocialInsuranceNumber({ loaderData, params }: Route
     <>
       <AppPageTitle>{t(($) => $.children.socialInsuranceNumber.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application-Protected">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />
@@ -168,7 +170,7 @@ export default function ChildSocialInsuranceNumber({ loaderData, params }: Route
               />
             </div>
             <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton variant="primary" id="save-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Continue - Child social insurance number click">
+              <LoadingButton variant="primary" id="save-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Child social insurance number - Continue click">
                 {t(($) => $.children.socialInsuranceNumber.saveBtn)}
               </LoadingButton>
               <ButtonLink
@@ -177,7 +179,7 @@ export default function ChildSocialInsuranceNumber({ loaderData, params }: Route
                 routeId={`protected/application/$id/${applicationFlow}/childrens-application`}
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Back - Child social insurance number click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Child social insurance number - Back click"
               >
                 {t(($) => $.children.socialInsuranceNumber.backBtn)}
               </ButtonLink>

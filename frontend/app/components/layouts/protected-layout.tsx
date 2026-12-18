@@ -125,7 +125,7 @@ function PageHeader() {
                 startIconProps={{ size: 'xl' }}
                 className="hidden px-3 py-1.5 font-sans text-xl text-gray-700 md:flex"
                 to={t(($) => $.header.menuInboxHref, { baseUri: SCCH_BASE_URI })}
-                data-gc-analytics-customclick="ESDC-EDSC_MSCA-MSDC-SCH:Nav Menu:my-dashboard"
+                data-gc-analytics-customclick="ESDC-EDSC_MSCA-MSDC-SCH:Nav Menu:inbox"
               >
                 {t(($) => $.header.menuInboxText)}
               </ButtonLink>
@@ -141,7 +141,7 @@ function PageHeader() {
           startIconProps={{ size: 'xl' }}
           className="px-3 py-1.5 font-sans text-xl text-gray-700"
           to={t(($) => $.header.menuInboxHref, { baseUri: SCCH_BASE_URI })}
-          data-gc-analytics-customclick="ESDC-EDSC_MSCA-MSDC-SCH:Nav Menu:my-dashboard"
+          data-gc-analytics-customclick="ESDC-EDSC_MSCA-MSDC-SCH:Nav Menu:inbox"
         >
           {t(($) => $.header.menuInboxText)}
         </ButtonLink>
@@ -160,7 +160,7 @@ function PageFooter() {
         <section className="container py-6">
           <h2 className="mb-4">{t(($) => $.footer.mainBand.header.protected)}</h2>
           <div className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
-            <Link className="hover:underline" to={t(($) => $.footer.mainBand.links.contactUs.protectedHref, { baseUri: SCCH_BASE_URI })} data-gc-analytics-navigation={`Footer:Footer:${t(($) => $.footer.mainBand.links.contactUs.content)}`}>
+            <Link className="hover:underline" to={t(($) => $.footer.mainBand.links.contactUs.protectedHref, { baseUri: SCCH_BASE_URI })} data-gc-analytics-navigation="Footer:Footer:Contact us">
               {t(($) => $.footer.mainBand.links.contactUs.content)}
             </Link>
           </div>
@@ -174,11 +174,11 @@ function PageFooter() {
               {t(($) => $.footer.gcCorporate)}
             </h3>
             <div className="flex flex-col items-start gap-2 text-sm leading-6 sm:flex-row sm:items-center sm:gap-4">
-              <Link className="text-slate-700 hover:underline" to={t(($) => $.footer.termsConditions.protectedHref, { baseUri: ECAS_BASE_URI })} data-gc-analytics-navigation={`Footer:Footer:${t(($) => $.footer.termsConditions.text)}`}>
+              <Link className="text-slate-700 hover:underline" to={t(($) => $.footer.termsConditions.protectedHref, { baseUri: ECAS_BASE_URI })} data-gc-analytics-navigation="Footer:Footer:Terms and conditions">
                 {t(($) => $.footer.termsConditions.text)}
               </Link>
               <div className="hidden size-0 rounded-full border-[3px] border-slate-700 sm:block"></div>
-              <Link className="text-slate-700 hover:underline" to={t(($) => $.footer.privacy.protectedHref, { baseUri: ECAS_BASE_URI })} data-gc-analytics-navigation={`Footer:Footer:${t(($) => $.footer.privacy.text)}`}>
+              <Link className="text-slate-700 hover:underline" to={t(($) => $.footer.privacy.protectedHref, { baseUri: ECAS_BASE_URI })} data-gc-analytics-navigation="Footer:Footer:Privacy">
                 {t(($) => $.footer.privacy.text)}
               </Link>
             </div>

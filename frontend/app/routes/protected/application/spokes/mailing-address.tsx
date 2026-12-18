@@ -314,7 +314,7 @@ export default function MailingAddress({ loaderData, params }: Route.ComponentPr
       <AppPageTitle>{t(($) => $.address.mailingAddress.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
         <p className="mb-4 italic">{t(($) => $.optionalLabel, { ns: 'protectedApplication' })}</p>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application-Protected">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />
@@ -397,7 +397,7 @@ export default function MailingAddress({ loaderData, params }: Route.ComponentPr
                     name="_action"
                     value={FORM_ACTION.submit}
                     loading={isSubmitting}
-                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Continue - Mailing address click"
+                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Mailing address - Continue click"
                   >
                     {copyAddressChecked ? t(($) => $.address.saveBtn) : t(($) => $.address.continue)}
                   </LoadingButton>
@@ -405,10 +405,22 @@ export default function MailingAddress({ loaderData, params }: Route.ComponentPr
                 {!isSubmitting && addressDialogContent && (
                   <>
                     {addressDialogContent.status === 'address-suggestion' && (
-                      <AddressSuggestionDialogContent enteredAddress={addressDialogContent.enteredAddress} suggestedAddress={addressDialogContent.suggestedAddress} syncAddresses={copyAddressChecked} formAction={FORM_ACTION.useSelectedAddress} />
+                      <AddressSuggestionDialogContent
+                        analyticsArea="CDCP Online Application Form-Protected-Spoke"
+                        enteredAddress={addressDialogContent.enteredAddress}
+                        suggestedAddress={addressDialogContent.suggestedAddress}
+                        syncAddresses={copyAddressChecked}
+                        formAction={FORM_ACTION.useSelectedAddress}
+                      />
                     )}
                     {addressDialogContent.status === 'address-invalid' && (
-                      <AddressInvalidDialogContent addressContext="mailingAddress" invalidAddress={addressDialogContent.invalidAddress} syncAddresses={copyAddressChecked} formAction={FORM_ACTION.useInvalidAddress} />
+                      <AddressInvalidDialogContent
+                        analyticsArea="CDCP Online Application Form-Protected-Spoke"
+                        addressContext="mailingAddress"
+                        invalidAddress={addressDialogContent.invalidAddress}
+                        syncAddresses={copyAddressChecked}
+                        formAction={FORM_ACTION.useInvalidAddress}
+                      />
                     )}
                   </>
                 )}
@@ -419,7 +431,7 @@ export default function MailingAddress({ loaderData, params }: Route.ComponentPr
                 routeId={getRouteFromApplicationFlow(applicationFlow)}
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Back - Mailing address click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Mailing address - Back click"
               >
                 {t(($) => $.address.back)}
               </ButtonLink>

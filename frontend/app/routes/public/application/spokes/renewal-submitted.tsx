@@ -74,11 +74,11 @@ export default function RenewalApplicationSubmitted({ loaderData, params }: Rout
             routeId="public/application/$id/personal-information"
             params={params}
             disabled={isSubmitting}
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Back - Renewal application submitted click"
+            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Renewal application submitted - Back click"
           >
             {t(($) => $.renewalSubmitted.backBtn)}
           </ButtonLink>
-          <LoadingButton type="submit" variant="primary" id="proceed-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Exit - Renewal application submitted click">
+          <LoadingButton type="submit" variant="primary" id="proceed-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Renewal application submitted - Exit click">
             {t(($) => $.renewalSubmitted.exitBtn)}
           </LoadingButton>
         </fetcher.Form>

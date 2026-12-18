@@ -79,7 +79,7 @@ export default function ApplicationTaxFiling({ loaderData, params }: Route.Compo
       <AppPageTitle>{t(($) => $.taxFiling.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
         <p className="mb-4 italic">{t(($) => $.requiredLabel, { ns: 'application' })}</p>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />
@@ -106,7 +106,7 @@ export default function ApplicationTaxFiling({ loaderData, params }: Route.Compo
               required
             />
             <div className="mt-8 flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton variant="primary" id="save-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Save - Tax filing click">
+              <LoadingButton variant="primary" id="save-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Tax filing - Save click">
                 {t(($) => $.taxFiling.saveBtn)}
               </LoadingButton>
               <ButtonLink
@@ -115,7 +115,7 @@ export default function ApplicationTaxFiling({ loaderData, params }: Route.Compo
                 routeId="public/application/$id/eligibility-requirements"
                 params={params}
                 disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Back - Tax filing click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Tax filing - Back click"
               >
                 {t(($) => $.taxFiling.backBtn)}
               </ButtonLink>

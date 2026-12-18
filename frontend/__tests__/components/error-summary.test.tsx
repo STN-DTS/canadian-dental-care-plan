@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ErrorSummary } from '~/components/error-summary';
 import { ErrorSummaryProvider } from '~/components/error-summary-provider';
 import { InputError } from '~/components/input-error';
+import type { ValidationErrorAnalyticsArea } from '~/constants/adobe-analytics';
 import * as adobeAnalytics from '~/utils/adobe-analytics.client';
 
 vi.mock(import('~/utils/adobe-analytics.client'), () => ({
@@ -21,15 +22,16 @@ Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
 
 interface SummaryHarnessProps {
   actionData: unknown;
+  analyticsArea?: ValidationErrorAnalyticsArea;
   errors: ReadonlyArray<{ id: string; fieldId: string; message: string }>;
   targetOrder?: ReadonlyArray<string>;
 }
 
-function SummaryHarness({ actionData, errors, targetOrder }: SummaryHarnessProps) {
+function SummaryHarness({ actionData, analyticsArea = 'CDCP Online Application', errors, targetOrder }: SummaryHarnessProps) {
   const fieldIds = targetOrder ?? [...new Set(errors.map(({ fieldId }) => fieldId))];
 
   return (
-    <ErrorSummaryProvider actionData={actionData}>
+    <ErrorSummaryProvider actionData={actionData} analyticsArea={analyticsArea}>
       <ErrorSummary data-testid="error-summary" />
       {errors.map(({ id, fieldId, message }) => (
         <InputError key={id} fieldId={fieldId} message={message} />
@@ -172,7 +174,7 @@ describe('ErrorSummary', () => {
 
     const summary = screen.getByTestId('error-summary');
     await waitFor(() => expect(summary).toHaveFocus());
-    await waitFor(() => expect(adobeAnalytics.pushValidationErrorEvent).toHaveBeenCalledWith(['file-one', 'file-two', 'file-three']));
+    await waitFor(() => expect(adobeAnalytics.pushValidationErrorEvent).toHaveBeenCalledWith(['file-one', 'file-two', 'file-three'], 'CDCP Online Application'));
     expect(adobeAnalytics.pushValidationErrorEvent).toHaveBeenCalledTimes(1);
     const focusSpy = vi.spyOn(summary, 'focus');
     const scrollIntoViewSpy = vi.spyOn(summary, 'scrollIntoView');
@@ -201,8 +203,17 @@ describe('ErrorSummary', () => {
 
     await waitFor(() => expect(summary).toHaveFocus());
     await waitFor(() => expect(adobeAnalytics.pushValidationErrorEvent).toHaveBeenCalledTimes(2));
-    expect(adobeAnalytics.pushValidationErrorEvent).toHaveBeenNthCalledWith(2, ['file-one', 'file-two', 'file-three']);
+    expect(adobeAnalytics.pushValidationErrorEvent).toHaveBeenNthCalledWith(2, ['file-one', 'file-two', 'file-three'], 'CDCP Online Application');
     expect(focusSpy).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
     expect(scrollIntoViewSpy).toHaveBeenCalledExactlyOnceWith({ behavior: 'smooth' });
+  });
+
+  it('forwards the required analyticsArea to Adobe Analytics validation error events', async () => {
+    vi.mocked(adobeAnalytics.pushValidationErrorEvent).mockClear();
+    const error = { id: 'email-error', fieldId: 'email', message: 'Enter a valid email address' };
+
+    render(<SummaryHarness actionData={{ validation: 1 }} analyticsArea="CDCP Applicant Profile-Protected" errors={[error]} />);
+
+    await waitFor(() => expect(adobeAnalytics.pushValidationErrorEvent).toHaveBeenCalledExactlyOnceWith(['email'], 'CDCP Applicant Profile-Protected'));
   });
 });

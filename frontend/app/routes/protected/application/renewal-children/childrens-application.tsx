@@ -197,7 +197,7 @@ export default function ProtectedRenewChildChildrensApplication({ loaderData, pa
   const { validationAttempt, showErrors, triggerValidation } = useHubNavigationValidation(allChildrenCompleted);
 
   return (
-    <ErrorSummaryProvider actionData={validationAttempt}>
+    <ErrorSummaryProvider actionData={validationAttempt} analyticsArea="CDCP Online Application-Protected">
       <AppPageTitle>{t(($) => $.childrensApplication.pageTitle)}</AppPageTitle>
       <ProgressStepper activeStep="childrensApplication" className="mb-8" />
       <div className="max-w-prose space-y-8">
@@ -346,7 +346,7 @@ function ChildSinCardFooter({ child, params }: { child: Route.ComponentProps['lo
           params={{ ...params, childId: child.id }}
           startIcon={faPenToSquare}
           size="lg"
-          data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Action click"
+          data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Edit child SIN click"
         >
           {t(($) => $.childrensApplication.editSin)}
         </ButtonLink>
@@ -364,7 +364,7 @@ function ChildSinCardFooter({ child, params }: { child: Route.ComponentProps['lo
         params={{ ...params, childId: child.id }}
         startIcon={faCirclePlus}
         size="lg"
-        data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Action click"
+        data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Add child SIN click"
       >
         {t(($) => $.childrensApplication.addSin)}
       </ButtonLink>
@@ -422,7 +422,7 @@ function ChildParentGuardianCardFooter({ child, sectionCompleted, params }: { ch
           params={{ ...params, childId: child.id }}
           startIcon={faPenToSquare}
           size="lg"
-          data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Action click"
+          data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Edit child parent or guardian click"
         >
           {t(($) => $.childrensApplication.editParentGuardian)}
         </ButtonLink>
@@ -440,7 +440,7 @@ function ChildParentGuardianCardFooter({ child, sectionCompleted, params }: { ch
         params={{ ...params, childId: child.id }}
         startIcon={faCirclePlus}
         size="lg"
-        data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Action click"
+        data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Add child parent or guardian click"
       >
         {t(($) => $.childrensApplication.addParentGuardian)}
       </ButtonLink>
@@ -508,7 +508,7 @@ function ChildDentalInsuranceCardFooter({
           params={{ ...params, childId }}
           startIcon={faPenToSquare}
           size="lg"
-          data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Action click"
+          data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Edit child dental insurance click"
         >
           {t(($) => $.childrensApplication.editChildDentalInsurance)}
         </ButtonLink>
@@ -526,7 +526,7 @@ function ChildDentalInsuranceCardFooter({
         params={{ ...params, childId }}
         startIcon={faCirclePlus}
         size="lg"
-        data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Action click"
+        data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Add child dental insurance click"
         aria-label={`${t(($) => $.childrensApplication.addAnswer)} - ${t(($) => $.childrensApplication.childDentalInsuranceCardTitle)}`}
       >
         {t(($) => $.childrensApplication.addAnswer)}
@@ -618,7 +618,7 @@ function ChildDentalBenefitsCardFooter({ child, sectionCompleted, params }: { ch
           params={{ ...params, childId: child.id }}
           startIcon={faPenToSquare}
           size="lg"
-          data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Action click"
+          data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Edit child dental benefits click"
         >
           {t(($) => $.childrensApplication.editChildDentalBenefits)}
         </ButtonLink>
@@ -639,7 +639,7 @@ function ChildDentalBenefitsCardFooter({ child, sectionCompleted, params }: { ch
           disabled={isSubmitting}
           variant="primary"
           aria-describedby={`update-child-benefits-prompt-${child.id}`}
-          data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Action click"
+          data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Complete child dental benefits click"
         >
           {t(($) => $.no, { ns: 'protectedApplication' })}
         </Button>
@@ -649,7 +649,7 @@ function ChildDentalBenefitsCardFooter({ child, sectionCompleted, params }: { ch
           routeId="protected/application/$id/children/$childId/federal-provincial-territorial-benefits"
           params={{ ...params, childId: child.id }}
           aria-describedby={`update-child-benefits-prompt-${child.id}`}
-          data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Action click"
+          data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Update child dental benefits click"
         >
           {t(($) => $.yes, { ns: 'protectedApplication' })}
         </ButtonLink>

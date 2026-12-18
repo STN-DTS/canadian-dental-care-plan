@@ -134,14 +134,14 @@ export default function DocumentsIndex({ loaderData, params }: Route.ComponentPr
               <Trans
                 ns="documents"
                 i18nKey={($) => $.index.whatYouCanDo}
-                components={{ uploadLink: <InlineLink routeId="protected/documents/upload/upload-index" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Documents-Protected:Upload documents - Submitted documents click" /> }}
+                components={{ uploadLink: <InlineLink routeId="protected/documents/upload/upload-index" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Documents-Protected:Submitted documents - Upload documents click" /> }}
               />
             </p>
           </div>
         )}
         {hasDocuments && (
           <div>
-            <ButtonLink id="upload-button" routeId="protected/documents/upload/upload-index" params={params} variant="primary" data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Documents-Protected:Upload documents - Submitted documents click">
+            <ButtonLink id="upload-button" routeId="protected/documents/upload/upload-index" params={params} variant="primary" data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Documents-Protected:Submitted documents - Upload documents click">
               {t(($) => $.index.uploadDocuments)}
             </ButtonLink>
           </div>
@@ -154,7 +154,7 @@ export default function DocumentsIndex({ loaderData, params }: Route.ComponentPr
               baseUri: SCCH_BASE_URI,
               ns: 'gcweb',
             })}
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Documents-Protected:Return to dashboard - Submitted documents click"
+            data-gc-analytics-customclick="ESDC-EDSC:CDCP Applicant Documents-Protected:Submitted documents - Return to dashboard click"
           >
             {t(($) => $.index.returnDashboard)}
           </ButtonLink>

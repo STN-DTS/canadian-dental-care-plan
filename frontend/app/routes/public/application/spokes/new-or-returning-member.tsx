@@ -142,7 +142,7 @@ export default function ApplyFlowNewOrExistingMember({ loaderData, params }: Rou
       <AppPageTitle>{t(($) => $.newOrReturningMember.pageTitle)}</AppPageTitle>
       <div className="max-w-prose">
         <p className="mb-4 italic">{t(($) => $.requiredLabel, { ns: 'application' })}</p>
-        <ErrorSummaryProvider actionData={fetcher.data}>
+        <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application">
           <ErrorSummary />
           <fetcher.Form method="post" noValidate>
             <CsrfTokenInput />
@@ -163,7 +163,7 @@ export default function ApplyFlowNewOrExistingMember({ loaderData, params }: Rou
               </div>
             )}
             <div className="mt-8 flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-              <LoadingButton variant="primary" id="continue-button" loading={isSubmitting} endIcon={faChevronRight} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Continue - New or existing member click">
+              <LoadingButton variant="primary" id="continue-button" loading={isSubmitting} endIcon={faChevronRight} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:New or existing member - Continue click">
                 {t(($) => $.newOrReturningMember.saveBtn)}
               </LoadingButton>
               <ButtonLink
@@ -173,7 +173,7 @@ export default function ApplyFlowNewOrExistingMember({ loaderData, params }: Rou
                 params={params}
                 disabled={isSubmitting}
                 startIcon={faChevronLeft}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:Back - New or existing member click"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Spoke:New or existing member - Back click"
               >
                 {t(($) => $.newOrReturningMember.backBtn)}
               </ButtonLink>

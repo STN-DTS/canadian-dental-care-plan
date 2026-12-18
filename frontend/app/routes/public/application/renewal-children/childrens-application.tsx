@@ -169,7 +169,7 @@ export default function NewChildChildrensApplication({ loaderData, params }: Rou
   const completedSectionsCount = childrenSections.reduce((total, child) => total + Object.values(child.sections).filter((section) => section.completed).length, 0);
 
   return (
-    <ErrorSummaryProvider actionData={validationAttempt}>
+    <ErrorSummaryProvider actionData={validationAttempt} analyticsArea="CDCP Online Application">
       <AppPageTitle>{t(($) => $.childrensApplication.pageTitle)}</AppPageTitle>
       <ProgressStepper activeStep="childrensApplication" className="mb-8" />
       <div className="max-w-prose space-y-8">
@@ -213,7 +213,7 @@ export default function NewChildChildrensApplication({ loaderData, params }: Rou
                       variant="secondary"
                       size="sm"
                       aria-label={deleteAriaLabel}
-                      data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Remove child - Child(ren) application click"
+                      data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Child(ren) application - Remove child click"
                     >
                       {t(($) => $.childrensApplication.removeChild)}
                     </Button>
@@ -261,7 +261,7 @@ export default function NewChildChildrensApplication({ loaderData, params }: Rou
                     params={{ ...params, childId: child.id }}
                     startIcon={sections.childInformation.completed ? faPenToSquare : faCirclePlus}
                     size="lg"
-                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Action click"
+                    data-gc-analytics-customclick={child.information === undefined ? 'ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Add child information click' : 'ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Edit child information click'}
                   >
                     {child.information === undefined
                       ? t(($) => $.childrensApplication.addChildInformation, {
@@ -297,7 +297,9 @@ export default function NewChildChildrensApplication({ loaderData, params }: Rou
                     params={{ ...params, childId: child.id }}
                     startIcon={sections.childDentalInsurance.completed ? faPenToSquare : faCirclePlus}
                     size="lg"
-                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Action click"
+                    data-gc-analytics-customclick={
+                      child.dentalInsurance === undefined ? 'ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Add child dental insurance click' : 'ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Edit child dental insurance click'
+                    }
                     aria-label={
                       child.dentalInsurance === undefined
                         ? `${t(($) => $.childrensApplication.addAnswer)} - ${t(($) => $.childrensApplication.childDentalInsuranceCardTitle)}`
@@ -340,7 +342,9 @@ export default function NewChildChildrensApplication({ loaderData, params }: Rou
                     params={{ ...params, childId: child.id }}
                     startIcon={sections.childDentalBenefits.completed ? faPenToSquare : faCirclePlus}
                     size="lg"
-                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Action click"
+                    data-gc-analytics-customclick={
+                      child.dentalBenefits === undefined ? 'ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Add child dental benefits click' : 'ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Edit child dental benefits click'
+                    }
                     aria-label={
                       child.dentalBenefits === undefined
                         ? `${t(($) => $.childrensApplication.addAnswer)} - ${t(($) => $.childrensApplication.childDentalBenefitsCardTitle)}`
@@ -364,7 +368,7 @@ export default function NewChildChildrensApplication({ loaderData, params }: Rou
             value={FORM_ACTION.add}
             disabled={isSubmitting}
             aria-label={t(($) => $.childrensApplication.addChildAccessibleName, { childNumber: state.children.length + 1 })}
-            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Add child - Child(ren) application click"
+            data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Renewal_Child:Child(ren) application - Add child click"
           >
             {t(($) => $.childrensApplication.addChild)}
           </Button>

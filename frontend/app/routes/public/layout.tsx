@@ -38,9 +38,11 @@ export default function Layout() {
     await apiSession.submit({ action: 'extend' });
   }
 
+  const analyticsArea = matches.some((match) => match.id.startsWith('public/status/')) ? 'CDCP Status Checker' : 'CDCP Online Application Form';
+
   return (
     <>
-      <SessionTimeout promptBeforeIdle={SESSION_TIMEOUT_PROMPT_SECONDS * 1000} timeout={SESSION_TIMEOUT_SECONDS * 1000} onSessionEnd={handleOnSessionEnd} onSessionExtend={handleOnSessionExtend} />
+      <SessionTimeout analyticsArea={analyticsArea} promptBeforeIdle={SESSION_TIMEOUT_PROMPT_SECONDS * 1000} timeout={SESSION_TIMEOUT_SECONDS * 1000} onSessionEnd={handleOnSessionEnd} onSessionExtend={handleOnSessionExtend} />
       <Outlet />
     </>
   );
