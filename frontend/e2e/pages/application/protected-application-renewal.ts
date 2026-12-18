@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import type { Locator } from '@playwright/test';
 
 import { ApplicationPage } from './application-page';
 
@@ -8,9 +9,10 @@ export class ProtectedApplicationRenewal extends ApplicationPage {
   readonly basePath = '/en/protected/application';
 
   /** Confirms on-file information; waits for the button to go away so the next submission does not cancel it. */
-  async confirmUnchanged(name: string) {
-    await this.clickButton(name);
-    await expect(this.main.getByRole('button', { name, exact: true })).toBeHidden();
+  async confirmUnchanged(button: Locator) {
+    await expect(button).toBeEnabled();
+    await button.click();
+    await expect(button).toBeHidden();
   }
 
   async selectRenewalMembers(memberNames: readonly string[]) {
@@ -37,12 +39,12 @@ export class ProtectedApplicationRenewal extends ApplicationPage {
   }
 
   async updatePhoneNumber(phoneNumber: string, hubHeading: string) {
-    await this.clickLink('Update my phone number');
+    await this.main.locator('#update-phone-button').click();
     await this.expectHeading('Phone number');
     await this.main.getByRole('textbox', { name: 'Phone number', exact: true }).fill(phoneNumber);
     await this.save();
     await this.expectHeading(hubHeading);
-    await expect(this.main.getByRole('button', { name: 'My phone number has not changed' })).toBeHidden();
+    await expect(this.main.locator('#complete-phone-button')).toBeHidden();
   }
 
   async confirmContactInformation(hubHeading: string, email: string, phoneNumber: OnFileAction = 'unchanged') {
@@ -51,10 +53,10 @@ export class ProtectedApplicationRenewal extends ApplicationPage {
     if (phoneNumber === 'update') {
       await this.updatePhoneNumber('800-622-6232', hubHeading);
     } else {
-      await this.confirmUnchanged('My phone number has not changed');
+      await this.confirmUnchanged(this.main.locator('#complete-phone-button'));
     }
 
-    await this.confirmUnchanged('My mailing and home address has not changed');
+    await this.confirmUnchanged(this.main.locator('#complete-address-button'));
     await this.addCommunicationPreferences();
     await this.expectHeading(hubHeading);
     await this.addVerifiedEmailAddress(email);
@@ -78,10 +80,10 @@ export class ProtectedApplicationRenewal extends ApplicationPage {
     await this.expectHeading('Your access to dental insurance or coverage');
 
     if (onFileAction === 'update') {
-      await this.clickLink('Update my access to government dental benefits');
+      await this.main.locator('#update-button-government-benefits').click();
       await this.answerNoGovernmentDentalBenefits();
     } else {
-      await this.confirmUnchanged('My access to government dental benefits has not changed');
+      await this.confirmUnchanged(this.main.locator('#complete-benefits-button'));
     }
 
     await this.expectHeading('Your access to dental insurance or coverage');
@@ -99,7 +101,12 @@ export class ProtectedApplicationRenewal extends ApplicationPage {
     await this.expectHeading("Your child(ren)'s application");
     await this.addChildParentOrGuardian();
     await this.addChildDentalInsurance();
-    await this.confirmUnchanged("My child's access to government dental benefits has not changed");
+
+    const childBenefitsButton = this.main.locator('[id^="complete-benefits-"]').first();
+    const childBenefitsButtonId = await childBenefitsButton.getAttribute('id');
+    expect(childBenefitsButtonId).toBeTruthy();
+    await this.confirmUnchanged(this.main.locator(`[id="${childBenefitsButtonId}"]`));
+
     await this.expectHeading("Your child(ren)'s application");
   }
 }
