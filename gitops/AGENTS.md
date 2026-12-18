@@ -6,6 +6,10 @@ These rules supplement the [root guidance](../AGENTS.md) for files under
 - Use Kubernetes and Kustomize conventions, not frontend naming rules.
 - Keep nonproduction inputs under `nonprod/` and production inputs under
   `prod/`. Never synchronize nonprod configuration into production.
+- Follow the [Adobe Analytics skill](../.github/skills/adobe-analytics/SKILL.md)
+  when configuring `ADOBE_ANALYTICS_SRC`: `prod` must always use the production
+  Launch script, while nonprod overlays must use the staging Launch script or
+  omit `ADOBE_ANALYTICS_SRC` to disable Adobe Analytics.
 - Trace base resources, patches, generators, and overlay references before
   changing a shared input. Validate every affected consuming overlay.
 - Preserve environment suffixes, namespaces, image references, resource names,

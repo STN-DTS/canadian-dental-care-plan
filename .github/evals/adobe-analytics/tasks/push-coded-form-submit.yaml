@@ -1,0 +1,16 @@
+id: push-coded-form-submit
+description: 'Instruments a communication preferences form with pushFormSubmitEvent and data-gc-analytics-value while excluding email PII.'
+name: Push Coded Form Submit Event
+inputs:
+  prompt: |
+    Complete the Adobe Analytics formSubmit tracking in preferences-form.tsx using pushFormSubmitEvent and data-gc-analytics-value so only coded radio selections are sent when analytics is configured, without sending emailAddress PII.
+  files:
+    - path: preferences-form.tsx
+graders:
+  - type: skill_invocation
+    name: adobe_analytics_skill_invoked
+    config:
+      required_skills:
+        - adobe-analytics
+      mode: any_order
+      allow_extra: true

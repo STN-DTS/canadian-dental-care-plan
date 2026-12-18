@@ -1,0 +1,16 @@
+id: instrument-protected-route-tracking
+description: 'Instruments a dynamic protected document-upload route with AA URL grouping, mergeMeta + PII-free dcterms.title, clean click tracking, and a specific error alert ID.'
+name: Instrument Protected Dynamic Route
+inputs:
+  prompt: |
+    Update protected-route.tsx to fix AA URL grouping for the dynamic :id segment, preserve inherited protected dcterms.accessRights metadata via mergeMeta while keeping applicant PII out of dcterms.title, give the inline error alert a specific tracking ID, and add clean click tracking to the submit button.
+  files:
+    - path: protected-route.tsx
+graders:
+  - type: skill_invocation
+    name: adobe_analytics_skill_invoked
+    config:
+      required_skills:
+        - adobe-analytics
+      mode: any_order
+      allow_extra: true
