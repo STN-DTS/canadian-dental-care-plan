@@ -894,3 +894,11 @@ logRecordProcessors: [
   exportingProcessor,
 ],
 ```
+
+## Dynatrace Classic dashboards
+
+The production public dashboard JSON and its paired Dynatrace Classic log
+processing rule and log metrics are tracked under
+[`frontend/other/dynatrace/`](../dynatrace/README.md). Keep those definitions in
+sync when changing route IDs, `instrumentedFetch` metric prefixes, or
+`cdcp.document_upload.*` structured log fields.
