@@ -119,7 +119,7 @@ export default function NewAdultSubmit({ loaderData, params }: Route.ComponentPr
   const fetcher = useFetcher<typeof action>();
   const errors = fetcher.data && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
 
-  const { handleSubmit, hCaptchaEnabled, hCaptchaOnLoad, hCaptchaRef, hCaptchaSitekey, isSubmitting } = useHCaptchaFetcherSubmit(fetcher);
+  const { handleSubmit, hCaptchaEnabled, hCaptchaRef, hCaptchaSitekey, isSubmitting } = useHCaptchaFetcherSubmit(fetcher);
 
   return (
     <>
@@ -146,7 +146,7 @@ export default function NewAdultSubmit({ loaderData, params }: Route.ComponentPr
               <p>{t(($) => $.submit.declarationDescription)}</p>
               <fetcher.Form method="post" onSubmit={handleSubmit} noValidate>
                 <CsrfTokenInput />
-                {hCaptchaEnabled && <HCaptcha size="invisible" sitekey={hCaptchaSitekey} ref={hCaptchaRef} onLoad={hCaptchaOnLoad} />}
+                {hCaptchaEnabled && <HCaptcha size="invisible" sitekey={hCaptchaSitekey} ref={hCaptchaRef} />}
                 <div className="space-y-4">
                   <InputCheckbox id="acknowledge-info" name="acknowledgeInfo" value={CHECKBOX_VALUE.yes} errorMessage={errors?.acknowledgeInfo} required>
                     {t(($) => $.submit.infoIsCorrect)}

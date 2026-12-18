@@ -1,5 +1,5 @@
 import { Redacted } from 'effect';
-import { Request, Response } from 'undici';
+import { Response } from 'undici';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock, mockReset } from 'vitest-mock-extended';
 
@@ -11,7 +11,7 @@ import { DefaultHCaptchaRepository } from '~/.server/web/repositories/hcaptcha-r
 import { ErrorCodes } from '~/errors/error-codes';
 
 const mockLogger = mock<Logger>();
-const mockServerConfig = mock<Pick<ServerConfig, 'HCAPTCHA_SECRET_KEY' | 'HCAPTCHA_SITE_KEY' | 'HCAPTCHA_VERIFY_URL' | 'HEALTH_PLACEHOLDER_REQUEST_VALUE'>>();
+const mockServerConfig = mock<Pick<ServerConfig, 'HCAPTCHA_SECRET_KEY' | 'HCAPTCHA_SITE_KEY' | 'HCAPTCHA_VERIFY_URL' | 'HEALTH_PLACEHOLDER_REQUEST_VALUE' | 'HTTP_PROXY_URL'>>();
 const mockHttpClient = mock<HttpClient>();
 
 describe('DefaultHCaptchaRepository', () => {
@@ -27,11 +27,12 @@ describe('DefaultHCaptchaRepository', () => {
     mockServerConfig.HCAPTCHA_SITE_KEY = 'synthetic-hcaptcha-sitekey';
     mockServerConfig.HCAPTCHA_VERIFY_URL = 'https://hcaptcha.example.test/siteverify';
     mockServerConfig.HEALTH_PLACEHOLDER_REQUEST_VALUE = 'synthetic-health-token';
+    mockServerConfig.HTTP_PROXY_URL = 'http://proxy.example.test:8080';
 
     repository = new DefaultHCaptchaRepository(mockServerConfig, mockHttpClient);
   });
 
-  it('sends verification values in the request body and omits them from diagnostics', async () => {
+  it('sends verification values in a retryable request body with timeout/proxy and omits secrets from diagnostics', async () => {
     mockHttpClient.instrumentedFetch.mockResolvedValueOnce(
       new Response('upstream failure', {
         status: 500,
@@ -46,19 +47,19 @@ describe('DefaultHCaptchaRepository', () => {
       }),
     ).rejects.toMatchObject({ errorCode: ErrorCodes.API_CAPTCHA_VERIFY_FAILED, message: 'hCaptcha verification call failed.' });
 
-    const request = mockHttpClient.instrumentedFetch.mock.calls[0]?.[1];
+    const [metricPrefix, url, options] = mockHttpClient.instrumentedFetch.mock.calls[0] ?? [];
 
-    if (!(request instanceof Request)) {
-      throw new Error('Expected the hCaptcha verification request to be a Request');
-    }
+    expect(metricPrefix).toBe('http.client.hcaptcha.posts');
+    expect(url).toBe('https://hcaptcha.example.test/siteverify');
+    expect(url).not.toContain('synthetic-hcaptcha-secret');
+    expect(url).not.toContain('synthetic-response-token');
+    expect(options?.method).toBe('POST');
+    expect(options?.headers).toEqual({ 'Content-Type': 'application/x-www-form-urlencoded' });
+    expect(options?.proxyUrl).toBe('http://proxy.example.test:8080');
+    expect(options?.signal).toBeInstanceOf(AbortSignal);
+    expect(options?.retryOptions).toEqual({ retries: 1, backoffMs: 100 });
 
-    expect(request.url).toBe('https://hcaptcha.example.test/siteverify');
-    expect(request.method).toBe('POST');
-    expect(request.headers.get('content-type')).toContain('application/x-www-form-urlencoded');
-    expect(request.url).not.toContain('synthetic-hcaptcha-secret');
-    expect(request.url).not.toContain('synthetic-response-token');
-
-    const body = new URLSearchParams(await request.text());
+    const body = new URLSearchParams(String(options?.body));
     expect(body.get('sitekey')).toBe('synthetic-hcaptcha-sitekey');
     expect(body.get('secret')).toBe('synthetic-hcaptcha-secret');
     expect(body.get('response')).toBe('synthetic-response-token');

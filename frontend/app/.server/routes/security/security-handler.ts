@@ -276,7 +276,7 @@ export class DefaultSecurityHandler implements SecurityHandler {
       return;
     }
 
-    const hCaptchaResponse = String(formData.get('h-captcha-response'));
+    const hCaptchaResponse = String(formData.get('h-captcha-response') ?? '');
     const ipAddress = getClientIpAddress(request) ?? undefined;
 
     const result = await this.hCaptchaValidator.validateHCaptchaResponse({ hCaptchaResponse, ipAddress });
