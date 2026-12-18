@@ -89,7 +89,7 @@ const ns = {
     getUpdatesInfo: "Once your application is processed, you can sign into MSCA to:",
     view: "View your member status",
     update: "Update your contact information and communication preferences",
-    access: "Access letters sent",
+    access: "Access the letters sent by Service Canada",
     mscaLinkAccount: "https://www.canada.ca/en/employment-social-development/services/my-account.html",
     mscaLinkChecker: "https://www.canada.ca/en/services/benefits/dental/dental-care-plan/apply.html#status",
     howInsurance: "How do I use my Canadian Dental Care Plan benefits",
