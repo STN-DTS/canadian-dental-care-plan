@@ -341,6 +341,7 @@ describe('DefaultHttpClient', () => {
         'cdcp.operation.name': 'http.client.test.posts',
         'cdcp.retry.count': 1,
         'cdcp.retry.limit': 1,
+        'http.response.status_code': 503,
       });
       expect(log.warn).toHaveBeenNthCalledWith(2, 'HTTP request retries exhausted', {
         'cdcp.operation.name': 'http.client.test.posts',
@@ -430,11 +431,13 @@ describe('DefaultHttpClient', () => {
         'cdcp.operation.name': 'http.client.test.gets',
         'cdcp.retry.count': 1,
         'cdcp.retry.limit': 2,
+        'http.response.status_code': 503,
       });
       expect(log.warn).toHaveBeenNthCalledWith(2, 'Retrying HTTP request', {
         'cdcp.operation.name': 'http.client.test.gets',
         'cdcp.retry.count': 2,
         'cdcp.retry.limit': 2,
+        'error.type': 'ECONNRESET',
       });
       expect(mockInstrumentationService.recordHistogram).toHaveBeenCalledExactlyOnceWith(
         'cdcp.http.client.request.duration',

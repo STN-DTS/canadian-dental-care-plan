@@ -309,7 +309,12 @@ export class DefaultHttpClient implements HttpClient {
         },
         HTTP_CLIENT_RETRIES_METRIC_OPTIONS,
       );
-      this.log.warn('Retrying HTTP request', { [ATTR_CDCP_OPERATION_NAME]: metricPrefix, [ATTR_CDCP_RETRY_COUNT]: retryCount + 1, [ATTR_CDCP_RETRY_LIMIT]: retries });
+      this.log.warn('Retrying HTTP request', {
+        [ATTR_CDCP_OPERATION_NAME]: metricPrefix,
+        [ATTR_CDCP_RETRY_COUNT]: retryCount + 1,
+        [ATTR_CDCP_RETRY_LIMIT]: retries,
+        ...(lastResponseStatus !== undefined ? { [ATTR_HTTP_RESPONSE_STATUS_CODE]: lastResponseStatus } : { [ATTR_ERROR_TYPE]: retryErrorType }),
+      });
       return await this.fetchWithRetries(options, attemptNumber + 1);
     }
   }
