@@ -1274,7 +1274,7 @@
       },
       "tileFilter": {},
       "isAutoRefreshDisabled": false,
-      "markdown": "ℹ️ **Data Notice:** Our intake service automatically retries failed requests on behalf of the applicant to maximize success rates (error counts may exceed impacted applicants). **Online application intakes** is estimated (`API successes − MSCA route POSTs`)."
+      "markdown": "ℹ️ **Data Notice:** Our intake service automatically retries failed requests on behalf of the applicant to maximize success rates (error counts may exceed impacted applicants). **Online / MSCA** splits are route-based estimates (`API successes − MSCA route POSTs`); repeat POST redirects on already-submitted flows can slightly overcount MSCA and undercount Online."
     },
     {
       "name": "Application renewals",
@@ -1922,7 +1922,7 @@
       },
       "tileFilter": {},
       "isAutoRefreshDisabled": false,
-      "markdown": "ℹ️ **Data Notice:** Our renewal service automatically retries failed requests on behalf of the customer to maximize success rates. Error counts shown may exceed the actual number of impacted customers, as a single renewal submission can generate multiple attempts."
+      "markdown": "ℹ️ **Data Notice:** Our renewal service automatically retries failed requests on behalf of the customer to maximize success rates (error counts may exceed impacted customers). **Online / MSCA** splits are route-based estimates (`API successes − MSCA route POSTs`); repeat POST redirects on already-submitted flows can slightly overcount MSCA and undercount Online."
     },
     {
       "name": "Status Checker",
