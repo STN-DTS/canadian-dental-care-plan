@@ -123,6 +123,7 @@ export default function ProtectedApplicationFlowConfirm({ loaderData, params }: 
   const { userInfo, spouseInfo, homeAddress, mailingAddress, dentalInsurance, dentalBenefits, submissionInfo, surveyLink } = loaderData;
   const { remove: removeApplicationFlowStorageValue } = useApplicationFlowStorage(params.id);
 
+  const mscaLinkAccount = <InlineLink to={t(($) => $.confirm.mscaLinkAccount)} className="external-link" newTabIndicator target="_blank" />;
   const cdcpLink = <InlineLink to={t(($) => $.confirm.statusCheckerLink)} className="external-link" newTabIndicator target="_blank" />;
 
   return (
@@ -176,6 +177,18 @@ export default function ProtectedApplicationFlowConfirm({ loaderData, params }: 
             <Trans ns="protectedApplicationRenewalAdult" i18nKey={($) => $.confirm.cdcpChecker} components={{ cdcpLink }} />
           </p>
           <p className="mt-4">{t(($) => $.confirm.useCode)}</p>
+        </section>
+        <section>
+          <h2 className="font-lato text-3xl font-bold">{t(($) => $.confirm.getUpdatesTitle)}</h2>
+          <p className="mt-4">
+            <Trans ns="protectedApplicationRenewalAdult" i18nKey={($) => $.confirm.getUpdatesText} components={{ mscaLinkAccount }} />
+          </p>
+          <p className="mt-4">{t(($) => $.confirm.getUpdatesInfo)}</p>
+          <ul className="list-disc space-y-1 pl-7">
+            <li>{t(($) => $.confirm.view)}</li>
+            <li>{t(($) => $.confirm.update)}</li>
+            <li>{t(($) => $.confirm.access)}</li>
+          </ul>
         </section>
         <section className="space-y-8">
           <div className="space-y-6">

@@ -123,6 +123,13 @@ const ns = {
     checkStatus: "Consulter l'état de votre demande",
     cdcpChecker: "Vous pouvez consulter le <cdcpLink>Vérificateur de l'état d'une demande du Régime canadien de soins dentaires</cdcpLink> ou composer le 1\u2011833\u2011537\u20114342 pour suivre l'état de votre demande.",
     useCode: "Vous aurez besoin de votre code de demande ou de votre numéro d'identification du membre.",
+    getUpdatesTitle: "Obtenez des mises à jour rapidement et en toute sécurité",
+    getUpdatesText: "<mscaLinkAccount>Mon dossier Service Canada (MDSC)</mscaLinkAccount> est le moyen le plus rapide de recevoir des renseignements importants sur le Régime canadien de soins dentaires.",
+    getUpdatesInfo: "Une fois votre demande traitée, vous pouvez vous connecter à MDSC pour\u00A0:",
+    view: "Consulter votre statut de membre",
+    update: "Mettre à jour vos coordonnées et vos préférences de communication",
+    access: "Accéder aux lettres envoyées par Service Canada",
+    mscaLinkAccount: "https://www.canada.ca/fr/emploi-developpement-social/services/mon-dossier.html",
     mscaLinkChecker: "https://www.canada.ca/fr/services/prestations/dentaire/regime-soins-dentaires/demande.html#etat",
     howInsurance: "Comment utiliser le Régime canadien de soins dentaires",
     eligibleText:

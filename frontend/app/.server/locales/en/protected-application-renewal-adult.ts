@@ -123,6 +123,13 @@ const ns = {
     checkStatus: "Check the status of your application",
     cdcpChecker: "You can use the <cdcpLink>Canadian Dental Care Plan Status Checker</cdcpLink> or call 1\u2011833\u2011537\u20114342 to track the progress of your application.",
     useCode: "You will need your application code or member ID.",
+    getUpdatesTitle: "Get updates quickly and securely",
+    getUpdatesText: "<mscaLinkAccount>My Service Canada Account (MSCA)</mscaLinkAccount> is the fastest way to receive important information about the Canadian Dental Care Plan.",
+    getUpdatesInfo: "Once your application is processed, you can sign into MSCA to:",
+    view: "View your member status",
+    update: "Update your contact information and communication preferences",
+    access: "Access the letters sent by Service Canada",
+    mscaLinkAccount: "https://www.canada.ca/en/employment-social-development/services/my-account.html",
     mscaLinkChecker: "https://www.canada.ca/en/services/benefits/dental/dental-care-plan/apply.html#status",
     howInsurance: "How do I use my Canadian Dental Care Plan benefits",
     eligibleText:
