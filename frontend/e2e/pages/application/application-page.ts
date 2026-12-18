@@ -299,7 +299,7 @@ export abstract class ApplicationPage extends BasePage {
     await this.next('Submit');
     await this.expectHeading('Submit your application');
     await this.main.getByRole('checkbox', { name: /^I confirm that all the information I provided in the application is correct/ }).check();
-    await this.main.getByRole('checkbox', { name: /^I understand the CDCP eligibility criteria/ }).check();
+    await this.main.getByRole('checkbox', { name: /^I understand the (CDCP )?eligibility criteria/ }).check();
     await this.main.getByRole('checkbox', { name: /^I understand that giving false information/ }).check();
     await this.clickButton('Submit');
     await this.expectHeading('Application successfully submitted');

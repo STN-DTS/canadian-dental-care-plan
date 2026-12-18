@@ -90,7 +90,7 @@ const ns = {
     declarationDescription: "Vous devez lire et confirmer votre accord en cliquant chaque boite ci-dessous.",
     infoIsCorrect:
       "Je confirme que tous les renseignements fournis sont exacts et je comprends qu'ils seront comparés avec mes renseignements fiscaux. S'il y a lieu, ils seront également vérifié avec les renseignements fiscaux de mon époux ou conjoint de fait.",
-    iUnderstand: "Je comprends les critères d'admissibilité du Régime et je confirme que je réponds à toutes ces exigences.",
+    iUnderstand: "Je comprends les critères d'admissibilité du Régime et je confirme que je réponds à toutes ces exigences. Je comprends que si je ne suis plus admissible pendant la période de couverture, ma couverture prendra fin.",
     falseInfo: "Je comprends que donner des faux renseignements peut entrainer la perte de ma couverture RCSD.",
     errorMessage: {
       acknowledgeInfoRequired: "Vous devez confirmer que tous les renseignements fournis sont exacts pour continuer.",
