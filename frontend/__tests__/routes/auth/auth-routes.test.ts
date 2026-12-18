@@ -22,6 +22,7 @@ import type { Session } from '~/.server/web/session';
 import { AppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
 import { loader as callbackLoader } from '~/routes/auth/callback';
+import { loader as loginLoader } from '~/routes/auth/login';
 import { loader as logoutLoader } from '~/routes/auth/logout';
 
 const idToken = { sub: 'session-user', sid: 'session-id' } as IdToken;
@@ -60,8 +61,8 @@ function createArgs(slug: string, session: Session, { provider = 'raoidc' as con
   };
 }
 
-async function runLoader(args: ReturnType<typeof createArgs>['args'], route: 'callback' | 'logout' = 'callback') {
-  const loader = route === 'logout' ? logoutLoader : callbackLoader;
+async function runLoader(args: ReturnType<typeof createArgs>['args'], route: 'callback' | 'login' | 'logout' = 'callback') {
+  const loader = route === 'logout' ? logoutLoader : route === 'login' ? loginLoader : callbackLoader;
   return await contextStorageMiddleware(args, async () => await loader(args));
 }
 
@@ -326,7 +327,7 @@ describe('auth callback state mismatch', () => {
 
       return key === 'authCodeVerifier' || key === 'authNonce' || key === 'authState' ? Option.some('value') : Option.none();
     }) as Session['find']);
-    const { args, raoidcService } = createArgs('callback/raoidc', session);
+    const { args, instrumentationService, logger, raoidcService } = createArgs('callback/raoidc', session);
     raoidcService.handleCallback.mockResolvedValue({
       outcome: 'authenticated',
       idToken: { sid: 'new-sid', sub: 'same-sub' } as IdToken,
@@ -336,5 +337,40 @@ describe('auth callback state mismatch', () => {
     await runLoader(args);
 
     expect(session.regenerate).toHaveBeenCalledExactlyOnceWith({ preserveOriginalId: true });
+    expect(session.save).toHaveBeenCalledTimes(1);
+    expect(instrumentationService.createCounter).toHaveBeenCalledWith('auth.callback.raoidc.requests.session-preserved');
+    expect(logger.info).toHaveBeenCalledWith('Re-authenticated same user; preserving session storage', { 'session.id': session.id });
+  });
+
+  it('persists handshake state before redirecting from /auth/login', async () => {
+    const session = mock<Session>();
+    session.find.mockReturnValue(Option.none());
+    session.has.mockReturnValue(false);
+    const { args, raoidcService } = createArgs('login', session);
+    raoidcService.generateSigninRequest.mockResolvedValue({
+      authUrl: new URL('https://provider.invalid/authorize?state=state-1'),
+      codeVerifier: 'verifier-1',
+      nonce: 'nonce-1',
+      state: 'state-1',
+    });
+
+    const response = await runLoader(args, 'login');
+
+    expect(response).toBeInstanceOf(Response);
+    expect((response as Response).status).toBe(302);
+    expect(session.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves rotated session and omits session-preserved telemetry on fresh login', async () => {
+    const session = mock<Session>();
+    session.find.mockImplementation(((key: string) => (key === 'authCodeVerifier' || key === 'authNonce' || key === 'authState' ? Option.some('value') : Option.none())) as Session['find']);
+    const { args, instrumentationService, logger } = createArgs('callback/raoidc', session);
+
+    await runLoader(args);
+
+    expect(session.regenerate).toHaveBeenCalledExactlyOnceWith({ preserveOriginalId: false });
+    expect(session.save).toHaveBeenCalledTimes(1);
+    expect(instrumentationService.createCounter).not.toHaveBeenCalledWith('auth.callback.raoidc.requests.session-preserved');
+    expect(logger.info).not.toHaveBeenCalled();
   });
 });

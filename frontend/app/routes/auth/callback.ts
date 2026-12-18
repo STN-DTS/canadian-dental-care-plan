@@ -229,6 +229,15 @@ export async function loader({ url }: Route.LoaderArgs) {
       });
       throw error;
     }
+  } else {
+    // Persist the rotated session before sending the 302 redirect so the browser's
+    // follow-up request cannot race ahead of the store write.
+    await session.save();
+  }
+
+  if (preserveOriginalId) {
+    log.info('Re-authenticated same user; preserving session storage', { [ATTR_SESSION_ID]: session.id });
+    instrumentationService.createCounter(`auth.callback.${AUTH_PROVIDER}.requests.session-preserved`).add(1);
   }
 
   log.debug('Authentication successful; redirecting to application');

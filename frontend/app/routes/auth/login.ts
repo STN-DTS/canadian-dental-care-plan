@@ -60,6 +60,8 @@ export async function loader({ url }: Route.LoaderArgs) {
   session.set('authReturnUrl', returnUrl ?? defaultReturnUrl);
   session.set('authState', state);
 
+  await session.save();
+
   log.debug('Redirecting to provider sign-in');
   return redirectDocument(authUrl.href);
 }
