@@ -2,8 +2,9 @@ import { SeverityNumber } from '@opentelemetry/api';
 import type { Format, TransformableInfo } from 'logform';
 import { LEVEL, MESSAGE, SPLAT } from 'triple-beam';
 import { describe, expect, it } from 'vitest';
+import { format } from 'winston';
 
-import { addDynatraceLogLevel, formatPrintf, formatUrlPaths } from '~/.server/logging/winston-format';
+import { addDynatraceLogLevel, formatPrintf, formatUrlPaths, orderJsonFields } from '~/.server/logging/winston-format';
 
 const expectedLevelMappings = [
   { level: 'trace', severityNumber: SeverityNumber.TRACE, severityText: 'TRACE', logLevel: 'TRACE' },
@@ -86,6 +87,27 @@ describe('addDynatraceLogLevel', () => {
     const info = createInfo({ level });
 
     expect(transformInfo(addDynatraceLogLevel(), info)).not.toHaveProperty('logLevel');
+  });
+});
+
+describe('orderJsonFields', () => {
+  it('places timestamp, level, label, and message before other attributes when serialized as JSON', () => {
+    const formatter = format.combine(orderJsonFields(), format.json({ deterministic: false }));
+    const info = createInfo({
+      'cdcp.operation.name': 'http.client.raoidc.validate-session.gets',
+      'error.type': 'invalid_metric_name',
+      label: 'DefaultInstrumentationService',
+      level: 'warn',
+      message: 'Invalid metric name sanitized',
+      timestamp: '2026-12-17T23:03:28.838Z',
+    });
+
+    const output = transformInfo(formatter, info);
+    const json = String(output[MESSAGE]);
+
+    expect(Object.keys(JSON.parse(json) as Record<string, unknown>)).toEqual(['timestamp', 'level', 'label', 'message', 'cdcp.operation.name', 'error.type']);
+    expect(json.indexOf('"level":"warn"')).toBeLessThan(json.indexOf('"error.type"'));
+    expect(output[LEVEL]).toBe('warn');
   });
 });
 

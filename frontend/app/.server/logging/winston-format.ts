@@ -7,6 +7,29 @@ import { dynatraceLogLevelMapping, maxLogLevelNameLength } from '~/.server/loggi
 import type { LogLevel } from '~/.server/logging/log-levels';
 import { URL_PATH_ATTRIBUTE_KEYS, UrlPathRedactor } from '~/instrumentation/url-path-redactor';
 
+const PRIORITY_JSON_KEYS = ['timestamp', 'level', 'label', 'message'] as const;
+
+/**
+ * Reorders top-level enumerable keys so `timestamp`, `level`, `label`, and
+ * `message` appear first when serialized with `format.json({ deterministic: false })`.
+ * Keeping `level` ahead of attributes such as `error.type` ensures log collectors
+ * that heuristically detect severity from the start of a JSON line classify
+ * WARN and INFO records accurately.
+ */
+export function orderJsonFields(): Logform.Format {
+  return format((info) => {
+    const ordered: Record<string, unknown> = {};
+
+    for (const key of PRIORITY_JSON_KEYS) {
+      if (Object.hasOwn(info, key)) {
+        ordered[key] = info[key];
+      }
+    }
+
+    return Object.assign(ordered, info) as Logform.TransformableInfo;
+  })();
+}
+
 export function formatUrlPaths(): Logform.Format {
   const redactor = new UrlPathRedactor();
 
