@@ -5,7 +5,7 @@ import 'winston-daily-rotate-file';
 import type DailyRotateFile from 'winston-daily-rotate-file';
 
 import type { LoggingConfig } from '~/.server/logging/logging-config';
-import { formatLabels, formatLevels, formatPrintf } from '~/.server/logging/winston-format';
+import { formatLabels, formatLevels, formatPrintf, orderJsonFields } from '~/.server/logging/winston-format';
 import { getLevelsConfig } from '~/.server/logging/winston-levels-config';
 
 /**
@@ -31,7 +31,7 @@ export function createConsoleTransport(config: LoggingConfig): w.transports.Cons
   const isProduction = process.env.NODE_ENV === 'production';
 
   if (isProduction) {
-    consoleFormat = format.json();
+    consoleFormat = format.combine(orderJsonFields(), format.json({ deterministic: false }));
   }
 
   return new transports.Console({
