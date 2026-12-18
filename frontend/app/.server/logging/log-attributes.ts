@@ -205,5 +205,8 @@ export const ATTR_CDCP_SESSION_KEY_EXISTS = 'cdcp.session.key_exists';
 /** string: configured session storage backend from SESSION_STORAGE_TYPE. */
 export const ATTR_CDCP_SESSION_STORAGE = 'cdcp.session.storage';
 
+/** string: graceful shutdown stage active when a timeout fires: `server_close`, `shutdown_hooks` or `event_loop_drain`. */
+export const ATTR_CDCP_SHUTDOWN_STAGE = 'cdcp.shutdown.stage';
+
 /** string: approved opaque application user identifier; never a SIN, client number or provider token. */
 export const ATTR_CDCP_USER_ID = 'cdcp.user.id';

@@ -1,10 +1,12 @@
 import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions';
 
 import { createLogger } from '~/.server/logging';
-import { ATTR_CDCP_ERROR_CODE } from '~/.server/logging/log-attributes';
+import { ATTR_CDCP_ERROR_CODE, ATTR_CDCP_SHUTDOWN_STAGE } from '~/.server/logging/log-attributes';
 import { operationalErrorCode, operationalErrorType } from '~/instrumentation/operational-error-type';
 
-const DEFAULT_SHUTDOWN_TIMEOUT_MS = 15_000;
+const DEFAULT_SHUTDOWN_TIMEOUT_MS = 35_000;
+
+type ShutdownStage = 'server_close' | 'shutdown_hooks' | 'event_loop_drain';
 
 export interface ShutdownServer {
   close(callback?: (error?: Error) => void): unknown;
@@ -30,7 +32,8 @@ export interface ConfigureGracefulShutdownOptions {
   onShutdown?: ShutdownHook | readonly (ShutdownHook | undefined)[];
   /**
    * Maximum time to wait for graceful drain and exit before forcing termination.
-   * Defaults to 15 seconds to leave headroom before Kubernetes sends SIGKILL.
+   * Defaults to 35 seconds to allow 30s upstream calls to drain while leaving
+   * headroom before Kubernetes sends SIGKILL (60s terminationGracePeriodSeconds).
    */
   timeoutMs?: number;
   /** Process-like target for signal registration and exit handling (injectable for tests). */
@@ -68,10 +71,15 @@ export function configureGracefulShutdown(server: ShutdownServer, options: Confi
     dispose();
     log.info('Received shutdown signal; closing server');
 
+    let stage: ShutdownStage = 'server_close';
+
     // Kept unref'd so a clean drain exits naturally (triggering `beforeExit` for OTel flush),
     // while still forcing exit if draining or flushing hangs past the deadline.
     const forceExitTimer = setTimeout(() => {
-      log.error('Graceful shutdown timed out; forcing exit', { [ATTR_ERROR_TYPE]: 'shutdown_timeout' });
+      log.error('Graceful shutdown timed out; forcing exit', {
+        [ATTR_ERROR_TYPE]: 'shutdown_timeout',
+        [ATTR_CDCP_SHUTDOWN_STAGE]: stage,
+      });
       server.closeAllConnections();
       processRef.exit(1);
     }, timeoutMs);
@@ -97,6 +105,8 @@ export function configureGracefulShutdown(server: ShutdownServer, options: Confi
         logError(error);
       }
 
+      stage = 'shutdown_hooks';
+
       const hooks: readonly (ShutdownHook | undefined)[] = Array.isArray(onShutdown) ? onShutdown : [onShutdown as ShutdownHook | undefined];
 
       await Promise.all(
@@ -113,6 +123,8 @@ export function configureGracefulShutdown(server: ShutdownServer, options: Confi
           }
         }),
       );
+
+      stage = 'event_loop_drain';
 
       if (failed) {
         processRef.exitCode = 1;

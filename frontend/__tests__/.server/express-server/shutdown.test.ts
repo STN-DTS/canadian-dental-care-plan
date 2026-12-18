@@ -211,8 +211,39 @@ describe('configureGracefulShutdown', () => {
 
     vi.advanceTimersByTime(5000);
 
-    expect(errorMock).toHaveBeenCalledWith('Graceful shutdown timed out; forcing exit', { 'error.type': 'shutdown_timeout' });
+    expect(errorMock).toHaveBeenCalledWith('Graceful shutdown timed out; forcing exit', {
+      'error.type': 'shutdown_timeout',
+      'cdcp.shutdown.stage': 'server_close',
+    });
     expect(server.closeAllConnections).toHaveBeenCalledTimes(1);
+    expect(exit).toHaveBeenCalledWith(1);
+  });
+
+  it('defaults the shutdown timeout to 35s and reports shutdown_hooks stage when a hook hangs', async () => {
+    const { emitter, exit, processRef } = createFakeProcess();
+    const server = {
+      close: vi.fn((cb?: (error?: Error) => void) => {
+        cb?.();
+      }),
+      closeIdleConnections: vi.fn(),
+      closeAllConnections: vi.fn(),
+    };
+    const hangingHook = vi.fn(async () => await new Promise<void>(() => {}));
+
+    configureGracefulShutdown(server, { onShutdown: hangingHook, processRef });
+    emitter.emit('SIGTERM');
+    await Promise.resolve();
+
+    expect(hangingHook).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(34_999);
+    expect(exit).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+    expect(errorMock).toHaveBeenCalledWith('Graceful shutdown timed out; forcing exit', {
+      'error.type': 'shutdown_timeout',
+      'cdcp.shutdown.stage': 'shutdown_hooks',
+    });
     expect(exit).toHaveBeenCalledWith(1);
   });
 });
