@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: fluentd-archiver
-          image: docker.io/fluentd:v1.19.4-debian-1.0@sha256:89b5e56768418ae2d6de282d0a7707ad41686f599f312f5bd62675d0fe379e84
+          image: docker.io/fluentd:v1.19.4-debian-1.0@sha256:62c7d143556fb6ba07eb04b2daf7a942ac926c0c1dc4a63d78ab1720b0678ad4
           args: [--config, /etc/fluentd.conf]
           ports:
             - name: fluentd
