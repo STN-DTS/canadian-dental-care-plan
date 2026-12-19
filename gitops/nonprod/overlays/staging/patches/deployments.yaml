@@ -23,7 +23,7 @@ spec:
             - secretRef:
                 name: redis
         - name: fluentd
-          image: docker.io/fluentd:v1.19.4-debian-1.0@sha256:fb4e1deac4edad76800a2106a83dedbb36b4b5595062675b8e7076f21ccc26e6
+          image: docker.io/fluentd:v1.19.4-debian-1.0@sha256:89b5e56768418ae2d6de282d0a7707ad41686f599f312f5bd62675d0fe379e84
           args: [--config, /etc/fluentd.conf]
           resources:
             requests:
