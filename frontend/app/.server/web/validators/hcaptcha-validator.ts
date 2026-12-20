@@ -8,14 +8,9 @@ import type { Logger } from '~/.server/logging';
 import { ATTR_CDCP_HCAPTCHA_ERROR_CODES, ATTR_CDCP_HCAPTCHA_MAX_SCORE, ATTR_CDCP_HCAPTCHA_SCORE } from '~/.server/logging/log-attributes';
 import { userLogAttributes } from '~/.server/logging/user-log-attributes';
 import { Traced } from '~/.server/observability/decorator';
-import type { HCaptchaErrorCode, HCaptchaVerifyRequestDto } from '~/.server/web/dtos';
+import { HCAPTCHA_CONFIGURATION_ERROR_CODES } from '~/.server/web/dtos';
+import type { HCaptchaVerifyRequestDto } from '~/.server/web/dtos';
 import type { HCaptchaService } from '~/.server/web/services';
-
-/**
- * hCaptcha siteverify error codes caused by server-side configuration rather than client token tampering.
- * These fail open so a secret or sitekey misconfiguration cannot silently lock out all users.
- */
-const HCAPTCHA_CONFIGURATION_ERROR_CODES: ReadonlySet<HCaptchaErrorCode> = new Set(['missing-input-secret', 'invalid-input-secret', 'bad-request', 'missing-remoteip', 'not-using-dummy-passcode', 'sitekey-secret-mismatch']);
 
 /**
  * Parameters for hCaptcha validation.

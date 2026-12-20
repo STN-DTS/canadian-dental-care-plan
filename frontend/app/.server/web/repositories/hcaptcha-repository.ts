@@ -8,6 +8,8 @@ import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { Traced } from '~/.server/observability/decorator';
 import { throwAppError } from '~/.server/utils/error-utils';
+import { HCAPTCHA_CONFIGURATION_ERROR_CODES } from '~/.server/web/dtos';
+import type { HCaptchaErrorCode } from '~/.server/web/dtos';
 import type { HCaptchaVerifyRequestEntity, HCaptchaVerifyResponseEntity } from '~/.server/web/entities';
 import { ErrorCodes } from '~/errors/error-codes';
 
@@ -131,6 +133,10 @@ export class DefaultHCaptchaRepository implements HCaptchaRepository {
   }
 
   async checkHealth(): Promise<void> {
-    await this.verifyHCaptchaResponse({ hCaptchaResponse: this.serverConfig.HEALTH_PLACEHOLDER_REQUEST_VALUE });
+    const result = await this.verifyHCaptchaResponse({ hCaptchaResponse: this.serverConfig.HEALTH_PLACEHOLDER_REQUEST_VALUE });
+
+    if (!result.success && result['error-codes']?.some((code) => HCAPTCHA_CONFIGURATION_ERROR_CODES.has(code as HCaptchaErrorCode))) {
+      throwAppError('hCaptcha health check failed due to server configuration error.', ErrorCodes.API_CAPTCHA_VERIFY_FAILED);
+    }
   }
 }

@@ -72,7 +72,7 @@ describe('DefaultHCaptchaRepository', () => {
     expect(diagnostics).not.toContain('upstream failure');
   });
 
-  it('returns parsed success: false payloads including error-codes so health checks stay green', async () => {
+  it('returns parsed success: false payloads with token error-codes so health checks stay green', async () => {
     mockHttpClient.instrumentedFetch.mockResolvedValueOnce(
       Response.json({
         success: false,
@@ -81,6 +81,20 @@ describe('DefaultHCaptchaRepository', () => {
     );
 
     await expect(repository.checkHealth()).resolves.toBeUndefined();
+  });
+
+  it.each(['invalid-input-secret', 'missing-input-secret', 'sitekey-secret-mismatch'])('throws in checkHealth() when hCaptcha reports server configuration error %s', async (errorCode) => {
+    mockHttpClient.instrumentedFetch.mockResolvedValueOnce(
+      Response.json({
+        success: false,
+        'error-codes': [errorCode],
+      }),
+    );
+
+    await expect(repository.checkHealth()).rejects.toMatchObject({
+      errorCode: ErrorCodes.API_CAPTCHA_VERIFY_FAILED,
+      message: 'hCaptcha health check failed due to server configuration error.',
+    });
   });
 
   it.each([
