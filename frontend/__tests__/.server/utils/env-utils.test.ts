@@ -236,6 +236,28 @@ describe('getEnv secret values', () => {
     vi.stubEnv('INTEROP_DOCUMENT_UPLOAD_OAUTH_ISSUER', issuer);
     expect(() => getEnv()).toThrow('Invalid application configuration');
   });
+
+  it('discriminates Dynatrace RUM configuration by DYNATRACE_RUM_ENABLED and binds DynatraceRumConfig in DI', () => {
+    vi.stubEnv('DYNATRACE_RUM_ENABLED', undefined);
+    const disabledEnv = getEnv();
+    expect(disabledEnv.DYNATRACE_RUM_ENABLED).toBe('false');
+
+    deleteSingleton('serverEnv');
+    vi.stubEnv('DYNATRACE_RUM_ENABLED', 'true');
+    vi.stubEnv('DYNATRACE_RUM_SCRIPT_URI', 'https://dynatrace.example.test/jstag/managed/21a07aef-852b-4d9b-aa87-ee5f8b79f8c9/4ea9adea09b9c11e_complete.js');
+
+    const container = new Container();
+    container.load(createConfigsContainerModule());
+    const rumConfig = container.get(TYPES.DynatraceRumConfig);
+
+    expect(rumConfig.enabled).toBe(true);
+    assert(rumConfig.settings.enabled);
+    expect(rumConfig.settings.managedOrigin).toBe('https://dynatrace.example.test');
+    expect(rumConfig.settings.environmentId).toBe('21a07aef-852b-4d9b-aa87-ee5f8b79f8c9');
+    expect(rumConfig.settings.applicationId).toBe('4ea9adea09b9c11e');
+    expect(rumConfig.settings.completeScriptUrl.href).toBe('https://dynatrace.example.test/jstag/managed/21a07aef-852b-4d9b-aa87-ee5f8b79f8c9/4ea9adea09b9c11e_complete.js');
+    expect(rumConfig.settings.beaconUrl.href).toBe('https://dynatrace.example.test/bf/21a07aef-852b-4d9b-aa87-ee5f8b79f8c9');
+  });
 });
 
 describe('createConfigsContainerModule', () => {

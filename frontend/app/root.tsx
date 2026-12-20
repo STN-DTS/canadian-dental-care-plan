@@ -70,12 +70,11 @@ export const headers: Route.HeadersFunction = () => {
 export async function loader({ context, request, url }: Route.LoaderArgs) {
   const { appContainer } = context.get(appContext);
   const buildInfoService = appContainer.get(TYPES.BuildInfoService);
-  const dynatraceService = appContainer.get(TYPES.DynatraceService);
+  const dynatraceRumConfig = appContainer.get(TYPES.DynatraceRumConfig);
   const locale = getLocale(url);
   const t = await getFixedT(url, 'gcweb');
 
   const buildInfo = await buildInfoService.getBuildInfo();
-  const dynatraceRumScript = await dynatraceService.findDynatraceRumScript();
   const env = appContainer.get(TYPES.ClientConfig);
   const meta = {
     author: t(($) => $.meta.author),
@@ -90,7 +89,7 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 
   return {
     buildInfo,
-    dynatraceRumScript,
+    dynatraceRumEnabled: dynatraceRumConfig.enabled,
     env,
     hints: getHints(request),
     meta,
@@ -99,7 +98,7 @@ export async function loader({ context, request, url }: Route.LoaderArgs) {
 }
 
 export default function App({ loaderData }: Route.ComponentProps) {
-  const { dynatraceRumScript, env, origin } = loaderData;
+  const { dynatraceRumEnabled, env, origin } = loaderData;
 
   useNProgress();
 
@@ -130,7 +129,7 @@ export default function App({ loaderData }: Route.ComponentProps) {
           <link key={hrefLang} rel="alternate" hrefLang={hrefLang} href={href} />
         ))}
         <Links nonce={nonce} />
-        {dynatraceRumScript && <script src={dynatraceRumScript.src} data-dtconfig={dynatraceRumScript['data-dtconfig']} nonce={nonce} suppressHydrationWarning />}
+        {dynatraceRumEnabled && <script src="/metrics/lib.js" async nonce={nonce} suppressHydrationWarning />}
         {env.ADOBE_ANALYTICS_SRC && env.ADOBE_ANALYTICS_JQUERY_SRC && (
           <>
             <script src={env.ADOBE_ANALYTICS_JQUERY_SRC} nonce={nonce} suppressHydrationWarning />

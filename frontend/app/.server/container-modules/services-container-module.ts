@@ -54,7 +54,7 @@ import {
 import { DefaultHttpClient } from '~/.server/http/http-client';
 import { DefaultInstrumentationService } from '~/.server/observability';
 import type { MockName } from '~/.server/utils/env-utils';
-import { DefaultDynatraceService, DefaultHCaptchaService } from '~/.server/web/services';
+import { DefaultHCaptchaService } from '~/.server/web/services';
 
 function isMockEnabled(serverConfig: Pick<ServerConfig, 'ENABLED_MOCKS'>, mockName: MockName, shouldEnable: boolean) {
   return (metadata: BindingConstraints) => {
@@ -112,7 +112,6 @@ export function createServicesContainerModule(serverConfig: Pick<ServerConfig, '
     options.bind(TYPES.CoverageService).to(DefaultCoverageService);
     options.bind(TYPES.DocumentUploadService).to(DefaultDocumentUploadService);
     options.bind(TYPES.DocumentUploadReasonService).to(DefaultDocumentUploadReasonService);
-    options.bind(TYPES.DynatraceService).to(DefaultDynatraceService);
     options.bind(TYPES.EvidentiaryDocumentService).to(DefaultEvidentiaryDocumentService);
     options.bind(TYPES.EvidentiaryDocumentTypeService).to(DefaultEvidentiaryDocumentTypeService);
     options.bind(TYPES.FederalGovernmentInsurancePlanService).to(DefaultFederalGovernmentInsurancePlanService);

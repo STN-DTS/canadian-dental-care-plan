@@ -9,6 +9,7 @@ import { documentUploadRepositoryConfigSchema } from '~/.server/domain/repositor
 import { generateCryptoKey } from '~/.server/utils/crypto-utils';
 import { singleton } from '~/.server/utils/instance-registry';
 import { endpointPathname, stringToRedacted } from '~/.server/utils/zod-utils';
+import { dynatraceRumConfigSchema } from '~/.server/web/configs/dynatrace-rum-config-schema';
 import { isValidDateTimeString } from '~/utils/date-utils';
 import type { ClientEnv } from '~/utils/env-utils';
 import { clientEnvSchema, preprocess } from '~/utils/env-utils';
@@ -248,12 +249,6 @@ const baseServerEnvSchema  = clientEnvSchema.extend({
   OTEL_TRACES_ENDPOINT: z.string().trim().transform(emptyToUndefined).optional(),
   OTEL_USE_CONSOLE_EXPORTERS: z.string().transform(toBoolean).default(false),
 
-  // Dynatrace OneAgent (RUM) - Manual insertion - Retrieve via REST API - Use the Dynatrace API to insert the RUM JavaScript.
-  // @see https://docs.dynatrace.com/docs/platform-modules/digital-experience/web-applications/initial-setup/rum-injection#retrieve-via-rest-api
-  DYNATRACE_API_RUM_SCRIPT_TOKEN: z.string().trim().transform(emptyToUndefined).pipe(stringToRedacted.optional()).optional(),
-  DYNATRACE_API_RUM_SCRIPT_URI: z.string().trim().transform(emptyToUndefined).optional(),
-  DYNATRACE_API_RUM_SCRIPT_URI_CACHE_TTL_SECONDS: z.coerce.number().default(1 * 60 * 60),
-
   // CDCP Website URLs
   CDCP_WEBSITE_APPLY_URL_EN: z.url().default('https://www.canada.ca/en/services/benefits/dental/dental-care-plan/apply.html'),
   CDCP_WEBSITE_APPLY_URL_FR: z.url().default('https://www.canada.ca/fr/services/prestations/dentaire/regime-soins-dentaires/demande.html'),
@@ -321,7 +316,8 @@ const serverEnvSchema = baseServerEnvSchema
   .and(documentUploadRepositoryConfigSchema)
   .and(appIdentityTokenCacheConfigSchema)
   .and(appIdentityDiscoveryCacheConfigSchema)
-  .and(authProviderConfigSchema);
+  .and(authProviderConfigSchema)
+  .and(dynatraceRumConfigSchema);
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
 

@@ -2,6 +2,7 @@ import { ContainerModule } from 'inversify';
 
 import { TYPES } from '~/.server/constants';
 import { getClientEnv, getEnv } from '~/.server/utils/env-utils';
+import { DynatraceRumConfig } from '~/.server/web/configs/dynatrace-rum-config';
 
 /**
  * Defines the container module for configuration bindings.
@@ -9,6 +10,7 @@ import { getClientEnv, getEnv } from '~/.server/utils/env-utils';
 export function createConfigsContainerModule(): ContainerModule {
   return new ContainerModule((options) => {
     options.bind(TYPES.ClientConfig).toResolvedValue(getClientEnv).inSingletonScope();
+    options.bind(TYPES.DynatraceRumConfig).to(DynatraceRumConfig).inSingletonScope();
     options.bind(TYPES.ServerConfig).toResolvedValue(getEnv).inSingletonScope();
   });
 }

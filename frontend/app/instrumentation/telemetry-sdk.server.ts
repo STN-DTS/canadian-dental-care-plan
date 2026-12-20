@@ -148,6 +148,13 @@ export function startTelemetry(): void {
   const sdk = new NodeSDK({
     instrumentations: [
       getNodeAutoInstrumentations({
+        // Exclude high-frequency same-origin Dynatrace RUM proxy traffic to prevent OTLP trace amplification.
+        '@opentelemetry/instrumentation-http': {
+          ignoreIncomingRequestHook: (request) => request.url === '/metrics/lib.js' || (request.url?.startsWith('/metrics/collect') ?? false),
+        },
+        '@opentelemetry/instrumentation-undici': {
+          ignoreRequestHook: (request) => request.path.startsWith('/bf/') || request.path.startsWith('/jstag/'),
+        },
         // Express 5 routes through the `router` package, so this would duplicate express layer spans as
         // "middleware - patched"; see https://github.com/open-telemetry/opentelemetry-js-contrib/issues/3881
         '@opentelemetry/instrumentation-router': { enabled: false },

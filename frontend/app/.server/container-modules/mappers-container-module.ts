@@ -34,7 +34,7 @@ import {
   DefaultVerificationCodeDtoMapper,
 } from '~/.server/domain/mappers';
 import { DefaultBenefitApplicationStateMapper, DefaultBenefitRenewalStateMapper } from '~/.server/routes/mappers';
-import { DefaultDynatraceDtoMapper, DefaultHCaptchaDtoMapper } from '~/.server/web/mappers';
+import { DefaultHCaptchaDtoMapper } from '~/.server/web/mappers';
 
 /**
  * Defines the container module for mapper bindings.
@@ -58,7 +58,6 @@ export function createMappersContainerModule(): ContainerModule {
     options.bind(TYPES.CountryDtoMapper).to(DefaultCountryDtoMapper);
     options.bind(TYPES.DocumentUploadDtoMapper).to(DefaultDocumentUploadDtoMapper);
     options.bind(TYPES.DocumentUploadReasonDtoMapper).to(DefaultDocumentUploadReasonDtoMapper);
-    options.bind(TYPES.DynatraceDtoMapper).to(DefaultDynatraceDtoMapper);
     options.bind(TYPES.EvidentiaryDocumentDtoMapper).to(DefaultEvidentiaryDocumentDtoMapper);
     options.bind(TYPES.EvidentiaryDocumentTypeDtoMapper).to(DefaultEvidentiaryDocumentTypeDtoMapper);
     options.bind(TYPES.FederalGovernmentInsurancePlanDtoMapper).to(DefaultFederalGovernmentInsurancePlanDtoMapper);
