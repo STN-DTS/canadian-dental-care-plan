@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { FetcherSubmitOptions, FormEncType, HTMLFormMethod, useFetcher } from 'react-router';
 
@@ -85,7 +85,16 @@ export type UseSafeFetcherSubmitResult = Readonly<{
  */
 export function useSafeFetcherSubmit<TFetcher extends Pick<ReturnType<typeof useFetcher>, 'formData' | 'state' | 'submit'>>(fetcher: TFetcher, options?: UseSafeFetcherSubmitOptions): UseSafeFetcherSubmitResult {
   const isLockedRef = useRef(false);
+  const isMountedRef = useRef(true);
   const optionsRef = useRef(options);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   useLayoutEffect(() => {
     optionsRef.current = options;
@@ -117,6 +126,10 @@ export function useSafeFetcherSubmit<TFetcher extends Pick<ReturnType<typeof use
         if (onSubmit) {
           const result = await onSubmit({ event, data: formData });
 
+          if (!isMountedRef.current) {
+            return;
+          }
+
           if (result instanceof FormData) {
             formData = result;
           }
@@ -125,7 +138,10 @@ export function useSafeFetcherSubmit<TFetcher extends Pick<ReturnType<typeof use
         await fetcher.submit(formData, { ...restOptions, ...(action === undefined ? {} : { action }), encType, method });
       } finally {
         isLockedRef.current = false;
-        setIsLocalSubmitting(false);
+
+        if (isMountedRef.current) {
+          setIsLocalSubmitting(false);
+        }
       }
     },
     [fetcher, isFetcherSubmitting],
