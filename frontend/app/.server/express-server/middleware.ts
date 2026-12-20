@@ -146,6 +146,7 @@ export async function createSessionMiddleware(isProduction: boolean, serverConfi
   const ignorePatterns = [
     '/api/buildinfo', //
     '/api/health',
+    '/api/locales/*/*',
     '/api/readyz',
     '/.well-known/jwks.json',
     '/oidc/**',
@@ -231,6 +232,7 @@ export function createRateLimitMiddleware(isProduction: boolean, serverConfig: R
     '/api/buildinfo',
     '/api/health',
     '/api/livez',
+    '/api/locales/*/*',
     '/api/readyz',
     '/assets/**',
     '/auth/backchannel-logout',
