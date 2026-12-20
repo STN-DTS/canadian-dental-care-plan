@@ -58,6 +58,12 @@
       "enabled": false
     },
     {
+      // Blocked on vitest-dev/vitest#12288: jsdom 31.3.0 upgraded webidl2js, moving
+      // lib/generated/idl/utils.js and breaking Vitest's jsdom Blob/FormData compat layer.
+      "matchPackageNames": ["jsdom"],
+      "allowedVersions": "<31.3.0"
+    },
+    {
       // Renovate ships patch and minor releases almost daily. To avoid daily PR noise,
       // update Renovate's own image on a weekly schedule with a 7-day stability buffer.
       // Cron Expression (UTC): Every minute, between 12:00 AM and 05:59 AM, only on Monday
