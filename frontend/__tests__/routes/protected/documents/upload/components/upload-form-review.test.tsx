@@ -357,7 +357,7 @@ describe('DocumentUploadForm review integration', () => {
     expectResultCounts(0, 1);
     expect(screen.getByRole('list', { name: 'upload.uploadFiles.pendingFilesHeading' })).toHaveAttribute('id', 'pending-files-list');
     expect(screen.queryByRole('list', { name: 'upload.uploadFiles.uploadedFilesHeading' })).not.toBeInTheDocument();
-    expect(within(screen.getByRole('listitem', { name: 'failed.txt' })).getByRole('alert')).toHaveTextContent('Try this file again');
+    expect(await within(screen.getByRole('listitem', { name: 'failed.txt' })).findByRole('alert')).toHaveTextContent('Try this file again');
     expect(action).toHaveBeenCalledOnce();
 
     await addFile(user, 'added.txt');
@@ -414,7 +414,7 @@ describe('DocumentUploadForm review integration', () => {
     await user.click(screen.getByRole('button', { name: 'upload.submit' }));
     await user.click(await screen.findByRole('button', { name: 'upload.review.submit' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expectResultCounts(1, 1);
+    await waitFor(() => expectResultCounts(1, 1));
 
     const removeButton = within(screen.getByRole('listitem', { name: 'pending-first.txt' })).getByRole('button', { name: 'upload.remove' });
     await waitFor(() => expect(removeButton).toBeEnabled());
