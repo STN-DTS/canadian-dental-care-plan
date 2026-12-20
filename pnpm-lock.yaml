@@ -389,8 +389,8 @@ catalogs:
       specifier: 5.12.1
       version: 5.12.1
     file-type:
-      specifier: 22.3.0
-      version: 22.3.0
+      specifier: 22.4.0
+      version: 22.4.0
     filesize:
       specifier: 11.0.37
       version: 11.0.37
@@ -704,7 +704,7 @@ importers:
         version: 5.12.1
       file-type:
         specifier: 'catalog:'
-        version: 22.3.0
+        version: 22.4.0
       filesize:
         specifier: 'catalog:'
         version: 11.0.37
@@ -3631,8 +3631,8 @@ packages:
   file-stream-rotator@0.6.1:
     resolution: {integrity: sha512-u+dBid4PvZw17PmDeRcNOtCP9CCK/9lRN2w+r1xIS7yOL9JFrIBKTvrYsxT4P0pGtThYTn++QS5ChHaUov3+zQ==}
 
-  file-type@22.3.0:
-    resolution: {integrity: sha512-PrPedgnnWl5bWz3JHgar0QSzRvzeyFh7dZ9JpYOgcPZu4KALS9zw4MMa6qXRYyjeBsAlpaWB2boLuG991+0HIQ==}
+  file-type@22.4.0:
+    resolution: {integrity: sha512-4oLhG4uOjHQWnJIR5bIXVws8K123Cxh2+wynhWsUIwUhEbIepfMHKS0huZfJvFplD9Ur0AHVxSzE38dspus9Gg==}
     engines: {node: '>=22'}
 
   filesize@11.0.37:
@@ -7679,7 +7679,7 @@ snapshots:
     dependencies:
       moment: 2.31.0
 
-  file-type@22.3.0:
+  file-type@22.4.0:
     dependencies:
       '@tokenizer/inflate': 0.6.1
       strtok3: 10.10.1
