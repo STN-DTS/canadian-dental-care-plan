@@ -35,6 +35,7 @@ export const DYNATRACE_RUM_SCRIPT_PUBLIC_PATH = `${DYNATRACE_RUM_PROXY_MOUNT_PAT
 export const DYNATRACE_RUM_BEACON_PUBLIC_PATH = `${DYNATRACE_RUM_PROXY_MOUNT_PATH}/collect`;
 
 const RAW_METRICS_PATH_REGEX = /^\/metrics\/(?:lib\.js|collect)$/;
+const AGENT_SCRIPT_VERSION_QUERY_REGEX = /^\?v=[A-Za-z0-9._-]{1,64}$/;
 const JAVASCRIPT_CONTENT_TYPE_REGEX = /^(?:application|text)\/(?:x-)?javascript\b/i;
 const DYNATRACE_AGENT_MARKER_REGEX = /\b(?:dT_|ruxit|dtConfig)\b/;
 const QUOTED_STRING_LITERAL_REGEX = /"([^"\\]+)"/g;
@@ -826,7 +827,9 @@ export function createDynatraceRumProxy(dynatraceRumConfig: DynatraceRumConfig, 
 
     const validatedPath = extractValidatedRawPath(request.originalUrl);
 
-    if (validatedPath?.rawQuery !== '') {
+    // Allow either a bare `/metrics/lib.js` request or a single `?v=<BUILD_REVISION>` cache-buster
+    // matching `/api/locales`; the server cache key stays fixed so `?v=` cannot fragment BentoCache.
+    if (!validatedPath || (validatedPath.rawQuery !== '' && !AGENT_SCRIPT_VERSION_QUERY_REGEX.test(validatedPath.rawQuery))) {
       sendNoStoreStatus(response, 400);
       return;
     }
