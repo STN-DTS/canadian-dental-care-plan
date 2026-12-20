@@ -639,10 +639,11 @@ The bounded schema admits:
   TypeScript callers use `AUDIT_EVENT_*` constants; runtime validation checks
   the identifier's syntax, not membership in the constants module.
 - `cdcp.user.id`: the existing approved opaque actor identifier. The service
-  resolves it from the authenticated user of the current request at call time.
-  For `auth.session-created` and `auth.session-destroyed` only, the caller
-  supplies the ID token subject as `auditDetails.userId`; it takes precedence
-  over request context. A `userId` detail on any other event is rejected.
+  receives the optional `TYPES.AuthUser` request user in its constructor; the
+  Transient container reads it from request context when the service graph is
+  built. Only `auth.session-created`, `auth.session-destroyed`, and
+  `auth.backchannel-logout` accept a caller-supplied token subject as
+  `auditDetails.userId`; it takes precedence over the injected user.
   Without a supplied subject or request user, the actor is `anonymous`.
   An identifier that fails the format check below is omitted with a fixed diagnostic.
 - `cdcp.letter.id`: the existing approved opaque letter identifier, only for

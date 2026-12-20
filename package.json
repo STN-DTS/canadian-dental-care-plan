@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "bench:container": "vitest bench frontend/__tests__/.server/app-container.bench.ts --project 'frontend (node) (bench)' --run --reporter=default",
     "check": "run-s --continue-on-error -l format:check typecheck lint check:workspaces",
     "check:workspaces": "pnpm -r --no-bail run check",
     "format:check": "oxfmt --check",

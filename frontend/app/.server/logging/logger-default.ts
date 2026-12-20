@@ -81,6 +81,11 @@ export class DefaultLogger implements Logger {
    * specifiers, the first object is merged into the entry as structured metadata.
    */
   private logInternal(level: LogLevel, messageOrObject: unknown, splat: unknown[]): void {
+    // Skip formatting entries no transport accepts; transient services log debug messages on every resolution.
+    if (!this.logger.isLevelEnabled(level)) {
+      return;
+    }
+
     const baseEntry = {
       level: level,
       [LEVEL]: level, // Attach the log level as the symbol.

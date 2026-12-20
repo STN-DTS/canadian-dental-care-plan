@@ -104,10 +104,45 @@ call real government or partner services from unit tests.
 
 Use `AUDIT_EVENT_*` constants from
 [audit-event-ids.ts](app/.server/audit/audit-event-ids.ts) and keep existing
-IDs stable. `AuditService.createAudit` resolves the actor from the
-authenticated user automatically (only `auth.session-created` and
-`auth.session-destroyed` pass `auditDetails.userId`); use `userLogAttributes()`
-for log attribution. See [audit records](other/docs/observability.md#audit-records).
+IDs stable. `AuditService` receives the authenticated user through its
+constructor. Only authentication audit events accept a caller-supplied actor;
+use `userLogAttributes()` for ordinary log attribution. See
+[audit records](other/docs/observability.md#audit-records).
+
+## Dependency injection scopes
+
+The Inversify container defaults to Transient scope: each resolution creates
+new transient instances and reuses any cached singletons. Inject the optional request user with
+`@inject(TYPES.AuthUser) @optional() user?: UserContext`; it is a Transient
+dynamic value read from the request `AsyncLocalStorage` when the graph is
+built. Resolve user-dependent services after `authMiddleware` on protected
+routes, and never keep them across requests. A graph resolved before that
+middleware has no authenticated user. Services must not call `findUser()` or
+look up dependencies in the container themselves.
+
+Bind only long-lived, request-independent dependencies with
+`.inSingletonScope()`: configuration, clients, caches and cache owners, and
+authentication session infrastructure. A singleton must never depend, even
+transitively, on `TYPES.AuthUser` or `AuditService`.
+Use `toResolvedValue` with explicit dependencies for factories so their
+dependencies appear in the binding plan. The
+[scope tests](__tests__/.server/app-container.test.ts) inspect plans for both
+auth providers, both session stores, and the default and mocked binding
+variants. They fail if a singleton reaches the request user, an opaque dynamic
+value, or an opaque factory. Container modules must not use lifecycle or
+planning hooks, `toFactory`, `toProvider`, or inject the container itself.
+
+From the repository root, `pnpm run bench:container` compares a Singleton
+default, a per-request child container and the production dynamic `AuthUser`,
+with isolated memory caches, info-level logging without I/O and no downstream
+requests. A local run measured mean DI overhead per
+request of about 0.007 ms (Singleton), 0.017 ms (dynamic `AuthUser`) and
+0.19 ms (child container) for one graph pass; these are not HTTP latencies. The
+Singleton figure is a comparison point, not a measurement of the former design.
+That design was safe
+because `AuditService` read the request user on each call. Combined with
+constructor injection, a Singleton default would keep the user (or lack of
+one) at first resolution, so it is measured as a baseline only.
 
 ## Server-side caching
 

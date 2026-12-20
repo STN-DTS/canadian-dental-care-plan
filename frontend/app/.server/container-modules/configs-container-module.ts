@@ -8,7 +8,7 @@ import { getClientEnv, getEnv } from '~/.server/utils/env-utils';
  */
 export function createConfigsContainerModule(): ContainerModule {
   return new ContainerModule((options) => {
-    options.bind(TYPES.ClientConfig).toDynamicValue(() => getClientEnv());
-    options.bind(TYPES.ServerConfig).toDynamicValue(() => getEnv());
+    options.bind(TYPES.ClientConfig).toResolvedValue(getClientEnv).inSingletonScope();
+    options.bind(TYPES.ServerConfig).toResolvedValue(getEnv).inSingletonScope();
   });
 }

@@ -82,18 +82,18 @@ export function createServicesContainerModule(serverConfig: Pick<ServerConfig, '
     options.bind(TYPES.AccountMapperService).to(DefaultAccountMapperService).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
     options.bind(TYPES.AddressValidationService).to(DefaultAddressValidationService);
     options.bind(TYPES.AppealUploadEligibilityService).to(DefaultAppealUploadEligibilityService);
-    options.bind(TYPES.AppIdentityClient).to(OpenIdAppIdentityClient);
-    options.bind(TYPES.AppIdentityTokenCache).to(AppIdentityTokenCache);
-    options.bind(TYPES.AppIdentityDiscoveryCacheConfig).to(AppIdentityDiscoveryCacheConfig);
-    options.bind(TYPES.AppIdentityTokenCacheConfig).to(AppIdentityTokenCacheConfig);
+    options.bind(TYPES.AppIdentityClient).to(OpenIdAppIdentityClient).inSingletonScope();
+    options.bind(TYPES.AppIdentityTokenCache).to(AppIdentityTokenCache).inSingletonScope();
+    options.bind(TYPES.AppIdentityDiscoveryCacheConfig).to(AppIdentityDiscoveryCacheConfig).inSingletonScope();
+    options.bind(TYPES.AppIdentityTokenCacheConfig).to(AppIdentityTokenCacheConfig).inSingletonScope();
     options.bind(TYPES.ApplicantService).to(DefaultApplicantService);
     options.bind(TYPES.ApplicationStatusService).to(DefaultApplicationStatusService);
-    options.bind(TYPES.ApplicationYearService).to(DefaultApplicationYearService);
+    options.bind(TYPES.ApplicationYearService).to(DefaultApplicationYearService).inSingletonScope();
     options.bind(TYPES.AuditService).to(DefaultAuditService);
     // AuthClient bindings depend on the AUTH_PROVIDER configuration string
     options.bind(TYPES.AuthClient).to(RaoidcAuthClient).inSingletonScope().when(authProviderIs(serverConfig, 'raoidc'));
     options.bind(TYPES.AuthClient).to(IsamsAuthClient).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
-    options.bind(TYPES.AuthLogoutTokenStore).toDynamicValue((context) => createAuthLogoutTokenStore(context.get(TYPES.ServerConfig))).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
+    options.bind(TYPES.AuthLogoutTokenStore).toResolvedValue(createAuthLogoutTokenStore, [TYPES.ServerConfig]).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
     options.bind(TYPES.AuthSessionIndexBackend).to(RedisAuthSessionIndexBackend).inSingletonScope().when(() => serverConfig.AUTH_PROVIDER === 'isams' && serverConfig.SESSION_STORAGE_TYPE === 'redis');
     options.bind(TYPES.AuthSessionIndexBackend).to(MemoryAuthSessionIndexBackend).inSingletonScope().when(() => serverConfig.AUTH_PROVIDER === 'isams' && serverConfig.SESSION_STORAGE_TYPE === 'memory');
     options.bind(TYPES.AuthSessionTerminator).to(DefaultAuthSessionTerminator).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
@@ -103,7 +103,7 @@ export function createServicesContainerModule(serverConfig: Pick<ServerConfig, '
     options.bind(TYPES.AuthSessionRefreshService).to(DefaultAuthSessionRefreshService).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
     options.bind(TYPES.BenefitApplicationService).to(DefaultBenefitApplicationService);
     options.bind(TYPES.BenefitRenewalService).to(DefaultBenefitRenewalService);
-    options.bind(TYPES.BuildInfoService).to(DefaultBuildInfoService);
+    options.bind(TYPES.BuildInfoService).to(DefaultBuildInfoService).inSingletonScope();
     options.bind(TYPES.ClientApplicationService).to(DefaultClientApplicationService);
     options.bind(TYPES.ClientApplicationRenewalEligibilityService).to(DefaultClientApplicationRenewalEligibilityService);
     options.bind(TYPES.ClientEligibilityService).to(DefaultClientEligibilityService);
@@ -118,8 +118,8 @@ export function createServicesContainerModule(serverConfig: Pick<ServerConfig, '
     options.bind(TYPES.FederalGovernmentInsurancePlanService).to(DefaultFederalGovernmentInsurancePlanService);
     options.bind(TYPES.GCCommunicationMethodService).to(DefaultGCCommunicationMethodService);
     options.bind(TYPES.HCaptchaService).to(DefaultHCaptchaService);
-    options.bind(TYPES.HttpClient).to(DefaultHttpClient);
-    options.bind(TYPES.InstrumentationService).to(DefaultInstrumentationService);
+    options.bind(TYPES.HttpClient).to(DefaultHttpClient).inSingletonScope();
+    options.bind(TYPES.InstrumentationService).to(DefaultInstrumentationService).inSingletonScope();
     options.bind(TYPES.IsamsAuthClientConfig).to(IsamsAuthClientConfig).inSingletonScope().when(authProviderIs(serverConfig, 'isams'));
     options.bind(TYPES.LanguageService).to(DefaultLanguageService);
     options.bind(TYPES.LetterService).to(DefaultLetterService);
@@ -132,7 +132,7 @@ export function createServicesContainerModule(serverConfig: Pick<ServerConfig, '
     options.bind(TYPES.RaoidcAuthClientConfig).to(RaoidcAuthClientConfig).inSingletonScope().when(authProviderIs(serverConfig, 'raoidc'));
     options.bind(TYPES.RecordSourceService).to(DefaultRecordSourceService);
     // RedisService bindings depend on the SESSION_STORAGE_TYPE configuration string
-    options.bind(TYPES.RedisService).to(DefaultRedisService).when(sessionTypeIs(serverConfig, 'redis'));
+    options.bind(TYPES.RedisService).to(DefaultRedisService).inSingletonScope().when(sessionTypeIs(serverConfig, 'redis'));
     options.bind(TYPES.SunLifeCommunicationMethodService).to(DefaultSunLifeCommunicationMethodService);
     options.bind(TYPES.VerificationCodeService).to(DefaultVerificationCodeService).when(isMockEnabled(serverConfig, 'verification-code', false));
     options.bind(TYPES.VerificationCodeService).to(StubVerificationCodeService).when(isMockEnabled(serverConfig, 'verification-code', true));

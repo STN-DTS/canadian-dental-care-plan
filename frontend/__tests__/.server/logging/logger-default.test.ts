@@ -55,6 +55,21 @@ describe('DefaultLogger', () => {
     }
   });
 
+  it('skips building entries for levels no transport accepts', () => {
+    const winston = createWinstonInstance({ ...defaultsConfig, LOG_LEVEL: 'info', AUDIT_LOG_ENABLED: false });
+    const log = vi.spyOn(winston, 'log');
+    const logger: Logger = new DefaultLogger(winston, 'level-filter');
+
+    try {
+      logger.debug('Filtered diagnostic', { 'org.retry.count': 1 });
+      logger.info('Accepted diagnostic');
+
+      expect(log).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ level: 'info', message: 'Accepted diagnostic' }));
+    } finally {
+      winston.close();
+    }
+  });
+
   it.each([
     { name: 'without metadata', meta: undefined },
     { name: 'with metadata', meta: { 'error.type': 'synthetic_failure' } },

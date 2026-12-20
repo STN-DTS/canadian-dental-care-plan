@@ -6,15 +6,20 @@ import { mock } from 'vitest-mock-extended';
 
 import { DefaultAuditService } from '~/.server/audit/audit-service';
 import { userContext } from '~/.server/context/user-context';
+import type { UserContext } from '~/.server/context/user-context';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
+
+function createUser(id: string): UserContext {
+  return { id, mocked: false, sin: '999999998' };
+}
 
 function createRequestContext(userId?: string): RouterContextProvider {
   const context = new RouterContextProvider();
 
   if (userId !== undefined) {
-    context.set(userContext, { id: userId, mocked: false, sin: '999999998' });
+    context.set(userContext, createUser(userId));
   }
 
   return context;
@@ -40,10 +45,10 @@ describe('DefaultAuditService', () => {
     vi.mocked(createLogger).mockReturnValue(logger);
   });
 
-  it('records the request user as the actor without mutating caller metadata', async () => {
+  it('records the injected request user as the actor without mutating caller metadata', () => {
     const details = Object.freeze({ letterId: 'letter-001' });
 
-    await runInRequestScope(createRequestContext('actor-001'), () => new DefaultAuditService().createAudit('pdf.get', details));
+    new DefaultAuditService(createUser('actor-001')).createAudit('pdf.get', details);
 
     expect(logger.audit).toHaveBeenCalledExactlyOnceWith('Audit event recorded', {
       [ATTR_OTEL_EVENT_NAME]: 'cdcp.audit.recorded',
@@ -59,7 +64,7 @@ describe('DefaultAuditService', () => {
     const service = new DefaultAuditService();
 
     await runInRequestScope(createRequestContext(), () => service.createAudit('client-eligibility.number.get'));
-    service.createAudit('client-eligibility.number.get');
+    new DefaultAuditService(undefined).createAudit('client-eligibility.number.get');
 
     expect(logger.audit).toHaveBeenNthCalledWith(1, 'Audit event recorded', {
       [ATTR_OTEL_EVENT_NAME]: 'cdcp.audit.recorded',
@@ -69,10 +74,8 @@ describe('DefaultAuditService', () => {
     expect(auditedUserIds(logger)).toEqual(['anonymous', 'anonymous']);
   });
 
-  it('ignores a caller-supplied actor for a non-authentication event', async () => {
-    await runInRequestScope(createRequestContext('context-user'), () => {
-      new DefaultAuditService().createAudit('letters.get', { userId: 'spoofed-user' });
-    });
+  it('ignores a caller-supplied actor for a non-authentication event', () => {
+    new DefaultAuditService(createUser('context-user')).createAudit('letters.get', { userId: 'spoofed-user' });
 
     expect(auditedUserIds(logger)).toEqual(['context-user']);
     expect(JSON.stringify(logger.audit.mock.calls)).not.toContain('spoofed-user');
@@ -107,10 +110,8 @@ describe('DefaultAuditService', () => {
     },
   );
 
-  it.each(['auth.session-destroyed', 'pdf.get'] as const)('omits caller-supplied ssoCorrelationId outside auth.session-created (%s)', async (eventId) => {
-    await runInRequestScope(createRequestContext('actor-001'), () => {
-      new DefaultAuditService().createAudit(eventId, { ssoCorrelationId: 'spoofed-sso-id' });
-    });
+  it.each(['auth.session-destroyed', 'pdf.get'] as const)('omits caller-supplied ssoCorrelationId outside auth.session-created (%s)', (eventId) => {
+    new DefaultAuditService(createUser('actor-001')).createAudit(eventId, { ssoCorrelationId: 'spoofed-sso-id' });
 
     expect(logger.audit).toHaveBeenCalledExactlyOnceWith('Audit event recorded', {
       [ATTR_OTEL_EVENT_NAME]: 'cdcp.audit.recorded',
@@ -151,10 +152,8 @@ describe('DefaultAuditService', () => {
     expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('Bearer synthetic-token');
   });
 
-  it('uses the supplied token subject for authentication even when a request user exists', async () => {
-    await runInRequestScope(createRequestContext('context-user'), () => {
-      new DefaultAuditService().createAudit('auth.session-created', { userId: 'token-user' });
-    });
+  it('uses the supplied token subject for authentication even when a request user exists', () => {
+    new DefaultAuditService(createUser('context-user')).createAudit('auth.session-created', { userId: 'token-user' });
 
     expect(auditedUserIds(logger)).toEqual(['token-user']);
     expect(logger.warn).not.toHaveBeenCalled();
@@ -172,10 +171,8 @@ describe('DefaultAuditService', () => {
     });
   });
 
-  it('uses the request user when an authentication event has no supplied subject', async () => {
-    await runInRequestScope(createRequestContext('context-user'), () => {
-      new DefaultAuditService().createAudit('auth.session-created', { userId: undefined });
-    });
+  it('uses the injected request user when an authentication event has no supplied subject', () => {
+    new DefaultAuditService(createUser('context-user')).createAudit('auth.session-created', { userId: undefined });
 
     expect(auditedUserIds(logger)).toEqual(['context-user']);
     expect(logger.warn).not.toHaveBeenCalled();
@@ -202,8 +199,8 @@ describe('DefaultAuditService', () => {
     });
   });
 
-  it.each(['999999998', '999-999-999', 'actor@example.invalid', 'Bearer synthetic-token', '', 'a'.repeat(256)])('omits an inadmissible request user identifier: %s', async (userId) => {
-    await runInRequestScope(createRequestContext(userId), () => new DefaultAuditService().createAudit('letters.get'));
+  it.each(['999999998', '999-999-999', 'actor@example.invalid', 'Bearer synthetic-token', '', 'a'.repeat(256)])('omits an inadmissible request user identifier: %s', (userId) => {
+    new DefaultAuditService(createUser(userId)).createAudit('letters.get');
 
     expect(logger.audit).toHaveBeenCalledExactlyOnceWith('Audit event recorded', {
       [ATTR_OTEL_EVENT_NAME]: 'cdcp.audit.recorded',
@@ -216,13 +213,13 @@ describe('DefaultAuditService', () => {
 
   it.each(['application-submit.confirmed', 'protected-application-submit.confirmed', 'benefit-renewal-submit.confirmed', 'protected-renewal-submit.confirmed'] as const)(
     'records applicationId and masked confirmationCode for %s without mutating caller metadata',
-    async (eventId) => {
+    (eventId) => {
       const details = Object.freeze({
         applicationId: 'c48267e0-f11c-4624-bba2-3501b2c33aa1',
         confirmationCode: '2476124092174',
       });
 
-      await runInRequestScope(createRequestContext('actor-001'), () => new DefaultAuditService().createAudit(eventId, details));
+      new DefaultAuditService(createUser('actor-001')).createAudit(eventId, details);
 
       expect(logger.audit).toHaveBeenCalledExactlyOnceWith('Audit event recorded', {
         [ATTR_OTEL_EVENT_NAME]: 'cdcp.audit.recorded',
@@ -339,27 +336,12 @@ describe('DefaultAuditService', () => {
     expect(logger.error.mock.calls[0]?.[0]).toBeInstanceOf(Error);
   });
 
-  it('resolves the request user at call time and isolates concurrent requests sharing one service', async () => {
-    const service = new DefaultAuditService();
-    const firstContext = createRequestContext();
-    let releaseFirst!: () => void;
-    const secondDone = new Promise<void>((resolve) => {
-      releaseFirst = resolve;
+  it('uses only the constructor-injected user, not ambient request context', async () => {
+    await runInRequestScope(createRequestContext('ambient-user'), () => {
+      new DefaultAuditService(createUser('injected-user')).createAudit('letters.get');
+      new DefaultAuditService().createAudit('letters.get');
     });
 
-    await Promise.all([
-      runInRequestScope(firstContext, async () => {
-        service.createAudit('letters.get');
-        firstContext.set(userContext, { id: 'first-user', mocked: false, sin: '999999998' });
-        await secondDone;
-        service.createAudit('letters.get');
-      }),
-      runInRequestScope(createRequestContext('second-user'), () => {
-        service.createAudit('letters.get');
-        releaseFirst();
-      }),
-    ]);
-
-    expect(auditedUserIds(logger)).toEqual(['anonymous', 'second-user', 'first-user']);
+    expect(auditedUserIds(logger)).toEqual(['injected-user', 'anonymous']);
   });
 });

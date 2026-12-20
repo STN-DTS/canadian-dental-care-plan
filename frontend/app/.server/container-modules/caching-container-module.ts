@@ -8,6 +8,6 @@ import { TYPES } from '~/.server/constants';
  */
 export function createCachingContainerModule(): ContainerModule {
   return new ContainerModule((options) => {
-    options.bind(TYPES.CacheFactory).to(DefaultCacheFactory);
+    options.bind(TYPES.CacheFactory).to(DefaultCacheFactory).inSingletonScope();
   });
 }

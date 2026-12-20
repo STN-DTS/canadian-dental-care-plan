@@ -1,11 +1,12 @@
 import { ATTR_ERROR_TYPE, ATTR_OTEL_EVENT_NAME } from '@opentelemetry/semantic-conventions';
-import { injectable } from 'inversify';
+import { inject, injectable, optional } from 'inversify';
 import { isProxy } from 'node:util/types';
 
 import type { AuditDetails } from '~/.server/audit/audit-dto';
 import * as auditEventIds from '~/.server/audit/audit-event-ids';
 import { isValidSsoCorrelationId } from '~/.server/auth/auth-provider-config-utils';
-import { findUser } from '~/.server/context/user-context';
+import { TYPES } from '~/.server/constants';
+import type { UserContext } from '~/.server/context/user-context';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { ATTR_CDCP_APPLICATION_CONFIRMATION_CODE, ATTR_CDCP_APPLICATION_ID, ATTR_CDCP_AUDIT_EVENT_ID, ATTR_CDCP_AUTH_SSO_CORRELATION_ID, ATTR_CDCP_LETTER_ID, ATTR_CDCP_USER_ID } from '~/.server/logging/log-attributes';
@@ -127,9 +128,11 @@ const AUDIT_DETAIL_RULES: ReadonlyMap<string, AuditDetailRule> = new Map([
 @injectable()
 export class DefaultAuditService implements AuditService {
   private readonly log: Logger;
+  private readonly user?: UserContext;
 
-  constructor() {
+  constructor(@inject(TYPES.AuthUser) @optional() user?: UserContext) {
     this.log = createLogger('DefaultAuditService');
+    this.user = user;
     this.init();
   }
 
@@ -158,11 +161,11 @@ export class DefaultAuditService implements AuditService {
   }
 
   /**
-   * Resolves the audit actor from the current request user, or `anonymous` when there is none.
+   * Resolves the audit actor from the injected request user, or `anonymous` when there is none.
    * Returns `undefined`, and warns, when the user identifier is not admissible.
    */
   private resolveActor(): string | undefined {
-    const user = findUser().valueOrUndefined;
+    const { user } = this;
 
     if (user === undefined) {
       return ANONYMOUS_ACTOR;

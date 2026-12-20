@@ -123,7 +123,7 @@ export function createRepositoriesContainerModule(serverConfig: RepositoriesCont
     options.bind(TYPES.CountryRepository).to(MockCountryRepository).when(isMockEnabled(serverConfig, 'code-tables', true));
 
     // Document Upload Repository configuration based on INTEROP_DOCUMENT_UPLOAD_PROVIDER
-    options.bind(TYPES.DocumentUploadRepositoryDefaultConfig).to(DocumentUploadRepositoryDefaultConfig).when(() => serverConfig.INTEROP_DOCUMENT_UPLOAD_PROVIDER === 'default');
+    options.bind(TYPES.DocumentUploadRepositoryDefaultConfig).to(DocumentUploadRepositoryDefaultConfig).inSingletonScope().when(() => serverConfig.INTEROP_DOCUMENT_UPLOAD_PROVIDER === 'default');
 
     // Bind the appropriate Document Upload Repository implementation based on INTEROP_DOCUMENT_UPLOAD_PROVIDER
     options.bind(TYPES.DocumentUploadRepository).to(DefaultDocumentUploadRepository).when(() => serverConfig.INTEROP_DOCUMENT_UPLOAD_PROVIDER === 'default');

@@ -365,11 +365,12 @@ test('the application preload preserves event schemas, severity and privacy thro
           auditService.createAudit('auth.session-destroyed', { userId: '999-999-999' });
           auditService.createAudit('auth.session-destroyed', { userId: 'sink-person@example.invalid' });
           auditService.createAudit('auth.session-destroyed', { userId: 'Bearer sink-token-canary' });
+          const requestUser = { id: 'context-actor-001', mocked: false, sin: '999999997' };
           const requestContext = new RouterContextProvider();
-          requestContext.set(userContext, { id: 'context-actor-001', mocked: false, sin: '999999997' });
+          requestContext.set(userContext, requestUser);
           const requestUrl = new URL('https://localhost/en/protected/profile');
           await contextStorageMiddleware({ context: requestContext, params: {}, request: new Request(requestUrl), url: requestUrl, pattern: '' }, async () => {
-            auditService.createAudit('client-eligibility.number.get', { email: 'sink-person@example.invalid', token: 'sink-token-canary' });
+            new DefaultAuditService(requestUser).createAudit('client-eligibility.number.get', { email: 'sink-person@example.invalid', token: 'sink-token-canary' });
             return new Response();
           });
 

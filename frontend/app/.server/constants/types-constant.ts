@@ -17,6 +17,7 @@ import type { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-con
 import type { RaoidcAuthClientConfig } from '~/.server/auth/raoidc-auth-client-config';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ClientConfig, ServerConfig } from '~/.server/configs';
+import type { UserContext } from '~/.server/context/user-context';
 import type { BuildInfoService } from '~/.server/core';
 import type { RedisService } from '~/.server/data/redis/redis-service';
 import type { Store } from '~/.server/data/store/store';
@@ -203,6 +204,7 @@ export const TYPES = assignServiceIdentifiers({
   AuthSessionRefreshService: serviceId<AuthSessionRefreshService>(),
   AuthSessionTerminator: serviceId<AuthSessionTerminator>(),
   AuthSessionValidator: serviceId<AuthSessionValidator>(),
+  AuthUser: serviceId<UserContext | undefined>(),
   BearerTokenResolver: serviceId<BearerTokenResolver>(),
   BenefitApplicationDtoMapper: serviceId<BenefitApplicationDtoMapper>(),
   BenefitApplicationRepository: serviceId<BenefitApplicationRepository>(),

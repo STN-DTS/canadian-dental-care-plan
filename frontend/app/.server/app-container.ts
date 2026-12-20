@@ -2,11 +2,9 @@
  * This module bootstraps the application by creating an Inversion of Control (IoC) container.
  * It uses InversifyJS to initialize and manage dependency injection across various modules.
  *
- * The container is a singleton, ensuring that all parts of the application share
- * the same instances of dependencies.
- *
- * A logger middleware is included to provide visibility into dependency resolution,
- * which can be useful for debugging.
+ * Bindings are transient by default, so each resolution builds a fresh graph.
+ * Long-lived clients, caches and configuration are explicitly bound as
+ * singletons and must never depend, even transitively, on `TYPES.AuthUser`.
  */
 import { Container } from 'inversify';
 
@@ -41,11 +39,14 @@ export function appContainer() {
  *
  * This function initializes the container by loading the necessary modules
  * in the correct order to ensure dependencies are properly injected.
+ *
+ * @param defaultScope - Production uses `Transient`. The `Singleton` test and
+ * benchmark baseline would cache the user (or lack of one) at first resolution.
  */
-function createContainer() {
+export function createContainer(defaultScope: 'Singleton' | 'Transient' = 'Transient'): Container {
   const log = createLogger('container/createContainer');
 
-  const container = new Container({ defaultScope: 'Singleton' });
+  const container = new Container({ defaultScope });
   log.info('Creating IoC container');
 
   // Load configurations first to ensure `ServerConfig` is available
