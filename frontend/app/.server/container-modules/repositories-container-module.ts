@@ -49,7 +49,7 @@ import {
 } from '~/.server/domain/repositories';
 import { DocumentUploadRepositoryDefaultConfig } from '~/.server/domain/repositories/configs/document-upload-repository-default-config';
 import type { MockName } from '~/.server/utils/env-utils';
-import { DefaultDynatraceRepository, DefaultHCaptchaRepository } from '~/.server/web/repositories';
+import { DefaultHCaptchaRepository } from '~/.server/web/repositories';
 
 /**
  * Determines if a service implementation should be injected based on server configuration.
@@ -145,7 +145,6 @@ export function createRepositoriesContainerModule(serverConfig: Pick<ServerConfi
     options.bind(TYPES.ProvinceTerritoryStateRepository).to(DefaultProvinceTerritoryStateRepository).when(isMockEnabled(serverConfig, 'code-tables', false));
     options.bind(TYPES.ProvinceTerritoryStateRepository).to(MockProvinceTerritoryStateRepository).when(isMockEnabled(serverConfig, 'code-tables', true));
 
-    options.bind(TYPES.DynatraceRepository).to(DefaultDynatraceRepository);
     options.bind(TYPES.HCaptchaRepository).to(DefaultHCaptchaRepository);
 
     options.bind(TYPES.ProfileRepository).to(DefaultProfileRepository).when(isMockEnabled(serverConfig, 'profile', false));

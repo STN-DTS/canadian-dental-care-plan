@@ -1,10 +1,12 @@
 import { ATTR_URL_PATH } from '@opentelemetry/semantic-conventions';
 import compression from 'compression';
+import { Option } from 'effect';
 import express from 'express';
 import sourceMapSupport from 'source-map-support';
 
 import { closeGlobalCaches } from '~/.server/caching/global-cache';
 import { closeRedisClient } from '~/.server/data/redis/redis-client';
+import { DYNATRACE_RUM_PROXY_MOUNT_PATH, createDynatraceRumProxy } from '~/.server/express-server/dynatrace-rum-proxy';
 import { createRateLimitMiddleware, createRequestLoggerMiddleware, createResponseMaxListenersMiddleware, createSecurityHeadersMiddleware, createSessionMiddleware } from '~/.server/express-server/middleware';
 import { createGlobalErrorHandler } from '~/.server/express-server/request-handlers';
 import { configureDevServer, configureDevStaticAssets } from '~/.server/express-server/server-dev';
@@ -14,6 +16,7 @@ import { closeProxyAgents } from '~/.server/http/http-proxy';
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_REDIRECT_TARGET, ATTR_CDCP_RUNTIME_MODE, ATTR_CDCP_SERVER_LISTEN_TARGET, ATTR_CDCP_SESSION_STORAGE } from '~/.server/logging/log-attributes';
 import { getEnv } from '~/.server/utils/env-utils';
+import { DynatraceRumConfig } from '~/.server/web/configs/dynatrace-rum-config';
 
 console.log('Starting Canadian Dental Care Plan server...');
 const log = createLogger('express');
@@ -41,6 +44,16 @@ log.info('Configuring express middlewares...');
 
 log.info('Increasing response max listeners to prevent EventEmitter warnings');
 app.use(createResponseMaxListenersMiddleware());
+
+// Mount the isolated Dynatrace RUM proxy before compression, request logging, session,
+// applicant rate-limiting, and React Router so RUM traffic never touches Redis sessions or applicant quotas.
+const dynatraceRumConfig = new DynatraceRumConfig(environment);
+const dynatraceRumProxy = createDynatraceRumProxy(dynatraceRumConfig);
+
+if (Option.isSome(dynatraceRumProxy)) {
+  log.info('Mounting Dynatrace RUM proxy router');
+  app.use(DYNATRACE_RUM_PROXY_MOUNT_PATH, dynatraceRumProxy.value.router);
+}
 
 log.info('Compression middleware');
 const compressionMiddleware = compression();
@@ -119,5 +132,5 @@ server.on('error', (error: Error) => {
 });
 
 configureGracefulShutdown(server, {
-  onShutdown: [closeDevServer, closeProxyAgents, closeGlobalCaches, closeRedisClient],
+  onShutdown: [closeDevServer, Option.getOrUndefined(Option.map(dynatraceRumProxy, (proxy) => proxy.close)), closeProxyAgents, closeGlobalCaches, closeRedisClient],
 });

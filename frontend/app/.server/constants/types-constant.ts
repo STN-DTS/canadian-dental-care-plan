@@ -106,10 +106,10 @@ import type { ProtectedApplicationStateResolver, PublicApplicationStateResolver 
 import type { SecurityHandler } from '~/.server/routes/security';
 import type { AddressValidatorFactory, HomeAddressValidatorFactory, MailingAddressValidatorFactory } from '~/.server/routes/validators';
 import { assignServiceIdentifiers, serviceIdentifier as serviceId } from '~/.server/utils/service-identifier-utils';
+import type { DynatraceRumConfig } from '~/.server/web/configs/dynatrace-rum-config';
 import type { HCaptchaDtoMapper } from '~/.server/web/mappers';
-import type { DynatraceDtoMapper } from '~/.server/web/mappers/dynatrace-dto-mapper';
-import type { DynatraceRepository, HCaptchaRepository } from '~/.server/web/repositories';
-import type { DynatraceService, HCaptchaService } from '~/.server/web/services';
+import type { HCaptchaRepository } from '~/.server/web/repositories';
+import type { HCaptchaService } from '~/.server/web/services';
 import type { HCaptchaValidator, RaoidcSessionValidator } from '~/.server/web/validators';
 
 /**
@@ -217,9 +217,7 @@ export const TYPES = assignServiceIdentifiers({
   DocumentUploadRepository: serviceId<DocumentUploadRepository>(),
   DocumentUploadRepositoryDefaultConfig: serviceId<DocumentUploadRepositoryDefaultConfig>(),
   DocumentUploadService: serviceId<DocumentUploadService>(),
-  DynatraceDtoMapper: serviceId<DynatraceDtoMapper>(),
-  DynatraceRepository: serviceId<DynatraceRepository>(),
-  DynatraceService: serviceId<DynatraceService>(),
+  DynatraceRumConfig: serviceId<DynatraceRumConfig>(),
   EvidentiaryDocumentDtoMapper: serviceId<EvidentiaryDocumentDtoMapper>(),
   EvidentiaryDocumentRepository: serviceId<EvidentiaryDocumentRepository>(),
   EvidentiaryDocumentService: serviceId<EvidentiaryDocumentService>(),
