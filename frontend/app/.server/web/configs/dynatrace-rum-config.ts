@@ -1,12 +1,8 @@
 import { inject, injectable } from 'inversify';
 
-import type { ServerConfig } from '~/.server/configs';
 import { TYPES } from '~/.server/constants/types-constant';
 import { DYNATRACE_COMPLETE_SCRIPT_PATH_REGEX } from '~/.server/web/configs/dynatrace-rum-config-schema';
 import type { DynatraceRumConfigEnv } from '~/.server/web/configs/dynatrace-rum-config-schema';
-
-/** Narrow slice of {@link ServerConfig} required to instantiate {@link DynatraceRumConfig}. */
-export type DynatraceRumConfig_ServerConfig = Pick<ServerConfig, 'HTTP_PROXY_URL'> & DynatraceRumConfigEnv;
 
 /** Discriminated settings branch when Dynatrace RUM is disabled. */
 export type DynatraceRumDisabledSettings = Readonly<{
@@ -31,8 +27,6 @@ export type DynatraceRumEnabledSettings = Readonly<{
   completeScriptUrl: URL;
   /** Internal HTTPS URL for the Dynatrace Managed beacon forwarder (`/bf/<environmentId>`). */
   beaconUrl: URL;
-  /** Optional corporate HTTP proxy URL used for outbound upstream requests. */
-  httpProxyUrl?: string;
   /** Shared cache freshness TTL (seconds) for the rewritten `_complete.js` bundle. */
   agentCacheTtlSeconds: number;
   /** Maximum raw request body size (bytes) accepted on `POST /metrics/collect`. */
@@ -62,10 +56,10 @@ export class DynatraceRumConfig {
   /**
    * Constructs the validated RUM configuration from the parsed server environment.
    *
-   * @param serverConfig - Validated server environment containing `DYNATRACE_RUM_*` and `HTTP_PROXY_URL`.
+   * @param serverConfig - Validated server environment containing `DYNATRACE_RUM_*`.
    * @throws {Error} If an enabled config somehow bypasses schema validation with a malformed `_complete.js` pathname.
    */
-  constructor(@inject(TYPES.ServerConfig) serverConfig: DynatraceRumConfig_ServerConfig) {
+  constructor(@inject(TYPES.ServerConfig) serverConfig: DynatraceRumConfigEnv) {
     if (serverConfig.DYNATRACE_RUM_ENABLED !== 'true') {
       this.settings = { enabled: false };
       return;
@@ -89,7 +83,6 @@ export class DynatraceRumConfig {
       clusterId: clusterId!,
       completeScriptUrl,
       beaconUrl: new URL(`/bf/${encodeURIComponent(environmentId!)}`, managedOrigin),
-      httpProxyUrl: serverConfig.HTTP_PROXY_URL,
       agentCacheTtlSeconds: serverConfig.DYNATRACE_RUM_AGENT_CACHE_TTL_SECONDS,
       beaconMaxBodyBytes: serverConfig.DYNATRACE_RUM_BEACON_MAX_BODY_BYTES,
       beaconMaxInFlight: serverConfig.DYNATRACE_RUM_BEACON_MAX_IN_FLIGHT,
