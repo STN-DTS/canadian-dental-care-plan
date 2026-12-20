@@ -85,6 +85,20 @@ describe('rewriteDynatraceCompleteScriptForProxy & rewriteDynatraceBeaconRespons
     expect(rewritten).toContain('da.agentUri=g;Cd.agentUri=Cd.agentUri||""');
   });
 
+  it('rewrites embedded config strings when keys like uam=1 precede app= (user action masking enabled)', () => {
+    const maskedConfig = `uam=1|app=${APP_ID}|ssc=1|cssm=l|reportUrl=/rb_21a07aef-852b-4d9b-aa87-ee5f8b79f8c9|agentUri=/ruxitagentjs_ICANVfqru_10351261123132658.js|auto=1`;
+    const script = `(function(){var Va="${maskedConfig}";var ta={cfg:"${maskedConfig}"};var dT_={};da.agentUri=g;})();`;
+    const rewritten = rewriteDynatraceCompleteScriptForProxy(script);
+
+    expect(rewritten).toBeDefined();
+    expect(rewritten).not.toContain('reportUrl=/rb_');
+    expect(rewritten).not.toContain('agentUri=/ruxitagentjs_');
+    expect(rewritten!.match(/reportUrl=\/metrics\/collect/g)).toHaveLength(2);
+    expect(rewritten!.match(/agentUri=\/metrics\/lib\.js/g)).toHaveLength(2);
+    expect(rewritten!.match(/\|cors=1"/g)).toHaveLength(2);
+    expect(rewritten).toContain('da.agentUri=g;');
+  });
+
   it('returns undefined when script body does not contain an embedded Dynatrace config literal', () => {
     expect(rewriteDynatraceCompleteScriptForProxy('var dT_ = {};')).toBeUndefined();
   });

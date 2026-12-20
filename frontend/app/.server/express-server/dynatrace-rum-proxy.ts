@@ -37,7 +37,8 @@ export const DYNATRACE_RUM_BEACON_PUBLIC_PATH = `${DYNATRACE_RUM_PROXY_MOUNT_PAT
 const RAW_METRICS_PATH_REGEX = /^\/metrics\/(?:lib\.js|collect)$/;
 const JAVASCRIPT_CONTENT_TYPE_REGEX = /^(?:application|text)\/(?:x-)?javascript\b/i;
 const DYNATRACE_AGENT_MARKER_REGEX = /\b(?:dT_|ruxit|dtConfig)\b/;
-const DYNATRACE_COMPLETE_CONFIG_LITERAL_REGEX = /"(app=[0-9a-f]{12,16}\|[^"]+)"/g;
+const QUOTED_STRING_LITERAL_REGEX = /"([^"\\]+)"/g;
+const DYNATRACE_APP_TOKEN_REGEX = /^app=[0-9a-f]{12,16}$/;
 const ALLOWED_BEACON_TYPES = new Set(['js', 'js2', 'js3']);
 const IPV4_WITH_PORT_REGEX = /^(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}$/;
 const BRACKETED_IPV6_WITH_PORT_REGEX = /^\[([^\]]+)\](?::\d{1,5})?$/;
@@ -298,16 +299,44 @@ export function rewriteDynatraceConfigForProxy(dtConfig: string, scriptPath = DY
 }
 
 /**
- * Rewrites only the quoted `"app=<hex>|..."` configuration string literals embedded in a
- * Dynatrace `_complete.js` bundle without modifying any surrounding JavaScript code (such as
- * `da.agentUri=g`). Returns `undefined` when no embedded config literal is found.
+ * Checks whether a quoted string literal inside `_complete.js` is a pipe-delimited Dynatrace
+ * configuration string (regardless of key order—for example when `uam=1|` precedes `app=`).
+ */
+function isDynatraceConfigLiteral(value: string): boolean {
+  if (!value.includes('|')) {
+    return false;
+  }
+
+  let hasAppToken = false;
+  let hasReportUrl = false;
+
+  for (const token of value.split('|')) {
+    if (DYNATRACE_APP_TOKEN_REGEX.test(token)) {
+      hasAppToken = true;
+    } else if (token.startsWith('reportUrl=')) {
+      hasReportUrl = true;
+    }
+  }
+
+  return hasAppToken && hasReportUrl;
+}
+
+/**
+ * Rewrites only the quoted pipe-delimited Dynatrace configuration string literals embedded in a
+ * `_complete.js` bundle without modifying any surrounding JavaScript code (such as `da.agentUri=g`).
+ * Handles any key ordering (including `uam=1|app=...` when user action masking is enabled).
+ * Returns `undefined` when no embedded config literal is found.
  */
 export function rewriteDynatraceCompleteScriptForProxy(scriptBody: string, scriptPath = DYNATRACE_RUM_SCRIPT_PUBLIC_PATH, beaconPath = DYNATRACE_RUM_BEACON_PUBLIC_PATH): string | undefined {
   let matchCount = 0;
 
-  const rewritten = scriptBody.replaceAll(DYNATRACE_COMPLETE_CONFIG_LITERAL_REGEX, (_fullMatch, innerConfig: string) => {
+  const rewritten = scriptBody.replaceAll(QUOTED_STRING_LITERAL_REGEX, (fullMatch, innerValue: string) => {
+    if (!isDynatraceConfigLiteral(innerValue)) {
+      return fullMatch;
+    }
+
     matchCount += 1;
-    return `"${rewriteDynatraceConfigForProxy(innerConfig, scriptPath, beaconPath)}"`;
+    return `"${rewriteDynatraceConfigForProxy(innerValue, scriptPath, beaconPath)}"`;
   });
 
   return matchCount > 0 ? rewritten : undefined;
