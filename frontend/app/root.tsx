@@ -129,7 +129,7 @@ export default function App({ loaderData }: Route.ComponentProps) {
           <link key={hrefLang} rel="alternate" hrefLang={hrefLang} href={href} />
         ))}
         <Links nonce={nonce} />
-        {dynatraceRumEnabled && <script src="/metrics/lib.js" async nonce={nonce} suppressHydrationWarning />}
+        {dynatraceRumEnabled && <script src={`/metrics/lib.js?v=${env.BUILD_REVISION}`} async nonce={nonce} suppressHydrationWarning />}
         {env.ADOBE_ANALYTICS_SRC && env.ADOBE_ANALYTICS_JQUERY_SRC && (
           <>
             <script src={env.ADOBE_ANALYTICS_JQUERY_SRC} nonce={nonce} suppressHydrationWarning />

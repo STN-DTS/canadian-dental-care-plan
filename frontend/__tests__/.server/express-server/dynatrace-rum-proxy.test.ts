@@ -169,9 +169,10 @@ describe('createDynatraceRumProxy', () => {
       expect(String(upstreamUrl)).toBe(`https://dynatrace.prod-dp.admin.dts-stn.com/jstag/managed/676a0299-9802-4933-99d4-481318a557db/${APP_ID}_complete.js`);
       expect(init?.headers).toBeUndefined();
 
-      // Second request hits BentoCache without calling upstream again.
-      const cached = await fetch(`${baseUrl}/metrics/lib.js`);
-      expect(cached.status).toBe(200);
+      // Second request with a `?v=<revision>` cache-buster hits the same BentoCache entry without calling upstream again.
+      const cachedWithVersion = await fetch(`${baseUrl}/metrics/lib.js?v=d3a1cce4`);
+      expect(cachedWithVersion.status).toBe(200);
+      expect(cachedWithVersion.headers.get('etag')).toBe(etag);
       expect(mockFetch).toHaveBeenCalledOnce();
 
       // Conditional GET returns 304 Not Modified.
@@ -216,8 +217,10 @@ describe('createDynatraceRumProxy', () => {
       expect((await fetch(`${baseUrl}/metrics/ruxitagentjs_ICA7NVfqrux_10351261123132658.js`)).status).toBe(404);
       expect((await fetch(`${baseUrl}/metrics/evil.js`)).status).toBe(404);
       expect((await fetch(`${baseUrl}/metrics/nested/path`)).status).toBe(404);
-      // Query string on /metrics/lib.js rejected
+      // Arbitrary or malformed query strings on /metrics/lib.js rejected (only `?v=<revision>` is allowed)
       expect((await fetch(`${baseUrl}/metrics/lib.js?foo=1`)).status).toBe(400);
+      expect((await fetch(`${baseUrl}/metrics/lib.js?v=d3a1cce4&extra=1`)).status).toBe(400);
+      expect((await fetch(`${baseUrl}/metrics/lib.js?v=../bad`)).status).toBe(400);
       // POST on /metrics/lib.js returns 405
       const postAgent = await fetch(`${baseUrl}/metrics/lib.js`, { method: 'POST' });
       expect(postAgent.status).toBe(405);
