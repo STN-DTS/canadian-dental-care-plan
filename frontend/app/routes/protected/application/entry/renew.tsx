@@ -117,17 +117,7 @@ export default function ProtectedTypeOfApplication({ loaderData, params }: Route
             )}
           </CardContent>
           <CardFooter className="mx-6 border-t px-0">
-            {defaultState.applicantClientIdsToRenew === undefined ? (
-              <ButtonLink
-                id="type-of-application-edit-button"
-                variant="primary"
-                routeId="protected/application/$id/renewal-selection"
-                params={params}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Edit type of application click"
-              >
-                {t(($) => $.renewalSelection.addTypeApplication)}
-              </ButtonLink>
-            ) : (
+            {sections.applicantClientIdsToRenew.completed ? (
               <ButtonLink
                 id="type-of-application-edit-button"
                 variant="link"
@@ -139,6 +129,16 @@ export default function ProtectedTypeOfApplication({ loaderData, params }: Route
                 data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Edit type of application click"
               >
                 {t(($) => $.renewalSelection.editTypeApplication)}
+              </ButtonLink>
+            ) : (
+              <ButtonLink
+                id="type-of-application-edit-button"
+                variant="primary"
+                routeId="protected/application/$id/renewal-selection"
+                params={params}
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Edit type of application click"
+              >
+                {t(($) => $.renewalSelection.addTypeApplication)}
               </ButtonLink>
             )}
           </CardFooter>

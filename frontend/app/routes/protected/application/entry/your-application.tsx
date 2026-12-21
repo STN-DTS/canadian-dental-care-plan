@@ -124,17 +124,7 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
             )}
           </CardContent>
           <CardFooter className="mx-6 border-t px-0">
-            {defaultState.typeOfApplication === undefined ? (
-              <ButtonLink
-                id="type-of-application-edit-button"
-                variant="primary"
-                routeId="protected/application/$id/type-application"
-                params={params}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Edit type of application click"
-              >
-                {t(($) => $.yourApplication.addTypeApplication)}
-              </ButtonLink>
-            ) : (
+            {sections.typeOfApplication.completed ? (
               <ButtonLink
                 id="type-of-application-edit-button"
                 variant="link"
@@ -146,6 +136,16 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
                 data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Edit type of application click"
               >
                 {t(($) => $.yourApplication.editTypeApplication)}
+              </ButtonLink>
+            ) : (
+              <ButtonLink
+                id="type-of-application-edit-button"
+                variant="primary"
+                routeId="protected/application/$id/type-application"
+                params={params}
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Edit type of application click"
+              >
+                {t(($) => $.yourApplication.addTypeApplication)}
               </ButtonLink>
             )}
           </CardFooter>
@@ -172,17 +172,7 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
             )}
           </CardContent>
           <CardFooter className="mx-6 border-t px-0">
-            {defaultState.personalInformation === undefined ? (
-              <ButtonLink
-                id="personal-information-edit-button"
-                variant="primary"
-                routeId="protected/application/$id/personal-information"
-                params={params}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Edit personal information click"
-              >
-                {t(($) => $.yourApplication.addPersonalInformation)}
-              </ButtonLink>
-            ) : (
+            {sections.personalInformation.completed ? (
               <ButtonLink
                 id="personal-information-edit-button"
                 variant="link"
@@ -194,6 +184,16 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
                 data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Edit personal information click"
               >
                 {t(($) => $.yourApplication.editPersonalInformation)}
+              </ButtonLink>
+            ) : (
+              <ButtonLink
+                id="personal-information-edit-button"
+                variant="primary"
+                routeId="protected/application/$id/personal-information"
+                params={params}
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Edit personal information click"
+              >
+                {t(($) => $.yourApplication.addPersonalInformation)}
               </ButtonLink>
             )}
           </CardFooter>
@@ -216,13 +216,13 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
               )}
             </CardContent>
             <CardFooter className="mx-6 border-t px-0">
-              {defaultState.newOrReturningMember === undefined ? (
-                <ButtonLink id="edit-button" variant="primary" routeId="protected/application/$id/new-or-returning-member" params={params}>
-                  {t(($) => $.yourApplication.addAnswer)}
-                </ButtonLink>
-              ) : (
+              {sections.newOrReturningMember?.completed ? (
                 <ButtonLink id="edit-button" variant="link" className="p-0" routeId="protected/application/$id/new-or-returning-member" params={params} startIcon={faPenToSquare} size="lg">
                   {t(($) => $.yourApplication.editAnswer)}
+                </ButtonLink>
+              ) : (
+                <ButtonLink id="edit-button" variant="primary" routeId="protected/application/$id/new-or-returning-member" params={params}>
+                  {t(($) => $.yourApplication.addAnswer)}
                 </ButtonLink>
               )}
             </CardFooter>
