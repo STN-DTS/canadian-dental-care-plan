@@ -6,12 +6,25 @@ import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 
 import { sessionStoragesContext } from '~/.server/context/session-storages-context';
+import type { ClientApplicationRenewalEligibleDto } from '~/.server/domain/dtos';
 import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
 import type { SessionStorages } from '~/.server/routes/data/session-storage-registry';
-import { clearProtectedApplicationState, getProtectedApplicantSin, getProtectedApplicationState, getProtectedChildrenSins, getProtectedPartnerSin, saveProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
-import type { ProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
+import {
+  clearProtectedApplicationState,
+  getEligibilityRequirementsRouteId,
+  getInitialApplicationFlowUrl,
+  getProtectedApplicantSin,
+  getProtectedApplicationState,
+  getProtectedChildrenSins,
+  getProtectedPartnerSin,
+  saveProtectedApplicationState,
+  validateApplicationFlow,
+  validateProtectedApplicationContext,
+} from '~/.server/routes/helpers/protected-application-route-helpers';
+import type { ApplicationFlow, ProtectedApplicationContextState, ProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
 
+vi.mock(import('~/.server/logging'));
 vi.mock(import('~/.server/utils/env-utils'));
 
 vi.mocked(getEnv, { partial: true }).mockReturnValue({
@@ -19,6 +32,22 @@ vi.mocked(getEnv, { partial: true }).mockReturnValue({
   CDCP_WEBSITE_APPLY_URL_FR: 'https://www.canada.ca/fr/services/prestations/dentaire/regime-soins-dentaires/demande.html',
   SESSION_EXPIRES_SECONDS: 1200,
 });
+
+const appId = '00000000-0000-0000-0000-000000000000';
+
+function getRedirectLocation(fn: () => void): string | null {
+  try {
+    fn();
+  } catch (error) {
+    if (error instanceof Response) {
+      return error.headers.get('Location');
+    }
+
+    throw error;
+  }
+
+  throw new Error('Expected a redirect to be thrown');
+}
 
 function createSubmittedProtectedState(): ProtectedApplicationState {
   return mock<ProtectedApplicationState>({
@@ -50,6 +79,79 @@ async function runInProtectedRequest<T>(urlValue: string, state: ProtectedApplic
 }
 
 describe('protected-application-route-helpers', () => {
+  describe('getEligibilityRequirementsRouteId', () => {
+    it.each<[ProtectedApplicationContextState, string]>([
+      ['intake', 'protected/application/$id/intake/eligibility-requirements'],
+      ['renewal', 'protected/application/$id/renewal/eligibility-requirements'],
+    ])('returns the %s eligibility-requirements route id', (context, expected) => {
+      expect(getEligibilityRequirementsRouteId(context)).toBe(expected);
+    });
+  });
+
+  describe('getInitialApplicationFlowUrl', () => {
+    it.each<[ApplicationFlow, 'en' | 'fr', string]>([
+      ['intake-entry', 'en', `/en/protected/application/${appId}/intake/eligibility-requirements`],
+      ['intake-entry', 'fr', `/fr/protege/demande/${appId}/admission/criteres-admissibilite`],
+      ['renewal-entry', 'en', `/en/protected/application/${appId}/renewal/eligibility-requirements`],
+      ['renewal-entry', 'fr', `/fr/protege/demande/${appId}/renouvellement/criteres-admissibilite`],
+    ])('returns the %s entry path in %s', (applicationFlow, lang, expected) => {
+      expect(getInitialApplicationFlowUrl(applicationFlow, { id: appId, lang })).toBe(expected);
+    });
+  });
+
+  describe('validateApplicationFlow', () => {
+    it('allows a matching intake flow', () => {
+      const state = { id: appId, context: 'intake', typeOfApplication: 'adult', clientApplication: undefined } as const;
+
+      expect(() => validateApplicationFlow(state, { id: appId, lang: 'en' }, ['intake-adult'])).not.toThrow();
+    });
+
+    it('allows a matching renewal flow with a client application', () => {
+      const state = { id: appId, context: 'renewal', typeOfApplication: 'children', clientApplication: mock<ClientApplicationRenewalEligibleDto>() } as const;
+
+      expect(() => validateApplicationFlow(state, { id: appId, lang: 'en' }, ['renewal-children'])).not.toThrow();
+    });
+
+    it.each<[ProtectedApplicationContextState, 'en' | 'fr', string]>([
+      ['intake', 'en', `/en/protected/application/${appId}/intake/eligibility-requirements`],
+      ['intake', 'fr', `/fr/protege/demande/${appId}/admission/criteres-admissibilite`],
+      ['renewal', 'en', `/en/protected/application/${appId}/renewal/eligibility-requirements`],
+      ['renewal', 'fr', `/fr/protege/demande/${appId}/renouvellement/criteres-admissibilite`],
+    ])('redirects to the %s entry route in %s when typeOfApplication is missing', (context, lang, expected) => {
+      const state = { id: appId, context, typeOfApplication: undefined, clientApplication: undefined } as const;
+
+      expect(getRedirectLocation(() => validateApplicationFlow(state, { id: appId, lang }, ['intake-adult', 'renewal-adult']))).toBe(expected);
+    });
+
+    it.each<['en' | 'fr', string]>([
+      ['en', `/en/protected/application/${appId}/renewal/eligibility-requirements`],
+      ['fr', `/fr/protege/demande/${appId}/renouvellement/criteres-admissibilite`],
+    ])('redirects to the renewal entry route in %s when a renewal has no client application', (lang, expected) => {
+      const state = { id: appId, context: 'renewal', typeOfApplication: 'adult', clientApplication: undefined } as const;
+
+      expect(getRedirectLocation(() => validateApplicationFlow(state, { id: appId, lang }, ['renewal-adult']))).toBe(expected);
+    });
+  });
+
+  describe('validateProtectedApplicationContext', () => {
+    it.each<[ProtectedApplicationContextState]>([['intake'], ['renewal']])('allows a matching %s context', (context) => {
+      const state = mock<ProtectedApplicationState>({ id: appId, context });
+
+      expect(() => validateProtectedApplicationContext(state, { id: appId, lang: 'en' }, context)).not.toThrow();
+    });
+
+    it.each<[ProtectedApplicationContextState, ProtectedApplicationContextState, 'en' | 'fr', string]>([
+      ['intake', 'renewal', 'en', `/en/protected/application/${appId}/intake/eligibility-requirements`],
+      ['intake', 'renewal', 'fr', `/fr/protege/demande/${appId}/admission/criteres-admissibilite`],
+      ['renewal', 'intake', 'en', `/en/protected/application/${appId}/renewal/eligibility-requirements`],
+      ['renewal', 'intake', 'fr', `/fr/protege/demande/${appId}/renouvellement/criteres-admissibilite`],
+    ])('redirects %s state expecting %s to the state context entry route in %s', (context, expectedContext, lang, expected) => {
+      const state = mock<ProtectedApplicationState>({ id: appId, context });
+
+      expect(getRedirectLocation(() => validateProtectedApplicationContext(state, { id: appId, lang }, expectedContext))).toBe(expected);
+    });
+  });
+
   describe('getProtectedApplicantSin', () => {
     it('returns the intake SIN when context is intake', () => {
       const state = {
