@@ -13,7 +13,7 @@ describe('dynatraceRumConfigSchema & DynatraceRumConfig', () => {
     const falseResult = dynatraceRumConfigSchema.parse({ DYNATRACE_RUM_ENABLED: 'false' });
     expect(falseResult).toEqual({ DYNATRACE_RUM_ENABLED: 'false' });
 
-    const config = new DynatraceRumConfig({ HTTP_PROXY_URL: undefined, ...unsetResult });
+    const config = new DynatraceRumConfig(unsetResult);
     expect(config.enabled).toBe(false);
     expect(config.settings).toEqual({ enabled: false });
   });
@@ -24,7 +24,7 @@ describe('dynatraceRumConfigSchema & DynatraceRumConfig', () => {
       DYNATRACE_RUM_SCRIPT_URI: 'https://dynatrace.prod-dp.admin.dts-stn.com/jstag/managed/676a0299-9802-4933-99d4-481318a557db/4ea9adea09b9c11e_complete.js',
     });
 
-    const config = new DynatraceRumConfig({ HTTP_PROXY_URL: 'http://squid.internal:3128', ...parsed });
+    const config = new DynatraceRumConfig(parsed);
 
     expect(config.enabled).toBe(true);
     assert(config.settings.enabled);
@@ -34,7 +34,6 @@ describe('dynatraceRumConfigSchema & DynatraceRumConfig', () => {
     expect(config.settings.clusterId).toBe('managed');
     expect(config.settings.completeScriptUrl.href).toBe('https://dynatrace.prod-dp.admin.dts-stn.com/jstag/managed/676a0299-9802-4933-99d4-481318a557db/4ea9adea09b9c11e_complete.js');
     expect(config.settings.beaconUrl.href).toBe('https://dynatrace.prod-dp.admin.dts-stn.com/bf/676a0299-9802-4933-99d4-481318a557db');
-    expect(config.settings.httpProxyUrl).toBe('http://squid.internal:3128');
     expect(config.settings.agentCacheTtlSeconds).toBe(3600);
     expect(config.settings.beaconMaxBodyBytes).toBe(256 * 1024);
     expect(config.settings.beaconMaxInFlight).toBe(8);
@@ -65,7 +64,7 @@ describe('dynatraceRumConfigSchema & DynatraceRumConfig', () => {
       DYNATRACE_RUM_SCRIPT_URI: 'https://dynatrace.internal/jstag/cluster42/21a07aef-852b-4d9b-aa87-ee5f8b79f8c9/ea7c4b59f27d43eb_complete.js',
     });
     const container = new Container();
-    container.bind(TYPES.ServerConfig).toConstantValue({ HTTP_PROXY_URL: undefined, ...parsed } as never);
+    container.bind(TYPES.ServerConfig).toConstantValue(parsed as never);
     container.bind(TYPES.DynatraceRumConfig).to(DynatraceRumConfig);
 
     const resolved = container.get(TYPES.DynatraceRumConfig);

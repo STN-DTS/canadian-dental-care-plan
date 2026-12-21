@@ -17,6 +17,20 @@ export type HCaptchaErrorCode =
   | 'sitekey-secret-mismatch';
 
 /**
+ * hCaptcha siteverify error codes caused by server-side configuration rather than client token tampering.
+ * Used both to fail open during applicant verification (avoiding mass lockout on secret rotation mistakes)
+ * and to fail `/api/health` checks so misconfigured credentials are surfaced immediately.
+ */
+export const HCAPTCHA_CONFIGURATION_ERROR_CODES: ReadonlySet<HCaptchaErrorCode> = new Set([
+  'missing-input-secret', //
+  'invalid-input-secret',
+  'bad-request',
+  'missing-remoteip',
+  'not-using-dummy-passcode',
+  'sitekey-secret-mismatch',
+]);
+
+/**
  * Represents a Data Transfer Object (DTO) for an hCaptcha verify request.
  */
 export type HCaptchaVerifyRequestDto = Readonly<{

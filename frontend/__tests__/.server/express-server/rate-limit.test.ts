@@ -145,13 +145,13 @@ describe('createRateLimitMiddleware', () => {
     });
   });
 
-  it('skips rate limiting for health probes, JWKS, back-channel logout, manifest, and static assets', async () => {
+  it('skips rate limiting for health probes, JWKS, back-channel logout, manifest, static assets, and i18n locale bundles', async () => {
     const app = express();
     app.set('trust proxy', true);
     app.use(createRateLimitMiddleware(true, { ...baseConfig, RATE_LIMIT_MAX_REQUESTS: 1 }));
     app.all('/*splat', (_req, res) => res.status(200).send('ok'));
 
-    const exemptPaths = ['/api/livez', '/api/readyz', '/api/health', '/api/buildinfo', '/.well-known/jwks.json', '/auth/backchannel-logout', '/__manifest', '/assets/app.js', '/favicon.ico'];
+    const exemptPaths = ['/api/livez', '/api/readyz', '/api/health', '/api/buildinfo', '/api/locales/en/application', '/api/locales/fr/gcweb', '/.well-known/jwks.json', '/auth/backchannel-logout', '/__manifest', '/assets/app.js', '/favicon.ico'];
 
     await withServer(app, async (baseUrl) => {
       for (const path of exemptPaths) {
@@ -160,6 +160,10 @@ describe('createRateLimitMiddleware', () => {
         // oxlint-disable-next-line eslint/no-await-in-loop
         expect((await fetch(`${baseUrl}${path}`)).status).toBe(200);
       }
+
+      // Deeper invalid paths under /api/locales/ must still be rate-limited.
+      expect((await fetch(`${baseUrl}/api/locales/en/a/b`)).status).toBe(200);
+      expect((await fetch(`${baseUrl}/api/locales/en/a/b`)).status).toBe(429);
     });
   });
 });

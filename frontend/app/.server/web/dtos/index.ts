@@ -1,1 +1,1 @@
-export type * from './hcaptcha-dto';
+export * from './hcaptcha-dto';
