@@ -6,7 +6,7 @@ import { Response as UndiciResponse } from 'undici';
 import type { fetch as undiciFetch } from 'undici';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { DYNATRACE_RUM_PROXY_MOUNT_PATH, createDynatraceRumProxy, maskClientIp, rewriteDynatraceBeaconResponseForProxy, rewriteDynatraceCompleteScriptForProxy, sanitizeRefererOriginPath } from '~/.server/express-server/dynatrace-rum-proxy';
+import { DYNATRACE_RUM_PROXY_MOUNT_PATH, createDynatraceRumProxy } from '~/.server/express-server/dynatrace-rum-proxy';
 import { DynatraceRumConfig } from '~/.server/web/configs/dynatrace-rum-config';
 import { dynatraceRumConfigSchema } from '~/.server/web/configs/dynatrace-rum-config-schema';
 
@@ -25,7 +25,7 @@ function createEnabledRumConfig(overrides: Record<string, string | undefined> = 
     ...overrides,
   });
 
-  return new DynatraceRumConfig({ HTTP_PROXY_URL: undefined, ...parsed });
+  return new DynatraceRumConfig(parsed);
 }
 
 const baseConfig = createEnabledRumConfig();
@@ -45,70 +45,6 @@ async function withServer(app: express.Express, fn: (baseUrl: string) => Promise
   }
 }
 
-describe('maskClientIp', () => {
-  it('masks IPv4, port-suffixed IPv4, and IPv4-mapped IPv6 addresses to /24', () => {
-    expect(maskClientIp('198.51.100.42')).toBe('198.51.100.0');
-    expect(maskClientIp('198.51.100.42:54321')).toBe('198.51.100.0');
-    expect(maskClientIp('::ffff:198.51.100.42')).toBe('198.51.100.0');
-  });
-
-  it('masks IPv6 and bracketed port-suffixed IPv6 addresses to /48', () => {
-    expect(maskClientIp('2001:0db8:abcd:1234:5678::1')).toBe('2001:db8:abcd::');
-    expect(maskClientIp('[2001:0db8:abcd:1234::1]:54321')).toBe('2001:db8:abcd::');
-    expect(maskClientIp('::1')).toBe('::');
-  });
-
-  it('returns undefined for missing or invalid IP values', () => {
-    expect(maskClientIp(undefined)).toBeUndefined();
-    expect(maskClientIp('not-an-ip')).toBeUndefined();
-  });
-});
-
-describe('sanitizeRefererOriginPath', () => {
-  it('strips query strings and fragments from HTTP/HTTPS URLs', () => {
-    expect(sanitizeRefererOriginPath('https://srv024.service.canada.ca/en/apply/personal-info?sin=123#step')).toBe('https://srv024.service.canada.ca/en/apply/personal-info');
-    expect(sanitizeRefererOriginPath('javascript:alert(1)')).toBeUndefined();
-  });
-});
-
-describe('rewriteDynatraceCompleteScriptForProxy & rewriteDynatraceBeaconResponseForProxy', () => {
-  it('rewrites only embedded quoted config strings in _complete.js without touching JS code assignments', () => {
-    const rewritten = rewriteDynatraceCompleteScriptForProxy(VALID_COMPLETE_SCRIPT_BODY);
-
-    expect(rewritten).toBeDefined();
-    expect(rewritten).not.toContain('reportUrl=/rb_');
-    expect(rewritten).not.toContain('agentUri=/ruxitagentjs_');
-    expect(rewritten!.match(/reportUrl=\/metrics\/collect/g)).toHaveLength(2);
-    expect(rewritten!.match(/agentUri=\/metrics\/lib\.js/g)).toHaveLength(2);
-    expect(rewritten!.match(/\|cors=1"/g)).toHaveLength(2);
-    // JavaScript property assignments in code body must remain untouched.
-    expect(rewritten).toContain('da.agentUri=g;Cd.agentUri=Cd.agentUri||""');
-  });
-
-  it('rewrites embedded config strings when keys like uam=1 precede app= (user action masking enabled)', () => {
-    const maskedConfig = `uam=1|app=${APP_ID}|ssc=1|cssm=l|reportUrl=/rb_21a07aef-852b-4d9b-aa87-ee5f8b79f8c9|agentUri=/ruxitagentjs_ICANVfqru_10351261123132658.js|auto=1`;
-    const script = `(function(){var Va="${maskedConfig}";var ta={cfg:"${maskedConfig}"};var dT_={};da.agentUri=g;})();`;
-    const rewritten = rewriteDynatraceCompleteScriptForProxy(script);
-
-    expect(rewritten).toBeDefined();
-    expect(rewritten).not.toContain('reportUrl=/rb_');
-    expect(rewritten).not.toContain('agentUri=/ruxitagentjs_');
-    expect(rewritten!.match(/reportUrl=\/metrics\/collect/g)).toHaveLength(2);
-    expect(rewritten!.match(/agentUri=\/metrics\/lib\.js/g)).toHaveLength(2);
-    expect(rewritten!.match(/\|cors=1"/g)).toHaveLength(2);
-    expect(rewritten).toContain('da.agentUri=g;');
-  });
-
-  it('returns undefined when script body does not contain an embedded Dynatrace config literal', () => {
-    expect(rewriteDynatraceCompleteScriptForProxy('var dT_ = {};')).toBeUndefined();
-  });
-
-  it('rewrites reportUrl, agentUri, and cors=0 inside OK(...) beacon responses only', () => {
-    expect(rewriteDynatraceBeaconResponseForProxy('OK(BF)|config=app=123|reportUrl=/rb_abc|agentUri=/ruxitagentjs_X_1.js|cors=0|dpvc=1')).toBe('OK(BF)|config=app=123|reportUrl=/metrics/collect|agentUri=/metrics/lib.js|cors=1|dpvc=1');
-    expect(rewriteDynatraceBeaconResponseForProxy('FL(BF)|Error=Request invalid')).toBe('FL(BF)|Error=Request invalid');
-  });
-});
-
 describe('createDynatraceRumProxy', () => {
   let cacheFactory: TestCacheFactory;
 
@@ -122,7 +58,7 @@ describe('createDynatraceRumProxy', () => {
   });
 
   it('returns Option.none() when DynatraceRumConfig is disabled', () => {
-    const disabledConfig = new DynatraceRumConfig({ HTTP_PROXY_URL: undefined, ...dynatraceRumConfigSchema.parse({}) });
+    const disabledConfig = new DynatraceRumConfig(dynatraceRumConfigSchema.parse({}));
     expect(Option.isNone(createDynatraceRumProxy(disabledConfig, { cacheFactory }))).toBe(true);
   });
 
@@ -149,6 +85,8 @@ describe('createDynatraceRumProxy', () => {
       const first = await fetch(`${baseUrl}/metrics/lib.js`);
       expect(first.status).toBe(200);
       expect(first.headers.get('content-type')).toBe('application/javascript; charset=utf-8');
+      expect(first.headers.get('content-encoding')).toBe('gzip');
+      expect(first.headers.get('vary')).toContain('Accept-Encoding');
       expect(first.headers.get('cache-control')).toBe('public, max-age=3600');
       expect(first.headers.get('x-content-type-options')).toBe('nosniff');
       expect(first.headers.get('set-cookie')).toBeNull();
@@ -175,13 +113,21 @@ describe('createDynatraceRumProxy', () => {
       expect(cachedWithVersion.headers.get('etag')).toBe(etag);
       expect(mockFetch).toHaveBeenCalledOnce();
 
-      // Conditional GET returns 304 Not Modified.
+      // Conditional GET and HEAD return 304 Not Modified (including weak ETag via Express `fresh`).
+      // Pass `cache-control: max-age=0` (browser revalidation) because WHATWG `fetch()` otherwise
+      // auto-injects `cache-control: no-cache` when `if-none-match` is set manually.
       const notModified = await fetch(`${baseUrl}/metrics/lib.js`, {
-        headers: { 'if-none-match': etag! },
+        headers: { 'if-none-match': etag!, 'cache-control': 'max-age=0' },
       });
       expect(notModified.status).toBe(304);
 
-      // HEAD returns 200 with empty body.
+      const headNotModified = await fetch(`${baseUrl}/metrics/lib.js`, {
+        method: 'HEAD',
+        headers: { 'if-none-match': `W/${etag!}`, 'cache-control': 'max-age=0' },
+      });
+      expect(headNotModified.status).toBe(304);
+
+      // Unconditional HEAD returns 200 with empty body.
       const head = await fetch(`${baseUrl}/metrics/lib.js`, { method: 'HEAD' });
       expect(head.status).toBe(200);
       expect(await head.text()).toBe('');
@@ -441,7 +387,7 @@ describe('createDynatraceRumProxy', () => {
     await proxy.close();
   });
 
-  it('opens the beacon circuit breaker after consecutive failures, rejects 3xx redirects, and does not close breaker on half-open client abort', async () => {
+  it('opens the beacon circuit breaker after consecutive failures, rejects 3xx redirects, and does not reset breaker on post-cooldown client abort', async () => {
     let halfOpenProbeStarted = false;
 
     const mockFetch = vi

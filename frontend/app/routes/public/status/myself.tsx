@@ -120,7 +120,7 @@ export default function StatusCheckerMyself({ loaderData, params }: Route.Compon
   const { t } = useTranslation('status');
   const fetcher = useFetcher<typeof action>();
   const errors = fetcher.data && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
-  const { isSubmitting, handleSubmit, hCaptchaRef, hCaptchaSitekey, hCaptchaEnabled } = useHCaptchaFetcherSubmit(fetcher);
+  const { isSubmitting, handleSubmit, hCaptchaProps, hCaptchaRef, hCaptchaEnabled } = useHCaptchaFetcherSubmit(fetcher);
 
   return (
     <>
@@ -131,7 +131,7 @@ export default function StatusCheckerMyself({ loaderData, params }: Route.Compon
           <ErrorSummary />
           <fetcher.Form method="post" onSubmit={handleSubmit} noValidate autoComplete="off" data-gc-analytics-formname="ESDC-EDSC:Canadian Dental Care Plan Status Checker">
             <CsrfTokenInput />
-            {hCaptchaEnabled && <HCaptcha size="invisible" sitekey={hCaptchaSitekey} ref={hCaptchaRef} />}
+            {hCaptchaEnabled && <HCaptcha ref={hCaptchaRef} {...hCaptchaProps} />}
             <div className="mb-8 space-y-6">
               <InputPatternField
                 id="code"

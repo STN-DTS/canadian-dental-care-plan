@@ -126,7 +126,7 @@ export default function NewFamilySubmit({ loaderData, params }: Route.ComponentP
   const fetcher = useFetcher<typeof action>();
   const errors = fetcher.data && 'errors' in fetcher.data ? fetcher.data.errors : undefined;
 
-  const { handleSubmit, hCaptchaEnabled, hCaptchaRef, hCaptchaSitekey, isSubmitting } = useHCaptchaFetcherSubmit(fetcher);
+  const { handleSubmit, hCaptchaEnabled, hCaptchaProps, hCaptchaRef, isSubmitting } = useHCaptchaFetcherSubmit(fetcher);
 
   return (
     <>
@@ -156,7 +156,7 @@ export default function NewFamilySubmit({ loaderData, params }: Route.ComponentP
               <p>{t(($) => $.submit.declarationDescription)}</p>
               <fetcher.Form method="post" onSubmit={handleSubmit} noValidate>
                 <CsrfTokenInput />
-                {hCaptchaEnabled && <HCaptcha size="invisible" sitekey={hCaptchaSitekey} ref={hCaptchaRef} />}
+                {hCaptchaEnabled && <HCaptcha ref={hCaptchaRef} {...hCaptchaProps} />}
                 <div className="space-y-4">
                   <InputCheckbox id="acknowledge-info" name="acknowledgeInfo" value={CHECKBOX_VALUE.yes} errorMessage={errors?.acknowledgeInfo} required>
                     {t(($) => $.submit.infoIsCorrect)}

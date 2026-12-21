@@ -135,6 +135,31 @@ describe('useSafeFetcherSubmit', () => {
     expect(fetcher.submit).toHaveBeenCalledTimes(2);
   });
 
+  it('should cancel submission without calling fetcher.submit if unmounted while onSubmit is pending', async () => {
+    let resolveOnSubmit: ((value: FormData | undefined) => void) | undefined;
+    const pendingOnSubmit = new Promise<FormData | undefined>((resolve) => {
+      resolveOnSubmit = resolve;
+    });
+    const fetcher = createFetcher();
+    const onSubmit = vi.fn().mockReturnValue(pendingOnSubmit);
+    const form = document.createElement('form');
+    const { result, unmount } = renderHook(() => useSafeFetcherSubmit(fetcher, { onSubmit }));
+
+    let submission: Promise<void> | undefined;
+    act(() => {
+      submission = result.current.handleSubmit(createSubmitEvent(form));
+    });
+
+    unmount();
+
+    await act(async () => {
+      resolveOnSubmit?.(undefined);
+      await submission;
+    });
+
+    expect(fetcher.submit).not.toHaveBeenCalled();
+  });
+
   it.each(['submitting', 'loading'] as const)('should ignore submissions while the fetcher is %s', async (state) => {
     const fetcher = createFetcher();
     fetcher.state = state;
