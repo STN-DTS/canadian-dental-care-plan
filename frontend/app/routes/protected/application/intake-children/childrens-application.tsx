@@ -1,7 +1,7 @@
 import { useFetcher } from 'react-router';
 
 import { invariant } from '@dts-stn/invariant';
-import { faCirclePlus, faPenToSquare } from '@fortawesome/free-solid-svg-icons';
+import { faPenToSquare } from '@fortawesome/free-solid-svg-icons';
 import { announce } from '@react-aria/live-announcer';
 import { useTranslation } from 'react-i18next';
 import * as z from 'zod';
@@ -233,22 +233,32 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
                   )}
                 </CardContent>
                 <CardFooter className="mx-6 border-t px-0">
-                  <ButtonLink
-                    id="edit-info-button"
-                    variant="link"
-                    className="p-0"
-                    routeId="protected/application/$id/children/$childId/information"
-                    params={{ ...params, childId: child.id }}
-                    startIcon={sections.childInformation.completed ? faPenToSquare : faCirclePlus}
-                    size="lg"
-                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit info click"
-                  >
-                    {child.information === undefined
-                      ? t(($) => $.childrensApplication.addChildInformation)
-                      : t(($) => $.childrensApplication.editChildInformation, {
-                          childNumber: index + 1,
-                        })}
-                  </ButtonLink>
+                  {sections.childInformation.completed ? (
+                    <ButtonLink
+                      id="edit-info-button"
+                      variant="link"
+                      className="p-0"
+                      routeId="protected/application/$id/children/$childId/information"
+                      params={{ ...params, childId: child.id }}
+                      startIcon={faPenToSquare}
+                      size="lg"
+                      data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit info click"
+                    >
+                      {t(($) => $.childrensApplication.editChildInformation, {
+                        childNumber: index + 1,
+                      })}
+                    </ButtonLink>
+                  ) : (
+                    <ButtonLink
+                      id="edit-info-button"
+                      variant="primary"
+                      routeId="protected/application/$id/children/$childId/information"
+                      params={{ ...params, childId: child.id }}
+                      data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit info click"
+                    >
+                      {t(($) => $.childrensApplication.addChildInformation)}
+                    </ButtonLink>
+                  )}
                 </CardFooter>
               </HubSectionCard>
               <HubSectionCard id={`child-${index + 1}-dental-insurance-section`} hasError={showErrors && !sections.childDentalInsurance.completed} className="my-2">
@@ -271,29 +281,36 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
                   )}
                 </CardContent>
                 <CardFooter className="mx-6 border-t px-0">
-                  <ButtonLink
-                    id="edit-insurance-button"
-                    variant="link"
-                    className="p-0"
-                    routeId="protected/application/$id/children/$childId/dental-insurance"
-                    params={{ ...params, childId: child.id }}
-                    startIcon={sections.childDentalInsurance.completed ? faPenToSquare : faCirclePlus}
-                    size="lg"
-                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit insurance click"
-                    aria-label={
-                      child.dentalInsurance === undefined
-                        ? `${t(($) => $.childrensApplication.addAnswer)} - ${t(($) => $.childrensApplication.childDentalInsuranceCardTitle)}`
-                        : t(($) => $.childrensApplication.editChildDentalInsurance, {
-                            childNumber: index + 1,
-                          })
-                    }
-                  >
-                    {child.dentalInsurance === undefined
-                      ? t(($) => $.childrensApplication.addAnswer)
-                      : t(($) => $.childrensApplication.editChildDentalInsurance, {
-                          childNumber: index + 1,
-                        })}
-                  </ButtonLink>
+                  {sections.childDentalInsurance.completed ? (
+                    <ButtonLink
+                      id="edit-insurance-button"
+                      variant="link"
+                      className="p-0"
+                      routeId="protected/application/$id/children/$childId/dental-insurance"
+                      params={{ ...params, childId: child.id }}
+                      startIcon={faPenToSquare}
+                      size="lg"
+                      data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit insurance click"
+                      aria-label={t(($) => $.childrensApplication.editChildDentalInsurance, {
+                        childNumber: index + 1,
+                      })}
+                    >
+                      {t(($) => $.childrensApplication.editChildDentalInsurance, {
+                        childNumber: index + 1,
+                      })}
+                    </ButtonLink>
+                  ) : (
+                    <ButtonLink
+                      id="edit-insurance-button"
+                      variant="primary"
+                      routeId="protected/application/$id/children/$childId/dental-insurance"
+                      params={{ ...params, childId: child.id }}
+                      data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit insurance click"
+                      aria-label={`${t(($) => $.childrensApplication.addAnswer)} - ${t(($) => $.childrensApplication.childDentalInsuranceCardTitle)}`}
+                    >
+                      {t(($) => $.childrensApplication.addAnswer)}
+                    </ButtonLink>
+                  )}
                 </CardFooter>
               </HubSectionCard>
               <HubSectionCard id={`child-${index + 1}-dental-benefits-section`} hasError={showErrors && !sections.childDentalBenefits.completed} className="my-2">
@@ -326,29 +343,36 @@ export default function ProtectedNewChildChildrensApplication({ loaderData, para
                   )}
                 </CardContent>
                 <CardFooter className="mx-6 border-t px-0">
-                  <ButtonLink
-                    id={`edit-benefits-button-${child.id}`}
-                    variant="link"
-                    className="p-0"
-                    routeId="protected/application/$id/children/$childId/federal-provincial-territorial-benefits"
-                    params={{ ...params, childId: child.id }}
-                    startIcon={sections.childDentalBenefits.completed ? faPenToSquare : faCirclePlus}
-                    size="lg"
-                    data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit benefits click"
-                    aria-label={
-                      child.dentalBenefits === undefined
-                        ? `${t(($) => $.childrensApplication.addAnswer)} - ${t(($) => $.childrensApplication.childDentalBenefitsCardTitle)}`
-                        : t(($) => $.childrensApplication.editChildDentalBenefits, {
-                            childNumber: index + 1,
-                          })
-                    }
-                  >
-                    {child.dentalBenefits === undefined
-                      ? t(($) => $.childrensApplication.addAnswer)
-                      : t(($) => $.childrensApplication.editChildDentalBenefits, {
-                          childNumber: index + 1,
-                        })}
-                  </ButtonLink>
+                  {sections.childDentalBenefits.completed ? (
+                    <ButtonLink
+                      id={`edit-benefits-button-${child.id}`}
+                      variant="link"
+                      className="p-0"
+                      routeId="protected/application/$id/children/$childId/federal-provincial-territorial-benefits"
+                      params={{ ...params, childId: child.id }}
+                      startIcon={faPenToSquare}
+                      size="lg"
+                      data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit benefits click"
+                      aria-label={t(($) => $.childrensApplication.editChildDentalBenefits, {
+                        childNumber: index + 1,
+                      })}
+                    >
+                      {t(($) => $.childrensApplication.editChildDentalBenefits, {
+                        childNumber: index + 1,
+                      })}
+                    </ButtonLink>
+                  ) : (
+                    <ButtonLink
+                      id={`edit-benefits-button-${child.id}`}
+                      variant="primary"
+                      routeId="protected/application/$id/children/$childId/federal-provincial-territorial-benefits"
+                      params={{ ...params, childId: child.id }}
+                      data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit benefits click"
+                      aria-label={`${t(($) => $.childrensApplication.addAnswer)} - ${t(($) => $.childrensApplication.childDentalBenefitsCardTitle)}`}
+                    >
+                      {t(($) => $.childrensApplication.addAnswer)}
+                    </ButtonLink>
+                  )}
                 </CardFooter>
               </HubSectionCard>
               {state.children.length > 1 && (

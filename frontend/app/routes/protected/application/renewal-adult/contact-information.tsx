@@ -3,7 +3,6 @@ import type { JSX } from 'react';
 import { data, useFetcher, useLoaderData, useParams } from 'react-router';
 
 import { faPenToSquare } from '@fortawesome/free-regular-svg-icons';
-import { faCirclePlus } from '@fortawesome/free-solid-svg-icons';
 import { useTranslation } from 'react-i18next';
 import * as z from 'zod';
 
@@ -266,18 +265,24 @@ export default function ProtectedRenewAdultContactInformation({ loaderData, para
             </CardHeader>
             <CardContent>{loaderData.state.email === undefined ? <p>{t(($) => $.contactInformation.emailHelp)}</p> : <p>{loaderData.state.email}</p>}</CardContent>
             <CardFooter className="mx-6 border-t px-0">
-              <ButtonLink
-                id="edit-email-button"
-                variant="link"
-                className="p-0"
-                routeId="protected/application/$id/email"
-                params={params}
-                startIcon={sections.email.completed ? faPenToSquare : faCirclePlus}
-                size="lg"
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Adult:Edit email click"
-              >
-                {sections.email.completed ? t(($) => $.contactInformation.editEmail) : t(($) => $.contactInformation.addEmail)}
-              </ButtonLink>
+              {sections.email.completed ? (
+                <ButtonLink
+                  id="edit-email-button"
+                  variant="link"
+                  className="p-0"
+                  routeId="protected/application/$id/email"
+                  params={params}
+                  startIcon={faPenToSquare}
+                  size="lg"
+                  data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Adult:Edit email click"
+                >
+                  {t(($) => $.contactInformation.editEmail)}
+                </ButtonLink>
+              ) : (
+                <ButtonLink id="edit-email-button" variant="primary" routeId="protected/application/$id/email" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Adult:Edit email click">
+                  {t(($) => $.contactInformation.addEmail)}
+                </ButtonLink>
+              )}
             </CardFooter>
           </HubSectionCard>
 
@@ -433,16 +438,7 @@ function PhoneNumberCardFooter(): JSX.Element {
 
   return (
     <CardFooter className="mx-6 border-t px-0">
-      <ButtonLink
-        id="add-phone-button"
-        variant="link"
-        className="p-0"
-        routeId="protected/application/$id/phone-number"
-        params={params}
-        startIcon={faCirclePlus}
-        size="lg"
-        data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Adult:Add phone click"
-      >
+      <ButtonLink id="add-phone-button" variant="primary" routeId="protected/application/$id/phone-number" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Adult:Add phone click">
         {t(($) => $.contactInformation.addPhoneNumber)}
       </ButtonLink>
     </CardFooter>
@@ -617,16 +613,7 @@ function MailingAndHomeAddressCardFooter(): JSX.Element {
 
   return (
     <CardFooter className="mx-6 border-t px-0">
-      <ButtonLink
-        id="add-address-button"
-        variant="link"
-        className="p-0"
-        routeId="protected/application/$id/mailing-address"
-        params={params}
-        startIcon={faCirclePlus}
-        size="lg"
-        data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Adult:Add address click"
-      >
+      <ButtonLink id="add-address-button" variant="primary" routeId="protected/application/$id/mailing-address" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Adult:Add address click">
         {t(($) => $.contactInformation.addAddress)}
       </ButtonLink>
     </CardFooter>
@@ -765,16 +752,7 @@ function CommunicationPreferencesCardFooter(): JSX.Element {
 
   return (
     <CardFooter className="mx-6 border-t px-0">
-      <ButtonLink
-        id="add-comms-button"
-        variant="link"
-        className="p-0"
-        routeId="protected/application/$id/communication-preferences"
-        params={params}
-        startIcon={faCirclePlus}
-        size="lg"
-        data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Adult:Add comms click"
-      >
+      <ButtonLink id="add-comms-button" variant="primary" routeId="protected/application/$id/communication-preferences" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Adult:Add comms click">
         {t(($) => $.contactInformation.addCommunicationPreferences)}
       </ButtonLink>
     </CardFooter>

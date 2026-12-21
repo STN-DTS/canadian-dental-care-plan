@@ -3,7 +3,6 @@ import type { JSX } from 'react';
 import { data, useFetcher, useLoaderData, useParams } from 'react-router';
 
 import { faPenToSquare } from '@fortawesome/free-regular-svg-icons';
-import { faCirclePlus } from '@fortawesome/free-solid-svg-icons';
 import { useTranslation } from 'react-i18next';
 import * as z from 'zod';
 
@@ -252,18 +251,24 @@ export default function ProtectedRenewChildParentOrGuardian({ loaderData, params
               )}
             </CardContent>
             <CardFooter className="mx-6 border-t px-0">
-              <ButtonLink
-                id="edit-marital-button"
-                variant="link"
-                className="p-0"
-                routeId="protected/application/$id/marital-status"
-                params={params}
-                startIcon={sections.maritalStatus.completed ? faPenToSquare : faCirclePlus}
-                size="lg"
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Edit marital click"
-              >
-                {state.maritalStatus === undefined ? t(($) => $.parentOrGuardian.addMaritalStatus) : t(($) => $.parentOrGuardian.editMaritalStatus)}
-              </ButtonLink>
+              {sections.maritalStatus.completed ? (
+                <ButtonLink
+                  id="edit-marital-button"
+                  variant="link"
+                  className="p-0"
+                  routeId="protected/application/$id/marital-status"
+                  params={params}
+                  startIcon={faPenToSquare}
+                  size="lg"
+                  data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Edit marital click"
+                >
+                  {t(($) => $.parentOrGuardian.editMaritalStatus)}
+                </ButtonLink>
+              ) : (
+                <ButtonLink id="edit-marital-button" variant="primary" routeId="protected/application/$id/marital-status" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Edit marital click">
+                  {t(($) => $.parentOrGuardian.addMaritalStatus)}
+                </ButtonLink>
+              )}
             </CardFooter>
           </HubSectionCard>
 
@@ -313,18 +318,24 @@ export default function ProtectedRenewChildParentOrGuardian({ loaderData, params
             </CardHeader>
             <CardContent>{loaderData.state.email === undefined ? <p>{t(($) => $.parentOrGuardian.emailHelp)}</p> : <p>{loaderData.state.email}</p>}</CardContent>
             <CardFooter className="mx-6 border-t px-0">
-              <ButtonLink
-                id="edit-email-button"
-                variant="link"
-                className="p-0"
-                routeId="protected/application/$id/email"
-                params={params}
-                startIcon={sections.email.completed ? faPenToSquare : faCirclePlus}
-                size="lg"
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Edit email click"
-              >
-                {sections.email.completed ? t(($) => $.parentOrGuardian.editEmail) : t(($) => $.parentOrGuardian.addEmail)}
-              </ButtonLink>
+              {sections.email.completed ? (
+                <ButtonLink
+                  id="edit-email-button"
+                  variant="link"
+                  className="p-0"
+                  routeId="protected/application/$id/email"
+                  params={params}
+                  startIcon={faPenToSquare}
+                  size="lg"
+                  data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Edit email click"
+                >
+                  {t(($) => $.parentOrGuardian.editEmail)}
+                </ButtonLink>
+              ) : (
+                <ButtonLink id="edit-email-button" variant="primary" routeId="protected/application/$id/email" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Edit email click">
+                  {t(($) => $.parentOrGuardian.addEmail)}
+                </ButtonLink>
+              )}
             </CardFooter>
           </HubSectionCard>
 
@@ -474,16 +485,7 @@ function PhoneNumberCardFooter(): JSX.Element {
 
   return (
     <CardFooter className="mx-6 border-t px-0">
-      <ButtonLink
-        id="add-phone-button"
-        variant="link"
-        className="p-0"
-        routeId="protected/application/$id/phone-number"
-        params={params}
-        startIcon={faCirclePlus}
-        size="lg"
-        data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Add phone click"
-      >
+      <ButtonLink id="add-phone-button" variant="primary" routeId="protected/application/$id/phone-number" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Add phone click">
         {t(($) => $.parentOrGuardian.addPhoneNumber)}
       </ButtonLink>
     </CardFooter>
@@ -658,16 +660,7 @@ function MailingAndHomeAddressCardFooter(): JSX.Element {
 
   return (
     <CardFooter className="mx-6 border-t px-0">
-      <ButtonLink
-        id="add-address-button"
-        variant="link"
-        className="p-0"
-        routeId="protected/application/$id/mailing-address"
-        params={params}
-        startIcon={faCirclePlus}
-        size="lg"
-        data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Add address click"
-      >
+      <ButtonLink id="add-address-button" variant="primary" routeId="protected/application/$id/mailing-address" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Add address click">
         {t(($) => $.parentOrGuardian.addAddress)}
       </ButtonLink>
     </CardFooter>
@@ -806,16 +799,7 @@ function CommunicationPreferencesCardFooter(): JSX.Element {
 
   return (
     <CardFooter className="mx-6 border-t px-0">
-      <ButtonLink
-        id="add-comms-button"
-        variant="link"
-        className="p-0"
-        routeId="protected/application/$id/communication-preferences"
-        params={params}
-        startIcon={faCirclePlus}
-        size="lg"
-        data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Add comms click"
-      >
+      <ButtonLink id="add-comms-button" variant="primary" routeId="protected/application/$id/communication-preferences" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Add comms click">
         {t(($) => $.parentOrGuardian.addCommunicationPreferences)}
       </ButtonLink>
     </CardFooter>

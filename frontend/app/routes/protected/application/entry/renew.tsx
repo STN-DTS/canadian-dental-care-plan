@@ -1,5 +1,5 @@
 import { invariant } from '@dts-stn/invariant';
-import { faCirclePlus, faPenToSquare } from '@fortawesome/free-solid-svg-icons';
+import { faPenToSquare } from '@fortawesome/free-solid-svg-icons';
 import { useTranslation } from 'react-i18next';
 
 import { AUDIT_EVENT_PAGE_VIEW_APPLICATION_ENTRY_TYPE_OF_APPLICATION } from '~/.server/audit/audit-event-ids';
@@ -117,18 +117,30 @@ export default function ProtectedTypeOfApplication({ loaderData, params }: Route
             )}
           </CardContent>
           <CardFooter className="mx-6 border-t px-0">
-            <ButtonLink
-              id="type-of-application-edit-button"
-              variant="link"
-              className="p-0"
-              routeId="protected/application/$id/renewal-selection"
-              params={params}
-              startIcon={defaultState.applicantClientIdsToRenew ? faPenToSquare : faCirclePlus}
-              size="lg"
-              data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Edit type of application click"
-            >
-              {defaultState.applicantClientIdsToRenew === undefined ? t(($) => $.renewalSelection.addTypeApplication) : t(($) => $.renewalSelection.editTypeApplication)}
-            </ButtonLink>
+            {defaultState.applicantClientIdsToRenew === undefined ? (
+              <ButtonLink
+                id="type-of-application-edit-button"
+                variant="primary"
+                routeId="protected/application/$id/renewal-selection"
+                params={params}
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Edit type of application click"
+              >
+                {t(($) => $.renewalSelection.addTypeApplication)}
+              </ButtonLink>
+            ) : (
+              <ButtonLink
+                id="type-of-application-edit-button"
+                variant="link"
+                className="p-0"
+                routeId="protected/application/$id/renewal-selection"
+                params={params}
+                startIcon={faPenToSquare}
+                size="lg"
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Edit type of application click"
+              >
+                {t(($) => $.renewalSelection.editTypeApplication)}
+              </ButtonLink>
+            )}
           </CardFooter>
         </HubSectionCard>
         <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
