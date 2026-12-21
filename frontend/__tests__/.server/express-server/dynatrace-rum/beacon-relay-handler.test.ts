@@ -229,7 +229,7 @@ describe('createRumBeaconRelayHandler', () => {
     await handler(createMockRequest({ method: 'GET' }), res.response, noopNext);
 
     expect(res.state.statusCode).toBe(200);
-    expect(res.state.body).toBe('OK(BF)|reportUrl=/metrics/collect|cors=1');
+    expect(res.state.body).toBe('OK(BF)|reportUrl=/metrics/collect|cors=1|tp=500,50,1');
     expect(breaker.recordSuccess).toHaveBeenCalledOnce();
   });
 });

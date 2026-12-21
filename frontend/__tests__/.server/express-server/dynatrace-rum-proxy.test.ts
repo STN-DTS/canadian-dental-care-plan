@@ -94,7 +94,7 @@ describe('createDynatraceRumProxy', () => {
       const servedBody = await first.text();
       expect(servedBody).toContain('reportUrl=/metrics/collect');
       expect(servedBody).toContain('agentUri=/metrics/lib.js');
-      expect(servedBody).toContain('|cors=1"');
+      expect(servedBody).toContain('|cors=1|tp=500,50,1"');
       expect(servedBody).not.toContain('reportUrl=/rb_');
       expect(servedBody).toContain('da.agentUri=g;Cd.agentUri=Cd.agentUri||""');
 
@@ -241,7 +241,7 @@ describe('createDynatraceRumProxy', () => {
       });
 
       expect(response.status).toBe(200);
-      expect(await response.text()).toBe(`OK(BF)|config=app=${APP_ID}|reportUrl=/metrics/collect|agentUri=/metrics/lib.js|cors=1`);
+      expect(await response.text()).toBe(`OK(BF)|config=app=${APP_ID}|reportUrl=/metrics/collect|agentUri=/metrics/lib.js|cors=1|tp=500,50,1`);
       expect(response.headers.get('cache-control')).toBe('no-store');
       expect(response.headers.get('set-cookie')).toBeNull();
       expect(response.headers.get('access-control-allow-origin')).toBeNull();

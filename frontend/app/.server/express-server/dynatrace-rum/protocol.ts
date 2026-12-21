@@ -23,14 +23,19 @@ export const MAX_AGENT_SCRIPT_BYTES = 512 * 1024;
 
 const JAVASCRIPT_CONTENT_TYPE_REGEX = /^(?:application|text)\/(?:x-)?javascript\b/i;
 const DYNATRACE_AGENT_MARKER_REGEX = /\b(?:dT_|ruxit|dtConfig)\b/;
-const QUOTED_STRING_LITERAL_REGEX = /"((?:[^"\\]|\\.)*)"/g;
+const EMBEDDED_CONFIG_LITERAL_REGEX =
+  /"(app=[0-9a-f]{12,16}\|(?:[^"\\\r\n]|\\.)*|(?:[^"\\\r\n]|\\.)*\|app=[0-9a-f]{12,16}(?:\|(?:[^"\\\r\n]|\\.)*)?)"|'(app=[0-9a-f]{12,16}\|(?:[^'\\\r\n]|\\.)*|(?:[^'\\\r\n]|\\.)*\|app=[0-9a-f]{12,16}(?:\|(?:[^'\\\r\n]|\\.)*)?)'/g;
 const DYNATRACE_APP_TOKEN_REGEX = /^app=[0-9a-f]{12,16}$/;
+const CONFIG_TOKEN_DELIMITER_REGEX = /([|&])/;
+const TRAILING_EOL_REGEX = /\r?\n$/;
+const DISABLED_TRACEPARENT_TOKEN_REGEX = /^tp=(\d+),(\d+),0(?=$|,)/;
+const DEFAULT_TRACEPARENT_TOKEN = 'tp=500,50,1';
 const ALLOWED_BEACON_TYPES = new Set(['js', 'js2', 'js3']);
 
 /**
  * Classified result of an upstream Dynatrace `/bf/<envId>` beacon response.
  *
- * - `ok`: valid `200 OK(...)` protocol response with `reportUrl`, `agentUri`, and `cors` rewritten for the proxy.
+ * - `ok`: valid `200 OK(...)` protocol response with `reportUrl`, `agentUri`, `cors`, and `tp` rewritten for the proxy.
  * - `rejected`: valid `200 FL(...)` protocol rejection normalized to a static `'FL(BF)'` marker.
  * - `redirect`: upstream returned a `3xx` redirect status (rejected by the proxy).
  * - `unexpected_status`: upstream returned any other non-200 status, annotated with whether it counts as an infrastructure failure.
@@ -43,44 +48,107 @@ export type BeaconUpstreamOutcome =
   | Readonly<{ kind: 'unexpected_status'; status: number; isInfraFailure: boolean }>
   | Readonly<{ kind: 'invalid_body' }>;
 
+function appendConfigToken(parts: string[], delimiter: '|' | '&', token: string): void {
+  if (parts.length >= 2 && parts.at(-1) === '' && (parts.at(-2) === '|' || parts.at(-2) === '&')) {
+    parts[parts.length - 1] = token;
+    return;
+  }
+
+  parts.push(delimiter, token);
+}
+
 /**
- * Rewrites `reportUrl`, `agentUri`, and `cors` inside a pipe-delimited Dynatrace config string
- * so the browser only communicates with the generic same-origin `/metrics/*` routes and sends
- * cookie-less `flavor=cors` beacons (`dtAdk`).
+ * Rewrites `reportUrl`, `agentUri`, `cors`, and `tp` inside a Dynatrace configuration payload
+ * (pipe-delimited `_complete.js` config literals or `OK(...)` beacon responses) so the browser
+ * communicates only with the generic same-origin `/metrics/*` routes, sends cookie-less
+ * `flavor=cors` beacons (`dtAdk`), and emits W3C `traceparent` headers alongside `X-Dtpc`.
  *
- * @param dtConfig - Pipe-delimited Dynatrace configuration string.
+ * @param payload - Pipe- or ampersand-delimited Dynatrace configuration string or `OK(...)` beacon payload.
  * @param scriptPath - Public same-origin path for the RUM agent script.
  * @param beaconPath - Public same-origin path for the RUM beacon collector.
- * @returns Rewritten pipe-delimited configuration string guaranteed to include `reportUrl` and `cors=1`.
+ * @returns Rewritten configuration payload with proxy URLs, `cors=1`, and W3C `tp=...,1` enabled.
  */
-export function rewriteDynatraceConfigForProxy(dtConfig: string, scriptPath = DYNATRACE_RUM_SCRIPT_PUBLIC_PATH, beaconPath = DYNATRACE_RUM_BEACON_PUBLIC_PATH): string {
-  let hasReportUrl = false;
-  let hasCors = false;
-  const rewrittenTokens: string[] = [];
+export function rewriteDynatraceConfigForProxy(payload: string, scriptPath = DYNATRACE_RUM_SCRIPT_PUBLIC_PATH, beaconPath = DYNATRACE_RUM_BEACON_PUBLIC_PATH): string {
+  const eolMatch = TRAILING_EOL_REGEX.exec(payload);
+  const eol = eolMatch ? eolMatch[0] : '';
+  const body = eol ? payload.slice(0, -eol.length) : payload;
+  const isBeaconResponse = body.startsWith('OK(');
+  const delimiter: '|' | '&' = body.includes('|') || !body.includes('&') ? '|' : '&';
 
-  for (const token of dtConfig.split('|')) {
-    if (token.startsWith('reportUrl=')) {
+  let hasConfigPrefix = false;
+  let hasReportUrl = false;
+  let hasAgentUri = false;
+  let hasCors = false;
+  let hasTp = false;
+
+  const rawParts = body.split(CONFIG_TOKEN_DELIMITER_REGEX);
+  const rewrittenParts: string[] = [];
+
+  for (let index = 0; index < rawParts.length; index += 1) {
+    const part = rawParts[index]!;
+
+    // Odd indices are captured `|` or `&` delimiters from `CONFIG_TOKEN_DELIMITER_REGEX`.
+    if (index % 2 === 1) {
+      rewrittenParts.push(part);
+      continue;
+    }
+
+    const prefix = part.startsWith('config=') ? 'config=' : '';
+
+    if (prefix) {
+      hasConfigPrefix = true;
+    }
+
+    const entry = prefix ? part.slice(prefix.length) : part;
+
+    if (entry.startsWith('reportUrl=')) {
       hasReportUrl = true;
-      rewrittenTokens.push(`reportUrl=${beaconPath}`);
-    } else if (token.startsWith('agentUri=')) {
-      rewrittenTokens.push(`agentUri=${scriptPath}`);
-    } else if (token === 'cors' || token.startsWith('cors=')) {
+      rewrittenParts.push(`${prefix}reportUrl=${beaconPath}`);
+    } else if (entry.startsWith('agentUri=')) {
+      hasAgentUri = true;
+      rewrittenParts.push(`${prefix}agentUri=${scriptPath}`);
+    } else if (entry === 'cors' || entry === 'cors=0' || entry === 'cors=1') {
       hasCors = true;
-      rewrittenTokens.push('cors=1');
+      rewrittenParts.push(`${prefix}cors=1`);
+    } else if (entry.startsWith('tp=')) {
+      hasTp = true;
+      rewrittenParts.push(`${prefix}${entry.replace(DISABLED_TRACEPARENT_TOKEN_REGEX, 'tp=$1,$2,1')}`);
     } else {
-      rewrittenTokens.push(token);
+      rewrittenParts.push(part);
     }
   }
 
+  if (isBeaconResponse) {
+    const hasConfigDirective = hasConfigPrefix || hasReportUrl || hasAgentUri || hasCors || hasTp;
+
+    if (!hasConfigDirective) {
+      return payload;
+    }
+
+    if (hasConfigPrefix && !hasCors) {
+      appendConfigToken(rewrittenParts, delimiter, 'cors=1');
+    }
+
+    if (!hasTp) {
+      appendConfigToken(rewrittenParts, delimiter, DEFAULT_TRACEPARENT_TOKEN);
+    }
+
+    return `${rewrittenParts.join('')}${eol}`;
+  }
+
   if (!hasReportUrl) {
-    rewrittenTokens.push(`reportUrl=${beaconPath}`);
+    appendConfigToken(rewrittenParts, delimiter, `reportUrl=${beaconPath}`);
   }
 
   if (!hasCors) {
-    rewrittenTokens.push('cors=1');
+    appendConfigToken(rewrittenParts, delimiter, 'cors=1');
   }
 
-  return rewrittenTokens.join('|');
+  if (!hasTp) {
+    appendConfigToken(rewrittenParts, delimiter, DEFAULT_TRACEPARENT_TOKEN);
+  }
+
+  return `${rewrittenParts.join('')}${eol}`;
 }
 
 /**
@@ -107,9 +175,10 @@ function isDynatraceConfigLiteral(value: string): boolean {
 }
 
 /**
- * Rewrites only the quoted pipe-delimited Dynatrace configuration string literals embedded in a
- * `_complete.js` bundle without modifying any surrounding JavaScript code (such as `da.agentUri=g`).
- * Handles any key ordering (including `uam=1|app=...` when user action masking is enabled).
+ * Rewrites only the quoted (`"` or `'`) pipe-delimited Dynatrace configuration string literals
+ * embedded in a `_complete.js` bundle without modifying any surrounding JavaScript code (such as
+ * `da.agentUri=g`). Handles any key ordering (including `uam=1|app=...` when user action masking
+ * is enabled).
  *
  * @param scriptBody - Raw JavaScript source of the upstream `_complete.js` bundle.
  * @param scriptPath - Public same-origin path for the RUM agent script.
@@ -119,21 +188,25 @@ function isDynatraceConfigLiteral(value: string): boolean {
 export function rewriteDynatraceCompleteScriptForProxy(scriptBody: string, scriptPath = DYNATRACE_RUM_SCRIPT_PUBLIC_PATH, beaconPath = DYNATRACE_RUM_BEACON_PUBLIC_PATH): string | undefined {
   let matchCount = 0;
 
-  const rewritten = scriptBody.replaceAll(QUOTED_STRING_LITERAL_REGEX, (fullMatch, innerValue: string) => {
-    if (!isDynatraceConfigLiteral(innerValue)) {
+  const rewritten = scriptBody.replaceAll(EMBEDDED_CONFIG_LITERAL_REGEX, (fullMatch, doubleQuoted: string | undefined, singleQuoted: string | undefined) => {
+    const innerValue = doubleQuoted ?? singleQuoted;
+
+    if (innerValue === undefined || !isDynatraceConfigLiteral(innerValue)) {
       return fullMatch;
     }
 
+    const quote = doubleQuoted !== undefined ? '"' : "'";
     matchCount += 1;
-    return `"${rewriteDynatraceConfigForProxy(innerValue, scriptPath, beaconPath)}"`;
+    return `${quote}${rewriteDynatraceConfigForProxy(innerValue, scriptPath, beaconPath)}${quote}`;
   });
 
   return matchCount > 0 ? rewritten : undefined;
 }
 
 /**
- * Rewrites any `reportUrl`, `agentUri`, or `cors=0` entries inside an upstream `OK(...)` beacon
- * response so Dynatrace `localStorage` config updates never revert the browser back to `/rb_*`.
+ * Rewrites `reportUrl`, `agentUri`, `cors`, and `tp` inside an upstream `OK(...)` beacon
+ * response by delegating to {@link rewriteDynatraceConfigForProxy} so Dynatrace `localStorage`
+ * config updates never revert the browser back to `/rb_*` or disable W3C `traceparent`.
  *
  * @param responseBody - Raw upstream beacon response text.
  * @param scriptPath - Public same-origin path for the RUM agent script.
@@ -145,10 +218,7 @@ export function rewriteDynatraceBeaconResponseForProxy(responseBody: string, scr
     return responseBody;
   }
 
-  return responseBody
-    .replaceAll(/reportUrl=[^|&\r\n]+/g, `reportUrl=${beaconPath}`)
-    .replaceAll(/agentUri=[^|&\r\n]+/g, `agentUri=${scriptPath}`)
-    .replaceAll(/(^|[|&])cors=0(?=$|[|&\r\n])/g, '$1cors=1');
+  return rewriteDynatraceConfigForProxy(responseBody, scriptPath, beaconPath);
 }
 
 /**

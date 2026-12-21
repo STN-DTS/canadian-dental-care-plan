@@ -127,6 +127,7 @@ describe('createRumAgentScriptHandler', () => {
     expect(res.state.headers.get('cache-control')).toBe('public, max-age=3600');
     expect(res.state.headers.get('etag')).toMatch(/^"[a-f0-9]{64}"$/);
     expect(res.state.body).toContain('reportUrl=/metrics/collect');
+    expect(res.state.body).toContain('|tp=500,50,1"');
   });
 
   it('prevents concurrent cold-start failure stampedes behind real BentoCache mutex using in-factory backoff', async () => {
