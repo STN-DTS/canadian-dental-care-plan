@@ -21,7 +21,7 @@ import { mergeMeta } from '~/utils/meta-utils';
 import type { RouteHandleData } from '~/utils/route-utils';
 import { getTitleMetaTags } from '~/utils/seo-utils';
 
-import type { Route } from './+types/renewal-eligibility-requirements';
+import type { Route } from './+types/eligibility-requirements';
 
 export const handle = {
   pageIdentifier: pageIds.protected.application.eligibilityRequirements,
