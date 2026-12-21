@@ -18,7 +18,7 @@ const ns = {
     addMaritalStatus: "Add marital status",
     editMaritalStatus: "Edit marital status information",
     yourApplication: "Your application",
-    contactInformation: "Your contact information",
+    contactInformation: "Contact information",
   },
   contactInformation: {
     pageTitle: "Your contact information",
@@ -51,8 +51,8 @@ const ns = {
     none: "None",
   },
   dentalInsurance: {
-    pageTitle: "Your access to dental insurance or coverage",
-    pageHeading: "Your access to dental insurance or coverage",
+    pageTitle: "Your access to dental insurance",
+    pageHeading: "Your access to dental insurance",
     accessToDentalInsurance: "Access to private dental insurance or coverage",
     dentalInsuranceIndicateStatus: "Tell us if you have access to private dental insurance or coverage.",
     dentalInsuranceYes: "Yes, I have access to private dental insurance or coverage.",

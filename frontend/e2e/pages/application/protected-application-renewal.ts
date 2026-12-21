@@ -75,9 +75,9 @@ export class ProtectedApplicationRenewal extends ApplicationPage {
     await this.confirmContactInformation('Your contact information', email, onFileAction);
     await this.next();
 
-    await this.expectHeading('Your access to dental insurance or coverage');
+    await this.expectHeading('Your access to dental insurance');
     await this.addDentalInsurance();
-    await this.expectHeading('Your access to dental insurance or coverage');
+    await this.expectHeading('Your access to dental insurance');
 
     if (onFileAction === 'update') {
       await this.main.locator('#update-button-government-benefits').click();
@@ -86,7 +86,7 @@ export class ProtectedApplicationRenewal extends ApplicationPage {
       await this.confirmUnchanged(this.main.locator('#complete-benefits-button'));
     }
 
-    await this.expectHeading('Your access to dental insurance or coverage');
+    await this.expectHeading('Your access to dental insurance');
   }
 
   async addChildParentOrGuardian() {
