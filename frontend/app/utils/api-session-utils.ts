@@ -39,12 +39,12 @@ export function useApiSession(): {
   const submit = useCallback(
     async (args: ApiSessionSubmitFuncArgs): Promise<ApiSessionExtendResult | undefined> => {
       const { action } = args;
-      const defaultSubmitOpts: SubmitOptions = { action: '/api/session', encType: 'application/json', method: 'POST', navigate: false };
 
       switch (action) {
         case 'end': {
           const { locale, redirectTo } = args;
-          await rrSubmit({ action, locale, redirectTo }, defaultSubmitOpts);
+          const submitOpts: SubmitOptions = { action: '/api/session', encType: 'application/json', method: 'POST', navigate: false };
+          await rrSubmit({ action, locale, redirectTo }, submitOpts);
           return undefined;
         }
 

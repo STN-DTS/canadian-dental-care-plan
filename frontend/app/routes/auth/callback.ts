@@ -9,7 +9,7 @@ import type { AuthIdToken, AuthUserInfo } from '~/.server/auth/auth-contracts';
 import type { AuthHandshakeCookieService } from '~/.server/auth/auth-handshake-cookie-service';
 import { isValidAuthState } from '~/.server/auth/auth-handshake-store';
 import type { AuthHandshake, AuthHandshakeStore } from '~/.server/auth/auth-handshake-store';
-import { calculateAuthSessionCeiling } from '~/.server/auth/auth-session-lifecycle';
+import { calculateAuthSessionCeiling, isAuthSessionCeilingReached } from '~/.server/auth/auth-session-lifecycle';
 import { TYPES } from '~/.server/constants';
 import { getAppContext } from '~/.server/context/app-context';
 import { getSessionStorageId } from '~/.server/data/session-storage';
@@ -52,6 +52,11 @@ function isActiveAuthenticatedSession(session: Session): boolean {
   }
 
   const nowMs = Temporal.Now.instant().epochMilliseconds;
+
+  if (isAuthSessionCeilingReached({ session, nowMs })) {
+    return false;
+  }
+
   const storedExpiresAt = session.find('idTokenExpiresAt');
 
   if (Option.isSome(storedExpiresAt)) {
@@ -285,22 +290,21 @@ export async function loader({ request, url }: Route.LoaderArgs) {
   }
 
   if (loginTimeMs !== undefined && ceilingAt !== undefined) {
-    session.set('authLastActivityAt', loginTimeMs);
     session.set('authCeilingAt', ceilingAt);
   }
 
   const authSessionIndex = appContainer.find(TYPES.AuthSessionIndex);
 
-  if (authSessionIndex) {
-    session.set('authSessionIndexTouchedAt', loginTimeMs ?? Temporal.Now.instant().epochMilliseconds);
+  // Persist the rotated session before indexing or redirecting so neither a concurrent
+  // back-channel logout nor the browser's follow-up request can race ahead of the store write.
+  await session.save();
 
-    // Persist the rotated session before indexing it so a concurrent back-channel logout
-    // cannot miss an unsaved session and have Express resurrect it on response end.
-    await session.save();
+  if (authSessionIndex) {
+    const sessionId = session.id;
 
     try {
       await authSessionIndex.registerSession({
-        sessionId: session.id,
+        sessionId,
         storageId: getSessionStorageId(session),
         sub: callbackResult.idToken.sub,
         ...(callbackResult.idToken.sid ? { sid: callbackResult.idToken.sid } : {}),
@@ -309,15 +313,11 @@ export async function loader({ request, url }: Route.LoaderArgs) {
       await session.destroy().catch(() => {
         log.warn('Failed to roll back session after back-channel logout index registration error', {
           [ATTR_ERROR_TYPE]: 'auth_session_rollback_failed',
-          [ATTR_SESSION_ID]: session.id,
+          [ATTR_SESSION_ID]: sessionId,
         });
       });
       throw error;
     }
-  } else {
-    // Persist the rotated session before sending the 302 redirect so the browser's
-    // follow-up request cannot race ahead of the store write.
-    await session.save();
   }
 
   if (preserveOriginalId) {

@@ -145,6 +145,23 @@ describe('POST /auth/backchannel-logout', () => {
     expect((await runAction(buildRequest({ body: 'other=value' }))).status).toBe(400);
     expect((await runAction(buildRequest({ body: 'logout_token=a&logout_token=b' }))).status).toBe(400);
     expect((await runAction(buildRequest({ headers: { 'content-type': 'application/x-www-form-urlencoded', 'content-length': '40000' }, body: 'logout_token=abc' }))).status).toBe(400);
+    expect((await runAction(buildRequest({ headers: { 'content-type': 'application/x-www-form-urlencoded', 'content-length': '-1' }, body: 'logout_token=abc' }))).status).toBe(400);
+    expect((await runAction(buildRequest({ headers: { 'content-type': 'application/x-www-form-urlencoded', 'content-length': 'abc' }, body: 'logout_token=abc' }))).status).toBe(400);
+
+    // Oversized streamed/chunked body without Content-Length must also be rejected before buffering unbounded data.
+    const oversizedStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(`logout_token=${'a'.repeat(33_000)}`));
+        controller.close();
+      },
+    });
+    const streamedRequest = new Request('https://cdcp.example.test/auth/backchannel-logout', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: oversizedStream,
+      duplex: 'half',
+    } as RequestInit);
+    expect((await runAction(streamedRequest)).status).toBe(400);
 
     authClient.verifyBackchannelLogoutToken.mockResolvedValue(Result.fail(new InvalidLogoutTokenError({ reason: 'logout_token_nonce_present' })));
 

@@ -2,8 +2,10 @@ import type { Store as ExpressSessionStore } from 'express-session';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
-import { DefaultAuthSessionIndex, DefaultAuthSessionTerminator, MemoryAuthSessionIndexBackend, RedisAuthSessionIndexBackend } from '~/.server/auth/auth-session-index';
+import { DefaultAuthSessionIndex, DefaultAuthSessionTerminator } from '~/.server/auth/auth-session-index';
 import type { AuthSessionTerminator } from '~/.server/auth/auth-session-index';
+import { MemoryAuthSessionIndexBackend } from '~/.server/auth/auth-session-index-memory';
+import { RedisAuthSessionIndexBackend } from '~/.server/auth/auth-session-index-redis';
 import type { RedisClient } from '~/.server/data/redis/redis-client';
 import { MemoryStore } from '~/.server/data/store/store-memory';
 import { RedisStore } from '~/.server/data/store/store-redis';
@@ -150,7 +152,7 @@ describe('DefaultAuthSessionIndex', () => {
       expect(terminator.destroyExpressSession).toHaveBeenLastCalledWith('sess-2');
     });
 
-    it('expires untouched entries, extends touched entries, and refreshes LRU recency using Temporal fake clocks', async () => {
+    it('expires entries and evicts oldest entries at capacity using Temporal fake clocks', async () => {
       vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z') });
 
       const { index } = createMemoryIndex({ maxSize: 4 });
@@ -158,16 +160,13 @@ describe('DefaultAuthSessionIndex', () => {
       await index.registerSession({ sessionId: 'sess-1', storageId: 'sess-1', sub: 'user-1', sid: 'sid-1' });
       await index.registerSession({ sessionId: 'sess-2', storageId: 'sess-2', sub: 'user-2', sid: 'sid-2' });
 
-      // Touching sess-1 refreshes its LRU recency so registering sess-3 evicts sess-2 instead of sess-1.
-      vi.advanceTimersByTime(3000 * 1000);
-      await index.touchSession({ sessionId: 'sess-1', sub: 'user-1', sid: 'sid-1' });
+      // Registering sess-3 evicts oldest entries (sess-1) when capacity is exceeded.
       await index.registerSession({ sessionId: 'sess-3', storageId: 'sess-3', sub: 'user-3', sid: 'sid-3' });
+      await expect(index.destroyMatchingSessions({ sid: 'sid-1' })).resolves.toEqual({ destroyedSessionCount: 0, subjects: [] });
 
-      await expect(index.destroyMatchingSessions({ sid: 'sid-2' })).resolves.toEqual({ destroyedSessionCount: 0, subjects: [] });
-
-      // Advance past original 3600s TTL; touched sess-1 survives.
-      vi.advanceTimersByTime(700 * 1000);
-      await expect(index.destroyMatchingSessions({ sid: 'sid-1' })).resolves.toEqual({ destroyedSessionCount: 1, subjects: ['user-1'] });
+      // Advance past the 12h (43200s) ceiling TTL; remaining entries expire automatically.
+      vi.advanceTimersByTime(43_201 * 1000);
+      await expect(index.destroyMatchingSessions({ sid: 'sid-3' })).resolves.toEqual({ destroyedSessionCount: 0, subjects: [] });
     });
 
     it('tracks logout_token jti deduplication with TTL expiry', async () => {
@@ -222,7 +221,6 @@ describe('DefaultAuthSessionIndex', () => {
           hashes.get(key)?.delete(field);
           return 1;
         }),
-        hpExpire: vi.fn(() => [1]),
       };
 
       const getClient = vi.fn().mockResolvedValue(mockRedis as unknown as RedisClient);
@@ -235,17 +233,15 @@ describe('DefaultAuthSessionIndex', () => {
       const index = new DefaultAuthSessionIndex(backend, jtiStore, terminator, defaultConfig);
 
       await index.registerSession({ sessionId: 'sess-1', storageId: 'orig-1', sub: 'user:1', sid: 'sid:1' });
-      expect(mockRedis.hSetEx).toHaveBeenCalledWith('SESSION:AUTH_BCL:SUB:user%3A1', ['sess-1', JSON.stringify({ storageId: 'orig-1', sub: 'user:1', sid: 'sid:1' })], { expiration: { type: 'PX', value: 3_600_000 } });
-      expect(mockRedis.hSetEx).toHaveBeenCalledWith('SESSION:AUTH_BCL:SID:sid%3A1', ['sess-1', JSON.stringify({ storageId: 'orig-1', sub: 'user:1', sid: 'sid:1' })], { expiration: { type: 'PX', value: 3_600_000 } });
-
-      await index.touchSession({ sessionId: 'sess-1', sub: 'user:1', sid: 'sid:1' });
-      expect(mockRedis.hpExpire).toHaveBeenCalledWith('SESSION:AUTH_BCL:SID:sid%3A1', 'sess-1', 3_600_000);
+      expect(mockRedis.hSetEx).toHaveBeenCalledWith('SESSION:AUTH_BCL:SUB:user%3A1', ['sess-1', JSON.stringify({ storageId: 'orig-1', sub: 'user:1', sid: 'sid:1' })], { expiration: { type: 'PX', value: 43_200_000 } });
+      expect(mockRedis.hSetEx).toHaveBeenCalledWith('SESSION:AUTH_BCL:SID:sid%3A1', ['sess-1', JSON.stringify({ storageId: 'orig-1', sub: 'user:1', sid: 'sid:1' })], { expiration: { type: 'PX', value: 43_200_000 } });
 
       // Inject a malformed entry into the hash to ensure it is safely skipped.
       hashes.get('SESSION:AUTH_BCL:SID:sid%3A1')?.set('corrupt-sess', '{bad-json');
 
       const result = await index.destroyMatchingSessions({ sid: 'sid:1' });
       expect(result).toEqual({ destroyedSessionCount: 1, subjects: ['user:1'] });
+      await expect(index.isSessionRevoked('sess-1')).resolves.toBe(true);
       expect(terminator.destroyExpressSession).toHaveBeenCalledExactlyOnceWith('sess-1');
       expect(terminator.deleteSessionStorage).toHaveBeenCalledExactlyOnceWith('orig-1');
       expect(mockRedis.hDel).toHaveBeenCalledWith('SESSION:AUTH_BCL:SID:sid%3A1', 'sess-1');

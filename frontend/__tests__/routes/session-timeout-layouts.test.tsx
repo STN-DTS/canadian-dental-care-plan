@@ -123,13 +123,16 @@ describe('layout session timeout dispatch', () => {
     expect(capturedTimeoutProps!.analyticsArea).toBe('CDCP Online Application Form-Protected');
   });
 
-  it('redirects to /auth/login and returns false when /api/session extend responds with 401 on protected routes', async () => {
+  it('redirects to /auth/login and returns false on 401, and throws on 503/network extend failure on protected routes', async () => {
     submitSession.mockResolvedValueOnce({ ok: false, status: 401 });
 
     render(<ProtectedLayoutRoute />);
     await expect(capturedTimeoutProps!.onSessionExtend()).resolves.toBe(false);
 
     expect(navigate).toHaveBeenCalledExactlyOnceWith('/auth/login?returnto=%2Ffr%2Fprotege%2Fprofil%3Ftab%3D1');
+
+    submitSession.mockResolvedValueOnce({ ok: false, status: 503 });
+    await expect(capturedTimeoutProps!.onSessionExtend()).rejects.toThrow('Failed to extend session');
   });
 });
 
@@ -184,24 +187,41 @@ describe('/api/session action and CSRF protection', () => {
     expect(touchSessionStorage).toHaveBeenCalledExactlyOnceWith('original-session');
   });
 
-  it('returns 401 no-store without touching storage when iSAMS refresh service reports expired or reauth_required', async () => {
+  it('returns 401 with X-Reauth-Required on reauth_required, 401 on expired, and 503 on transient_failure without touching storage', async () => {
     const refreshService = mock<AuthSessionRefreshService>();
-    refreshService.extendSession.mockResolvedValue('reauth_required');
     appContainer.find.calledWith(TYPES.AuthSessionRefreshService).mockReturnValue(refreshService);
 
-    const context = new RouterContextProvider();
-    context.set(appContext, { appContainer, session });
-    const url = new URL('https://example.test/api/session');
-    const request = new Request(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', origin: 'https://example.test' },
-      body: JSON.stringify({ action: 'extend' }),
-    });
+    const makeRequest = () => {
+      const context = new RouterContextProvider();
+      context.set(appContext, { appContainer, session });
+      const url = new URL('https://example.test/api/session');
+      const request = new Request(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'https://example.test' },
+        body: JSON.stringify({ action: 'extend' }),
+      });
+      return { context, request, url };
+    };
 
-    const response = await apiSessionAction({ context, request, url, params: {}, pattern: '/api/session' });
+    refreshService.extendSession.mockResolvedValueOnce('reauth_required');
+    const reauthReq = makeRequest();
+    const reauthResponse = await apiSessionAction({ ...reauthReq, params: {}, pattern: '/api/session' });
+    expect(reauthResponse.status).toBe(401);
+    expect(reauthResponse.headers.get('cache-control')).toBe('no-store');
+    expect(reauthResponse.headers.get('x-reauth-required')).toBe('true');
 
-    expect(response.status).toBe(401);
-    expect(response.headers.get('cache-control')).toBe('no-store');
+    refreshService.extendSession.mockResolvedValueOnce('expired');
+    const expiredReq = makeRequest();
+    const expiredResponse = await apiSessionAction({ ...expiredReq, params: {}, pattern: '/api/session' });
+    expect(expiredResponse.status).toBe(401);
+    expect(expiredResponse.headers.get('cache-control')).toBe('no-store');
+    expect(expiredResponse.headers.get('x-reauth-required')).toBeNull();
+
+    refreshService.extendSession.mockResolvedValueOnce('transient_failure');
+    const transientReq = makeRequest();
+    const transientResponse = await apiSessionAction({ ...transientReq, params: {}, pattern: '/api/session' });
+    expect(transientResponse.status).toBe(503);
+    expect(transientResponse.headers.get('cache-control')).toBe('no-store');
     expect(touchSessionStorage).not.toHaveBeenCalled();
   });
 

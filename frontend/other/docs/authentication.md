@@ -108,10 +108,11 @@ supports RP-initiated logout and OIDC Back-Channel Logout 1.0
   optional `sid` when emitted by iSAMS), `idTokenRaw`, `idTokenExpiresAt`,
   `authTime` (when present), `userInfoToken` (with AccountMapper's SIN and
   ILoA2-verified `birthdate` when present), `accessToken`,
-  `accessTokenExpiresAt`, `refreshToken` (if issued), `applicationGuid`,
-  `authLastActivityAt`, immutable `authCeilingAt = min(min(login, auth_time) + AUTH_ISAMS_SESSION_MAX_LIFETIME_SECONDS, initial id_token exp)`,
-  and `authSessionIndexTouchedAt` in server-side session storage, persists the
-  session (`await session.save()`), registers it in `AuthSessionIndex` (rolling
+  `accessTokenExpiresAt`, `refreshToken` (if issued), `applicationGuid`, and
+  immutable `authCeilingAt = min(min(login, auth_time) + AUTH_ISAMS_SESSION_MAX_LIFETIME_SECONDS, initial id_token exp)`
+  in server-side session storage, persists the
+  session (`await session.save()`), registers it in `AuthSessionIndex` (with
+  TTL bounded to at least `AUTH_ISAMS_SESSION_MAX_LIFETIME_SECONDS`, rolling
   back via `session.destroy()` if registration fails so unrevocable sessions
   are never issued), emits `auth.session-created` (with
   `cdcp.auth.sso_correlation_id` when present, kept strictly separate from
@@ -119,33 +120,44 @@ supports RP-initiated logout and OIDC Back-Channel Logout 1.0
   to `returnUrl`.
   Protected routes validate iSAMS sessions via `OidcSessionValidator` and the
   shared [`auth-session-lifecycle.ts`](../../app/.server/auth/auth-session-lifecycle.ts)
-  policy, which enforces all three lifecycle tiers (Tier 1 idle timeout via
-  `authLastActivityAt` and `SESSION_EXPIRES_SECONDS`, Tier 2 stored
-  `idTokenExpiresAt` and `accessTokenExpiresAt`, and Tier 3 immutable
-  `authCeilingAt`), throttles `authLastActivityAt` writes (`min(60s, idleTimeout / 2)`)
-  to preserve Express `resave: false`, and refreshes the `AuthSessionIndex` TTL
-  at most once every 15 minutes during rolling navigation.
+  policy, enforcing all three lifecycle tiers: Tier 1 sliding idle timeout is
+  enforced atomically by Express `rolling: true` + `resave: false` via Redis
+  `store.touch()` (`EXPIRE`, `SESSION_EXPIRES_SECONDS`) without mutating the
+  session blob on GETs (preventing back-channel logout resurrection or rotated
+  refresh-token overwrites), while `OidcSessionValidator` enforces Tier 2
+  stored `idTokenExpiresAt` and Tier 3 immutable `authCeilingAt` and destroys
+  expired or invalid existing iSAMS sessions before redirecting to
+  `/auth/login`.
 - On `POST /api/session` (`{ action: 'extend' }`) — and **never** on `GET`
   requests — `DefaultAuthSessionRefreshService` (bound only for
   `AUTH_PROVIDER=isams`) enforces the idle timeout and immutable
-  `authCeilingAt`, acquires a per-session `SessionRefreshLock` (Redis atomic
-  `SET ... NX PX` + Lua compare-and-delete release, or memory lock, TTL derived
-  from `AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS`), reloads the persisted session
-  under the lock (`session.reload()`) to avoid double-spending a token already
-  rotated by another request or resurrecting a logged-out session, and calls
-  `AuthClient.refreshSession()` (`grant_type=refresh_token` with
-  `private_key_jwt`, subject match, and monotonic `auth_time` checks). Rotated
-  tokens are persisted via `session.save()` before releasing the lock while
-  keeping `authCeilingAt` immutable, stale `accessTokenExpiresAt` is unset when
-  `expires_in` is omitted, and rotated `sid` claims update `AuthSessionIndex`
-  in place via `rotateSessionSid()` without dropping the `sub` index. Permanent
-  identity errors (`id_token_subject_mismatch`, `id_token_auth_time_regression`)
-  destroy the session immediately. On `RefreshTokenInvalidGrantError`, the local
-  session is regenerated empty (without calling `end_session_endpoint`),
+  `authCeilingAt`, coalesces concurrent same-instance refreshes via an
+  in-flight promise map, acquires a per-session `SessionRefreshLock` (Redis
+  atomic `SET ... NX PX` + Lua compare-and-delete release, or memory lock, TTL
+  derived from `AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS`), reloads the persisted
+  session under the lock (`session.reload()`) to avoid double-spending a token
+  already rotated by another request or resurrecting a logged-out session, and
+  calls `AuthClient.refreshSession()` (`grant_type=refresh_token` with
+  `private_key_jwt`, subject match, and strict `auth_time` equality checks —
+  logging a warning and keeping the original `auth_time` if omitted). Before
+  and after `session.save()`, it checks `AuthSessionIndex.isSessionRevoked()`
+  and reloads liveness so a concurrent back-channel logout cannot be
+  resurrected. Rotated tokens are persisted while keeping `authCeilingAt`
+  immutable (clearing spent `refreshToken` if omitted on rotation and unsetting
+  stale `accessTokenExpiresAt` when `expires_in` is omitted), and rotated `sid`
+  claims update `AuthSessionIndex` in place via `rotateSessionSid()` without
+  dropping the `sub` index. Fatal refresh errors (HTTP `400`/`401` OAuth
+  errors, JWT validation failures, `id_token_subject_mismatch`,
+  `id_token_auth_time_mismatch`) destroy the session immediately and return
+  `401` (`Cache-Control: no-store`). On `RefreshTokenInvalidGrantError`, the
+  local session is regenerated empty (without calling `end_session_endpoint`),
   server-only `authOmitMaxAge: true` is saved so the next `/auth/login` omits
-  `max_age` once, and `/api/session` returns `401` (`Cache-Control: no-store`).
-  In `ProtectedLayout`, a `401` response from `useApiSession().submit({ action: 'extend' })`
-  navigates directly to `/auth/login?returnto=...` and returns `false` so
+  `max_age` once, and `/api/session` returns `401` with `Cache-Control: no-store`
+  and `X-Reauth-Required: true`. Transient refresh errors (HTTP `5xx`, network
+  or timeout failures, cross-instance lock contention) preserve the local
+  session and return `503` (`Cache-Control: no-store`). In `ProtectedLayout`, a
+  `401` response from `useApiSession().submit({ action: 'extend' })` navigates
+  directly to `/auth/login?returnto=...` and returns `false` so
   `SessionTimeout` does not reset the idle timer.
 - On `/auth/logout{?locale=(en|fr)}`, CDCP destroys the local Express session
   (and its session-scoped storage) **first**, automatically unregistering the
@@ -167,8 +179,8 @@ supports RP-initiated logout and OIDC Back-Channel Logout 1.0
     `AUTH_PROVIDER !== 'isams'` and `405` (`Allow: POST`) for non-`POST`
     methods. All responses include `Cache-Control: no-store`.
   - Requests must use `Content-Type: application/x-www-form-urlencoded`,
-    `Content-Length <= 32 KiB` (when declared), and a single non-empty
-    `logout_token` form field (`formData.getAll('logout_token')`).
+    a body of at most `32 KiB` (enforced via both declared `Content-Length` and
+    streaming byte counting), and a single non-empty `logout_token` form field.
   - `AuthClient.verifyBackchannelLogoutToken(logoutToken)` returns an Effect
     `Result` with `Data.TaggedError` failures
     (`BackchannelLogoutUnsupportedError`, `InvalidLogoutTokenError`,
@@ -216,7 +228,6 @@ supports RP-initiated logout and OIDC Back-Channel Logout 1.0
 | `AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS`   | Lifetime of cached discovery configuration, from 0 to 600 seconds. Default: 0 (uncached).                                                                 |
 | `AUTH_ISAMS_CLIENT_ID`                     | Client ID from the iSAMS registration.                                                                                                                    |
 | `AUTH_JWT_PRIVATE_KEY`                     | RSA (2048-bit or larger) signing key (`-sig`) registered for `private_key_jwt`; from secrets.                                                             |
-| `AUTH_ISAMS_SIGNING_KEY_ID`                | Optional `kid` of the registered signing key (`-sig`, used with static signer certs); defaults to its RFC 7638 SHA-256 JWK thumbprint when omitted.       |
 | `AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY`        | Separate RSA (2048-bit or larger) encryption key (`-enc`) for `/oauth2/userinfo` JWE decryption.                                                          |
 | `AUTH_ISAMS_SCOPE`                         | Space-delimited OAuth scopes including `openid` (default: `openid profile email account-mapper:read`).                                                    |
 | `AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE`     | `token-endpoint` (default) or `issuer`; confirm against the registration.                                                                                 |
@@ -242,7 +253,7 @@ authentication process:
 - `/auth/callback/raoidc`: handles the OAuth 2.0 / OIDC callback when `AUTH_PROVIDER=raoidc`
 - `/auth/logout{?locale=(en|fr)}`: destroys the application session (and its session-scoped storage) and initiates provider logout
 - `POST /auth/backchannel-logout`: receives OIDC Back-Channel Logout 1.0 `logout_token` notifications when `AUTH_PROVIDER=isams` (returns `404` for `raoidc`, `405` for non-`POST`, `Cache-Control: no-store`)
-- `/.well-known/jwks.json`: publishes the application's public JWKS (`Cache-Control: public, max-age=3600`). For `isams`, it derives strictly public RSA coordinates from `AUTH_JWT_PRIVATE_KEY` (`use: "sig"`, `alg: "RS256"`, `kid: AUTH_ISAMS_SIGNING_KEY_ID` or its RFC 7638 SHA-256 thumbprint when omitted) and `AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY` (`use: "enc"`, `alg: "RSA-OAEP-256"`, RFC 7638 SHA-256 thumbprint `kid`); for `raoidc`, it publishes `AUTH_JWT_PUBLIC_KEY` with its legacy key ID.
+- `/.well-known/jwks.json`: publishes the application's public JWKS (`Cache-Control: public, max-age=3600`). For `isams`, it derives strictly public RSA coordinates from `AUTH_JWT_PRIVATE_KEY` (`use: "sig"`, `alg: "RS256"`, RFC 7638 SHA-256 thumbprint `kid`) and `AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY` (`use: "enc"`, `alg: "RSA-OAEP-256"`, RFC 7638 SHA-256 thumbprint `kid`); for `raoidc`, it publishes `AUTH_JWT_PUBLIC_KEY` with its legacy key ID.
 
 ## Login Process
 

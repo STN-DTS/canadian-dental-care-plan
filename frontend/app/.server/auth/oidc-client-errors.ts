@@ -1,4 +1,5 @@
 import { ATTR_ERROR_TYPE, ERROR_TYPE_VALUE_OTHER } from '@opentelemetry/semantic-conventions';
+import { errors as joseErrors } from 'jose';
 import { AuthorizationResponseError, ClientError, ResponseBodyError } from 'openid-client';
 import type { CustomFetch } from 'openid-client';
 
@@ -7,6 +8,7 @@ import type { Logger } from '~/.server/logging';
 import { createAppError } from '~/.server/utils/error-utils';
 import { HttpStatusCodes } from '~/constants/http-status-codes';
 import type { HttpStatusCode } from '~/constants/http-status-codes';
+import { isAppError } from '~/errors/app-error';
 import type { AppError } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
 import type { ErrorCode } from '~/errors/error-codes';
@@ -31,10 +33,14 @@ export const OAUTH_ERROR_CODES: ReadonlySet<string> = new Set([
 
 /** Allowlisted RFC 6750 Bearer error codes from `WWW-Authenticate` headers on `/oauth2/userinfo`. */
 const BEARER_ERROR_CODES = new Set(['invalid_request', 'invalid_token', 'insufficient_scope']);
+const BOUNDED_REASON = /^[A-Za-z0-9_]+$/;
+const JOSE_ERROR_CODE = /^ERR_(?:JOSE|JWE|JWS|JWT|JWKS?)_[A-Z0-9_]+$/;
 const UNDICI_TIMEOUT_CODES = new Set(['UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_BODY_TIMEOUT']);
 
 /** Library failures meaning the token response, including the ID token signature and claims, failed validation. */
 const VALIDATION_ERROR_CODES = new Set(['OAUTH_INVALID_RESPONSE', 'OAUTH_JSON_ATTRIBUTE_COMPARISON_FAILED', 'OAUTH_JWT_CLAIM_COMPARISON_FAILED', 'OAUTH_JWT_TIMESTAMP_CHECK_FAILED', 'OAUTH_KEY_SELECTION_FAILED', 'OAUTH_PARSE_ERROR']);
+
+export type JoseErrorCode = `ERR_${'JOSE' | 'JWE' | 'JWS' | 'JWT' | 'JWK' | 'JWKS'}_${string}`;
 
 /**
  * Builds an `openid-client` {@link CustomFetch} adapter backed by CDCP's instrumented {@link HttpClient}.
@@ -105,6 +111,20 @@ export function libraryErrorType(error: unknown): string {
   return typeof code === 'string' && /^OAUTH_[A-Z_]+$/.test(code) ? code : ERROR_TYPE_VALUE_OTHER;
 }
 
+/** Extracts a bounded `jose` library error code (`ERR_*`), falling back to `'other'`. */
+export function joseErrorType(error: unknown): JoseErrorCode | typeof ERROR_TYPE_VALUE_OTHER {
+  if (error instanceof joseErrors.JOSEError && JOSE_ERROR_CODE.test(error.code)) {
+    return error.code as JoseErrorCode;
+  }
+
+  return ERROR_TYPE_VALUE_OTHER;
+}
+
+/** Extracts a bounded `meta.reason` identifier from an `AppError`, or returns `fallback`. */
+export function appErrorReason(error: unknown, fallback: string = ERROR_TYPE_VALUE_OTHER): string {
+  return isAppError(error) && typeof error.meta?.reason === 'string' && BOUNDED_REASON.test(error.meta.reason) ? error.meta.reason : fallback;
+}
+
 /**
  * Creates an OIDC connectivity `AppError` carrying a bounded failure reason in `meta.reason`
  * (fixed string, allowlisted OAuth code, or library error code — never provider text).
@@ -138,6 +158,11 @@ export function oidcUserInfoInvalidError(log: Logger, reason: string): AppError 
   return oidcConnectivityError(log, 'OIDC UserInfo response is invalid.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_USERINFO_INVALID, HttpStatusCodes.BAD_GATEWAY, reason);
 }
 
+/** Returns true when an `openid-client` error indicates token or ID-token cryptographic/claim validation failed. */
+export function isOidcTokenValidationError(error: unknown): boolean {
+  return error instanceof ClientError && VALIDATION_ERROR_CODES.has(error.code ?? '');
+}
+
 /**
  * Classifies a failed `authorizationCodeGrant` exchange without exposing tokens, codes, or provider text.
  */
@@ -150,7 +175,7 @@ export function classifyOidcTokenRequestError(log: Logger, error: unknown): AppE
     return oidcProviderError(log, error.error);
   }
 
-  if (error instanceof ClientError && VALIDATION_ERROR_CODES.has(error.code ?? '')) {
+  if (isOidcTokenValidationError(error)) {
     return oidcTokenResponseInvalidError(log, libraryErrorType(error));
   }
 

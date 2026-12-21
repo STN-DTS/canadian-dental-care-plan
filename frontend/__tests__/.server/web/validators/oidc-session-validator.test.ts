@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import type { AuthIdToken, AuthUserInfo } from '~/.server/auth/auth-contracts';
-import type { AuthSessionIndex } from '~/.server/auth/auth-session-index';
 import type { Session } from '~/.server/web/session';
 import { OidcSessionValidator } from '~/.server/web/validators/oidc-session-validator';
 
@@ -13,14 +12,12 @@ const userInfoToken: AuthUserInfo = { sub: 'synthetic-sub', sin: '900000001' };
 function createSession(values: Record<string, unknown>) {
   const session = mock<Session>({ id: 'session-id' });
   session.find.mockImplementation(((key: string) => (key in values ? Option.some(values[key]) : Option.none())) as Session['find']);
+  session.destroy.mockResolvedValue(undefined);
   return session;
 }
 
-function createValidator(provider: 'isams' | 'raoidc' = 'isams', sessionExpiresSeconds = 1200) {
-  const authSessionIndex = mock<AuthSessionIndex>();
-  authSessionIndex.touchSession.mockResolvedValue(undefined);
-  const validator = new OidcSessionValidator({ AUTH_PROVIDER: provider, SESSION_EXPIRES_SECONDS: sessionExpiresSeconds }, authSessionIndex);
-  return { authSessionIndex, validator };
+function createValidator(provider: 'isams' | 'raoidc' = 'isams') {
+  return new OidcSessionValidator({ AUTH_PROVIDER: provider });
 }
 
 describe('OidcSessionValidator', () => {
@@ -29,101 +26,56 @@ describe('OidcSessionValidator', () => {
   });
 
   it('rejects validation when AUTH_PROVIDER is not isams', async () => {
-    const { validator } = createValidator('raoidc');
+    const validator = createValidator('raoidc');
     const session = createSession({ idToken, userInfoToken, accessToken: 'synthetic-access-token' });
 
     await expect(validator.validateAuthSession({ session })).resolves.toMatchObject({ isValid: false });
   });
 
-  it('accepts a valid authenticated iSAMS session with a non-expired access token', async () => {
+  it('accepts a valid authenticated iSAMS session without mutating the session blob (preserving Express resave: false)', async () => {
     vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z').epochMilliseconds });
-    const { authSessionIndex, validator } = createValidator('isams');
-    const now = Temporal.Now.instant().epochMilliseconds;
+    const validator = createValidator('isams');
     const session = createSession({
       idToken,
       userInfoToken,
       accessToken: 'synthetic-access-token',
       accessTokenExpiresAt: Temporal.Instant.from('2026-07-01T00:05:00Z').epochMilliseconds,
-      authSessionIndexTouchedAt: now,
     });
 
     await expect(validator.validateAuthSession({ session })).resolves.toEqual({ isValid: true });
-    expect(authSessionIndex.touchSession).not.toHaveBeenCalled();
-    expect(session.set).toHaveBeenCalledWith('authLastActivityAt', now);
-
-    // Recent activity within 60s skips rewriting authLastActivityAt so Express keeps resave: false untouched.
-    const recentSession = createSession({
-      idToken,
-      userInfoToken,
-      accessToken: 'synthetic-access-token',
-      accessTokenExpiresAt: Temporal.Instant.from('2026-07-01T00:05:00Z').epochMilliseconds,
-      authLastActivityAt: now - 30_000,
-      authSessionIndexTouchedAt: now,
-    });
-    await expect(validator.validateAuthSession({ session: recentSession })).resolves.toEqual({ isValid: true });
-    expect(recentSession.set).not.toHaveBeenCalled();
+    expect(session.set).not.toHaveBeenCalled();
   });
 
-  it('rejects a session when idle timeout, idTokenExpiresAt, or authCeilingAt is exceeded', async () => {
+  it('rejects and destroys a session when idTokenExpiresAt or authCeilingAt is exceeded', async () => {
     const now = Temporal.Instant.from('2026-07-01T01:00:00Z').epochMilliseconds;
     vi.useFakeTimers({ now });
-    const { validator } = createValidator('isams', 1200);
-
-    // Tier 1: idle timeout exceeded (> 1200s since lastActivityAt).
-    const idleSession = createSession({
-      idToken,
-      userInfoToken,
-      accessToken: 'synthetic-access-token',
-      authLastActivityAt: now - 1201 * 1000,
-    });
-    await expect(validator.validateAuthSession({ session: idleSession })).resolves.toMatchObject({ isValid: false });
+    const validator = createValidator('isams');
 
     // Tier 2: stored idTokenExpiresAt expired.
     const expiredIdTokenSession = createSession({
       idToken,
       userInfoToken,
       accessToken: 'synthetic-access-token',
-      authLastActivityAt: now - 60 * 1000,
       idTokenExpiresAt: now,
     });
     await expect(validator.validateAuthSession({ session: expiredIdTokenSession })).resolves.toMatchObject({ isValid: false });
+    expect(expiredIdTokenSession.destroy).toHaveBeenCalledOnce();
 
-    // Tier 3: immutable authCeilingAt reached even when activity and tokens are fresh.
+    // Tier 3: immutable authCeilingAt reached even when tokens are fresh.
     const ceilingReachedSession = createSession({
       idToken,
       userInfoToken,
       accessToken: 'synthetic-access-token',
       accessTokenExpiresAt: now + 600 * 1000,
       idTokenExpiresAt: now + 600 * 1000,
-      authLastActivityAt: now - 10 * 1000,
       authCeilingAt: now,
     });
     await expect(validator.validateAuthSession({ session: ceilingReachedSession })).resolves.toMatchObject({ isValid: false });
-  });
-
-  it('refreshes the back-channel logout index TTL when more than 15 minutes elapsed since last touch', async () => {
-    vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:20:00Z').epochMilliseconds });
-    const { authSessionIndex, validator } = createValidator('isams');
-    const now = Temporal.Now.instant().epochMilliseconds;
-    const session = createSession({
-      idToken,
-      userInfoToken,
-      accessToken: 'synthetic-access-token',
-      accessTokenExpiresAt: Temporal.Instant.from('2026-07-01T01:00:00Z').epochMilliseconds,
-      authSessionIndexTouchedAt: Temporal.Instant.from('2026-07-01T00:00:00Z').epochMilliseconds,
-    });
-
-    await expect(validator.validateAuthSession({ session })).resolves.toEqual({ isValid: true });
-    expect(authSessionIndex.touchSession).toHaveBeenCalledExactlyOnceWith({
-      sessionId: 'session-id',
-      sub: 'synthetic-sub',
-      sid: 'synthetic-sid',
-    });
-    expect(session.set).toHaveBeenCalledWith('authSessionIndexTouchedAt', now);
+    expect(ceilingReachedSession.destroy).toHaveBeenCalledOnce();
   });
 
   it('accepts a mocked stub-login user without an access token', async () => {
-    const { validator } = createValidator('isams');
+    const validator = createValidator('isams');
     const session = createSession({
       idToken,
       userInfoToken: { ...userInfoToken, mocked: true },
@@ -139,22 +91,24 @@ describe('OidcSessionValidator', () => {
     ['missing SIN', { idToken, userInfoToken: { sub: 'synthetic-sub' }, accessToken: 'synthetic-access-token' }],
     ['missing accessToken', { idToken, userInfoToken }],
   ])('rejects a session with %s', async (_label, values) => {
-    const { validator } = createValidator('isams');
+    const validator = createValidator('isams');
     const session = createSession(values);
 
     await expect(validator.validateAuthSession({ session })).resolves.toMatchObject({ isValid: false });
   });
 
-  it('rejects a session whose access token has expired', async () => {
+  it('keeps an active session valid when an unused access token expired but the ID token is still valid', async () => {
     vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:05:00Z').epochMilliseconds });
-    const { validator } = createValidator('isams');
+    const validator = createValidator('isams');
     const session = createSession({
       idToken,
       userInfoToken,
       accessToken: 'synthetic-access-token',
       accessTokenExpiresAt: Temporal.Instant.from('2026-07-01T00:05:00Z').epochMilliseconds,
+      idTokenExpiresAt: Temporal.Instant.from('2026-07-01T12:00:00Z').epochMilliseconds,
     });
 
-    await expect(validator.validateAuthSession({ session })).resolves.toMatchObject({ isValid: false });
+    await expect(validator.validateAuthSession({ session })).resolves.toEqual({ isValid: true });
+    expect(session.destroy).not.toHaveBeenCalled();
   });
 });

@@ -310,6 +310,10 @@ const baseServerEnvSchema  = clientEnvSchema.extend({
   }, {
     path: ['RENEWAL_PERIOD_END_DATE'],
     message: 'RENEWAL_PERIOD_END_DATE must be greater than or equal to RENEWAL_PERIOD_START_DATE',
+  })
+  .refine(({ SESSION_TIMEOUT_PROMPT_SECONDS, SESSION_TIMEOUT_SECONDS }) => SESSION_TIMEOUT_SECONDS === 0 || SESSION_TIMEOUT_PROMPT_SECONDS < SESSION_TIMEOUT_SECONDS, {
+    path: ['SESSION_TIMEOUT_PROMPT_SECONDS'],
+    message: 'SESSION_TIMEOUT_PROMPT_SECONDS must be less than SESSION_TIMEOUT_SECONDS',
   });
 
 const serverEnvSchema = baseServerEnvSchema

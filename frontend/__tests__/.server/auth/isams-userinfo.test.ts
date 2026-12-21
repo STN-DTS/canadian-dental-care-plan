@@ -1,5 +1,5 @@
-import { CompactEncrypt, SignJWT, exportJWK, generateKeyPair } from 'jose';
-import type { JSONWebKeySet, JWEContentEncryptionAlgorithm, JWEKeyManagementAlgorithm } from 'jose';
+import { CompactEncrypt, SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
+import type { JSONWebKeySet, JWEContentEncryptionAlgorithm, JWEKeyManagementAlgorithm, JWTVerifyGetKey } from 'jose';
 import { createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto';
 import { inspect } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -40,6 +40,8 @@ const attackerSigningKeys = await generateKeyPair('RS256');
 const providerJwk = { ...(await exportJWK(providerSigningKeys.publicKey)), kid: 'provider-sig-1', alg: 'RS256', use: 'sig' };
 const providerJwks: JSONWebKeySet = { keys: [providerJwk] };
 
+const providerKeyResolver = createLocalJWKSet(providerJwks);
+
 async function encryptPayload(
   payload: string | Uint8Array,
   { alg = 'RSA-OAEP-256', enc = 'A256GCM', cty, publicKey = encryptionPublicKey }: { alg?: JWEKeyManagementAlgorithm; enc?: JWEContentEncryptionAlgorithm; cty?: string; publicKey?: ReturnType<typeof createPublicKey> } = {},
@@ -54,7 +56,7 @@ async function encryptPayload(
   return await new CompactEncrypt(bytes).setProtectedHeader(header).encrypt(publicKey);
 }
 
-async function decrypt(jwe: string, fetchJwks = async () => await Promise.resolve(providerJwks), clockToleranceSeconds?: number) {
+async function decrypt(jwe: string, getKey: JWTVerifyGetKey = providerKeyResolver, clockToleranceSeconds?: number) {
   return await decryptAndParseIsamsUserInfo({
     jwe,
     encryptionKey: encryptionPrivateKey,
@@ -62,7 +64,7 @@ async function decrypt(jwe: string, fetchJwks = async () => await Promise.resolv
     expectedIssuer: issuer,
     expectedAudience: audience,
     ...(clockToleranceSeconds !== undefined && { clockToleranceSeconds }),
-    fetchJwks,
+    getKey,
   });
 }
 
@@ -93,7 +95,7 @@ describe('decryptAndParseIsamsUserInfo', () => {
     ['RSA-OAEP-256', 'A256GCM'],
     ['RSA-OAEP-256', 'A128CBC-HS256'],
   ])('decrypts JWE (%s / %s) and separates self-asserted profile claims from verified_claims', async (alg, enc) => {
-    const fetchJwks = vi.fn(async () => await Promise.resolve(providerJwks));
+    const getKey = vi.fn(providerKeyResolver);
     const jwe = await encryptPayload(
       JSON.stringify({
         sub: subject,
@@ -109,7 +111,7 @@ describe('decryptAndParseIsamsUserInfo', () => {
       { alg, enc },
     );
 
-    const claims = await decrypt(jwe, fetchJwks);
+    const claims = await decrypt(jwe, getKey);
 
     expect(claims).toEqual({
       sub: subject,
@@ -117,7 +119,7 @@ describe('decryptAndParseIsamsUserInfo', () => {
       verifiedClaims: { trustFramework: 'ca_gc_tf', assuranceLevel: 'ILoA2', givenName: 'Christopher', familyName: 'Smith', birthdate: '1996-12-19' },
     });
     expect(hasIloa2VerifiedClaims(claims)).toBe(true);
-    expect(fetchJwks).not.toHaveBeenCalled();
+    expect(getKey).not.toHaveBeenCalled();
   });
 
   it.each([undefined, null])('gracefully handles %s verified_claims when user has not completed proofing', async (verifiedClaimsValue) => {
@@ -145,12 +147,12 @@ describe('decryptAndParseIsamsUserInfo', () => {
   });
 
   it('decrypts and verifies a nested JWS UserInfo response when cty is JWT', async () => {
-    const fetchJwks = vi.fn(async () => await Promise.resolve(providerJwks));
+    const getKey = vi.fn(providerKeyResolver);
     const jwe = await signNestedUserInfo({ given_name: 'Chris', verified_claims: { trust_framework: 'ca_gc_tf', assurance_level: 'ILoA2', birthdate: '1996-12-19' } });
 
-    const claims = await decrypt(jwe, fetchJwks);
+    const claims = await decrypt(jwe, getKey);
 
-    expect(fetchJwks).toHaveBeenCalledOnce();
+    expect(getKey).toHaveBeenCalledOnce();
     expect(claims.sub).toBe(subject);
     expect(claims.profile.givenName).toBe('Chris');
     expect(hasIloa2VerifiedClaims(claims)).toBe(true);

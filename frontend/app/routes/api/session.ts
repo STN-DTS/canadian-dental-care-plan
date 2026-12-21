@@ -4,6 +4,7 @@ import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions';
 import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating';
 import * as z from 'zod';
 
+import type { ExtendAuthSessionResult } from '~/.server/auth/auth-session-refresh-service';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { getSessionStorageId } from '~/.server/data/session-storage';
@@ -24,6 +25,32 @@ export type ApiSessionAction = (typeof API_SESSION_ACTIONS)[number];
 
 const API_SESSION_REDIRECT_TO_OPTIONS = ['cdcp-website', 'cdcp-website-apply', 'cdcp-website-renew', 'cdcp-website-status'] as const;
 export type ApiSessionRedirectTo = (typeof API_SESSION_REDIRECT_TO_OPTIONS)[number];
+
+const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' } as const;
+
+const sessionActionBodySchema = z.object({
+  action: z.enum(API_SESSION_ACTIONS),
+  locale: z.enum(APP_LOCALES).optional() satisfies z.ZodType<AppLocale | null | undefined>,
+  redirectTo: z.enum(API_SESSION_REDIRECT_TO_OPTIONS).optional(),
+});
+
+const EXTEND_FAILURE_RESPONSES = {
+  reauth_required: {
+    body: { status: 'expired', message: 'Session has expired.' },
+    status: 401,
+    headers: { ...NO_STORE_HEADERS, 'X-Reauth-Required': 'true' },
+  },
+  expired: {
+    body: { status: 'expired', message: 'Session has expired.' },
+    status: 401,
+    headers: NO_STORE_HEADERS,
+  },
+  transient_failure: {
+    body: { status: 'unavailable', message: 'Session could not be extended.' },
+    status: 503,
+    headers: NO_STORE_HEADERS,
+  },
+} as const satisfies Record<Exclude<ExtendAuthSessionResult, 'extended'>, { readonly body: unknown; readonly status: number; readonly headers: HeadersInit }>;
 
 export async function action({ context, request, url }: Route.ActionArgs) {
   const { appContainer, session } = context.get(appContext);
@@ -53,13 +80,7 @@ export async function action({ context, request, url }: Route.ActionArgs) {
     return Response.json({ errors: { body: ['Invalid JSON request body.'] } }, { status: 400 });
   }
 
-  const bodySchema = z.object({
-    action: z.enum(API_SESSION_ACTIONS),
-    locale: z.enum(APP_LOCALES).optional() satisfies z.ZodType<AppLocale | null | undefined>,
-    redirectTo: z.enum(API_SESSION_REDIRECT_TO_OPTIONS).optional(),
-  });
-
-  const parsedBody = bodySchema.safeParse(requestBody);
+  const parsedBody = sessionActionBodySchema.safeParse(requestBody);
 
   if (!parsedBody.success) {
     log.debug('Invalid session action request', { [ATTR_SESSION_ID]: sessionId, [ATTR_ERROR_TYPE]: 'invalid_session_action_request' });
@@ -92,14 +113,9 @@ export async function action({ context, request, url }: Route.ActionArgs) {
       if (refreshService) {
         const outcome = await refreshService.extendSession(session);
 
-        if (outcome === 'expired' || outcome === 'reauth_required') {
-          return Response.json(
-            {
-              status: 'expired',
-              message: 'Session has expired.',
-            },
-            { status: 401, headers: { 'Cache-Control': 'no-store' } },
-          );
+        if (outcome !== 'extended') {
+          const { body, status, headers } = EXTEND_FAILURE_RESPONSES[outcome];
+          return Response.json(body, { status, headers });
         }
       }
 
@@ -111,7 +127,7 @@ export async function action({ context, request, url }: Route.ActionArgs) {
           status: 'success',
           message: 'Session extended successfully.',
         },
-        { headers: { 'Cache-Control': 'no-store' } },
+        { headers: NO_STORE_HEADERS },
       );
     }
 

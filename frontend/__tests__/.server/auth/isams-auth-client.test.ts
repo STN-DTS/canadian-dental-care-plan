@@ -9,7 +9,7 @@ import { Headers, Response } from 'undici';
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
-import { InvalidLogoutTokenError, RefreshTokenFailedError, RefreshTokenInvalidGrantError } from '~/.server/auth/auth-client';
+import { InvalidLogoutTokenError, LogoutTokenVerificationFailedError, RefreshTokenFailedError, RefreshTokenInvalidGrantError } from '~/.server/auth/auth-client';
 import type { HandleCallbackArgs, SigninRequest } from '~/.server/auth/auth-client';
 import {
   DEFAULT_ACCOUNT_MAPPER_USERINFO_PATHNAME,
@@ -42,7 +42,6 @@ vi.mock(import('~/.server/logging'), async (importOriginal) => ({
 
 const issuer = 'https://isams.example.test/oauth2';
 const clientId = 'cdcp-isams-client';
-const keyId = 'cdcp-isams-test-sig';
 const redirectUri = 'https://cdcp.example.test/auth/callback';
 const proxyUrl = 'http://proxy.example.test:3128';
 const authorizationEndpoint = `${issuer}/authorize`;
@@ -59,6 +58,7 @@ const syntheticGivenName = 'SyntheticChristopher';
 const syntheticBirthdate = '1996-12-19';
 
 const clientKeys = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+const clientSigningKeyId = await calculateJwkThumbprint(await exportJWK(createPublicKey(clientKeys.publicKey)), 'sha256');
 const clientEncryptionKeys = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
 const providerKeys = await generateKeyPair('RS256');
 const attackerKeys = await generateKeyPair('RS256');
@@ -70,7 +70,6 @@ type OidcServerConfig = Pick<ServerConfig, 'HTTP_PROXY_URL'> & {
   AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: number;
   AUTH_ISAMS_CLIENT_ID: string;
   AUTH_JWT_PRIVATE_KEY: Redacted.Redacted<string>;
-  AUTH_ISAMS_SIGNING_KEY_ID?: string;
   AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.Redacted<string>;
   AUTH_ISAMS_SCOPE: string;
   AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint' | 'issuer';
@@ -90,7 +89,6 @@ function createServerConfig(overrides: Partial<OidcServerConfig> = {}) {
     AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 0,
     AUTH_ISAMS_CLIENT_ID: clientId,
     AUTH_JWT_PRIVATE_KEY: Redacted.make(clientKeys.privateKey),
-    AUTH_ISAMS_SIGNING_KEY_ID: keyId,
     AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY: Redacted.make(clientEncryptionKeys.privateKey),
     AUTH_ISAMS_SCOPE: DEFAULT_ISAMS_SCOPE,
     AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint' as const,
@@ -114,8 +112,11 @@ async function createEncryptedUserInfo(
   return await new CompactEncrypt(new TextEncoder().encode(JSON.stringify(claims))).setProtectedHeader({ alg, enc }).encrypt(publicKey);
 }
 
-async function createNestedUserInfo(claims: Record<string, unknown> = { given_name: syntheticGivenName }) {
-  const innerJws = await new SignJWT(claims).setProtectedHeader({ alg: 'RS256', kid: providerJwk.kid }).setIssuer(issuer).setAudience(clientId).setSubject('synthetic-subject').setIssuedAt().setExpirationTime('5m').sign(providerKeys.privateKey);
+async function createNestedUserInfo(
+  claims: Record<string, unknown> = { given_name: syntheticGivenName },
+  { kid = providerJwk.kid, signingKey = providerKeys.privateKey }: { kid?: string; signingKey?: CryptoKey | ReturnType<typeof createPrivateKey> } = {},
+) {
+  const innerJws = await new SignJWT(claims).setProtectedHeader({ alg: 'RS256', kid }).setIssuer(issuer).setAudience(clientId).setSubject('synthetic-subject').setIssuedAt().setExpirationTime('5m').sign(signingKey);
   return await new CompactEncrypt(new TextEncoder().encode(innerJws)).setProtectedHeader({ alg: 'RSA-OAEP-256', enc: 'A256GCM', cty: 'JWT' }).encrypt(createPublicKey(clientEncryptionKeys.publicKey));
 }
 
@@ -481,7 +482,7 @@ describe('IsamsAuthClient', () => {
   });
 
   describe('getJwks', () => {
-    it('returns distinct public sig and enc RSA JWKs without leaking private key fields', async () => {
+    it('returns distinct public sig and enc RSA JWKs with RFC 7638 thumbprint kids without leaking private key fields', async () => {
       const { keys } = await createService().getJwks();
       expect(keys).toHaveLength(2);
 
@@ -491,7 +492,7 @@ describe('IsamsAuthClient', () => {
         kty: 'RSA',
         n: expect.any(String),
         e: 'AQAB',
-        kid: keyId,
+        kid: clientSigningKeyId,
         use: 'sig',
         alg: 'RS256',
       });
@@ -511,28 +512,13 @@ describe('IsamsAuthClient', () => {
       }
 
       // Verify cryptographic round-trip using the published public JWKs.
-      const jwt = await new SignJWT({ sub: 'client' }).setProtectedHeader({ alg: 'RS256', kid: keyId }).sign(createPrivateKey(clientKeys.privateKey));
+      const jwt = await new SignJWT({ sub: 'client' }).setProtectedHeader({ alg: 'RS256', kid: clientSigningKeyId }).sign(createPrivateKey(clientKeys.privateKey));
       await expect(jwtVerify(jwt, createLocalJWKSet({ keys: keys as JWK[] }))).resolves.toMatchObject({ payload: { sub: 'client' } });
 
       const encPublicKey = await importJWK(encKey as JWK, 'RSA-OAEP-256');
       const jwe = await new CompactEncrypt(new TextEncoder().encode('hello')).setProtectedHeader({ alg: 'RSA-OAEP-256', enc: 'A256GCM', kid: encKey.kid }).encrypt(encPublicKey);
       const decrypted = await compactDecrypt(jwe, createPrivateKey(clientEncryptionKeys.privateKey));
       expect(new TextDecoder().decode(decrypted.plaintext)).toBe('hello');
-    });
-
-    it('falls back to the RFC 7638 SHA-256 thumbprint for both getJwks() and client_assertion kid when AUTH_ISAMS_SIGNING_KEY_ID is omitted', async () => {
-      const service = createService({ AUTH_ISAMS_SIGNING_KEY_ID: undefined });
-      const { keys } = await service.getJwks();
-      const [sigKey] = keys;
-      assert(sigKey);
-      const expectedThumbprint = await calculateJwkThumbprint(sigKey as JWK, 'sha256');
-      expect(sigKey.kid).toBe(expectedThumbprint);
-
-      const request = await startSignin(service);
-      await service.handleCallback(callbackArgs(request));
-      const clientAssertion = provider.tokenRequests[0]?.get('client_assertion');
-      assert(clientAssertion);
-      expect(decodeProtectedHeader(clientAssertion).kid).toBe(expectedThumbprint);
     });
   });
 
@@ -717,6 +703,57 @@ describe('IsamsAuthClient', () => {
       expectNoSensitiveValues(error, request);
     });
 
+    it('caches issuer JWKS for nested JWS UserInfo responses and refreshes once after cooldown on key rotation', async () => {
+      vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T12:00:00Z') });
+      const service = createService({ AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 60 });
+
+      const rotatedKeys = generateKeyPairSync('rsa', {
+        modulusLength: 2048,
+        privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+        publicKeyEncoding: { type: 'spki', format: 'pem' },
+      });
+      const rotatedJwk = { ...(await exportJWK(createPublicKey(rotatedKeys.publicKey))), kid: 'provider-key-rotated', use: 'sig', alg: 'RS256' };
+      let serveRotatedKey = false;
+      let jwksFetches = 0;
+
+      provider.jwksResponse = async () => {
+        jwksFetches += 1;
+        return await Promise.resolve(Response.json({ keys: serveRotatedKey ? [providerJwk, rotatedJwk] : [providerJwk] }));
+      };
+
+      provider.userinfoResponse = async () => new Response(await createNestedUserInfo(), { status: 200, headers: { 'content-type': 'application/jwt' } });
+
+      // First callback populates both openid-client's JWKS cache (1) and jwksCache (2).
+      const firstRequest = await startSignin(service);
+      await expect(service.handleCallback(callbackArgs(firstRequest))).resolves.toMatchObject({ outcome: 'authenticated' });
+      expect(jwksFetches).toBe(2);
+
+      // Second callback reuses cached JWKS without another HTTP fetch.
+      const secondRequest = await startSignin(service);
+      await expect(service.handleCallback(callbackArgs(secondRequest))).resolves.toMatchObject({ outcome: 'authenticated' });
+      expect(jwksFetches).toBe(2);
+
+      // Within the 30s cooldown, an unknown kid does not bust jwksCache.
+      serveRotatedKey = true;
+      provider.userinfoResponse = async () =>
+        new Response(await createNestedUserInfo({ given_name: syntheticGivenName }, { kid: 'provider-key-rotated', signingKey: createPrivateKey(rotatedKeys.privateKey) }), {
+          status: 200,
+          headers: { 'content-type': 'application/jwt' },
+        });
+      const cooldownRequest = await startSignin(service);
+      await expect(service.handleCallback(callbackArgs(cooldownRequest))).rejects.toMatchObject({
+        errorCode: ErrorCodes.AUTH_OIDC_CONNECTIVITY_USERINFO_INVALID,
+        meta: { reason: 'ERR_JWKS_NO_MATCHING_KEY' },
+      });
+      expect(jwksFetches).toBe(2);
+
+      // After the 30s cooldown elapses, unknown kid refreshes jwksCache once and succeeds against the rotated key.
+      await vi.advanceTimersByTimeAsync(31_000);
+      const rotatedRequest = await startSignin(service);
+      await expect(service.handleCallback(callbackArgs(rotatedRequest))).resolves.toMatchObject({ outcome: 'authenticated' });
+      expect(jwksFetches).toBe(3);
+    });
+
     it('cancels unread UserInfo response bodies on early error exits', async () => {
       const service = createService();
       const request = await startSignin(service);
@@ -748,7 +785,7 @@ describe('IsamsAuthClient', () => {
       expect(body?.get('client_assertion_type')).toBe('urn:ietf:params:oauth:client-assertion-type:jwt-bearer');
 
       const assertion = body?.get('client_assertion') ?? '';
-      expect(decodeProtectedHeader(assertion)).toEqual({ alg: 'RS256', kid: keyId });
+      expect(decodeProtectedHeader(assertion)).toEqual({ alg: 'RS256', kid: clientSigningKeyId });
       const { payload } = await jwtVerify(assertion, createPublicKey(clientKeys.publicKey), { algorithms: ['RS256'], audience: tokenEndpoint, issuer: clientId, subject: clientId });
       expect(payload.jti).toEqual(expect.any(String));
     });
@@ -1100,10 +1137,36 @@ describe('IsamsAuthClient', () => {
       await expect(service.verifyBackchannelLogoutToken('not-a-valid-jwt')).resolves.toEqual(Result.fail(new InvalidLogoutTokenError({ reason: 'logout_token_malformed' })));
       expect(httpClient.instrumentedFetch).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['non-200 JWKS status', async () => await Promise.resolve(new Response('unavailable', { status: 503 })), 'jwks_http_503'],
+      ['invalid JWKS JSON', async () => await Promise.resolve(new Response('not-json', { status: 200 })), 'jwks_invalid_json'],
+      ['empty JWKS keys', async () => await Promise.resolve(Response.json({ keys: [] })), 'jwks_invalid_shape'],
+      ['invalid JWKS key entry', async () => await Promise.resolve(Response.json({ keys: ['not-an-object'] })), 'jwks_invalid_shape'],
+    ])('returns LogoutTokenVerificationFailedError on %s', async (_label, respond, expectedReason) => {
+      vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T12:00:00Z') });
+      const nowSeconds = Math.floor(Temporal.Now.instant().epochMilliseconds / 1000);
+      const service = createService();
+      provider.jwksResponse = respond;
+
+      const token = await new SignJWT({
+        iss: issuer,
+        aud: clientId,
+        exp: nowSeconds + 300,
+        iat: nowSeconds,
+        jti: 'jti-err',
+        sid: 'sid-123',
+        events: { 'http://schemas.openid.net/event/backchannel-logout': {} },
+      })
+        .setProtectedHeader({ alg: 'RS256', kid: providerJwk.kid, typ: 'logout+jwt' })
+        .sign(providerKeys.privateKey);
+
+      await expect(service.verifyBackchannelLogoutToken(token)).resolves.toEqual(Result.fail(new LogoutTokenVerificationFailedError({ reason: expectedReason })));
+    });
   });
 
   describe('refreshSession', () => {
-    it('exchanges refresh_token with private_key_jwt and returns rotated tokens', async () => {
+    it('exchanges refresh_token with private_key_jwt and returns rotated tokens when auth_time matches', async () => {
       vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T12:00:00Z') });
       const nowSeconds = Math.floor(Temporal.Now.instant().epochMilliseconds / 1000);
       const service = createService();
@@ -1114,7 +1177,7 @@ describe('IsamsAuthClient', () => {
           token_type: 'Bearer',
           expires_in: 600,
           refresh_token: 'rotated-refresh-token',
-          id_token: await createIdToken('ignored-on-refresh', { claims: { auth_time: nowSeconds - 60 }, expiresAt: nowSeconds + 3600 }),
+          id_token: await createIdToken('ignored-on-refresh', { claims: { auth_time: nowSeconds - 120 }, expiresAt: nowSeconds + 3600 }),
         });
 
       const result = await service.refreshSession({
@@ -1126,7 +1189,7 @@ describe('IsamsAuthClient', () => {
       expect(Result.getOrThrow(result)).toMatchObject({
         accessToken: 'rotated-access-token',
         accessTokenExpiresAt: (nowSeconds + 600) * 1000,
-        authTime: (nowSeconds - 60) * 1000,
+        authTime: (nowSeconds - 120) * 1000,
         idTokenExpiresAt: (nowSeconds + 3600) * 1000,
         refreshToken: 'rotated-refresh-token',
       });
@@ -1137,7 +1200,35 @@ describe('IsamsAuthClient', () => {
       expect(body?.get('client_assertion_type')).toBe('urn:ietf:params:oauth:client-assertion-type:jwt-bearer');
     });
 
-    it('returns RefreshTokenInvalidGrantError when the provider responds with invalid_grant', async () => {
+    it('keeps session active when refreshed ID token omits auth_time', async () => {
+      vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T12:00:00Z') });
+      const nowSeconds = Math.floor(Temporal.Now.instant().epochMilliseconds / 1000);
+      const service = createService();
+
+      provider.refreshTokenResponse = async () =>
+        Response.json({
+          access_token: 'rotated-access-token',
+          token_type: 'Bearer',
+          expires_in: 600,
+          refresh_token: 'rotated-refresh-token',
+          id_token: await createIdToken('ignored-on-refresh', { claims: { auth_time: undefined }, expiresAt: nowSeconds + 3600 }),
+        });
+
+      const result = await service.refreshSession({
+        refreshToken: Redacted.make('initial-refresh-token'),
+        expectedSubject: 'synthetic-subject',
+        expectedAuthTime: (nowSeconds - 120) * 1000,
+      });
+
+      expect(Result.getOrThrow(result)).toMatchObject({
+        accessToken: 'rotated-access-token',
+        refreshToken: 'rotated-refresh-token',
+      });
+      expect(Result.getOrThrow(result).authTime).toBeUndefined();
+      expect(logger.warn).toHaveBeenCalledWith('Refreshed ID token omitted auth_time; preserving original auth_time');
+    });
+
+    it('returns RefreshTokenInvalidGrantError on invalid_grant and distinguishes fatal 400/401 from transient 5xx errors', async () => {
       const service = createService();
       provider.refreshTokenResponse = async () => await Promise.resolve(Response.json({ error: 'invalid_grant' }, { status: 400 }));
 
@@ -1147,9 +1238,41 @@ describe('IsamsAuthClient', () => {
           expectedSubject: 'synthetic-subject',
         }),
       ).resolves.toEqual(Result.fail(new RefreshTokenInvalidGrantError()));
+
+      provider.refreshTokenResponse = async () => await Promise.resolve(Response.json({ error: 'invalid_request' }, { status: 400 }));
+      await expect(
+        service.refreshSession({
+          refreshToken: Redacted.make('bad-request-token'),
+          expectedSubject: 'synthetic-subject',
+        }),
+      ).resolves.toEqual(Result.fail(new RefreshTokenFailedError({ reason: 'invalid_request', fatal: true })));
+
+      provider.refreshTokenResponse = async () => await Promise.resolve(new Response('unauthorized', { status: 401, headers: { 'www-authenticate': 'Bearer error="invalid_client"' } }));
+      await expect(
+        service.refreshSession({
+          refreshToken: Redacted.make('www-auth-token'),
+          expectedSubject: 'synthetic-subject',
+        }),
+      ).resolves.toEqual(Result.fail(new RefreshTokenFailedError({ reason: 'http_401', fatal: true })));
+
+      provider.refreshTokenResponse = async () => await Promise.resolve(new Response('bad request', { status: 400 }));
+      await expect(
+        service.refreshSession({
+          refreshToken: Redacted.make('non-json-400-token'),
+          expectedSubject: 'synthetic-subject',
+        }),
+      ).resolves.toEqual(Result.fail(new RefreshTokenFailedError({ reason: 'OAUTH_RESPONSE_IS_NOT_JSON', fatal: true })));
+
+      provider.refreshTokenResponse = async () => await Promise.resolve(Response.json({ error: 'temporarily_unavailable' }, { status: 503 }));
+      const transientResult = await service.refreshSession({
+        refreshToken: Redacted.make('transient-token'),
+        expectedSubject: 'synthetic-subject',
+      });
+      assert(Result.isFailure(transientResult));
+      expect(transientResult.failure).toMatchObject({ _tag: 'RefreshTokenFailedError', fatal: false });
     });
 
-    it('rejects a refreshed ID token whose subject mismatches or whose auth_time regresses', async () => {
+    it('rejects a refreshed ID token whose subject mismatches or whose auth_time changes in either direction', async () => {
       vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T12:00:00Z') });
       const nowSeconds = Math.floor(Temporal.Now.instant().epochMilliseconds / 1000);
       const service = createService();
@@ -1167,7 +1290,7 @@ describe('IsamsAuthClient', () => {
           refreshToken: Redacted.make('refresh-token'),
           expectedSubject: 'other-expected-subject',
         }),
-      ).resolves.toEqual(Result.fail(new RefreshTokenFailedError({ reason: 'id_token_subject_mismatch' })));
+      ).resolves.toEqual(Result.fail(new RefreshTokenFailedError({ reason: 'id_token_subject_mismatch', fatal: true })));
 
       provider.refreshTokenResponse = async () =>
         Response.json({
@@ -1183,7 +1306,23 @@ describe('IsamsAuthClient', () => {
           expectedSubject: 'synthetic-subject',
           expectedAuthTime: (nowSeconds - 100) * 1000,
         }),
-      ).resolves.toEqual(Result.fail(new RefreshTokenFailedError({ reason: 'id_token_auth_time_regression' })));
+      ).resolves.toEqual(Result.fail(new RefreshTokenFailedError({ reason: 'id_token_auth_time_mismatch', fatal: true })));
+
+      provider.refreshTokenResponse = async () =>
+        Response.json({
+          access_token: 'rotated-access-token',
+          token_type: 'Bearer',
+          expires_in: 600,
+          id_token: await createIdToken('ignored', { claims: { auth_time: nowSeconds - 50 } }),
+        });
+
+      await expect(
+        service.refreshSession({
+          refreshToken: Redacted.make('refresh-token'),
+          expectedSubject: 'synthetic-subject',
+          expectedAuthTime: (nowSeconds - 100) * 1000,
+        }),
+      ).resolves.toEqual(Result.fail(new RefreshTokenFailedError({ reason: 'id_token_auth_time_mismatch', fatal: true })));
     });
   });
 });

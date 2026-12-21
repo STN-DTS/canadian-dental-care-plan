@@ -299,7 +299,6 @@ describe('auth loader', () => {
       expect(session.set).toHaveBeenCalledWith('idTokenRaw', isamsCallbackResult.idTokenRaw);
       expect(session.set).toHaveBeenCalledWith('idTokenExpiresAt', isamsCallbackResult.idTokenExpiresAt);
       expect(session.set).toHaveBeenCalledWith('authTime', isamsCallbackResult.authTime);
-      expect(session.set).toHaveBeenCalledWith('authLastActivityAt', expect.any(Number));
       expect(session.set).toHaveBeenCalledWith('authCeilingAt', expect.any(Number));
       expect(session.set).toHaveBeenCalledWith('userInfoToken', { sub: 'synthetic-sub', sin: '900000001', locale: 'en-CA', birthdate: '1996-12-19' });
       expect(session.set).toHaveBeenCalledWith('accessToken', 'synthetic-access-token');

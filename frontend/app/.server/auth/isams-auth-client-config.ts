@@ -29,7 +29,6 @@ export class IsamsAuthClientConfig {
   readonly requestTimeoutSeconds: number;
   readonly scope: string;
   readonly sessionMaxLifetimeSeconds: number;
-  readonly signingKeyId?: string;
 
   constructor(@inject(TYPES.ServerConfig) serverConfig: IsamsAuthClientConfig_ServerConfig) {
     if (serverConfig.AUTH_PROVIDER !== 'isams') {
@@ -51,6 +50,5 @@ export class IsamsAuthClientConfig {
     this.requestTimeoutMs = 1000 * serverConfig.AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS;
     this.scope = serverConfig.AUTH_ISAMS_SCOPE;
     this.sessionMaxLifetimeSeconds = serverConfig.AUTH_ISAMS_SESSION_MAX_LIFETIME_SECONDS;
-    this.signingKeyId = serverConfig.AUTH_ISAMS_SIGNING_KEY_ID;
   }
 }

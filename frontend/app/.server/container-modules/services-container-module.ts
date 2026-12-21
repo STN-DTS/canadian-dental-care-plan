@@ -7,7 +7,9 @@ import { AppIdentityDiscoveryCacheConfig } from '~/.server/auth/app-identity-dis
 import { AppIdentityTokenCache } from '~/.server/auth/app-identity-token-cache';
 import { AppIdentityTokenCacheConfig } from '~/.server/auth/app-identity-token-cache-config';
 import type { AuthProvider } from '~/.server/auth/auth-provider-config-schema';
-import { DefaultAuthSessionIndex, DefaultAuthSessionTerminator, MemoryAuthSessionIndexBackend, RedisAuthSessionIndexBackend, createAuthLogoutTokenStore } from '~/.server/auth/auth-session-index';
+import { DefaultAuthSessionIndex, DefaultAuthSessionTerminator, createAuthLogoutTokenStore } from '~/.server/auth/auth-session-index';
+import { MemoryAuthSessionIndexBackend } from '~/.server/auth/auth-session-index-memory';
+import { RedisAuthSessionIndexBackend } from '~/.server/auth/auth-session-index-redis';
 import { DefaultAuthSessionRefreshService, MemorySessionRefreshLock, RedisSessionRefreshLock } from '~/.server/auth/auth-session-refresh-service';
 import { IsamsAuthClient } from '~/.server/auth/isams-auth-client';
 import { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';

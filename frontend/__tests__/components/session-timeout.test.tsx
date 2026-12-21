@@ -136,4 +136,44 @@ describe('SessionTimeout', () => {
     expect(onExtendSucceeded).toHaveBeenCalledOnce();
     expect(mockActivate).toHaveBeenCalledOnce();
   });
+
+  it('calls onSessionEnd when idle expiry occurs during a rejecting onSessionExtend', async () => {
+    let capturedOnIdle: (() => void) | undefined;
+    (useIdleTimer as Mock).mockImplementation((opts: { onIdle?: () => void }) => {
+      capturedOnIdle = opts.onIdle;
+      return {
+        activate: mockActivate,
+        isPrompted: () => true,
+        getRemainingTime: () => 0,
+      };
+    });
+
+    let rejectExtend!: (error: Error) => void;
+    const onSessionExtend = vi.fn().mockImplementation(
+      async () =>
+        await new Promise<void>((_resolve, reject) => {
+          rejectExtend = reject;
+        }),
+    );
+    const onSessionEnd = vi.fn();
+
+    setup({ onSessionEnd, onSessionExtend });
+
+    act(() => {
+      fireEvent.click(screen.getByText('sessionTimeout.continueSession'));
+    });
+
+    // Countdown expires while extend is still in flight; should wait for extend to settle.
+    act(() => {
+      capturedOnIdle?.();
+    });
+    expect(onSessionEnd).not.toHaveBeenCalled();
+
+    await act(async () => {
+      rejectExtend(new Error('network error'));
+      await Promise.resolve();
+    });
+
+    expect(onSessionEnd).toHaveBeenCalledOnce();
+  });
 });

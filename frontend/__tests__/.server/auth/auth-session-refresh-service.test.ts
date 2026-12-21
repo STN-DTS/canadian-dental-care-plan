@@ -30,14 +30,12 @@ function createSession(values: Record<string, unknown>, id = 'sess-1') {
 function createService() {
   const authClient = mock<AuthClient>();
   const authSessionIndex = mock<AuthSessionIndex>();
-  authSessionIndex.touchSession.mockResolvedValue(undefined);
   authSessionIndex.rotateSessionSid.mockResolvedValue(undefined);
   const refreshLock = new MemorySessionRefreshLock();
   const service = new DefaultAuthSessionRefreshService(
     authClient,
     refreshLock,
     {
-      SESSION_EXPIRES_SECONDS: 1200,
       AUTH_ISAMS_REQUEST_TIMEOUT_SECONDS: 10,
     },
     authSessionIndex,
@@ -48,7 +46,7 @@ function createService() {
 describe('DefaultAuthSessionRefreshService', () => {
   it('rotates tokens under the per-session lock, saves before releasing lock, and keeps authCeilingAt immutable', async () => {
     vi.useFakeTimers({ now: FIXED_NOW });
-    const { authClient, authSessionIndex, refreshLock, service } = createService();
+    const { authClient, refreshLock, service } = createService();
     const releaseSpy = vi.spyOn(refreshLock, 'release');
 
     const ceilingAt = FIXED_NOW_MS + 3_600_000;
@@ -58,7 +56,6 @@ describe('DefaultAuthSessionRefreshService', () => {
       accessToken: 'old-access',
       refreshToken: 'old-refresh',
       authTime: FIXED_NOW_MS - 300_000,
-      authLastActivityAt: FIXED_NOW_MS - 60_000,
       authCeilingAt: ceilingAt,
     });
 
@@ -84,27 +81,66 @@ describe('DefaultAuthSessionRefreshService', () => {
     expect(store.get('refreshToken')).toBe('new-refresh');
     expect(store.get('idTokenRaw')).toBe('new-id-jwt');
     expect(store.get('authCeilingAt')).toBe(ceilingAt);
-    expect(store.get('authLastActivityAt')).toBe(FIXED_NOW_MS);
     expect(session.save).toHaveBeenCalledBefore(releaseSpy);
-    expect(authSessionIndex.touchSession).toHaveBeenCalledExactlyOnceWith({ sessionId: 'sess-1', sub: 'user-1', sid: 'sid-1' });
   });
 
-  it('prevents concurrent refresh double-spend by returning in_progress when lock is already held', async () => {
+  it('coalesces concurrent same-instance refreshes, detaches distinct waiter handles on reauth_required, and returns transient_failure when another instance holds the lock', async () => {
     vi.useFakeTimers({ now: FIXED_NOW });
     const { authClient, refreshLock, service } = createService();
-    const owner = refreshLock.tryAcquire('sess-1', 30_000);
-    expect(owner).toBeDefined();
 
-    const { session } = createSession({
+    let resolveRefresh!: (value: Result.Result<{ accessToken: string; refreshToken: string }, never>) => void;
+    const refreshPromise = new Promise<Result.Result<{ accessToken: string; refreshToken: string }, never>>((resolve) => {
+      resolveRefresh = resolve;
+    });
+    authClient.refreshSession.mockImplementationOnce(async () => await refreshPromise);
+
+    const { session: samePodSession } = createSession({
       idToken: { sub: 'user-1', sid: 'sid-1' },
       userInfoToken: { sub: 'user-1', sin: '900000001' },
       refreshToken: 'single-use-refresh',
-      authLastActivityAt: FIXED_NOW_MS - 10_000,
       authCeilingAt: FIXED_NOW_MS + 3_600_000,
     });
 
-    await expect(service.extendSession(session)).resolves.toBe('in_progress');
-    expect(authClient.refreshSession).not.toHaveBeenCalled();
+    const first = service.extendSession(samePodSession);
+    const second = service.extendSession(samePodSession);
+    resolveRefresh(Result.succeed({ accessToken: 'new-access', refreshToken: 'new-refresh' }));
+
+    await expect(Promise.all([first, second])).resolves.toEqual(['extended', 'extended']);
+    expect(authClient.refreshSession).toHaveBeenCalledOnce();
+
+    // Two distinct request wrappers coalescing on invalid_grant: waiter must detach its stale handle so Express rolling does not re-emit the old cookie.
+    let resolveInvalidGrant!: (value: Result.Result<never, RefreshTokenInvalidGrantError>) => void;
+    const invalidGrantPromise = new Promise<Result.Result<never, RefreshTokenInvalidGrantError>>((resolve) => {
+      resolveInvalidGrant = resolve;
+    });
+    authClient.refreshSession.mockImplementationOnce(async () => await invalidGrantPromise);
+
+    const reqA = createSession({ idToken: { sub: 'user-1' }, userInfoToken: { sub: 'user-1', sin: '900000001' }, refreshToken: 'rt-a', authCeilingAt: FIXED_NOW_MS + 3_600_000 }, 'sess-coalesce');
+    const reqB = createSession({ idToken: { sub: 'user-1' }, userInfoToken: { sub: 'user-1', sin: '900000001' }, refreshToken: 'rt-a', authCeilingAt: FIXED_NOW_MS + 3_600_000 }, 'sess-coalesce');
+    const pA = service.extendSession(reqA.session);
+    const pB = service.extendSession(reqB.session);
+    resolveInvalidGrant(Result.fail(new RefreshTokenInvalidGrantError()));
+
+    await expect(Promise.all([pA, pB])).resolves.toEqual(['reauth_required', 'reauth_required']);
+    expect(reqA.session.regenerate).toHaveBeenCalledOnce();
+    expect(reqA.session.destroy).not.toHaveBeenCalled();
+    expect(reqB.session.destroy).toHaveBeenCalledOnce();
+
+    const owner = refreshLock.tryAcquire('sess-other', 30_000);
+    expect(owner).toBeDefined();
+
+    const { session: crossPodSession } = createSession(
+      {
+        idToken: { sub: 'user-1', sid: 'sid-1' },
+        userInfoToken: { sub: 'user-1', sin: '900000001' },
+        refreshToken: 'single-use-refresh',
+        authCeilingAt: FIXED_NOW_MS + 3_600_000,
+      },
+      'sess-other',
+    );
+
+    await expect(service.extendSession(crossPodSession)).resolves.toBe('transient_failure');
+    expect(authClient.refreshSession).toHaveBeenCalledTimes(2);
   });
 
   it('reloads under lock and skips duplicate refresh when another request already rotated the refresh token', async () => {
@@ -114,7 +150,6 @@ describe('DefaultAuthSessionRefreshService', () => {
       idToken: { sub: 'user-1', sid: 'sid-1' },
       userInfoToken: { sub: 'user-1', sin: '900000001' },
       refreshToken: 'rt-1',
-      authLastActivityAt: FIXED_NOW_MS - 10_000,
       authCeilingAt: FIXED_NOW_MS + 3_600_000,
     });
 
@@ -136,7 +171,6 @@ describe('DefaultAuthSessionRefreshService', () => {
       accessToken: 'old-access',
       accessTokenExpiresAt: FIXED_NOW_MS - 1000,
       refreshToken: 'old-refresh',
-      authLastActivityAt: FIXED_NOW_MS - 10_000,
       authCeilingAt: FIXED_NOW_MS + 3_600_000,
     });
 
@@ -162,46 +196,37 @@ describe('DefaultAuthSessionRefreshService', () => {
     });
   });
 
-  it('does not fail idle check after provider RTT when user clicked extend right before idle expiry', async () => {
+  it('destroys session immediately on fatal OAuth or identity integrity failures during refresh', async () => {
     vi.useFakeTimers({ now: FIXED_NOW });
     const { authClient, service } = createService();
-    const { session } = createSession({
-      idToken: { sub: 'user-1', sid: 'sid-1' },
-      userInfoToken: { sub: 'user-1', sin: '900000001' },
-      refreshToken: 'old-refresh',
-      authLastActivityAt: FIXED_NOW_MS - 1_199_000,
-      authCeilingAt: FIXED_NOW_MS + 3_600_000,
-    });
+    authClient.refreshSession.mockResolvedValueOnce(Result.fail(new RefreshTokenFailedError({ reason: 'id_token_subject_mismatch', fatal: true })));
 
-    authClient.refreshSession.mockImplementation(async () => {
-      await vi.advanceTimersByTimeAsync(3_000);
-      return Result.succeed({
-        accessToken: 'new-access',
-        accessTokenExpiresAt: FIXED_NOW_MS + 600_000,
-        refreshToken: 'new-refresh',
-      });
-    });
-
-    await expect(service.extendSession(session)).resolves.toBe('extended');
-    expect(session.destroy).not.toHaveBeenCalled();
-  });
-
-  it('destroys session immediately on permanent identity integrity failures during refresh', async () => {
-    vi.useFakeTimers({ now: FIXED_NOW });
-    const { authClient, service } = createService();
-    authClient.refreshSession.mockResolvedValue(Result.fail(new RefreshTokenFailedError({ reason: 'id_token_subject_mismatch' })));
-
-    const { session } = createSession({
+    const subjectMismatch = createSession({
       idToken: { sub: 'user-1' },
       userInfoToken: { sub: 'user-1', sin: '900000001' },
       refreshToken: 'refresh-1',
-      accessTokenExpiresAt: FIXED_NOW_MS + 300_000,
-      authLastActivityAt: FIXED_NOW_MS - 10_000,
+      idTokenExpiresAt: FIXED_NOW_MS + 300_000,
       authCeilingAt: FIXED_NOW_MS + 3_600_000,
     });
 
-    await expect(service.extendSession(session)).resolves.toBe('expired');
-    expect(session.destroy).toHaveBeenCalledOnce();
+    await expect(service.extendSession(subjectMismatch.session)).resolves.toBe('expired');
+    expect(subjectMismatch.session.destroy).toHaveBeenCalledOnce();
+
+    authClient.refreshSession.mockResolvedValueOnce(Result.fail(new RefreshTokenFailedError({ reason: 'invalid_request', fatal: true })));
+
+    const fatalOAuth = createSession(
+      {
+        idToken: { sub: 'user-1' },
+        userInfoToken: { sub: 'user-1', sin: '900000001' },
+        refreshToken: 'refresh-2',
+        idTokenExpiresAt: FIXED_NOW_MS + 300_000,
+        authCeilingAt: FIXED_NOW_MS + 3_600_000,
+      },
+      'sess-2',
+    );
+
+    await expect(service.extendSession(fatalOAuth.session)).resolves.toBe('expired');
+    expect(fatalOAuth.session.destroy).toHaveBeenCalledOnce();
   });
 
   it('clears local session and sets authOmitMaxAge=true on RefreshTokenInvalidGrantError', async () => {
@@ -211,7 +236,6 @@ describe('DefaultAuthSessionRefreshService', () => {
       idToken: { sub: 'user-1', sid: 'sid-1' },
       userInfoToken: { sub: 'user-1', sin: '900000001' },
       refreshToken: 'revoked-refresh',
-      authLastActivityAt: FIXED_NOW_MS - 10_000,
       authCeilingAt: FIXED_NOW_MS + 3_600_000,
     });
 
@@ -223,7 +247,7 @@ describe('DefaultAuthSessionRefreshService', () => {
     expect(session.save).toHaveBeenCalledOnce();
   });
 
-  it('destroys local session and returns expired when authCeilingAt or idle timeout is exceeded before calling provider', async () => {
+  it('destroys local session and returns expired when authCeilingAt is exceeded before calling provider', async () => {
     vi.useFakeTimers({ now: FIXED_NOW });
     const { authClient, service } = createService();
 
@@ -231,31 +255,18 @@ describe('DefaultAuthSessionRefreshService', () => {
       idToken: { sub: 'user-1' },
       userInfoToken: { sub: 'user-1', sin: '900000001' },
       refreshToken: 'valid-refresh',
-      authLastActivityAt: FIXED_NOW_MS - 10_000,
       authCeilingAt: FIXED_NOW_MS,
     });
 
     await expect(service.extendSession(ceilingHit.session)).resolves.toBe('expired');
     expect(ceilingHit.session.destroy).toHaveBeenCalledOnce();
     expect(authClient.refreshSession).not.toHaveBeenCalled();
-
-    const idleExceeded = createSession({
-      idToken: { sub: 'user-1' },
-      userInfoToken: { sub: 'user-1', sin: '900000001' },
-      refreshToken: 'valid-refresh',
-      authLastActivityAt: FIXED_NOW_MS - 1_201_000,
-      authCeilingAt: FIXED_NOW_MS + 3_600_000,
-    });
-
-    await expect(service.extendSession(idleExceeded.session)).resolves.toBe('expired');
-    expect(idleExceeded.session.destroy).toHaveBeenCalledOnce();
-    expect(authClient.refreshSession).not.toHaveBeenCalled();
   });
 
-  it('preserves session on transient refresh failure when existing tokens are still valid, and expires when tokens are already expired', async () => {
+  it('preserves session and returns transient_failure on transient refresh errors when ID token is still valid, and expires when ID token is already expired', async () => {
     vi.useFakeTimers({ now: FIXED_NOW });
     const { authClient, service } = createService();
-    authClient.refreshSession.mockResolvedValue(Result.fail(new RefreshTokenFailedError({ reason: 'temporarily_unavailable' })));
+    authClient.refreshSession.mockResolvedValue(Result.fail(new RefreshTokenFailedError({ reason: 'temporarily_unavailable', fatal: false })));
 
     const stillLive = createSession({
       idToken: { sub: 'user-1' },
@@ -263,22 +274,88 @@ describe('DefaultAuthSessionRefreshService', () => {
       refreshToken: 'refresh-1',
       accessTokenExpiresAt: FIXED_NOW_MS + 120_000,
       idTokenExpiresAt: FIXED_NOW_MS + 300_000,
-      authLastActivityAt: FIXED_NOW_MS - 10_000,
       authCeilingAt: FIXED_NOW_MS + 3_600_000,
     });
-    await expect(service.extendSession(stillLive.session)).resolves.toBe('extended');
+    await expect(service.extendSession(stillLive.session)).resolves.toBe('transient_failure');
     expect(stillLive.session.destroy).not.toHaveBeenCalled();
+    expect(stillLive.session.save).not.toHaveBeenCalled();
 
-    const alreadyExpired = createSession({
-      idToken: { sub: 'user-1' },
-      userInfoToken: { sub: 'user-1', sin: '900000001' },
-      refreshToken: 'refresh-1',
-      accessTokenExpiresAt: FIXED_NOW_MS - 1000,
-      authLastActivityAt: FIXED_NOW_MS - 10_000,
-      authCeilingAt: FIXED_NOW_MS + 3_600_000,
-    });
+    const alreadyExpired = createSession(
+      {
+        idToken: { sub: 'user-1' },
+        userInfoToken: { sub: 'user-1', sin: '900000001' },
+        refreshToken: 'refresh-1',
+        idTokenExpiresAt: FIXED_NOW_MS - 1000,
+        authCeilingAt: FIXED_NOW_MS + 3_600_000,
+      },
+      'sess-expired',
+    );
     await expect(service.extendSession(alreadyExpired.session)).resolves.toBe('expired');
     expect(alreadyExpired.session.destroy).toHaveBeenCalledOnce();
+  });
+
+  it('clears consumed refreshToken when refresh response omits a rotated refresh_token', async () => {
+    vi.useFakeTimers({ now: FIXED_NOW });
+    const { authClient, service } = createService();
+    const { session, store } = createSession({
+      idToken: { sub: 'user-1', sid: 'sid-1' },
+      userInfoToken: { sub: 'user-1', sin: '900000001' },
+      refreshToken: 'spent-refresh',
+      idTokenExpiresAt: FIXED_NOW_MS + 300_000,
+      authCeilingAt: FIXED_NOW_MS + 3_600_000,
+    });
+
+    authClient.refreshSession.mockResolvedValue(Result.succeed({ accessToken: 'new-access', idTokenExpiresAt: FIXED_NOW_MS + 3_600_000 }));
+
+    await expect(service.extendSession(session)).resolves.toBe('extended');
+    expect(store.has('refreshToken')).toBe(false);
+  });
+
+  it('does not resurrect a session revoked by back-channel logout while refresh is in flight', async () => {
+    vi.useFakeTimers({ now: FIXED_NOW });
+    const { authClient, authSessionIndex, service } = createService();
+    let revoked = false;
+    authSessionIndex.isSessionRevoked = vi.fn(async () => await Promise.resolve(revoked));
+
+    const { session } = createSession({
+      idToken: { sub: 'user-1', sid: 'sid-1' },
+      userInfoToken: { sub: 'user-1', sin: '900000001' },
+      refreshToken: 'old-refresh',
+      idTokenExpiresAt: FIXED_NOW_MS + 300_000,
+      authCeilingAt: FIXED_NOW_MS + 3_600_000,
+    });
+
+    authClient.refreshSession.mockImplementation(async () => {
+      revoked = true;
+      return await Promise.resolve(Result.succeed({ accessToken: 'new-access', refreshToken: 'new-refresh' }));
+    });
+
+    await expect(service.extendSession(session)).resolves.toBe('expired');
+    expect(session.save).not.toHaveBeenCalled();
+
+    // If the post-save revocation check itself fails due to a store error, fail closed and destroy the session.
+    let checks = 0;
+    authSessionIndex.isSessionRevoked = vi.fn(async () => {
+      checks += 1;
+
+      if (checks === 3) {
+        throw new Error('redis down');
+      }
+
+      return await Promise.resolve(false);
+    });
+    const postSaveFail = createSession(
+      {
+        idToken: { sub: 'user-1', sid: 'sid-1' },
+        userInfoToken: { sub: 'user-1', sin: '900000001' },
+        refreshToken: 'old-refresh',
+        idTokenExpiresAt: FIXED_NOW_MS + 300_000,
+        authCeilingAt: FIXED_NOW_MS + 3_600_000,
+      },
+      'sess-post-save-fail',
+    );
+    await expect(service.extendSession(postSaveFail.session)).resolves.toBe('expired');
+    expect(postSaveFail.session.destroy).toHaveBeenCalledOnce();
   });
 
   it('acquires and releases Redis lock atomically via SET NX PX and Lua compare-and-delete', async () => {

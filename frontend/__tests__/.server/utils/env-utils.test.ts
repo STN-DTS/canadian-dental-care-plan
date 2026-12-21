@@ -62,6 +62,12 @@ describe('getEnv secret values', () => {
     expect(Redacted.isRedacted(config.GC_NOTIFY_API_KEY)).toBe(true);
   });
 
+  it('rejects misordered session timeout prompt settings', () => {
+    vi.stubEnv('SESSION_TIMEOUT_SECONDS', '300');
+    vi.stubEnv('SESSION_TIMEOUT_PROMPT_SECONDS', '300');
+    expect(() => getEnv()).toThrow('SESSION_TIMEOUT_PROMPT_SECONDS must be less than SESSION_TIMEOUT_SECONDS');
+  });
+
   it('uses the default app identity token cache settings when none are configured', () => {
     expect(getEnv()).toMatchObject({
       APP_IDENTITY_TOKEN_CACHE_CAPACITY: 100,
@@ -297,7 +303,6 @@ function stubOidcEnv() {
   vi.stubEnv('AUTH_ISAMS_ISSUER_URL', 'https://isams.example.test/oauth2');
   vi.stubEnv('AUTH_ISAMS_CLIENT_ID', 'cdcp-isams-client');
   vi.stubEnv('AUTH_JWT_PRIVATE_KEY', privateKey.toString('base64'));
-  vi.stubEnv('AUTH_ISAMS_SIGNING_KEY_ID', 'cdcp-isams-test-sig');
   vi.stubEnv('AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY', encryptionPrivateKey);
   vi.stubEnv('INTEROP_ACCOUNT_MAPPER_BASE_URI', 'https://am-api-dev.dev-dp.dts-stn.com');
 }
@@ -377,7 +382,6 @@ describe('getEnv auth provider', () => {
       AUTH_ISAMS_ISSUER_URL: 'https://isams.example.test/oauth2',
       AUTH_ISAMS_DISCOVERY_CACHE_TTL_SECONDS: 0,
       AUTH_ISAMS_CLIENT_ID: 'cdcp-isams-client',
-      AUTH_ISAMS_SIGNING_KEY_ID: 'cdcp-isams-test-sig',
       AUTH_ISAMS_SCOPE: 'openid profile email account-mapper:read',
       AUTH_ISAMS_CLIENT_ASSERTION_AUDIENCE: 'token-endpoint',
       AUTH_ISAMS_MAX_AGE_SECONDS: 1200,
@@ -601,15 +605,6 @@ describe('getEnv auth provider', () => {
     vi.stubEnv('AUTH_RAOIDC_METADATA_CACHE_TTL_SECONDS', '');
 
     expect(getEnv().AUTH_PROVIDER).toBe('isams');
-  });
-
-  it('allows omitting AUTH_ISAMS_SIGNING_KEY_ID for AUTH_PROVIDER=isams', () => {
-    stubOidcEnv();
-    vi.stubEnv('AUTH_ISAMS_SIGNING_KEY_ID', '');
-
-    const env = getEnv();
-    assert(env.AUTH_PROVIDER === 'isams');
-    expect(env.AUTH_ISAMS_SIGNING_KEY_ID).toBeUndefined();
   });
 
   it.each(['AUTH_ISAMS_ISSUER_URL', 'AUTH_ISAMS_CLIENT_ID', 'AUTH_JWT_PRIVATE_KEY', 'AUTH_ISAMS_ENCRYPTION_PRIVATE_KEY'])('requires %s for AUTH_PROVIDER=isams', (name) => {

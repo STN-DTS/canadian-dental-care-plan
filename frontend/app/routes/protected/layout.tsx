@@ -57,7 +57,11 @@ export default function Layout() {
       return false;
     }
 
-    return result?.ok ?? false;
+    if (!result?.ok) {
+      throw new Error('Failed to extend session');
+    }
+
+    return true;
   }
 
   return (

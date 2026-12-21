@@ -93,10 +93,12 @@ export class RefreshTokenInvalidGrantError extends Data.TaggedError('RefreshToke
  */
 export class RefreshTokenFailedError extends Data.TaggedError('RefreshTokenFailedError')<{
   readonly reason: string;
+  /** True when the failure is fatal for the refresh grant or session integrity (HTTP 400/401, OAuth client/request errors, or ID token claim validation failures). */
+  readonly fatal?: boolean;
 }> {}
 
 /**
- * Typed failure reasons returned by {@link AuthClient.refreshSession}.
+ * Typed failure reasons returned by {@link AuthClient} `refreshSession`.
  */
 export type RefreshSessionError = RefreshSessionUnsupportedError | RefreshTokenInvalidGrantError | RefreshTokenFailedError;
 
@@ -132,7 +134,7 @@ export class LogoutTokenVerificationFailedError extends Data.TaggedError('Logout
 }> {}
 
 /**
- * Typed failure reasons returned by {@link AuthClient.verifyBackchannelLogoutToken}.
+ * Typed failure reasons returned by {@link AuthClient} `verifyBackchannelLogoutToken`.
  */
 export type VerifyBackchannelLogoutTokenError = BackchannelLogoutUnsupportedError | InvalidLogoutTokenError | LogoutTokenVerificationFailedError;
 

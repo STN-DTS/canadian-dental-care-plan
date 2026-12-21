@@ -38,6 +38,7 @@ export interface SessionTimeoutProps extends Required<Pick<IIdleTimerProps, 'pro
 const SessionTimeout = ({ analyticsArea, promptBeforeIdle, timeout, onSessionEnd, onSessionExtend }: SessionTimeoutProps) => {
   const { t } = useTranslation('gcweb');
   const isExtendingRef = useRef(false);
+  const idleTriggeredDuringExtendRef = useRef(false);
 
   const { activate, isPrompted, getRemainingTime } = useIdleTimer({
     // Disable default event listeners; The IdleTimer should only activate during route navigation and form
@@ -45,6 +46,7 @@ const SessionTimeout = ({ analyticsArea, promptBeforeIdle, timeout, onSessionEnd
     events: [],
     onIdle: () => {
       if (isExtendingRef.current) {
+        idleTriggeredDuringExtendRef.current = true;
         return;
       }
 
@@ -113,6 +115,7 @@ const SessionTimeout = ({ analyticsArea, promptBeforeIdle, timeout, onSessionEnd
     }
 
     isExtendingRef.current = true;
+    let shouldEndAfterFailure = false;
 
     try {
       const extended = await onSessionExtend();
@@ -121,9 +124,14 @@ const SessionTimeout = ({ analyticsArea, promptBeforeIdle, timeout, onSessionEnd
         activate();
       }
     } catch {
-      // Leave dialog open so the user can retry or sign out cleanly.
+      shouldEndAfterFailure = idleTriggeredDuringExtendRef.current;
     } finally {
       isExtendingRef.current = false;
+      idleTriggeredDuringExtendRef.current = false;
+    }
+
+    if (shouldEndAfterFailure) {
+      await endSession();
     }
   }
 

@@ -1,14 +1,6 @@
-import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions';
-import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating';
 import { Option } from 'effect';
 
-import type { AuthIdToken } from '~/.server/auth/auth-contracts';
-import type { AuthSessionIndex } from '~/.server/auth/auth-session-index';
-import type { Logger } from '~/.server/logging';
 import type { Session } from '~/.server/web/session';
-
-const MAX_ACTIVITY_WRITE_INTERVAL_MS = 60_000;
-export const AUTH_SESSION_INDEX_TOUCH_INTERVAL_MS = 15 * 60 * 1000;
 
 export interface CalculateAuthSessionCeilingArgs {
   readonly loginTimeMs: number;
@@ -38,84 +30,23 @@ export function calculateAuthSessionCeiling({ loginTimeMs, maxLifetimeSeconds, a
   return ceilingAt;
 }
 
-/** Tier 1 check: returns true when elapsed idle time since `authLastActivityAt` exceeds `idleTimeoutMs`. */
-export function isAuthSessionIdleExpired(session: Session, nowMs: number, idleTimeoutMs: number): boolean {
-  const lastActivityAt = session.find('authLastActivityAt');
-  return Option.isSome(lastActivityAt) && nowMs - lastActivityAt.value > idleTimeoutMs;
+export interface AuthSessionTimeCheckArgs {
+  readonly session: Session;
+  readonly nowMs: number;
 }
 
-/** Tier 2 check: returns true when stored `idTokenExpiresAt` or `accessTokenExpiresAt` has elapsed. */
-export function areAuthSessionTokensExpired(session: Session, nowMs: number): boolean {
+/**
+ * Tier 2 check: returns true when stored `idTokenExpiresAt` has elapsed (WP-02-M4b Section 9.2).
+ * Unused `access_token` expiry does not terminate the session because CDCP only calls AccountMapper at callback
+ * and refresh tokens are not exchanged on GET requests.
+ */
+export function areAuthSessionTokensExpired({ session, nowMs }: AuthSessionTimeCheckArgs): boolean {
   const idTokenExpiresAt = session.find('idTokenExpiresAt');
-
-  if (Option.isSome(idTokenExpiresAt) && nowMs >= idTokenExpiresAt.value) {
-    return true;
-  }
-
-  const accessTokenExpiresAt = session.find('accessTokenExpiresAt');
-  return Option.isSome(accessTokenExpiresAt) && nowMs >= accessTokenExpiresAt.value;
+  return Option.isSome(idTokenExpiresAt) && nowMs >= idTokenExpiresAt.value;
 }
 
 /** Tier 3 check: returns true when immutable `authCeilingAt` has been reached. */
-export function isAuthSessionCeilingReached(session: Session, nowMs: number): boolean {
+export function isAuthSessionCeilingReached({ session, nowMs }: AuthSessionTimeCheckArgs): boolean {
   const ceilingAt = session.find('authCeilingAt');
   return Option.isSome(ceilingAt) && nowMs >= ceilingAt.value;
-}
-
-/**
- * Returns true when `authLastActivityAt` should be updated in the session.
- * Throttles writes to `min(60s, idleTimeoutMs / 2)` so routine GETs preserve Express `resave: false`
- * without losing activity accuracy on short configured idle timeouts.
- */
-export function shouldRefreshAuthActivity(session: Session, nowMs: number, idleTimeoutMs: number): boolean {
-  const lastActivityAt = session.find('authLastActivityAt');
-
-  if (Option.isNone(lastActivityAt)) {
-    return true;
-  }
-
-  const writeIntervalMs = Math.min(MAX_ACTIVITY_WRITE_INTERVAL_MS, Math.floor(idleTimeoutMs / 2));
-  return nowMs - lastActivityAt.value >= writeIntervalMs;
-}
-
-export interface TouchAuthSessionIndexArgs {
-  readonly authSessionIndex?: AuthSessionIndex;
-  readonly session: Session;
-  readonly idToken: Pick<AuthIdToken, 'sub' | 'sid'>;
-  readonly nowMs: number;
-  readonly log: Logger;
-  /** Minimum interval between index touches in ms (`0` always touches). */
-  readonly throttleMs?: number;
-}
-
-/**
- * Best-effort refresh of the back-channel logout reverse-index TTL for an active session,
- * updating `authSessionIndexTouchedAt` when the touch succeeds.
- */
-export async function touchAuthSessionIndexSafely({ authSessionIndex, session, idToken, nowMs, log, throttleMs = 0 }: TouchAuthSessionIndexArgs): Promise<void> {
-  if (!authSessionIndex) {
-    return;
-  }
-
-  if (throttleMs > 0) {
-    const lastTouchedAt = Option.getOrElse(session.find('authSessionIndexTouchedAt'), () => 0);
-
-    if (nowMs - lastTouchedAt < throttleMs) {
-      return;
-    }
-  }
-
-  try {
-    await authSessionIndex.touchSession({
-      sessionId: session.id,
-      sub: idToken.sub,
-      ...(idToken.sid ? { sid: idToken.sid } : {}),
-    });
-    session.set('authSessionIndexTouchedAt', nowMs);
-  } catch {
-    log.warn('Failed to refresh back-channel logout index TTL', {
-      [ATTR_ERROR_TYPE]: 'auth_session_index_touch_failed',
-      [ATTR_SESSION_ID]: session.id,
-    });
-  }
 }

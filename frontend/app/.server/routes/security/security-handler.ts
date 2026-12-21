@@ -226,11 +226,12 @@ export class DefaultSecurityHandler implements SecurityHandler {
    */
   @Traced()
   async validateAuthSession({ requestUrl, session }: ValidateAuthSessionParams): Promise<void> {
-    this.log.debug('Validating authenticated session', { [ATTR_SESSION_ID]: session.id });
+    const sessionId = session.id;
+    this.log.debug('Validating authenticated session', { [ATTR_SESSION_ID]: sessionId });
     const result = await this.authSessionValidator.validateAuthSession({ session });
 
     if (!result.isValid) {
-      this.log.debug('Authenticated session is invalid; redirecting to login', { [ATTR_SESSION_ID]: session.id });
+      this.log.debug('Authenticated session is invalid; redirecting to login', { [ATTR_SESSION_ID]: sessionId });
       const { pathname, searchParams } = requestUrl;
       const returnTo = encodeURIComponent(`${pathname}?${searchParams}`);
       throw redirectDocument(`/auth/login?returnto=${returnTo}`);

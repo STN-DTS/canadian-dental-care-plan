@@ -90,6 +90,31 @@ describe('DefaultSecurityHandler', () => {
       expect((error as Response).headers.get('X-Remix-Reload-Document')).toBe('true');
     });
 
+    it('should still redirect cleanly when the validator destroys the Express session so session.id throws afterward', async () => {
+      let destroyed = false;
+      const mockSession = mock<Session>();
+      Object.defineProperty(mockSession, 'id', {
+        get() {
+          if (destroyed) {
+            throw new Error('Express session missing or destroyed.');
+          }
+
+          return 'expired-session-id';
+        },
+      });
+      mockAuthSessionValidator.validateAuthSession.mockImplementation(async () => {
+        destroyed = true;
+        return await Promise.resolve({ isValid: false, errorMessage: 'Session expired' });
+      });
+
+      const mockRequestUrl = new URL('https://localhost:3000/en/protected-page');
+      const error = await securityHandler.validateAuthSession({ requestUrl: mockRequestUrl, session: mockSession }).catch((error_) => error_);
+
+      expect(error).toBeInstanceOf(Response);
+      expect((error as Response).status).toBe(302);
+      expect((error as Response).headers.get('Location')).toBe('/auth/login?returnto=%2Fen%2Fprotected-page%3F');
+    });
+
     it('should not throw anything when the authenticated session is valid', async () => {
       // Mocking the result of the authenticated session validation
       mockAuthSessionValidator.validateAuthSession.mockResolvedValue({ isValid: true });
