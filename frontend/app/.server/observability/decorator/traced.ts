@@ -189,17 +189,17 @@ export function Traced(name?: string, options?: TracedOptions): TracedMethodDeco
  */
 export function Traced(nameOrOptions?: string | TracedOptions, maybeOptions?: TracedOptions): TracedMethodDecorator {
   return (target, propertyKey, propertyDescriptor) => {
-    let spanName: string;
+    let explicitSpanName: string | undefined;
     let spanOptions: TracedOptions;
 
-    const className = (target.constructor as { name: string }).name;
+    const defaultClassName = (target.constructor as { name: string }).name;
     const methodName = String(propertyKey);
 
     if (typeof nameOrOptions === 'string') {
-      spanName = nameOrOptions;
+      explicitSpanName = nameOrOptions;
       spanOptions = maybeOptions ?? {};
     } else {
-      spanName = nameOrOptions?.name ?? `${className}.${methodName}`;
+      explicitSpanName = nameOrOptions?.name;
       spanOptions = nameOrOptions ?? {};
     }
 
@@ -211,6 +211,9 @@ export function Traced(nameOrOptions?: string | TracedOptions, maybeOptions?: Tr
 
     const wrappedFunction = function (this: unknown, ...args: unknown[]) {
       const tracer = trace.getTracer('default');
+      const receiverClassName = typeof this === 'function' ? this.name : (this as { constructor?: { name?: string } } | null | undefined)?.constructor?.name;
+      const runtimeClassName = receiverClassName?.length ? receiverClassName : defaultClassName;
+      const spanName = explicitSpanName ?? `${runtimeClassName}.${methodName}`;
 
       // Ignore the `name` property from spanOptions as it is used separately.
       // oxlint-disable-next-line no-unused-vars
@@ -221,7 +224,7 @@ export function Traced(nameOrOptions?: string | TracedOptions, maybeOptions?: Tr
         {
           ...otelSpanOptions,
           attributes: {
-            [ATTR_CODE_FUNCTION_NAME]: `${className}.${methodName}`,
+            [ATTR_CODE_FUNCTION_NAME]: `${runtimeClassName}.${methodName}`,
             ...otelSpanOptions.attributes,
           },
         },
