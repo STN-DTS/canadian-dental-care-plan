@@ -68,8 +68,8 @@ TypeScript 7.0 does not yet ship a stable JavaScript compiler API (the
 expected in a later 7.x release. This repository does not depend on the
 TypeScript compiler API directly:
 
-- Linting uses Oxlint with `oxlint-tsgolint`, a standalone Go-based type-aware
-  linter that does not import the `typescript` npm package.
+- Linting uses Oxlint with `tsrs`, a standalone Rust-based type-aware backend
+  that does not import the `typescript` npm package.
 - `tsx` (used for `pnpm run dev`/`pnpm run dbg`) transpiles with esbuild, not
   the TypeScript compiler.
 - Vite/Vitest transpile TypeScript through esbuild/Rolldown, and TypeScript
