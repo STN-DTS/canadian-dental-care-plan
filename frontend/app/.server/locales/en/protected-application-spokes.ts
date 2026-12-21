@@ -368,7 +368,7 @@ const ns = {
     continue: "Continue",
     save: "Save",
     mscaLinkAccount: "https://www.canada.ca/en/employment-social-development/services/my-account.html",
-    alert: "Most communications about the Canadian Dental Care Plan from Service Canada will be available only through My Service Canada Account.",
+    alert: "Most communications about the Canadian Dental Care Plan from Service Canada will be available only through My Service Canada Account. Some letters may still be sent by mail.",
     errorMessage: {
       preferredLanguageRequired: "Select preferred language of communication",
       preferredMethodRequired: "Select preferred method of communication for Sun Life",
