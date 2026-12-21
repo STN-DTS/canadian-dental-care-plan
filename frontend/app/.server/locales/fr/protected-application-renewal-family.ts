@@ -61,8 +61,8 @@ const ns = {
     none: "Aucun",
   },
   dentalInsurance: {
-    pageTitle: "Votre accès à une assurance ou une couverture dentaire",
-    pageHeading: "Votre accès à une assurance ou une couverture dentaire",
+    pageTitle: "Votre accès à une assurance dentaire",
+    pageHeading: "Votre accès à une assurance dentaire",
     accessToDentalInsurance: "Accès à une assurance ou une couverture dentaire privée",
     dentalInsuranceIndicateStatus: "Dites-nous si vous avez accès à une assurance ou une couverture dentaire privée.",
     dentalInsuranceYes: "Oui, j'ai accès à une assurance ou une couverture dentaire privée.",
