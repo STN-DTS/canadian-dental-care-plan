@@ -107,7 +107,6 @@ catalog:
   nprogress: 0.2.0
   openid-client: 6.9.1
   oxfmt: 0.83.0
-  oxlint-tsgolint: 7.1.2000
   oxlint: 1.98.0
   react-dom: 19.3.1
   react-i18next: 18.0.3
@@ -124,6 +123,7 @@ catalog:
   tailwindcss: 4.3.5
   temporal-polyfill: 1.0.9
   triple-beam: 1.4.1
+  tsrs: 7.1.0
   tsx: 4.23.16
   tw-animate-css: 1.5.0
   type-fest: 6.0.3
@@ -162,6 +162,17 @@ minimumReleaseAge: 4320
 # or packages) whenever pnpm updates the lockfile (install, add, update, remove, dedupe).
 # https://pnpm.io/settings/dependency-resolution#minimumreleaseageexcludeprune
 minimumReleaseAgeExcludePrune: true
+
+minimumReleaseAgeExclude:
+  - '@tsrs/darwin-arm64@7.1.0'
+  - '@tsrs/darwin-x64@7.1.0'
+  - '@tsrs/linux-arm64-gnu@7.1.0'
+  - '@tsrs/linux-arm64-musl@7.1.0'
+  - '@tsrs/linux-x64-gnu@7.1.0'
+  - '@tsrs/linux-x64-musl@7.1.0'
+  - '@tsrs/win32-arm64@7.1.0'
+  - '@tsrs/win32-x64@7.1.0'
+  - 'tsrs@7.1.0'
 
 # Overrides allows you to instruct pnpm to override any dependency in the dependency graph,
 # including peer dependencies.
