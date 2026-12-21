@@ -213,7 +213,7 @@ export default function ApplicationSpokeCommunicationPreferences({ loaderData, p
       <AppPageTitle>{t(($) => $.communicationPreferences.pageTitle)}</AppPageTitle>
       <ErrorSummaryProvider actionData={fetcher.data} analyticsArea="CDCP Online Application-Protected">
         <div className="max-w-prose">
-          <ContextualAlert type="info" id="dental-insurance-confirmation-no">
+          <ContextualAlert type="info" id="communication-preferences-msca-alert">
             <p>{t(($) => $.communicationPreferences.alert)}</p>
           </ContextualAlert>
           <p className="my-4 italic">{t(($) => $.requiredLabel, { ns: 'protectedApplication' })}</p>
