@@ -11,6 +11,10 @@ import type { AppIdentityDiscoveryCacheConfig } from '~/.server/auth/app-identit
 import type { AppIdentityTokenCache } from '~/.server/auth/app-identity-token-cache';
 import type { AppIdentityTokenCacheConfig } from '~/.server/auth/app-identity-token-cache-config';
 import type { AuthClient } from '~/.server/auth/auth-client';
+import type { AuthCookieConfig } from '~/.server/auth/auth-cookie-config';
+import type { AuthHandshakeConfig } from '~/.server/auth/auth-handshake-config';
+import type { AuthHandshakeCookieService } from '~/.server/auth/auth-handshake-cookie-service';
+import type { AuthHandshakeStore } from '~/.server/auth/auth-handshake-store';
 import type { AuthSessionIndex, AuthSessionIndexBackend, AuthSessionTerminator } from '~/.server/auth/auth-session-index';
 import type { AuthSessionRefreshService, SessionRefreshLock } from '~/.server/auth/auth-session-refresh-service';
 import type { IsamsAuthClientConfig } from '~/.server/auth/isams-auth-client-config';
@@ -198,6 +202,10 @@ export const TYPES = assignServiceIdentifiers({
   ApplicationYearService: serviceId<ApplicationYearService>(),
   AuditService: serviceId<AuditService>(),
   AuthClient: serviceId<AuthClient>(),
+  AuthCookieConfig: serviceId<AuthCookieConfig>(),
+  AuthHandshakeConfig: serviceId<AuthHandshakeConfig>(),
+  AuthHandshakeCookieService: serviceId<AuthHandshakeCookieService>(),
+  AuthHandshakeStore: serviceId<AuthHandshakeStore>(),
   AuthLogoutTokenStore: serviceId<Store<boolean>>(),
   AuthSessionIndex: serviceId<AuthSessionIndex>(),
   AuthSessionIndexBackend: serviceId<AuthSessionIndexBackend>(),

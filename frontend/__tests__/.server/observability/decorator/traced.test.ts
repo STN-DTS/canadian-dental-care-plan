@@ -314,4 +314,59 @@ describe('Traced', () => {
       });
     });
   });
+
+  describe('inherited methods', () => {
+    abstract class BaseService {
+      @Traced()
+      inheritedMethod() {
+        return this.getLabel();
+      }
+
+      @Traced('custom-base-span')
+      namedInheritedMethod() {
+        return this.getLabel();
+      }
+
+      protected abstract getLabel(): string;
+    }
+
+    class ChildService extends BaseService {
+      protected getLabel(): string {
+        return 'child';
+      }
+    }
+
+    it('uses the concrete subclass name for default span name and code.function.name', () => {
+      const child = new ChildService();
+
+      expect(child.inheritedMethod()).toEqual('child');
+
+      const spans = traceExporter.getFinishedSpans();
+      expect(spans).toHaveLength(1);
+      expect(spans[0]?.name).toEqual('ChildService.inheritedMethod');
+      expect(spans[0]?.attributes['code.function.name']).toEqual('ChildService.inheritedMethod');
+    });
+
+    it('preserves explicit span names while recording the concrete subclass in code.function.name', () => {
+      const child = new ChildService();
+
+      expect(child.namedInheritedMethod()).toEqual('child');
+
+      const spans = traceExporter.getFinishedSpans();
+      expect(spans).toHaveLength(1);
+      expect(spans[0]?.name).toEqual('custom-base-span');
+      expect(spans[0]?.attributes['code.function.name']).toEqual('ChildService.namedInheritedMethod');
+    });
+
+    it('falls back to the declaring class name when invoked without a receiver', () => {
+      const unbound = service.syncMethod.bind(undefined);
+
+      expect(unbound()).toEqual('sync result');
+
+      const spans = traceExporter.getFinishedSpans();
+      expect(spans).toHaveLength(1);
+      expect(spans[0]?.name).toEqual('TestService.syncMethod');
+      expect(spans[0]?.attributes['code.function.name']).toEqual('TestService.syncMethod');
+    });
+  });
 });

@@ -250,15 +250,24 @@ The login process consists of four main steps:
 
 1. CDCP initiates the login process via a GET request to `/auth/login` (or
    `/auth/login/raoidc`), rejecting unsafe `returnto` values with `400`. It
-   stores `authCodeVerifier`, `authNonce`, `authReturnUrl`, and `authState` in
-   the Express session and redirects the user to the provider's authorization
-   endpoint with:
+   persists a per-state OIDC handshake transaction (`codeVerifier`, `nonce`,
+   `returnUrl`, optional `maxAge` for iSAMS, and the SHA-256 hash of a random
+   browser-binding token) in `AuthHandshakeStore` (Redis with a TTL configured
+   via `AUTH_HANDSHAKE_TTL_SECONDS`, default `900`, or a development-only
+   bounded in-memory fallback via `AuthHandshakeConfig`).
+   `AuthHandshakeCookieService` (configured by `AuthCookieConfig` and
+   `AuthHandshakeConfig`) sets a per-state `HttpOnly` browser-binding cookie
+   (`__Host-cdcp_auth_tx_<tag>` with `Path=/; Secure` and no `Domain` in
+   production when `SESSION_COOKIE_SECURE=true`, or `cdcp_auth_tx_<tag>` scoped
+   to `Path=/auth` otherwise), pruning excess abandoned-tab cookies beyond
+   `AUTH_HANDSHAKE_MAX_COOKIES` (default `5`), and redirects the user to the
+   provider's authorization endpoint with `Cache-Control: no-store` and:
    - `response_type=code`: indicates that CDCP expects an _authorization code_ as the response
    - `client_id`: the unique identifier of CDCP registered with the provider
    - `redirect_uri`: the CDCP callback URL derived from the active request origin (`/auth/callback` for `isams`, `/auth/callback/raoidc` for `raoidc`)
    - `scope`: the requested OIDC scopes (`openid profile` for RAOIDC; `AUTH_ISAMS_SCOPE` for iSAMS)
-   - `state`: a random string used to prevent CSRF attacks
-   - `nonce`: a random string bound to the session and verified in the returned ID token
+   - `state`: a cryptographically random string used to prevent CSRF attacks
+   - `nonce`: a cryptographically random string bound to the handshake and verified in the returned ID token
    - `code_challenge`: a SHA-256 base64url-encoded hash of `code_verifier`
    - `code_challenge_method`: `S256`
 
@@ -268,39 +277,45 @@ The login process consists of four main steps:
    - `code`: the single-use authorization code that can be exchanged for tokens
    - `state`: the same value sent in the authorization request
 
-3. In `/auth/callback` (or `/auth/callback/raoidc`), CDCP checks that
-   `authCodeVerifier`, `authNonce`, and `authState` exist in the session
-   (restarting `/auth/login` if handshake state is missing or stale). Once the
-   callback `state` matches `authState`, it immediately consumes the handshake
-   keys before exchanging the authorization code at the provider's token
-   endpoint using a signed JWT client assertion (`PS256` for RAOIDC, `RS256`
-   for iSAMS) and PKCE `code_verifier`:
-   - On `state` mismatch, no code is exchanged, active handshake keys are left
-     intact, and the user is redirected to `/auth/login?returnto=...` to recover
-     from stale tabs or double submits.
+3. In `/auth/callback` (or `/auth/callback/raoidc`), CDCP validates that a
+   single well-formed `state` parameter and its matching per-state
+   browser-binding cookie are present, then atomically verifies the binding hash
+   and consumes the per-state transaction in `AuthHandshakeStore` before
+   exchanging the authorization code at the provider's token endpoint using a
+   signed JWT client assertion (`PS256` for RAOIDC, `RS256` for iSAMS) and PKCE
+   `code_verifier`:
+   - If the handshake is missing, expired, replayed, or mismatched (clearing any
+     stale/mismatched per-state binding cookie with `Max-Age=0`), no code is
+     exchanged: an already-authenticated session with an unexpired ID token is
+     redirected to `/` without modifying the session, and an unauthenticated or
+     expired session fails closed with HTTP `400` and `Cache-Control: no-store`
+     (preventing concurrent multi-tab or cookie-blocked redirect loops).
    - For RAOIDC, the `id_token` is JWE-decrypted and verified against RAOIDC's
      JWKS (including `iss`, `aud`, and `nonce`), and RAOIDC's userinfo endpoint
      is called with `access_token` (the RAOIDC `access_token` is not stored in
      the CDCP session; the returned `userinfo_token` is likewise decrypted and
      verified against RAOIDC's JWKS, `iss`, and `aud`).
-   - For iSAMS, the `id_token` is verified (including `iss`, `aud`, `exp`, and
-     `nonce`), the encrypted `/oauth2/userinfo` JWE is decrypted (and nested
-     JWS verified when `cty: "JWT"`), and `AccountMapperService.getUserInfo`
-     resolves `sin` and `applicationGuid`.
+   - For iSAMS, the `id_token` is verified (including `iss`, `aud`, `exp`,
+     `nonce`, and `auth_time` against `maxAge` when present), the encrypted
+     `/oauth2/userinfo` JWE is decrypted (and nested JWS verified when
+     `cty: "JWT"`), and `AccountMapperService.getUserInfo` resolves `sin` and
+     `applicationGuid`.
 
 4. **Session rotation and storage continuity:** Once authentication (and
    AccountMapper resolution for iSAMS) succeeds, the callback rotates the
    Express session ID via `session.regenerate({ preserveOriginalId })` to
    defend against session fixation and clear prior session data before storing
-   the authenticated session fields and redirecting to `authReturnUrl`:
-   - On first login or when a different user (`sub`) signs in,
-     `preserveOriginalId` is `false`, so prior session-scoped storage is
-     deleted.
-   - When the same authenticated user (`previousIdToken.sub === idToken.sub`)
-     re-authenticates while their Express session is still active,
-     `preserveOriginalId` is `true`, extending sliding session-scoped storage
-     and recording `originalId` on the rotated session so active multi-step
-     flows continue seamlessly. See [Session storage](./session-storage.md).
+   the authenticated session fields, persisting via `session.save()`, clearing
+   the per-state binding cookie, and redirecting to the handshake `returnUrl`
+   with `Cache-Control: no-store`:
+   - On first login or when a different user (`sub`) or issuer (`iss`, when
+     present) signs in, `preserveOriginalId` is `false`, so prior session-scoped
+     storage is deleted.
+   - When the same authenticated user re-authenticates while their Express
+     session is still active (including a concurrent second tab completing
+     login), `preserveOriginalId` is `true`, extending sliding session-scoped
+     storage and recording `originalId` on the rotated session so active
+     multi-step flows continue seamlessly. See [Session storage](./session-storage.md).
    - For `isams`, the old session ID is unregistered from `AuthSessionIndex`
      during `session.regenerate()`, and the new session is persisted via
      `session.save()` before being registered in `AuthSessionIndex` (rolling
@@ -321,11 +336,5 @@ securing the content of JWTs. JWEs consist of five parts, separated by dots:
 - `tag`: a base64url-encoded authentication tag that verifies the integrity of
   the ciphertext
 
-<<<<<<< HEAD
-CDCP uses the Jose library to handle JWE decryption.
-=======
-
 CDCP uses the `jose` library (`compactDecrypt` and `jwtVerify`) to handle JWE
 decryption and JWT signature/claim verification.
-
-> > > > > > > origin/release/v8.0.0

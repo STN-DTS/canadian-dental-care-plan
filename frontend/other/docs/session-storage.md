@@ -2,13 +2,13 @@
 
 Multi-step flow state and per-session Power Platform caches are stored outside the Express session, in session-scoped storage backed by Redis (production) or memory (local development and tests).
 
-The Express session itself holds only authentication and OIDC handshake values: `idToken`, `userInfoToken`, `authCodeVerifier`, `authNonce`, `authReturnUrl`, `authState`, and (after same-user re-authentication) `originalId`.
+The Express session itself holds only authentication values (`idToken`, `userInfoToken`) and, after same-user re-authentication, `originalId`. Per-state OIDC handshake transactions are stored separately in `AuthHandshakeStore`.
 
 ## Why
 
 Express saves `req.session` as one object. Two concurrent requests can each load the session, and the slower one overwrites the newer state with a stale copy. In production this caused unexpected "application state not found" redirects.
 
-Storing each piece of state under its own key removes those whole-session overwrites. The Express session is then written only at login, during the OIDC handshake, or when the session cookie is first issued.
+Storing each piece of state under its own key removes those whole-session overwrites. The Express session is then written only at login or when the session cookie is first issued.
 
 This does not change the security boundary: state still belongs to a browser session, not to an independently verified person.
 

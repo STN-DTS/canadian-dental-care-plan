@@ -79,9 +79,9 @@ describe('Session', () => {
       });
 
       it.each([null, undefined])('should preserve a present key with a nullish value [%s]', (value) => {
-        mockRequest.session['authReturnUrl'] = value;
+        mockRequest.session['originalId'] = value;
         const session = new ExpressSession(mockRequest);
-        const result = session.find('authReturnUrl');
+        const result = session.find('originalId');
 
         expect(Option.isSome(result)).toBe(true);
         expect(Option.getOrThrow(result)).toBe(value);
@@ -162,7 +162,7 @@ describe('Session', () => {
       });
 
       it('does not modify a session that already has data', () => {
-        mockRequest.session.authReturnUrl = '/en/apply';
+        mockRequest.session.originalId = 'original-session-id';
         const session = new ExpressSession(mockRequest);
         session.initialize();
         expect(mockRequest.session.__initializedAt).toBeUndefined();

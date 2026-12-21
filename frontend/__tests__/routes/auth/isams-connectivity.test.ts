@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { RouterContextProvider } from 'react-router';
 
-import { Option, Redacted } from 'effect';
+import { Option, Redacted, Result } from 'effect';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
@@ -10,6 +10,13 @@ import { AUDIT_EVENT_AUTH_SESSION_CREATED } from '~/.server/audit/audit-event-id
 import type { AuditService } from '~/.server/audit/audit-service';
 import type { AccountMapperService } from '~/.server/auth/account-mapper-service';
 import type { AuthClient } from '~/.server/auth/auth-client';
+import { AuthCookieConfig } from '~/.server/auth/auth-cookie-config';
+import { AuthHandshakeConfig } from '~/.server/auth/auth-handshake-config';
+import { DEFAULT_AUTH_HANDSHAKE_MAX_COOKIES, DEFAULT_AUTH_HANDSHAKE_TTL_SECONDS } from '~/.server/auth/auth-handshake-config-schema';
+import { DefaultAuthHandshakeCookieService } from '~/.server/auth/auth-handshake-cookie-service';
+import { AuthHandshakeNotFoundError } from '~/.server/auth/auth-handshake-store';
+import type { AuthHandshakeStore } from '~/.server/auth/auth-handshake-store';
+import { MemoryAuthHandshakeStore } from '~/.server/auth/auth-handshake-store-memory';
 import type { AuthSessionIndex } from '~/.server/auth/auth-session-index';
 import type { IsamsAuthenticatedCallbackResult } from '~/.server/auth/isams-auth-client';
 import type { ServerConfig } from '~/.server/configs';
@@ -28,6 +35,41 @@ import { routes as authRoutes } from '~/routes/auth/routes';
 const signinValues = { state: 'synthetic-state', nonce: 'synthetic-nonce', codeVerifier: 'synthetic-verifier' };
 const redirectUri = 'https://cdcp.example.test/auth/callback';
 const authUrl = new URL('https://isams.example.test/oauth2/authorize?client_id=cdcp');
+
+const defaultCookieConfig = new AuthCookieConfig({ NODE_ENV: 'production', SESSION_COOKIE_SECURE: true });
+const defaultHandshakeConfig = new AuthHandshakeConfig({
+  AUTH_HANDSHAKE_TTL_SECONDS: DEFAULT_AUTH_HANDSHAKE_TTL_SECONDS,
+  AUTH_HANDSHAKE_MAX_COOKIES: DEFAULT_AUTH_HANDSHAKE_MAX_COOKIES,
+});
+const defaultCookieService = new DefaultAuthHandshakeCookieService(defaultCookieConfig, defaultHandshakeConfig);
+
+function extractCookiePair(setCookieHeader: string): string {
+  return setCookieHeader.split(';', 1)[0]!;
+}
+
+async function seedHandshake(store: AuthHandshakeStore, overrides: Partial<{ state: string; codeVerifier: string; maxAge?: number; nonce: string; returnUrl: string }> = {}) {
+  const state = overrides.state ?? signinValues.state;
+  const codeVerifier = overrides.codeVerifier ?? signinValues.codeVerifier;
+  const nonce = overrides.nonce ?? signinValues.nonce;
+  const returnUrl = overrides.returnUrl ?? '/en/protected';
+  const { bindingToken } = await store.create({
+    state,
+    codeVerifier,
+    ...(overrides.maxAge !== undefined && { maxAge: overrides.maxAge }),
+    nonce,
+    returnUrl,
+  });
+  const [setCookie] = await defaultCookieService.issueCookies({
+    request: new Request('https://cdcp.example.test/auth/login'),
+    state,
+    bindingToken,
+  });
+  return {
+    state,
+    bindingToken,
+    cookieHeader: extractCookiePair(setCookie!),
+  };
+}
 
 const isamsCallbackResult: IsamsAuthenticatedCallbackResult = {
   accessToken: 'synthetic-access-token',
@@ -54,10 +96,11 @@ const isamsCallbackResult: IsamsAuthenticatedCallbackResult = {
   userInfoVerified: true,
 };
 
-function createArgs(provider: 'raoidc' | 'isams', path: string, search = '') {
+function createArgs(provider: 'raoidc' | 'isams', path: string, search = '', options: { cookieHeader?: string; handshakeStore?: AuthHandshakeStore } = {}) {
   const serverConfig = { AUTH_PROVIDER: provider, AUTH_ISAMS_SESSION_MAX_LIFETIME_SECONDS: 43_200 } as unknown as ServerConfig;
   const auditService = mock<AuditService>();
   const authClient = mock<AuthClient>({ callbackPathname: provider === 'isams' ? '/auth/callback' : '/auth/callback/raoidc' });
+  const authHandshakeStore = options.handshakeStore ?? new MemoryAuthHandshakeStore();
   const authSessionIndex = mock<AuthSessionIndex>();
   authSessionIndex.registerSession.mockResolvedValue(undefined);
   authSessionIndex.unregisterSession.mockResolvedValue(undefined);
@@ -72,6 +115,10 @@ function createArgs(provider: 'raoidc' | 'isams', path: string, search = '') {
 
   const services = new Map<unknown, unknown>([
     [TYPES.AuditService, auditService],
+    [TYPES.AuthCookieConfig, defaultCookieConfig],
+    [TYPES.AuthHandshakeConfig, defaultHandshakeConfig],
+    [TYPES.AuthHandshakeCookieService, defaultCookieService],
+    [TYPES.AuthHandshakeStore, authHandshakeStore],
     [TYPES.ServerConfig, serverConfig],
     [TYPES.AuthClient, authClient],
     ...(provider === 'isams'
@@ -93,9 +140,15 @@ function createArgs(provider: 'raoidc' | 'isams', path: string, search = '') {
   context.set(appContext, { appContainer, session });
 
   const url = new URL(`https://cdcp.example.test/auth/${path}${search}`);
-  const args = { context, params: {}, request: new Request(url), url, pattern: `/auth/${path}` };
+  const headers = new Headers();
 
-  return { args, auditService, authClient, authSessionIndex, accountMapperService, session };
+  if (options.cookieHeader) {
+    headers.set('cookie', options.cookieHeader);
+  }
+
+  const args = { context, params: {}, request: new Request(url, { headers }), url, pattern: `/auth/${path}` };
+
+  return { args, auditService, authClient, authHandshakeStore, authSessionIndex, accountMapperService, session };
 }
 
 async function runLoginLoader(args: ReturnType<typeof createArgs>['args']) {
@@ -104,18 +157,6 @@ async function runLoginLoader(args: ReturnType<typeof createArgs>['args']) {
 
 async function runCallbackLoader(args: ReturnType<typeof createArgs>['args']) {
   return await contextStorageMiddleware(args, async () => await callbackLoader(args));
-}
-
-const sessionValues: Record<string, string> = { authCodeVerifier: signinValues.codeVerifier, authNonce: signinValues.nonce, authState: signinValues.state };
-
-function withSigninValues(session: Session, keys = Object.keys(sessionValues)) {
-  vi.mocked(session.find).mockImplementation(((key: string) => (keys.includes(key) ? Option.some(sessionValues[key]) : Option.none())) as Session['find']);
-}
-
-function expectSigninValuesCleared(session: Session) {
-  expect(session.unset).toHaveBeenCalledWith('authCodeVerifier');
-  expect(session.unset).toHaveBeenCalledWith('authNonce');
-  expect(session.unset).toHaveBeenCalledWith('authState');
 }
 
 describe('auth loader', () => {
@@ -135,39 +176,54 @@ describe('auth loader', () => {
     ]);
   });
 
-  it('dispatches /auth/login to RAOIDC when AUTH_PROVIDER=raoidc', async () => {
-    const { args, authClient, session } = createArgs('raoidc', 'login', '?returnto=/en/protected');
+  it('dispatches /auth/login to RAOIDC when AUTH_PROVIDER=raoidc and stores per-state handshake', async () => {
+    const { args, authClient, authHandshakeStore, session } = createArgs('raoidc', 'login', '?returnto=/en/protected');
     authClient.generateSigninRequest.mockResolvedValue({ authUrl, ...signinValues });
 
     const response = (await runLoginLoader(args)) as Response;
 
     expect(authClient.generateSigninRequest).toHaveBeenCalledExactlyOnceWith('https://cdcp.example.test/auth/callback/raoidc');
     expect(response.headers.get('Location')).toBe(authUrl.href);
-    expect(session.set).toHaveBeenCalledWith('authReturnUrl', '/en/protected');
-    expect(session.set).toHaveBeenCalledWith('authNonce', signinValues.nonce);
-    expect(session.set).not.toHaveBeenCalledWith('authMaxAge', expect.anything());
-    expect(session.unset).not.toHaveBeenCalledWith('authMaxAge');
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(session.set).not.toHaveBeenCalled();
+
+    const [setCookie] = response.headers.getSetCookie();
+    const bindingToken = await defaultCookieService.readBindingToken(new Request('https://cdcp.example.test/auth/callback/raoidc', { headers: { cookie: extractCookiePair(setCookie!) } }), signinValues.state);
+    expect(await authHandshakeStore.consume(signinValues.state, Option.getOrThrow(bindingToken))).toEqual(
+      Result.succeed({
+        codeVerifier: signinValues.codeVerifier,
+        nonce: signinValues.nonce,
+        returnUrl: '/en/protected',
+      }),
+    );
   });
 
   describe('login (isams)', () => {
-    it('uses the registered redirect URI, stores the sign-in values including maxAge without rotating the session early, and redirects to the provider', async () => {
-      const { args, authClient, session } = createArgs('isams', 'login', '?returnto=/en/protected');
+    it('uses the registered redirect URI, stores the sign-in values including maxAge in AuthHandshakeStore without rotating the session early, and redirects to the provider', async () => {
+      const { args, authClient, authHandshakeStore, session } = createArgs('isams', 'login', '?returnto=/en/protected');
       authClient.generateSigninRequest.mockResolvedValue({ authUrl, ...signinValues, maxAge: 1200 });
 
       const response = (await runLoginLoader(args)) as Response;
 
       expect(authClient.generateSigninRequest).toHaveBeenCalledExactlyOnceWith(redirectUri);
       expect(response.headers.get('Location')).toBe(authUrl.href);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
       expect(session.regenerate).not.toHaveBeenCalled();
-      expect(session.set).toHaveBeenCalledTimes(5);
-      expect(session.set).toHaveBeenCalledWith('authCodeVerifier', signinValues.codeVerifier);
-      expect(session.set).toHaveBeenCalledWith('authMaxAge', 1200);
-      expect(session.set).toHaveBeenCalledWith('authReturnUrl', '/en/protected');
-      expect(session.set).toHaveBeenCalledWith('authNonce', signinValues.nonce);
-      expect(session.set).toHaveBeenCalledWith('authState', signinValues.state);
+      expect(session.set).not.toHaveBeenCalled();
+
+      const [setCookie] = response.headers.getSetCookie();
+      const bindingToken = await defaultCookieService.readBindingToken(new Request(redirectUri, { headers: { cookie: extractCookiePair(setCookie!) } }), signinValues.state);
+      expect(await authHandshakeStore.consume(signinValues.state, Option.getOrThrow(bindingToken))).toEqual(
+        Result.succeed({
+          codeVerifier: signinValues.codeVerifier,
+          maxAge: 1200,
+          nonce: signinValues.nonce,
+          returnUrl: '/en/protected',
+        }),
+      );
     });
 
-    it('consumes authOmitMaxAge once and forwards omitMaxAge: true to generateSigninRequest', async () => {
+    it('consumes authOmitMaxAge once, saves the session, and forwards omitMaxAge: true to generateSigninRequest', async () => {
       const { args, authClient, session } = createArgs('isams', 'login', '?returnto=/en/protected');
       session.find.mockImplementation(((key: string) => (key === 'authOmitMaxAge' ? Option.some(true) : Option.none())) as Session['find']);
       session.has.mockImplementation(((key: string) => key === 'authOmitMaxAge') as Session['has']);
@@ -176,6 +232,7 @@ describe('auth loader', () => {
       await runLoginLoader(args);
 
       expect(session.unset).toHaveBeenCalledWith('authOmitMaxAge');
+      expect(session.save).toHaveBeenCalledOnce();
       expect(authClient.generateSigninRequest).toHaveBeenCalledExactlyOnceWith(redirectUri, { omitMaxAge: true });
     });
 
@@ -185,6 +242,7 @@ describe('auth loader', () => {
       const response = (await runLoginLoader(args)) as Response;
 
       expect(response.status).toBe(400);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
       expect(authClient.generateSigninRequest).not.toHaveBeenCalled();
       expect(session.regenerate).not.toHaveBeenCalled();
       expect(session.set).not.toHaveBeenCalled();
@@ -192,30 +250,28 @@ describe('auth loader', () => {
   });
 
   describe('callback (isams)', () => {
-    it('returns 404 for /auth/callback/raoidc without clearing in-flight iSAMS session values', async () => {
-      const { args, authClient, session } = createArgs('isams', 'callback/raoidc', '?code=synthetic-code&state=synthetic-state');
-      withSigninValues(session);
+    it('returns 404 for /auth/callback/raoidc without consuming in-flight iSAMS handshakes', async () => {
+      const handshakeStore = new MemoryAuthHandshakeStore();
+      const seeded = await seedHandshake(handshakeStore);
+      const { args, authClient } = createArgs('isams', 'callback/raoidc', `?code=synthetic-code&state=${seeded.state}`, {
+        handshakeStore,
+        cookieHeader: seeded.cookieHeader,
+      });
 
       const response = (await runCallbackLoader(args)) as Response;
 
       expect(response.status).toBe(404);
       expect(authClient.handleCallback).not.toHaveBeenCalled();
-      expect(session.unset).not.toHaveBeenCalled();
+      expect(Result.isSuccess(await handshakeStore.consume(seeded.state, seeded.bindingToken))).toBe(true);
     });
 
     it('queries AccountMapper, persists iSAMS session data, audits login, and redirects to returnUrl', async () => {
-      const { args, auditService, authClient, accountMapperService, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
-      vi.mocked(session.find).mockImplementation(((key: string) => {
-        if (key === 'authReturnUrl') {
-          return Option.some('/en/protected');
-        }
-
-        if (key === 'authMaxAge') {
-          return Option.some(1200);
-        }
-
-        return key in sessionValues ? Option.some(sessionValues[key]) : Option.none();
-      }) as Session['find']);
+      const handshakeStore = new MemoryAuthHandshakeStore();
+      const seeded = await seedHandshake(handshakeStore, { maxAge: 1200, returnUrl: '/en/protected' });
+      const { args, auditService, authClient, accountMapperService, session } = createArgs('isams', 'callback', `?code=synthetic-code&state=${seeded.state}`, {
+        handshakeStore,
+        cookieHeader: seeded.cookieHeader,
+      });
       authClient.handleCallback.mockResolvedValue(isamsCallbackResult);
 
       const response = (await runCallbackLoader(args)) as Response;
@@ -234,9 +290,9 @@ describe('auth loader', () => {
       });
       expect(response.status).toBe(302);
       expect(response.headers.get('Location')).toBe('/en/protected');
-      expectSigninValuesCleared(session);
-      expect(session.unset).toHaveBeenCalledWith('authMaxAge');
-      expect(session.unset).toHaveBeenCalledWith('authReturnUrl');
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(response.headers.getSetCookie()).toEqual([await defaultCookieService.clearCookie(seeded.state)]);
+      expect(await handshakeStore.consume(seeded.state, seeded.bindingToken)).toEqual(Result.fail(new AuthHandshakeNotFoundError()));
       expect(session.regenerate).toHaveBeenCalledExactlyOnceWith({ preserveOriginalId: false });
       expect(session.regenerate).toHaveBeenCalledBefore(session.set);
       expect(session.set).toHaveBeenCalledWith('idToken', isamsCallbackResult.idToken);
@@ -256,8 +312,12 @@ describe('auth loader', () => {
     });
 
     it('omits ssoCorrelationId from AccountMapper and audit when absent on the iSAMS callback result', async () => {
-      const { args, auditService, authClient, accountMapperService, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
-      withSigninValues(session);
+      const handshakeStore = new MemoryAuthHandshakeStore();
+      const seeded = await seedHandshake(handshakeStore);
+      const { args, auditService, authClient, accountMapperService } = createArgs('isams', 'callback', `?code=synthetic-code&state=${seeded.state}`, {
+        handshakeStore,
+        cookieHeader: seeded.cookieHeader,
+      });
       authClient.handleCallback.mockResolvedValue({ ...isamsCallbackResult, ssoCorrelationId: undefined });
 
       await runCallbackLoader(args);
@@ -267,14 +327,13 @@ describe('auth loader', () => {
     });
 
     it('preserves originalId when the same iSAMS user re-authenticates and clears it for a different user', async () => {
-      const sameUser = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
-      vi.mocked(sameUser.session.find).mockImplementation(((key: string) => {
-        if (key === 'idToken') {
-          return Option.some({ sid: 'old-sid', sub: 'synthetic-sub' });
-        }
-
-        return key in sessionValues ? Option.some(sessionValues[key]) : Option.none();
-      }) as Session['find']);
+      const sameStore = new MemoryAuthHandshakeStore();
+      const sameSeeded = await seedHandshake(sameStore);
+      const sameUser = createArgs('isams', 'callback', `?code=synthetic-code&state=${sameSeeded.state}`, {
+        handshakeStore: sameStore,
+        cookieHeader: sameSeeded.cookieHeader,
+      });
+      vi.mocked(sameUser.session.find).mockImplementation(((key: string) => (key === 'idToken' ? Option.some({ sid: 'old-sid', sub: 'synthetic-sub' }) : Option.none())) as Session['find']);
       sameUser.authClient.handleCallback.mockResolvedValue(isamsCallbackResult);
 
       await runCallbackLoader(sameUser.args);
@@ -288,14 +347,13 @@ describe('auth loader', () => {
         sid: 'synthetic-sid',
       });
 
-      const differentUser = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
-      vi.mocked(differentUser.session.find).mockImplementation(((key: string) => {
-        if (key === 'idToken') {
-          return Option.some({ sid: 'old-sid', sub: 'other-sub' });
-        }
-
-        return key in sessionValues ? Option.some(sessionValues[key]) : Option.none();
-      }) as Session['find']);
+      const diffStore = new MemoryAuthHandshakeStore();
+      const diffSeeded = await seedHandshake(diffStore);
+      const differentUser = createArgs('isams', 'callback', `?code=synthetic-code&state=${diffSeeded.state}`, {
+        handshakeStore: diffStore,
+        cookieHeader: diffSeeded.cookieHeader,
+      });
+      vi.mocked(differentUser.session.find).mockImplementation(((key: string) => (key === 'idToken' ? Option.some({ sid: 'old-sid', sub: 'other-sub' }) : Option.none())) as Session['find']);
       differentUser.authClient.handleCallback.mockResolvedValue(isamsCallbackResult);
 
       await runCallbackLoader(differentUser.args);
@@ -304,8 +362,12 @@ describe('auth loader', () => {
     });
 
     it('preserves normalized userInfoToken without birthdate when provider omits unverified birthdate', async () => {
-      const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
-      withSigninValues(session);
+      const handshakeStore = new MemoryAuthHandshakeStore();
+      const seeded = await seedHandshake(handshakeStore);
+      const { args, authClient, session } = createArgs('isams', 'callback', `?code=synthetic-code&state=${seeded.state}`, {
+        handshakeStore,
+        cookieHeader: seeded.cookieHeader,
+      });
       authClient.handleCallback.mockResolvedValue({
         ...isamsCallbackResult,
         userInfoToken: { sub: 'synthetic-sub', locale: 'en-CA' },
@@ -317,8 +379,12 @@ describe('auth loader', () => {
     });
 
     it('fails closed before creating a session when AccountMapper is bound, sin is absent, and accessToken is missing', async () => {
-      const { args, accountMapperService, auditService, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
-      withSigninValues(session);
+      const handshakeStore = new MemoryAuthHandshakeStore();
+      const seeded = await seedHandshake(handshakeStore);
+      const { args, accountMapperService, auditService, authClient, session } = createArgs('isams', 'callback', `?code=synthetic-code&state=${seeded.state}`, {
+        handshakeStore,
+        cookieHeader: seeded.cookieHeader,
+      });
       authClient.handleCallback.mockResolvedValue({
         outcome: 'authenticated',
         idToken: { sid: 'synthetic-sid', sub: 'synthetic-sub' },
@@ -332,8 +398,12 @@ describe('auth loader', () => {
     });
 
     it('does not write tokens when session.regenerate fails', async () => {
-      const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
-      withSigninValues(session);
+      const handshakeStore = new MemoryAuthHandshakeStore();
+      const seeded = await seedHandshake(handshakeStore);
+      const { args, authClient, session } = createArgs('isams', 'callback', `?code=synthetic-code&state=${seeded.state}`, {
+        handshakeStore,
+        cookieHeader: seeded.cookieHeader,
+      });
       authClient.handleCallback.mockResolvedValue(isamsCallbackResult);
       const regenerateError = new Error('session store unavailable');
       vi.mocked(session.regenerate).mockRejectedValueOnce(regenerateError);
@@ -343,8 +413,12 @@ describe('auth loader', () => {
     });
 
     it('fails closed and destroys the saved session when back-channel logout index registration fails', async () => {
-      const { args, authClient, authSessionIndex, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
-      withSigninValues(session);
+      const handshakeStore = new MemoryAuthHandshakeStore();
+      const seeded = await seedHandshake(handshakeStore);
+      const { args, authClient, authSessionIndex, session } = createArgs('isams', 'callback', `?code=synthetic-code&state=${seeded.state}`, {
+        handshakeStore,
+        cookieHeader: seeded.cookieHeader,
+      });
       authClient.handleCallback.mockResolvedValue(isamsCallbackResult);
       const indexError = new Error('redis index write failed');
       authSessionIndex.registerSession.mockRejectedValueOnce(indexError);
@@ -360,7 +434,12 @@ describe('auth loader', () => {
       const nowMs = Temporal.Now.instant().epochMilliseconds;
 
       // Silent SSO after a short 10-minute initial id_token expired, with auth_time still fresh (15m ago < 12h maxLifetime).
-      const silentReauth = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
+      const silentStore = new MemoryAuthHandshakeStore();
+      const silentSeeded = await seedHandshake(silentStore);
+      const silentReauth = createArgs('isams', 'callback', `?code=synthetic-code&state=${silentSeeded.state}`, {
+        handshakeStore: silentStore,
+        cookieHeader: silentSeeded.cookieHeader,
+      });
       vi.mocked(silentReauth.session.find).mockImplementation(((key: string) => {
         if (key === 'idToken') {
           return Option.some({ sid: 'old-sid', sub: 'synthetic-sub' });
@@ -370,7 +449,7 @@ describe('auth loader', () => {
           return Option.some(nowMs - 60_000);
         }
 
-        return key in sessionValues ? Option.some(sessionValues[key]) : Option.none();
+        return Option.none();
       }) as Session['find']);
       silentReauth.authClient.handleCallback.mockResolvedValue({
         ...isamsCallbackResult,
@@ -382,8 +461,12 @@ describe('auth loader', () => {
       expect(silentReauth.session.set).toHaveBeenCalledWith('authCeilingAt', nowMs + 10 * 60 * 1000);
 
       // Stale auth_time older than maxLifetime fails closed before saving or auditing.
-      const staleAuth = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
-      withSigninValues(staleAuth.session);
+      const staleStore = new MemoryAuthHandshakeStore();
+      const staleSeeded = await seedHandshake(staleStore);
+      const staleAuth = createArgs('isams', 'callback', `?code=synthetic-code&state=${staleSeeded.state}`, {
+        handshakeStore: staleStore,
+        cookieHeader: staleSeeded.cookieHeader,
+      });
       staleAuth.authClient.handleCallback.mockResolvedValue({
         ...isamsCallbackResult,
         authTime: nowMs - 50_000 * 1000,
@@ -394,29 +477,33 @@ describe('auth loader', () => {
       expect(staleAuth.session.save).not.toHaveBeenCalled();
     });
 
-    it('restarts login when iSAMS callback state does not match without clearing the active handshake', async () => {
-      const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=forged');
-      vi.mocked(session.find).mockImplementation(((key: string) => {
-        if (key === 'authReturnUrl') {
-          return Option.some('/en/protected');
-        }
+    it('fails closed with HTTP 400 on forged iSAMS callback state without deleting the active handshake', async () => {
+      const handshakeStore = new MemoryAuthHandshakeStore();
+      const seeded = await seedHandshake(handshakeStore);
+      const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=forged', {
+        handshakeStore,
+      });
 
-        return key in sessionValues ? Option.some(sessionValues[key]) : Option.none();
-      }) as Session['find']);
-      authClient.handleCallback.mockRejectedValue(new AppError('Authentication callback state does not match expected state', ErrorCodes.AUTH_OIDC_CALLBACK_STATE_MISMATCH, { httpStatusCode: HttpStatusCodes.BAD_REQUEST }));
+      const thrown = await runCallbackLoader(args).catch((error: unknown) => error);
 
-      const response = await runCallbackLoader(args).catch((error: unknown) => error);
-
-      expect(response).toBeInstanceOf(Response);
-      expect((response as Response).status).toBe(302);
-      expect((response as Response).headers.get('Location')).toBe('/auth/login?returnto=%2Fen%2Fprotected');
-      expect(session.unset).not.toHaveBeenCalled();
+      expect(thrown).toMatchObject({
+        type: 'DataWithResponseInit',
+        data: { name: 'AppError', errorCode: ErrorCodes.AUTH_OIDC_CALLBACK_STATE_MISMATCH },
+        init: { status: 400 },
+      });
+      expect(authClient.handleCallback).not.toHaveBeenCalled();
       expect(session.set).not.toHaveBeenCalled();
+      // Active handshake remains intact for the legitimate browser.
+      expect(Result.isSuccess(await handshakeStore.consume(seeded.state, seeded.bindingToken))).toBe(true);
     });
 
-    it('clears sign-in values and propagates AccountMapper AppErrors without creating a session', async () => {
-      const { args, authClient, accountMapperService, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
-      withSigninValues(session);
+    it('consumes the handshake and propagates AccountMapper AppErrors without creating a session', async () => {
+      const handshakeStore = new MemoryAuthHandshakeStore();
+      const seeded = await seedHandshake(handshakeStore);
+      const { args, authClient, accountMapperService, session } = createArgs('isams', 'callback', `?code=synthetic-code&state=${seeded.state}`, {
+        handshakeStore,
+        cookieHeader: seeded.cookieHeader,
+      });
       authClient.handleCallback.mockResolvedValue(isamsCallbackResult);
       accountMapperService.getUserInfo.mockRejectedValue(
         new AppError('iSAMS AccountMapper request failed.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_ACCOUNT_MAPPER_FETCH_FAILED, {
@@ -431,41 +518,54 @@ describe('auth loader', () => {
         httpStatusCode: HttpStatusCodes.BAD_GATEWAY,
         meta: { reason: 'account_mapper_http_503' },
       });
-      expectSigninValuesCleared(session);
+      expect(await handshakeStore.consume(seeded.state, seeded.bindingToken)).toEqual(Result.fail(new AuthHandshakeNotFoundError()));
       expect(session.set).not.toHaveBeenCalled();
     });
 
-    it.each(['authCodeVerifier', 'authNonce', 'authState'])('restarts login when %s is missing from the session', async (missingKey) => {
-      const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
-      withSigninValues(
-        session,
-        Object.keys(sessionValues).filter((key) => key !== missingKey),
-      );
-
-      const response = await runCallbackLoader(args).catch((error: unknown) => error);
-
-      expect(response).toBeInstanceOf(Response);
-      expect((response as Response).status).toBe(302);
-      expect((response as Response).headers.get('Location')).toBe('/auth/login?returnto=%2F');
-      expect(authClient.handleCallback).not.toHaveBeenCalled();
-      expectSigninValuesCleared(session);
-    });
-
-    it('restarts login when there is no sign-in attempt in the session', async () => {
+    it('fails closed with HTTP 400 when there is no binding cookie or stored handshake', async () => {
       const { args, authClient, session } = createArgs('isams', 'callback', '?code=synthetic-code&state=synthetic-state');
 
-      const response = await runCallbackLoader(args).catch((error: unknown) => error);
+      const thrown = await runCallbackLoader(args).catch((error: unknown) => error);
 
-      expect(response).toBeInstanceOf(Response);
-      expect((response as Response).status).toBe(302);
-      expect((response as Response).headers.get('Location')).toBe('/auth/login?returnto=%2F');
+      expect(thrown).toMatchObject({
+        type: 'DataWithResponseInit',
+        data: { name: 'AppError', errorCode: ErrorCodes.AUTH_OIDC_CALLBACK_STATE_MISMATCH },
+        init: { status: 400 },
+      });
       expect(authClient.handleCallback).not.toHaveBeenCalled();
       expect(session.set).not.toHaveBeenCalled();
     });
 
-    it('clears the sign-in values when a matched-state callback fails validation', async () => {
-      const { args, authClient, session } = createArgs('isams', 'callback', '?state=synthetic-state');
-      withSigninValues(session);
+    it('redirects active iSAMS sessions (valid idTokenExpiresAt) to / on stale callback', async () => {
+      vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T12:00:00Z') });
+      const nowMs = Temporal.Now.instant().epochMilliseconds;
+      const { args, authClient, session } = createArgs('isams', 'callback', '?code=stale&state=unknown');
+      vi.mocked(session.find).mockImplementation(((key: string) => {
+        if (key === 'idToken') {
+          return Option.some({ sid: 'active-sid', sub: 'synthetic-sub' });
+        }
+
+        if (key === 'idTokenExpiresAt') {
+          return Option.some(nowMs + 60_000);
+        }
+
+        return Option.none();
+      }) as Session['find']);
+
+      const response = (await runCallbackLoader(args)) as Response;
+
+      expect(response.status).toBe(302);
+      expect(response.headers.get('Location')).toBe('/');
+      expect(authClient.handleCallback).not.toHaveBeenCalled();
+    });
+
+    it('consumes the handshake when a matched-state callback fails provider validation', async () => {
+      const handshakeStore = new MemoryAuthHandshakeStore();
+      const seeded = await seedHandshake(handshakeStore);
+      const { args, authClient, session } = createArgs('isams', 'callback', `?state=${seeded.state}`, {
+        handshakeStore,
+        cookieHeader: seeded.cookieHeader,
+      });
       authClient.handleCallback.mockRejectedValue(new AppError('OIDC callback is invalid.', ErrorCodes.AUTH_OIDC_CONNECTIVITY_CALLBACK_INVALID, { httpStatusCode: HttpStatusCodes.BAD_REQUEST }));
 
       await expect(runCallbackLoader(args)).rejects.toMatchObject({
@@ -473,7 +573,7 @@ describe('auth loader', () => {
         httpStatusCode: HttpStatusCodes.BAD_REQUEST,
       });
 
-      expectSigninValuesCleared(session);
+      expect(await handshakeStore.consume(seeded.state, seeded.bindingToken)).toEqual(Result.fail(new AuthHandshakeNotFoundError()));
       expect(session.set).not.toHaveBeenCalled();
     });
   });

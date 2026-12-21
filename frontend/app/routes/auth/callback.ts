@@ -1,38 +1,174 @@
-import { redirectDocument } from 'react-router';
+import { data, redirectDocument } from 'react-router';
 
 import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions';
 import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating';
-import { Option, Redacted } from 'effect';
+import { Option, Redacted, Result } from 'effect';
 
 import { AUDIT_EVENT_AUTH_SESSION_CREATED } from '~/.server/audit/audit-event-ids';
-import type { AuthUserInfo } from '~/.server/auth/auth-contracts';
+import type { AuthIdToken, AuthUserInfo } from '~/.server/auth/auth-contracts';
+import type { AuthHandshakeCookieService } from '~/.server/auth/auth-handshake-cookie-service';
+import { isValidAuthState } from '~/.server/auth/auth-handshake-store';
+import type { AuthHandshake, AuthHandshakeStore } from '~/.server/auth/auth-handshake-store';
 import { calculateAuthSessionCeiling } from '~/.server/auth/auth-session-lifecycle';
 import { TYPES } from '~/.server/constants';
 import { getAppContext } from '~/.server/context/app-context';
 import { getSessionStorageId } from '~/.server/data/session-storage';
 import { createLogger } from '~/.server/logging';
-import { ATTR_CDCP_AUTH_MISSING_SESSION_FIELDS } from '~/.server/logging/log-attributes';
-import { throwAppError } from '~/.server/utils/error-utils';
+import type { Logger } from '~/.server/logging';
+import { ATTR_CDCP_AUTH_HANDSHAKE_FAILURE_REASON } from '~/.server/logging/log-attributes';
+import type { InstrumentationService } from '~/.server/observability/instrumentation-service';
+import { createAppError, throwAppError } from '~/.server/utils/error-utils';
 import { isSafeReturnUrl } from '~/.server/utils/url-utils';
-import { isAppError } from '~/errors/app-error';
+import type { Session } from '~/.server/web/session';
+import { HttpStatusCodes } from '~/constants/http-status-codes';
 import { ErrorCodes } from '~/errors/error-codes';
+import { toAppErrorPayload } from '~/errors/error-predicates';
 
 import type { Route } from './+types/callback';
 
 const defaultReturnUrl = '/';
+
+type AuthHandshakeFailureReason = 'missing_or_duplicate_state' | 'missing_binding_cookie' | 'handshake_not_found' | 'binding_mismatch';
+
+type ConsumedCallbackHandshake = Readonly<{
+  state: string;
+  handshake: AuthHandshake;
+}>;
+
+type CallbackHandshakeFailure = Readonly<{
+  reason: AuthHandshakeFailureReason;
+  stateToClear?: string;
+}>;
+
+function createNoStoreHeaders(): Headers {
+  return new Headers({ 'Cache-Control': 'no-store' });
+}
+
+function isActiveAuthenticatedSession(session: Session): boolean {
+  const existingIdToken = session.find('idToken');
+
+  if (Option.isNone(existingIdToken)) {
+    return false;
+  }
+
+  const nowMs = Temporal.Now.instant().epochMilliseconds;
+  const storedExpiresAt = session.find('idTokenExpiresAt');
+
+  if (Option.isSome(storedExpiresAt)) {
+    return Number.isFinite(storedExpiresAt.value) && storedExpiresAt.value > nowMs;
+  }
+
+  const exp = existingIdToken.value.exp;
+  return typeof exp === 'number' && Number.isFinite(exp) && exp * 1000 > nowMs;
+}
+
+function isSameIdentity(previousIdToken: Option.Option<AuthIdToken>, nextIdToken: AuthIdToken): boolean {
+  if (Option.isNone(previousIdToken) || !nextIdToken.sub || previousIdToken.value.sub !== nextIdToken.sub) {
+    return false;
+  }
+
+  const previousIss = previousIdToken.value.iss;
+  const nextIss = nextIdToken.iss;
+
+  if (typeof previousIss === 'string' && typeof nextIss === 'string') {
+    return previousIss === nextIss;
+  }
+
+  return true;
+}
+
+async function consumeCallbackHandshake({
+  authHandshakeCookieService,
+  authHandshakeStore,
+  request,
+  url,
+}: {
+  authHandshakeCookieService: AuthHandshakeCookieService;
+  authHandshakeStore: AuthHandshakeStore;
+  request: Request;
+  url: URL;
+}): Promise<Result.Result<ConsumedCallbackHandshake, CallbackHandshakeFailure>> {
+  const states = url.searchParams.getAll('state');
+  const state = states.length === 1 && isValidAuthState(states[0]) ? states[0] : undefined;
+
+  if (!state) {
+    return Result.fail({ reason: 'missing_or_duplicate_state' });
+  }
+
+  const bindingToken = await authHandshakeCookieService.readBindingToken(request, state);
+
+  if (Option.isNone(bindingToken)) {
+    return Result.fail({ reason: 'missing_binding_cookie' });
+  }
+
+  const consumeResult = await authHandshakeStore.consume(state, bindingToken.value);
+
+  if (Result.isSuccess(consumeResult)) {
+    return Result.succeed({ state, handshake: consumeResult.success });
+  }
+
+  return Result.fail({
+    reason: consumeResult.failure._tag === 'AuthHandshakeNotFoundError' ? 'handshake_not_found' : 'binding_mismatch',
+    stateToClear: state,
+  });
+}
+
+async function handleInvalidCallbackHandshake({
+  authHandshakeCookieService,
+  authProvider,
+  instrumentationService,
+  log,
+  reason,
+  session,
+  stateToClear,
+}: {
+  authHandshakeCookieService: AuthHandshakeCookieService;
+  authProvider: string;
+  instrumentationService: InstrumentationService;
+  log: Logger;
+  reason: AuthHandshakeFailureReason;
+  session: Session;
+  stateToClear?: string;
+}) {
+  const headers = createNoStoreHeaders();
+
+  if (stateToClear) {
+    headers.append('Set-Cookie', await authHandshakeCookieService.clearCookie(stateToClear));
+  }
+
+  if (isActiveAuthenticatedSession(session)) {
+    log.debug('Stale authentication callback received for active session; redirecting to default return URL', {
+      [ATTR_ERROR_TYPE]: 'authentication_callback_state_mismatch',
+      [ATTR_SESSION_ID]: session.id,
+      [ATTR_CDCP_AUTH_HANDSHAKE_FAILURE_REASON]: reason,
+    });
+    return redirectDocument(defaultReturnUrl, { headers });
+  }
+
+  instrumentationService.createCounter(`auth.callback.${authProvider}.requests.state-mismatch`).add(1);
+  log.warn('Authentication callback state does not match; rejecting callback', {
+    [ATTR_ERROR_TYPE]: 'authentication_callback_state_mismatch',
+    [ATTR_SESSION_ID]: session.id,
+    [ATTR_CDCP_AUTH_HANDSHAKE_FAILURE_REASON]: reason,
+  });
+  const appError = createAppError('Authentication callback state does not match.', ErrorCodes.AUTH_OIDC_CALLBACK_STATE_MISMATCH, {
+    httpStatusCode: HttpStatusCodes.BAD_REQUEST,
+  });
+  throw data(toAppErrorPayload(appError), { status: HttpStatusCodes.BAD_REQUEST, headers });
+}
 
 /**
  * Provider-neutral OAuth 2.0 / OIDC callback handler.
  * Gates requests against `authClient.callbackPathname` and delegates identity/session
  * capabilities (`AccountMapperService`, `AuthSessionIndex`, 3-tier ceiling) via DI.
  */
-export async function loader({ url }: Route.LoaderArgs) {
+export async function loader({ request, url }: Route.LoaderArgs) {
   const { appContainer, session } = getAppContext();
   const { AUTH_PROVIDER } = appContainer.get(TYPES.ServerConfig);
   const authClient = appContainer.get(TYPES.AuthClient);
 
   if (url.pathname !== authClient.callbackPathname) {
-    return Response.json(null, { status: 404 });
+    return Response.json(null, { status: 404, headers: createNoStoreHeaders() });
   }
 
   const log = createLogger(`auth.callback.${AUTH_PROVIDER}`);
@@ -40,83 +176,33 @@ export async function loader({ url }: Route.LoaderArgs) {
   const instrumentationService = appContainer.get(TYPES.InstrumentationService);
   instrumentationService.createCounter(`auth.callback.${AUTH_PROVIDER}.requests`).add(1);
 
-  const codeVerifier = session.find('authCodeVerifier');
-  const maxAge = Option.getOrUndefined(session.find('authMaxAge'));
-  const nonce = session.find('authNonce');
-  const state = session.find('authState');
-  const rawReturnUrl = Option.getOrElse(session.find('authReturnUrl'), () => defaultReturnUrl);
-  const returnUrl = isSafeReturnUrl(rawReturnUrl) ? rawReturnUrl : defaultReturnUrl;
+  const authHandshakeCookieService = appContainer.get(TYPES.AuthHandshakeCookieService);
+  const authHandshakeStore = appContainer.get(TYPES.AuthHandshakeStore);
+  const handshakeResult = await consumeCallbackHandshake({ authHandshakeCookieService, authHandshakeStore, request, url });
 
-  const clearHandshakeKeys = () => {
-    session.unset('authCodeVerifier');
-
-    if (maxAge !== undefined) {
-      session.unset('authMaxAge');
-    }
-
-    session.unset('authNonce');
-    session.unset('authReturnUrl');
-    session.unset('authState');
-  };
-
-  if (Option.isNone(codeVerifier) || Option.isNone(nonce) || Option.isNone(state)) {
-    clearHandshakeKeys();
-    const missingSessionKeys: string[] = [];
-
-    if (Option.isNone(codeVerifier)) {
-      missingSessionKeys.push('authCodeVerifier');
-    }
-
-    if (Option.isNone(nonce)) {
-      missingSessionKeys.push('authNonce');
-    }
-
-    if (Option.isNone(state)) {
-      missingSessionKeys.push('authState');
-    }
-
-    const authLoginUrl = `/auth/login?${new URLSearchParams({ returnto: returnUrl })}`;
-    log.debug('Authentication callback session data is missing; restarting login', {
-      [ATTR_ERROR_TYPE]: 'authentication_callback_session_missing',
-      [ATTR_SESSION_ID]: session.id,
-      [ATTR_CDCP_AUTH_MISSING_SESSION_FIELDS]: missingSessionKeys,
+  if (Result.isFailure(handshakeResult)) {
+    return await handleInvalidCallbackHandshake({
+      authHandshakeCookieService,
+      authProvider: AUTH_PROVIDER,
+      instrumentationService,
+      log,
+      reason: handshakeResult.failure.reason,
+      session,
+      stateToClear: handshakeResult.failure.stateToClear,
     });
-    instrumentationService.createCounter(`auth.callback.${AUTH_PROVIDER}.requests.stale-session`).add(1);
-    throw redirectDocument(authLoginUrl);
   }
 
-  // Consume handshake values only once the callback state matches so mismatched or forged requests
-  // cannot wipe an active handshake, while matched attempts remain single-use before token exchange.
-  const callbackStates = url.searchParams.getAll('state');
-
-  if (callbackStates.length === 1 && callbackStates[0] === state.value) {
-    clearHandshakeKeys();
-  }
-
+  const { handshake, state } = handshakeResult.success;
+  const returnUrl = isSafeReturnUrl(handshake.returnUrl) ? handshake.returnUrl : defaultReturnUrl;
   const redirectUri = new URL(authClient.callbackPathname, url.origin).href;
-  const callbackResult = await authClient
-    .handleCallback({
-      requestUrl: url,
-      codeVerifier: codeVerifier.value,
-      ...(maxAge !== undefined && { expectedMaxAge: maxAge }),
-      expectedNonce: nonce.value,
-      expectedState: state.value,
-      redirectUri,
-    })
-    .catch((error: unknown) => {
-      // A newer login in another tab, a back navigation, or a double submit replaces the stored state.
-      // No authorization code has been exchanged yet, so restarting login is safe.
-      if (isAppError(error) && error.errorCode === ErrorCodes.AUTH_OIDC_CALLBACK_STATE_MISMATCH) {
-        log.warn('Authentication callback state does not match; restarting login', {
-          [ATTR_ERROR_TYPE]: 'authentication_callback_state_mismatch',
-          [ATTR_SESSION_ID]: session.id,
-        });
-        instrumentationService.createCounter(`auth.callback.${AUTH_PROVIDER}.requests.state-mismatch`).add(1);
-        throw redirectDocument(`/auth/login?${new URLSearchParams({ returnto: returnUrl })}`);
-      }
-
-      throw error;
-    });
+  const callbackResult = await authClient.handleCallback({
+    requestUrl: url,
+    codeVerifier: handshake.codeVerifier,
+    ...(handshake.maxAge !== undefined && { expectedMaxAge: handshake.maxAge }),
+    expectedNonce: handshake.nonce,
+    expectedState: state,
+    redirectUri,
+  });
 
   let userInfoToken: AuthUserInfo = callbackResult.userInfoToken;
   let applicationGuid: string | undefined;
@@ -141,9 +227,8 @@ export async function loader({ url }: Route.LoaderArgs) {
     };
   }
 
-  const previousIdToken = session.find('idToken');
   const previousAuthCeilingAt = Option.getOrUndefined(session.find('authCeilingAt'));
-  const preserveOriginalId = Option.isSome(previousIdToken) && Boolean(callbackResult.idToken.sub) && previousIdToken.value.sub === callbackResult.idToken.sub;
+  const preserveOriginalId = isSameIdentity(session.find('idToken'), callbackResult.idToken);
 
   let loginTimeMs: number | undefined;
   let ceilingAt: number | undefined;
@@ -248,5 +333,8 @@ export async function loader({ url }: Route.LoaderArgs) {
   });
   instrumentationService.createCounter(`auth.callback.${AUTH_PROVIDER}.requests.authenticated`).add(1);
 
-  return redirectDocument(returnUrl);
+  const headers = createNoStoreHeaders();
+  headers.append('Set-Cookie', await authHandshakeCookieService.clearCookie(state));
+
+  return redirectDocument(returnUrl, { headers });
 }

@@ -12,10 +12,14 @@ import type { Route } from './+types/login';
 
 const defaultReturnUrl = '/';
 
+function createNoStoreHeaders(): Headers {
+  return new Headers({ 'Cache-Control': 'no-store' });
+}
+
 /**
  * Handler for `/auth/login` (and legacy `/auth/login/raoidc`) requests. Dispatches to the configured provider.
  */
-export async function loader({ url }: Route.LoaderArgs) {
+export async function loader({ request, url }: Route.LoaderArgs) {
   const { appContainer, session } = getAppContext();
   const instrumentationService = appContainer.get(TYPES.InstrumentationService);
   instrumentationService.createCounter('auth.login.requests').add(1);
@@ -32,7 +36,7 @@ export async function loader({ url }: Route.LoaderArgs) {
     log.debug('Invalid authentication return URL', { [ATTR_ERROR_TYPE]: 'invalid_authentication_return_url' });
     instrumentationService.createCounter(`auth.login.${AUTH_PROVIDER}.requests.invalid-return-url`).add(1);
 
-    return Response.json(null, { status: 400 });
+    return Response.json(null, { status: 400, headers: createNoStoreHeaders() });
   }
 
   const authClient = appContainer.get(TYPES.AuthClient);
@@ -41,27 +45,30 @@ export async function loader({ url }: Route.LoaderArgs) {
 
   if (session.has('authOmitMaxAge')) {
     session.unset('authOmitMaxAge');
+    await session.save();
   }
 
   const { authUrl, codeVerifier, maxAge, nonce, state } = omitMaxAge //
     ? await authClient.generateSigninRequest(redirectUri, { omitMaxAge: true })
     : await authClient.generateSigninRequest(redirectUri);
 
-  log.debug('Storing pending sign-in values in session for callback validation');
-  session.set('authCodeVerifier', codeVerifier);
+  log.debug('Storing pending sign-in handshake for callback validation');
+  const authHandshakeStore = appContainer.get(TYPES.AuthHandshakeStore);
+  const { bindingToken } = await authHandshakeStore.create({
+    state,
+    codeVerifier,
+    ...(maxAge !== undefined && { maxAge }),
+    nonce,
+    returnUrl: returnUrl ?? defaultReturnUrl,
+  });
 
-  if (maxAge !== undefined) {
-    session.set('authMaxAge', maxAge);
-  } else if (session.has('authMaxAge')) {
-    session.unset('authMaxAge');
+  const authHandshakeCookieService = appContainer.get(TYPES.AuthHandshakeCookieService);
+  const headers = createNoStoreHeaders();
+
+  for (const cookieHeader of await authHandshakeCookieService.issueCookies({ request, state, bindingToken })) {
+    headers.append('Set-Cookie', cookieHeader);
   }
 
-  session.set('authNonce', nonce);
-  session.set('authReturnUrl', returnUrl ?? defaultReturnUrl);
-  session.set('authState', state);
-
-  await session.save();
-
   log.debug('Redirecting to provider sign-in');
-  return redirectDocument(authUrl.href);
+  return redirectDocument(authUrl.href, { headers });
 }
