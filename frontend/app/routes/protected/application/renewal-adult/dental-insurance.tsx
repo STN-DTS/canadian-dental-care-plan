@@ -3,7 +3,6 @@ import type { JSX } from 'react';
 import { data, useFetcher, useLoaderData, useParams } from 'react-router';
 
 import { faPenToSquare } from '@fortawesome/free-regular-svg-icons';
-import { faCirclePlus } from '@fortawesome/free-solid-svg-icons';
 import { useTranslation } from 'react-i18next';
 import * as z from 'zod';
 
@@ -286,12 +285,9 @@ function DentalInsuranceCardFooter(): JSX.Element {
     <CardFooter className="mx-6 border-t px-0">
       <ButtonLink
         id="add-button-dental-insurance"
-        variant="link"
-        className="p-0"
+        variant="primary"
         routeId="protected/application/$id/dental-insurance"
         params={params}
-        startIcon={faCirclePlus}
-        size="lg"
         data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Adult:Add button dental insurance click"
         aria-label={`${t(($) => $.dentalInsurance.addAnswer)} - ${t(($) => $.dentalInsurance.accessToDentalInsurance)}`}
       >
@@ -432,12 +428,9 @@ function DentalBenefitsCardFooter(): JSX.Element {
     <CardFooter className="mx-6 border-t px-0">
       <ButtonLink
         id="add-button-dental-benefits"
-        variant="link"
-        className="p-0"
+        variant="primary"
         routeId="protected/application/$id/federal-provincial-territorial-benefits"
         params={params}
-        startIcon={faPenToSquare}
-        size="lg"
         data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Adult:Add button dental benefits click"
         aria-label={`${t(($) => $.dentalInsurance.addAnswer)} - ${t(($) => $.dentalInsurance.otherBenefits)}`}
       >

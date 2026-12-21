@@ -4,7 +4,6 @@ import { data, redirect, useFetcher } from 'react-router';
 
 import { invariant } from '@dts-stn/invariant';
 import { faPenToSquare } from '@fortawesome/free-regular-svg-icons';
-import { faCirclePlus } from '@fortawesome/free-solid-svg-icons';
 import { Option } from 'effect';
 import { useTranslation } from 'react-i18next';
 import * as z from 'zod';
@@ -358,12 +357,9 @@ function ChildSinCardFooter({ child, params }: { child: Route.ComponentProps['lo
     <CardFooter className="mx-6 border-t px-0">
       <ButtonLink
         id={`add-child-sin-${child.id}`}
-        variant="link"
-        className="p-0"
+        variant="primary"
         routeId="protected/application/$id/children/$childId/social-insurance-number"
         params={{ ...params, childId: child.id }}
-        startIcon={faCirclePlus}
-        size="lg"
         data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Add child SIN click"
       >
         {t(($) => $.childrensApplication.addSin)}
@@ -434,12 +430,9 @@ function ChildParentGuardianCardFooter({ child, sectionCompleted, params }: { ch
     <CardFooter className="mx-6 border-t px-0">
       <ButtonLink
         id={`add-child-parent-${child.id}`}
-        variant="link"
-        className="p-0"
+        variant="primary"
         routeId="protected/application/$id/children/$childId/parent-guardian"
         params={{ ...params, childId: child.id }}
-        startIcon={faCirclePlus}
-        size="lg"
         data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Add child parent or guardian click"
       >
         {t(($) => $.childrensApplication.addParentGuardian)}
@@ -520,12 +513,9 @@ function ChildDentalInsuranceCardFooter({
     <CardFooter className="mx-6 border-t px-0">
       <ButtonLink
         id={`add-child-dental-insurance-${childId}`}
-        variant="link"
-        className="p-0"
+        variant="primary"
         routeId="protected/application/$id/children/$childId/dental-insurance"
         params={{ ...params, childId }}
-        startIcon={faCirclePlus}
-        size="lg"
         data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Renewal_Child:Add child dental insurance click"
         aria-label={`${t(($) => $.childrensApplication.addAnswer)} - ${t(($) => $.childrensApplication.childDentalInsuranceCardTitle)}`}
       >
