@@ -1,4 +1,4 @@
-import { faPenToSquare } from '@fortawesome/free-solid-svg-icons';
+import { faCirclePlus, faPenToSquare } from '@fortawesome/free-solid-svg-icons';
 import { useTranslation } from 'react-i18next';
 
 import { TYPES } from '~/.server/constants';
@@ -97,24 +97,18 @@ export default function ProtectedNewFamilyMaritalStatus({ loaderData, params }: 
             )}
           </CardContent>
           <CardFooter className="mx-6 border-t px-0">
-            {sections.maritalStatus.completed ? (
-              <ButtonLink
-                id="edit-marital-button"
-                variant="link"
-                className="p-0"
-                routeId="protected/application/$id/marital-status"
-                params={params}
-                startIcon={faPenToSquare}
-                size="lg"
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Family:Edit marital click"
-              >
-                {t(($) => $.maritalStatus.editMaritalStatus)}
-              </ButtonLink>
-            ) : (
-              <ButtonLink id="edit-marital-button" variant="primary" routeId="protected/application/$id/marital-status" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Family:Edit marital click">
-                {t(($) => $.maritalStatus.addMaritalStatus)}
-              </ButtonLink>
-            )}
+            <ButtonLink
+              id="edit-marital-button"
+              variant="link"
+              className="p-0"
+              routeId="protected/application/$id/marital-status"
+              params={params}
+              startIcon={sections.maritalStatus.completed ? faPenToSquare : faCirclePlus}
+              size="lg"
+              data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Family:Edit marital click"
+            >
+              {state.maritalStatus === undefined ? t(($) => $.maritalStatus.addMaritalStatus) : t(($) => $.maritalStatus.editMaritalStatus)}
+            </ButtonLink>
           </CardFooter>
         </HubSectionCard>
         <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">

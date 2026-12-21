@@ -1,4 +1,4 @@
-import { faPenToSquare } from '@fortawesome/free-solid-svg-icons';
+import { faCirclePlus, faPenToSquare } from '@fortawesome/free-solid-svg-icons';
 import { useTranslation } from 'react-i18next';
 
 import { isNewOrReturningMemberSectionCompleted, isPersonalInformationSectionCompleted, isTypeOfApplicationSectionCompleted } from '~/.server/routes/helpers/protected-application-entry-section-checks';
@@ -124,30 +124,18 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
             )}
           </CardContent>
           <CardFooter className="mx-6 border-t px-0">
-            {sections.typeOfApplication.completed ? (
-              <ButtonLink
-                id="type-of-application-edit-button"
-                variant="link"
-                className="p-0"
-                routeId="protected/application/$id/type-application"
-                params={params}
-                startIcon={faPenToSquare}
-                size="lg"
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Edit type of application click"
-              >
-                {t(($) => $.yourApplication.editTypeApplication)}
-              </ButtonLink>
-            ) : (
-              <ButtonLink
-                id="type-of-application-edit-button"
-                variant="primary"
-                routeId="protected/application/$id/type-application"
-                params={params}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Edit type of application click"
-              >
-                {t(($) => $.yourApplication.addTypeApplication)}
-              </ButtonLink>
-            )}
+            <ButtonLink
+              id="type-of-application-edit-button"
+              variant="link"
+              className="p-0"
+              routeId="protected/application/$id/type-application"
+              params={params}
+              startIcon={defaultState.typeOfApplication ? faPenToSquare : faCirclePlus}
+              size="lg"
+              data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Edit type of application click"
+            >
+              {defaultState.typeOfApplication === undefined ? t(($) => $.yourApplication.addTypeApplication) : t(($) => $.yourApplication.editTypeApplication)}
+            </ButtonLink>
           </CardFooter>
         </HubSectionCard>
         <HubSectionCard id="personal-information-section" hasError={showErrors && !sections.personalInformation.completed}>
@@ -172,30 +160,18 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
             )}
           </CardContent>
           <CardFooter className="mx-6 border-t px-0">
-            {sections.personalInformation.completed ? (
-              <ButtonLink
-                id="personal-information-edit-button"
-                variant="link"
-                className="p-0"
-                routeId="protected/application/$id/personal-information"
-                params={params}
-                startIcon={faPenToSquare}
-                size="lg"
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Edit personal information click"
-              >
-                {t(($) => $.yourApplication.editPersonalInformation)}
-              </ButtonLink>
-            ) : (
-              <ButtonLink
-                id="personal-information-edit-button"
-                variant="primary"
-                routeId="protected/application/$id/personal-information"
-                params={params}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Edit personal information click"
-              >
-                {t(($) => $.yourApplication.addPersonalInformation)}
-              </ButtonLink>
-            )}
+            <ButtonLink
+              id="personal-information-edit-button"
+              variant="link"
+              className="p-0"
+              routeId="protected/application/$id/personal-information"
+              params={params}
+              startIcon={defaultState.typeOfApplication ? faPenToSquare : faCirclePlus}
+              size="lg"
+              data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Edit personal information click"
+            >
+              {defaultState.personalInformation === undefined ? t(($) => $.yourApplication.addPersonalInformation) : t(($) => $.yourApplication.editPersonalInformation)}
+            </ButtonLink>
           </CardFooter>
         </HubSectionCard>
         {showNewOrReturningMemberSection && (
@@ -216,15 +192,9 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
               )}
             </CardContent>
             <CardFooter className="mx-6 border-t px-0">
-              {sections.newOrReturningMember?.completed ? (
-                <ButtonLink id="edit-button" variant="link" className="p-0" routeId="protected/application/$id/new-or-returning-member" params={params} startIcon={faPenToSquare} size="lg">
-                  {t(($) => $.yourApplication.editAnswer)}
-                </ButtonLink>
-              ) : (
-                <ButtonLink id="edit-button" variant="primary" routeId="protected/application/$id/new-or-returning-member" params={params}>
-                  {t(($) => $.yourApplication.addAnswer)}
-                </ButtonLink>
-              )}
+              <ButtonLink id="edit-button" variant="link" className="p-0" routeId="protected/application/$id/new-or-returning-member" params={params} startIcon={faCirclePlus} size="lg">
+                {defaultState.newOrReturningMember === undefined ? t(($) => $.yourApplication.addAnswer) : t(($) => $.yourApplication.editAnswer)}
+              </ButtonLink>
             </CardFooter>
           </HubSectionCard>
         )}

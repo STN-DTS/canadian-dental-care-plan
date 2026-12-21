@@ -1,4 +1,4 @@
-import { faPenToSquare } from '@fortawesome/free-solid-svg-icons';
+import { faCirclePlus, faPenToSquare } from '@fortawesome/free-solid-svg-icons';
 import { useTranslation } from 'react-i18next';
 
 import { TYPES } from '~/.server/constants';
@@ -104,32 +104,23 @@ export default function ProtectedNewFamilyDentalInsurance({ loaderData, params }
             {state.dentalInsurance === undefined ? <p>{t(($) => $.dentalInsurance.dentalInsuranceIndicateStatus)}</p> : <p>{state.dentalInsurance ? t(($) => $.dentalInsurance.dentalInsuranceYes) : t(($) => $.dentalInsurance.dentalInsuranceNo)}</p>}
           </CardContent>
           <CardFooter className="mx-6 border-t px-0">
-            {sections.dentalInsurance.completed ? (
-              <ButtonLink
-                id="edit-insurance-button"
-                variant="link"
-                className="p-0"
-                routeId="protected/application/$id/dental-insurance"
-                params={params}
-                startIcon={faPenToSquare}
-                size="lg"
-                aria-label={`${t(($) => $.dentalInsurance.editAccessToDentalInsurance)} - ${t(($) => $.dentalInsurance.accessToDentalInsurance)}`}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Family:Edit insurance click"
-              >
-                {t(($) => $.dentalInsurance.editAccessToDentalInsurance)}
-              </ButtonLink>
-            ) : (
-              <ButtonLink
-                id="edit-insurance-button"
-                variant="primary"
-                routeId="protected/application/$id/dental-insurance"
-                params={params}
-                aria-label={`${t(($) => $.dentalInsurance.addAnswer)} - ${t(($) => $.dentalInsurance.accessToDentalInsurance)}`}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Family:Edit insurance click"
-              >
-                {t(($) => $.dentalInsurance.addAnswer)}
-              </ButtonLink>
-            )}
+            <ButtonLink
+              id="edit-insurance-button"
+              variant="link"
+              className="p-0"
+              routeId="protected/application/$id/dental-insurance"
+              params={params}
+              startIcon={sections.dentalInsurance.completed ? faPenToSquare : faCirclePlus}
+              size="lg"
+              aria-label={
+                state.dentalInsurance === undefined
+                  ? `${t(($) => $.dentalInsurance.addAnswer)} - ${t(($) => $.dentalInsurance.accessToDentalInsurance)}`
+                  : `${t(($) => $.dentalInsurance.editAccessToDentalInsurance)} - ${t(($) => $.dentalInsurance.accessToDentalInsurance)}`
+              }
+              data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Family:Edit insurance click"
+            >
+              {state.dentalInsurance === undefined ? t(($) => $.dentalInsurance.addAnswer) : t(($) => $.dentalInsurance.editAccessToDentalInsurance)}
+            </ButtonLink>
           </CardFooter>
         </HubSectionCard>
 
@@ -159,32 +150,21 @@ export default function ProtectedNewFamilyDentalInsurance({ loaderData, params }
             )}
           </CardContent>
           <CardFooter className="mx-6 border-t px-0">
-            {sections.dentalBenefits.completed ? (
-              <ButtonLink
-                id="edit-benefits-button"
-                variant="link"
-                className="p-0"
-                routeId="protected/application/$id/federal-provincial-territorial-benefits"
-                params={params}
-                startIcon={faPenToSquare}
-                size="lg"
-                aria-label={`${t(($) => $.dentalInsurance.editAccessToGovernmentBenefits)} - ${t(($) => $.dentalInsurance.otherBenefits)}`}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Family:Edit benefits click"
-              >
-                {t(($) => $.dentalInsurance.editAccessToGovernmentBenefits)}
-              </ButtonLink>
-            ) : (
-              <ButtonLink
-                id="edit-benefits-button"
-                variant="primary"
-                routeId="protected/application/$id/federal-provincial-territorial-benefits"
-                params={params}
-                aria-label={`${t(($) => $.dentalInsurance.addAnswer)} - ${t(($) => $.dentalInsurance.otherBenefits)}`}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Family:Edit benefits click"
-              >
-                {t(($) => $.dentalInsurance.addAnswer)}
-              </ButtonLink>
-            )}
+            <ButtonLink
+              id="edit-benefits-button"
+              variant="link"
+              className="p-0"
+              routeId="protected/application/$id/federal-provincial-territorial-benefits"
+              params={params}
+              startIcon={sections.dentalBenefits.completed ? faPenToSquare : faCirclePlus}
+              size="lg"
+              aria-label={
+                state.dentalBenefits === undefined ? `${t(($) => $.dentalInsurance.addAnswer)} - ${t(($) => $.dentalInsurance.otherBenefits)}` : `${t(($) => $.dentalInsurance.editAccessToGovernmentBenefits)} - ${t(($) => $.dentalInsurance.otherBenefits)}`
+              }
+              data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Family:Edit benefits click"
+            >
+              {state.dentalBenefits === undefined ? t(($) => $.dentalInsurance.addAnswer) : t(($) => $.dentalInsurance.editAccessToGovernmentBenefits)}
+            </ButtonLink>
           </CardFooter>
         </HubSectionCard>
 

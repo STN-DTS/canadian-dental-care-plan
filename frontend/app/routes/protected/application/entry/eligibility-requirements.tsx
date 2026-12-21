@@ -1,5 +1,5 @@
 import { invariant } from '@dts-stn/invariant';
-import { faPenToSquare } from '@fortawesome/free-regular-svg-icons';
+import { faCircleCheck, faPenToSquare } from '@fortawesome/free-regular-svg-icons';
 import { useTranslation } from 'react-i18next';
 
 import { AUDIT_EVENT_PAGE_VIEW_APPLICATION_ENTRY_ELIGIBILITY_REQUIREMENTS } from '~/.server/audit/audit-event-ids';
@@ -107,9 +107,12 @@ export default function ProtectedApplicationEligibilityRequirements({ loaderData
             ) : (
               <ButtonLink
                 id="add-terms-conditions-button"
-                variant="primary"
+                variant={isIntake ? 'link' : 'primary'}
+                className={isIntake ? 'p-0' : undefined}
                 routeId="protected/application/$id/terms-conditions"
                 params={params}
+                startIcon={isIntake ? faCircleCheck : undefined}
+                size={isIntake ? 'lg' : undefined}
                 data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Add terms conditions click"
               >
                 {t(($) => $.eligibilityRequirements.termsConditionsSection.addButton)}
@@ -142,7 +145,16 @@ export default function ProtectedApplicationEligibilityRequirements({ loaderData
                 {t(($) => $.eligibilityRequirements.taxFilingSection.editButton)}
               </ButtonLink>
             ) : (
-              <ButtonLink id="add-tax-filing-button" variant="primary" routeId="protected/application/$id/tax-filing" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Add tax filing click">
+              <ButtonLink
+                id="add-tax-filing-button"
+                variant={isIntake ? 'link' : 'primary'}
+                className={isIntake ? 'p-0' : undefined}
+                routeId="protected/application/$id/tax-filing"
+                params={params}
+                startIcon={isIntake ? faCircleCheck : undefined}
+                size={isIntake ? 'lg' : undefined}
+                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Add tax filing click"
+              >
                 {t(($) => $.eligibilityRequirements.taxFilingSection.addButton)}
               </ButtonLink>
             )}

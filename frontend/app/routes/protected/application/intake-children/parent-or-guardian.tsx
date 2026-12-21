@@ -1,4 +1,4 @@
-import { faPenToSquare } from '@fortawesome/free-solid-svg-icons';
+import { faCirclePlus, faPenToSquare } from '@fortawesome/free-solid-svg-icons';
 import { useTranslation } from 'react-i18next';
 
 import { TYPES } from '~/.server/constants';
@@ -130,24 +130,18 @@ export default function ProtectedNewChildParentOrGuardian({ loaderData, params }
             )}
           </CardContent>
           <CardFooter className="mx-6 border-t px-0">
-            {sections.maritalStatus.completed ? (
-              <ButtonLink
-                id="edit-marital-button"
-                variant="link"
-                className="p-0"
-                routeId="protected/application/$id/marital-status"
-                params={params}
-                startIcon={faPenToSquare}
-                size="lg"
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit marital click"
-              >
-                {t(($) => $.parentOrGuardian.editMaritalStatus)}
-              </ButtonLink>
-            ) : (
-              <ButtonLink id="edit-marital-button" variant="primary" routeId="protected/application/$id/marital-status" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit marital click">
-                {t(($) => $.parentOrGuardian.addMaritalStatus)}
-              </ButtonLink>
-            )}
+            <ButtonLink
+              id="edit-marital-button"
+              variant="link"
+              className="p-0"
+              routeId="protected/application/$id/marital-status"
+              params={params}
+              startIcon={sections.maritalStatus.completed ? faPenToSquare : faCirclePlus}
+              size="lg"
+              data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit marital click"
+            >
+              {state.maritalStatus === undefined ? t(($) => $.parentOrGuardian.addMaritalStatus) : t(($) => $.parentOrGuardian.editMaritalStatus)}
+            </ButtonLink>
           </CardFooter>
         </HubSectionCard>
 
@@ -170,24 +164,18 @@ export default function ProtectedNewChildParentOrGuardian({ loaderData, params }
             )}
           </CardContent>
           <CardFooter className="mx-6 border-t px-0">
-            {sections.phoneNumber.completed ? (
-              <ButtonLink
-                id="edit-phone-button"
-                variant="link"
-                className="p-0"
-                routeId="protected/application/$id/phone-number"
-                params={params}
-                startIcon={faPenToSquare}
-                size="lg"
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit phone click"
-              >
-                {t(($) => $.parentOrGuardian.editPhoneNumber)}
-              </ButtonLink>
-            ) : (
-              <ButtonLink id="edit-phone-button" variant="primary" routeId="protected/application/$id/phone-number" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit phone click">
-                {t(($) => $.parentOrGuardian.addPhoneNumber)}
-              </ButtonLink>
-            )}
+            <ButtonLink
+              id="edit-phone-button"
+              variant="link"
+              className="p-0"
+              routeId="protected/application/$id/phone-number"
+              params={params}
+              startIcon={sections.phoneNumber.completed ? faPenToSquare : faCirclePlus}
+              size="lg"
+              data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit phone click"
+            >
+              {sections.phoneNumber.completed ? t(($) => $.parentOrGuardian.editPhoneNumber) : t(($) => $.parentOrGuardian.addPhoneNumber)}
+            </ButtonLink>
           </CardFooter>
         </HubSectionCard>
 
@@ -230,24 +218,18 @@ export default function ProtectedNewChildParentOrGuardian({ loaderData, params }
             )}
           </CardContent>
           <CardFooter className="mx-6 border-t px-0">
-            {sections.address.completed ? (
-              <ButtonLink
-                id="edit-address-button"
-                variant="link"
-                className="p-0"
-                routeId="protected/application/$id/mailing-address"
-                params={params}
-                startIcon={faPenToSquare}
-                size="lg"
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit address click"
-              >
-                {t(($) => $.parentOrGuardian.editAddress)}
-              </ButtonLink>
-            ) : (
-              <ButtonLink id="edit-address-button" variant="primary" routeId="protected/application/$id/mailing-address" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit address click">
-                {t(($) => $.parentOrGuardian.addAddress)}
-              </ButtonLink>
-            )}
+            <ButtonLink
+              id="edit-address-button"
+              variant="link"
+              className="p-0"
+              routeId="protected/application/$id/mailing-address"
+              params={params}
+              startIcon={sections.address.completed ? faPenToSquare : faCirclePlus}
+              size="lg"
+              data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit address click"
+            >
+              {sections.address.completed ? t(($) => $.parentOrGuardian.editAddress) : t(($) => $.parentOrGuardian.addAddress)}
+            </ButtonLink>
           </CardFooter>
         </HubSectionCard>
 
@@ -270,24 +252,18 @@ export default function ProtectedNewChildParentOrGuardian({ loaderData, params }
             )}
           </CardContent>
           <CardFooter className="mx-6 border-t px-0">
-            {sections.communicationPreferences.completed ? (
-              <ButtonLink
-                id="edit-comms-button"
-                variant="link"
-                className="p-0"
-                routeId="protected/application/$id/communication-preferences"
-                params={params}
-                startIcon={faPenToSquare}
-                size="lg"
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit comms click"
-              >
-                {t(($) => $.parentOrGuardian.editCommunicationPreferences)}
-              </ButtonLink>
-            ) : (
-              <ButtonLink id="edit-comms-button" variant="primary" routeId="protected/application/$id/communication-preferences" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit comms click">
-                {t(($) => $.parentOrGuardian.addCommunicationPreferences)}
-              </ButtonLink>
-            )}
+            <ButtonLink
+              id="edit-comms-button"
+              variant="link"
+              className="p-0"
+              routeId="protected/application/$id/communication-preferences"
+              params={params}
+              startIcon={sections.communicationPreferences.completed ? faPenToSquare : faCirclePlus}
+              size="lg"
+              data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit comms click"
+            >
+              {sections.communicationPreferences.completed ? t(($) => $.parentOrGuardian.editCommunicationPreferences) : t(($) => $.parentOrGuardian.addCommunicationPreferences)}
+            </ButtonLink>
           </CardFooter>
         </HubSectionCard>
 
@@ -301,24 +277,18 @@ export default function ProtectedNewChildParentOrGuardian({ loaderData, params }
           </CardHeader>
           <CardContent>{loaderData.state.email === undefined ? <p>{t(($) => $.parentOrGuardian.emailHelp)}</p> : <p>{loaderData.state.email}</p>}</CardContent>
           <CardFooter className="mx-6 border-t px-0">
-            {sections.email.completed ? (
-              <ButtonLink
-                id="edit-email-button"
-                variant="link"
-                className="p-0"
-                routeId="protected/application/$id/email"
-                params={params}
-                startIcon={faPenToSquare}
-                size="lg"
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit email click"
-              >
-                {t(($) => $.parentOrGuardian.editEmail)}
-              </ButtonLink>
-            ) : (
-              <ButtonLink id="edit-email-button" variant="primary" routeId="protected/application/$id/email" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit email click">
-                {t(($) => $.parentOrGuardian.addEmail)}
-              </ButtonLink>
-            )}
+            <ButtonLink
+              id="edit-email-button"
+              variant="link"
+              className="p-0"
+              routeId="protected/application/$id/email"
+              params={params}
+              startIcon={sections.email.completed ? faPenToSquare : faCirclePlus}
+              size="lg"
+              data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Intake_Child:Edit email click"
+            >
+              {sections.email.completed ? t(($) => $.parentOrGuardian.editEmail) : t(($) => $.parentOrGuardian.addEmail)}
+            </ButtonLink>
           </CardFooter>
         </HubSectionCard>
 
