@@ -7,6 +7,10 @@ import type { AppIdentityClient } from '~/.server/auth/app-identity-client';
 import type { AppIdentityDiscoveryCacheConfig } from '~/.server/auth/app-identity-discovery-cache-config';
 import type { AppIdentityTokenCache } from '~/.server/auth/app-identity-token-cache';
 import type { AppIdentityTokenCacheConfig } from '~/.server/auth/app-identity-token-cache-config';
+import type { AuthCookieConfig } from '~/.server/auth/auth-cookie-config';
+import type { AuthHandshakeConfig } from '~/.server/auth/auth-handshake-config';
+import type { AuthHandshakeCookieService } from '~/.server/auth/auth-handshake-cookie-service';
+import type { AuthHandshakeStore } from '~/.server/auth/auth-handshake-store';
 import type { RaoidcService } from '~/.server/auth/raoidc-service';
 import type { CacheFactory } from '~/.server/caching/cache-factory';
 import type { ClientConfig, ServerConfig } from '~/.server/configs';
@@ -183,6 +187,10 @@ export const TYPES = assignServiceIdentifiers({
   ApplicationYearRepository: serviceId<ApplicationYearRepository>(),
   ApplicationYearService: serviceId<ApplicationYearService>(),
   AuditService: serviceId<AuditService>(),
+  AuthCookieConfig: serviceId<AuthCookieConfig>(),
+  AuthHandshakeConfig: serviceId<AuthHandshakeConfig>(),
+  AuthHandshakeCookieService: serviceId<AuthHandshakeCookieService>(),
+  AuthHandshakeStore: serviceId<AuthHandshakeStore>(),
   BearerTokenResolver: serviceId<BearerTokenResolver>(),
   BenefitApplicationDtoMapper: serviceId<BenefitApplicationDtoMapper>(),
   BenefitApplicationRepository: serviceId<BenefitApplicationRepository>(),

@@ -4,6 +4,7 @@ import * as z from 'zod';
 
 import { appIdentityDiscoveryCacheConfigSchema } from '~/.server/auth/app-identity-discovery-cache-config-schema';
 import { appIdentityTokenCacheConfigSchema } from '~/.server/auth/app-identity-token-cache-config-schema';
+import { authHandshakeConfigSchema } from '~/.server/auth/auth-handshake-config-schema';
 import { documentUploadRepositoryConfigSchema } from '~/.server/domain/repositories/configs/document-upload-repository-config-schema';
 import { generateCryptoKey } from '~/.server/utils/crypto-utils';
 import { singleton } from '~/.server/utils/instance-registry';
@@ -323,6 +324,7 @@ const serverEnvSchema = baseServerEnvSchema
   .and(documentUploadRepositoryConfigSchema)
   .and(appIdentityTokenCacheConfigSchema)
   .and(appIdentityDiscoveryCacheConfigSchema)
+  .and(authHandshakeConfigSchema)
   .and(dynatraceRumConfigSchema);
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

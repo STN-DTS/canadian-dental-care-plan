@@ -21,10 +21,6 @@ import { isEmpty } from '~/utils/string-utils';
  * Extend this interface to add more session keys and their types as needed.
  */
 type SessionTypeMap = {
-  authCodeVerifier: string;
-  authNonce: string;
-  authReturnUrl: string;
-  authState: string;
   idToken: IdToken;
   originalId: string;
   userInfoToken: UserinfoToken;

@@ -1,6 +1,11 @@
 import { ContainerModule } from 'inversify';
 
 import { DefaultBearerTokenResolver, DefaultTokenRolesExtractor } from '~/.server/auth';
+import { AuthCookieConfig } from '~/.server/auth/auth-cookie-config';
+import { AuthHandshakeConfig } from '~/.server/auth/auth-handshake-config';
+import { DefaultAuthHandshakeCookieService } from '~/.server/auth/auth-handshake-cookie-service';
+import { MemoryAuthHandshakeStore } from '~/.server/auth/auth-handshake-store-memory';
+import { RedisAuthHandshakeStore } from '~/.server/auth/auth-handshake-store-redis';
 import { TYPES } from '~/.server/constants';
 
 /**
@@ -8,10 +13,24 @@ import { TYPES } from '~/.server/constants';
  */
 export function createAuthContainerModule(): ContainerModule {
   return new ContainerModule((options) => {
-    options.bind(TYPES.BearerTokenResolver).to(DefaultBearerTokenResolver);
-    options.bind(TYPES.HealthTokenRolesExtractor).toDynamicValue((context) => {
-      const { HEALTH_AUTH_TOKEN_AUDIENCE, HEALTH_AUTH_TOKEN_ISSUER, HEALTH_AUTH_JWKS_URI } = context.get(TYPES.ServerConfig);
-      return new DefaultTokenRolesExtractor(HEALTH_AUTH_TOKEN_AUDIENCE, HEALTH_AUTH_TOKEN_ISSUER, HEALTH_AUTH_JWKS_URI);
-    });
+    options.bind(TYPES.AuthCookieConfig).to(AuthCookieConfig).inSingletonScope();
+    options.bind(TYPES.AuthHandshakeConfig).to(AuthHandshakeConfig).inSingletonScope();
+    options.bind(TYPES.AuthHandshakeCookieService).to(DefaultAuthHandshakeCookieService).inSingletonScope();
+    options
+      .bind(TYPES.AuthHandshakeStore)
+      .toDynamicValue((context) => {
+        const { SESSION_STORAGE_TYPE, SESSION_KEY_PREFIX, SESSION_STORAGE_MEMORY_MAX_SIZE } = context.get(TYPES.ServerConfig);
+        const { ttlSeconds } = context.get(TYPES.AuthHandshakeConfig);
+        return SESSION_STORAGE_TYPE === 'redis' ? new RedisAuthHandshakeStore(SESSION_KEY_PREFIX, ttlSeconds) : new MemoryAuthHandshakeStore(SESSION_STORAGE_MEMORY_MAX_SIZE, ttlSeconds);
+      })
+      .inSingletonScope();
+    options.bind(TYPES.BearerTokenResolver).to(DefaultBearerTokenResolver).inSingletonScope();
+    options
+      .bind(TYPES.HealthTokenRolesExtractor)
+      .toDynamicValue((context) => {
+        const { HEALTH_AUTH_TOKEN_AUDIENCE, HEALTH_AUTH_TOKEN_ISSUER, HEALTH_AUTH_JWKS_URI } = context.get(TYPES.ServerConfig);
+        return new DefaultTokenRolesExtractor(HEALTH_AUTH_TOKEN_AUDIENCE, HEALTH_AUTH_TOKEN_ISSUER, HEALTH_AUTH_JWKS_URI);
+      })
+      .inSingletonScope();
   });
 }

@@ -413,13 +413,13 @@ describe('application method spans', () => {
 
     trace.getTracer('application-tracing-test').startActiveSpan('test.request', (span) => {
       try {
-        session.set('authReturnUrl', '/en/apply');
-        expect(session.has('authReturnUrl')).toBe(true);
-        expect(Option.getOrThrow(session.find('authReturnUrl'))).toBe('/en/apply');
-        expect(session.get('authReturnUrl')).toBe('/en/apply');
-        expect(session.unset('authReturnUrl')).toBe(true);
-        expect(Option.isNone(session.find('authReturnUrl'))).toBe(true);
-        expect(() => session.get('authReturnUrl')).toThrowError('Required active-session key absent.');
+        session.set('originalId', 'original-session-id');
+        expect(session.has('originalId')).toBe(true);
+        expect(Option.getOrThrow(session.find('originalId'))).toBe('original-session-id');
+        expect(session.get('originalId')).toBe('original-session-id');
+        expect(session.unset('originalId')).toBe(true);
+        expect(Option.isNone(session.find('originalId'))).toBe(true);
+        expect(() => session.get('originalId')).toThrowError('Required active-session key absent.');
         expect(trace.getActiveSpan()).toBe(span);
       } finally {
         span.end();
@@ -433,11 +433,11 @@ describe('application method spans', () => {
   it('preserves stateless session accessor results and errors without creating spans', async () => {
     const session = new NoopSession();
 
-    expect(session.has('authReturnUrl')).toBe(false);
-    expect(Option.isNone(session.find('authReturnUrl'))).toBe(true);
-    expect(() => session.get('authReturnUrl')).toThrowError('No session available in stateless context');
-    expect(() => session.set('authReturnUrl', '/en/apply')).toThrowError('No session available in stateless context');
-    expect(session.unset('authReturnUrl')).toBe(false);
+    expect(session.has('originalId')).toBe(false);
+    expect(Option.isNone(session.find('originalId'))).toBe(true);
+    expect(() => session.get('originalId')).toThrowError('No session available in stateless context');
+    expect(() => session.set('originalId', 'original-session-id')).toThrowError('No session available in stateless context');
+    expect(session.unset('originalId')).toBe(false);
     expect(() => session.initialize()).toThrowError('No session available in stateless context');
     await processor.forceFlush();
 

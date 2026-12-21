@@ -37,8 +37,8 @@ export const ATTR_CDCP_APPLICATION_FLOW = 'cdcp.application.flow';
 /** string: approved opaque local application-flow identifier; not an applicant identifier. */
 export const ATTR_CDCP_APPLICATION_ID = 'cdcp.application.id';
 
-/** string[]: missing `authCodeVerifier` / `authNonce` / `authState` session field names; never values. */
-export const ATTR_CDCP_AUTH_MISSING_SESSION_FIELDS = 'cdcp.auth.missing_session_fields';
+/** string: OIDC callback handshake failure classification, `missing_or_duplicate_state`, `missing_binding_cookie`, `handshake_not_found` or `binding_mismatch`; never raw state, cookie or token values. */
+export const ATTR_CDCP_AUTH_HANDSHAKE_FAILURE_REASON = 'cdcp.auth.handshake.failure_reason';
 
 /** boolean: result of provider session validation; never a provider session ID or token. */
 export const ATTR_CDCP_AUTH_SESSION_VALID = 'cdcp.auth.session_valid';
