@@ -48,7 +48,7 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
     title: t(($) => $.meta.title.template, { ns: 'gcweb', title: t(($) => $.renewalSelection.pageTitle) }),
   };
 
-  const applicationFlow: ApplicationFlow = state.typeOfApplication ? `${state.context}-${state.typeOfApplication}` : 'entry';
+  const applicationFlow: ApplicationFlow = state.typeOfApplication ? `${state.context}-${state.typeOfApplication}` : 'renewal-entry';
   const nextRouteId = getInitialApplicationFlowUrl(applicationFlow, params);
 
   const applicants = state.clientApplication
@@ -147,7 +147,7 @@ export default function ProtectedTypeOfApplication({ loaderData, params }: Route
           <HubNextButton variant="primary" canContinue={allSectionsCompleted} onValidationFailed={triggerValidation} to={nextRouteId} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Continue click">
             {t(($) => $.renewalSelection.application)}
           </HubNextButton>
-          <NavigationButtonLink variant="secondary" direction="previous" routeId="protected/application/$id/eligibility-requirements" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Back click">
+          <NavigationButtonLink variant="secondary" direction="previous" routeId="protected/application/$id/renewal/eligibility-requirements" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Back click">
             {t(($) => $.renewalSelection.beforeYouStart)}
           </NavigationButtonLink>
         </div>

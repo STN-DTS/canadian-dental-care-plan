@@ -105,7 +105,7 @@ export function validateProtectedApplicationFamilyStateForReview({ params, state
   } = state;
 
   if (termsAndConditions === undefined) {
-    throw redirect(getPathById('protected/application/$id/eligibility-requirements', params));
+    throw redirect(getPathById('protected/application/$id/renewal/eligibility-requirements', params));
   }
 
   if (context !== 'renewal') {
@@ -121,11 +121,11 @@ export function validateProtectedApplicationFamilyStateForReview({ params, state
   }
 
   if (hasFiledTaxes === undefined) {
-    throw redirect(getPathById('protected/application/$id/eligibility-requirements', params));
+    throw redirect(getPathById('protected/application/$id/renewal/eligibility-requirements', params));
   }
 
   if (hasFiledTaxes === false) {
-    throw redirect(getPathById('protected/application/$id/eligibility-requirements', params));
+    throw redirect(getPathById('protected/application/$id/renewal/eligibility-requirements', params));
   }
 
   if (applicantInformation === undefined) {

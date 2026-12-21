@@ -1,12 +1,12 @@
 import { invariant } from '@dts-stn/invariant';
-import { faCircleCheck, faPenToSquare } from '@fortawesome/free-regular-svg-icons';
+import { faPenToSquare } from '@fortawesome/free-regular-svg-icons';
 import { useTranslation } from 'react-i18next';
 
 import { AUDIT_EVENT_PAGE_VIEW_APPLICATION_ENTRY_ELIGIBILITY_REQUIREMENTS } from '~/.server/audit/audit-event-ids';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { isTaxFilingSectionCompleted, isTermsAndConditionsSectionCompleted } from '~/.server/routes/helpers/protected-application-entry-section-checks';
-import { getProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
+import { getProtectedApplicationState, validateProtectedApplicationContext } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getFixedT } from '~/.server/utils/locale-utils';
 import { AppPageTitle } from '~/components/app-page-title';
 import { ButtonLink } from '~/components/buttons';
@@ -21,7 +21,7 @@ import { mergeMeta } from '~/utils/meta-utils';
 import type { RouteHandleData } from '~/utils/route-utils';
 import { getTitleMetaTags } from '~/utils/seo-utils';
 
-import type { Route } from './+types/eligibility-requirements';
+import type { Route } from './+types/renewal-eligibility-requirements';
 
 export const handle = {
   pageIdentifier: pageIds.protected.application.eligibilityRequirements,
@@ -38,6 +38,8 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   appContainer.get(TYPES.AuditService).createAudit(AUDIT_EVENT_PAGE_VIEW_APPLICATION_ENTRY_ELIGIBILITY_REQUIREMENTS);
 
   const state = await getProtectedApplicationState({ params });
+  validateProtectedApplicationContext(state, params, 'renewal');
+
   const t = await getFixedT(url, ['protectedApplication', 'gcweb']);
   const meta = {
     title: t(($) => $.meta.title.template, { ns: 'gcweb', title: t(($) => $.eligibilityRequirements.pageTitle) }),
@@ -51,13 +53,12 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
       termsAndConditions: { completed: isTermsAndConditionsSectionCompleted(state) },
       taxFiling: { completed: isTaxFilingSectionCompleted(state) },
     },
-    isIntake: state.context === 'intake',
     meta,
   };
 }
 
-export default function ProtectedApplicationEligibilityRequirements({ loaderData, params }: Route.ComponentProps) {
-  const { state, sections, isIntake } = loaderData;
+export default function ProtectedApplicationRenewalEligibilityRequirements({ loaderData, params }: Route.ComponentProps) {
+  const { state, sections } = loaderData;
   const { t } = useTranslation('protectedApplication');
 
   const { completedSectionsLabel, allSectionsCompleted } = useSectionsStatus(sections);
@@ -107,12 +108,9 @@ export default function ProtectedApplicationEligibilityRequirements({ loaderData
             ) : (
               <ButtonLink
                 id="add-terms-conditions-button"
-                variant="link"
-                className="p-0"
+                variant="primary"
                 routeId="protected/application/$id/terms-conditions"
                 params={params}
-                startIcon={faCircleCheck}
-                size="lg"
                 data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Add terms conditions click"
               >
                 {t(($) => $.eligibilityRequirements.termsConditionsSection.addButton)}
@@ -145,16 +143,7 @@ export default function ProtectedApplicationEligibilityRequirements({ loaderData
                 {t(($) => $.eligibilityRequirements.taxFilingSection.editButton)}
               </ButtonLink>
             ) : (
-              <ButtonLink
-                id="add-tax-filing-button"
-                variant="link"
-                className="p-0"
-                routeId="protected/application/$id/tax-filing"
-                params={params}
-                startIcon={faCircleCheck}
-                size="lg"
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Add tax filing click"
-              >
+              <ButtonLink id="add-tax-filing-button" variant="primary" routeId="protected/application/$id/tax-filing" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Add tax filing click">
                 {t(($) => $.eligibilityRequirements.taxFilingSection.addButton)}
               </ButtonLink>
             )}
@@ -164,12 +153,11 @@ export default function ProtectedApplicationEligibilityRequirements({ loaderData
           variant="primary"
           canContinue={allSectionsCompleted}
           onValidationFailed={triggerValidation}
-          routeId={`protected/application/$id/${isIntake ? 'your-application' : 'renew'}`}
+          routeId="protected/application/$id/renew"
           params={params}
-
           data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Continue click"
         >
-          {t(($) => $.eligibilityRequirements.nextButton[isIntake ? 'intake' : 'renewal'])}
+          {t(($) => $.eligibilityRequirements.nextButton.renewal)}
         </HubNextButton>
       </div>
     </ErrorSummaryProvider>

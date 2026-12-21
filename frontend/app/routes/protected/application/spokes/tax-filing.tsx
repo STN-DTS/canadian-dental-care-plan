@@ -3,7 +3,7 @@ import { data, redirect, useFetcher } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import * as z from 'zod';
 
-import { getProtectedApplicationState, saveProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
+import { getEligibilityRequirementsRouteId, getProtectedApplicationState, saveProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getFixedT } from '~/.server/utils/locale-utils';
 import { transformFlattenedError } from '~/.server/utils/zod-utils';
 import { AppPageTitle } from '~/components/app-page-title';
@@ -38,10 +38,11 @@ export async function loader({ params, url }: Route.LoaderArgs) {
     title: t(($) => $.meta.title.template, { ns: 'gcweb', title: t(($) => $.taxFiling.pageTitle) }),
   };
 
-  return { meta, defaultState: state.hasFiledTaxes, taxYear: state.applicationYear.taxYear };
+  return { meta, defaultState: state.hasFiledTaxes, taxYear: state.applicationYear.taxYear, eligibilityRequirementsRouteId: getEligibilityRequirementsRouteId(state.context) };
 }
 
 export async function action({ params, request, url }: Route.ActionArgs) {
+  const state = await getProtectedApplicationState({ params });
   const formData = await request.formData();
 
   const t = await getFixedT(url, 'protectedApplication');
@@ -64,12 +65,12 @@ export async function action({ params, request, url }: Route.ActionArgs) {
     return redirect(getPathById('protected/application/$id/file-taxes', params));
   }
 
-  return redirect(getPathById('protected/application/$id/eligibility-requirements', params));
+  return redirect(getPathById(getEligibilityRequirementsRouteId(state.context), params));
 }
 
 export default function ApplicationTaxFiling({ loaderData, params }: Route.ComponentProps) {
   const { t } = useTranslation('protectedApplication');
-  const { defaultState, taxYear } = loaderData;
+  const { defaultState, taxYear, eligibilityRequirementsRouteId } = loaderData;
 
   const fetcher = useFetcher<typeof action>();
   const { isSubmitting } = useFetcherSubmissionState(fetcher);
@@ -106,14 +107,7 @@ export default function ApplicationTaxFiling({ loaderData, params }: Route.Compo
               <LoadingButton variant="primary" id="save-button" loading={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Tax filing - Save click">
                 {t(($) => $.taxFiling.saveBtn)}
               </LoadingButton>
-              <ButtonLink
-                id="back-button"
-                variant="secondary"
-                routeId="protected/application/$id/eligibility-requirements"
-                params={params}
-                disabled={isSubmitting}
-                data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Tax filing - Back click"
-              >
+              <ButtonLink id="back-button" variant="secondary" routeId={eligibilityRequirementsRouteId} params={params} disabled={isSubmitting} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Tax filing - Back click">
                 {t(($) => $.taxFiling.backBtn)}
               </ButtonLink>
             </div>

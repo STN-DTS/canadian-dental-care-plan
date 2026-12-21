@@ -42,7 +42,7 @@ export async function loader({ params, url }: Route.LoaderArgs) {
     title: t(($) => $.meta.title.template, { ns: 'gcweb', title: t(($) => $.yourApplication.pageTitle) }),
   };
 
-  const applicationFlow: ApplicationFlow = state.typeOfApplication ? `${state.context}-${state.typeOfApplication}` : 'entry';
+  const applicationFlow: ApplicationFlow = state.typeOfApplication ? `${state.context}-${state.typeOfApplication}` : 'intake-entry';
   const nextRouteId = getInitialApplicationFlowUrl(applicationFlow, params);
 
   const ageCategory = state.applicantInformation?.dateOfBirth ? getContextualAgeCategoryFromDate(state.applicantInformation.dateOfBirth, state.applicationYear) : undefined;
@@ -202,7 +202,7 @@ export default function TypeOfApplication({ loaderData, params }: Route.Componen
           <HubNextButton variant="primary" canContinue={allSectionsCompleted} onValidationFailed={triggerValidation} to={nextRouteId} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Continue click">
             {t(($) => $.yourApplication.application)}
           </HubNextButton>
-          <NavigationButtonLink variant="secondary" direction="previous" routeId="protected/application/$id/eligibility-requirements" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Back click">
+          <NavigationButtonLink variant="secondary" direction="previous" routeId="protected/application/$id/intake/eligibility-requirements" params={params} data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Entry:Back click">
             {t(($) => $.yourApplication.beforeYouStart)}
           </NavigationButtonLink>
         </div>

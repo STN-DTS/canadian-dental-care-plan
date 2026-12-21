@@ -5,7 +5,7 @@ import { data, redirect, useFetcher } from 'react-router';
 import { Trans, useTranslation } from 'react-i18next';
 import * as z from 'zod';
 
-import { getProtectedApplicationState, saveProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
+import { getEligibilityRequirementsRouteId, getProtectedApplicationState, saveProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getFixedT } from '~/.server/utils/locale-utils';
 import { transformFlattenedError } from '~/.server/utils/zod-utils';
 import { AppPageTitle } from '~/components/app-page-title';
@@ -53,11 +53,11 @@ export async function loader({ params, url }: Route.LoaderArgs) {
   const meta = {
     title: t(($) => $.meta.title.template, { ns: 'gcweb', title: t(($) => $.termsConditions.pageTitle) }),
   };
-  return { defaultState: state.termsAndConditions, meta };
+  return { defaultState: state.termsAndConditions, eligibilityRequirementsRouteId: getEligibilityRequirementsRouteId(state.context), meta };
 }
 
 export async function action({ params, request, url }: Route.ActionArgs) {
-  await getProtectedApplicationState({ params });
+  const state = await getProtectedApplicationState({ params });
 
   const formData = await request.formData();
   const t = await getFixedT(url, 'protectedApplicationSpokes');
@@ -122,12 +122,12 @@ export async function action({ params, request, url }: Route.ActionArgs) {
   }
 
   await saveProtectedApplicationState({ params, state: { termsAndConditions: parsedDataResult.data } });
-  return redirect(getPathById('protected/application/$id/eligibility-requirements', params));
+  return redirect(getPathById(getEligibilityRequirementsRouteId(state.context), params));
 }
 
 export default function ApplyIndex({ loaderData, params }: Route.ComponentProps) {
   const { t } = useTranslation('protectedApplicationSpokes');
-  const { defaultState } = loaderData;
+  const { defaultState, eligibilityRequirementsRouteId } = loaderData;
 
   const fetcher = useFetcher<typeof action>();
   const { isSubmitting } = useFetcherSubmissionState(fetcher);
@@ -354,7 +354,7 @@ export default function ApplyIndex({ loaderData, params }: Route.ComponentProps)
               <ButtonLink
                 id="back-button"
                 variant="secondary"
-                routeId="protected/application/$id/eligibility-requirements"
+                routeId={eligibilityRequirementsRouteId}
                 params={params}
                 disabled={isSubmitting}
                 data-gc-analytics-customclick="ESDC-EDSC:CDCP Online Application Form-Protected-Spoke:Terms and Conditions - Back click"
