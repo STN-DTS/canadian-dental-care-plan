@@ -231,12 +231,13 @@ Authenticated portal accessible through My Service Canada Account (MSCA). Reserv
 
 Main entry points for authenticated users accessing the protected application portal. Users start here before selecting their application context (new intake or renewal).
 
-| English URL                                              | English Title            | French URL                                       | French Title             |
-| -------------------------------------------------------- | ------------------------ | ------------------------------------------------ | ------------------------ |
-| `/en/protected/application`                              | Application              | `/fr/protege/demande`                            | Demande                  |
-| `/en/protected/application/:id/eligibility-requirements` | Eligibility requirements | `/fr/protege/demande/:id/criteres-admissibilite` | Critères d'admissibilité |
-| `/en/protected/application/:id/your-application`         | Your application         | `/fr/protege/demande/:id/votre-demande`          | Votre demande            |
-| `/en/protected/application/:id/renew`                    | Renew                    | `/fr/protege/demande/:id/renouveler`             | Renouveler               |
+| English URL                                                      | English Title                      | French URL                                                      | French Title                              |
+| ---------------------------------------------------------------- | ---------------------------------- | --------------------------------------------------------------- | ----------------------------------------- |
+| `/en/protected/application`                                      | Application                        | `/fr/protege/demande`                                           | Demande                                   |
+| `/en/protected/application/:id/intake/eligibility-requirements`  | Eligibility requirements (Intake)  | `/fr/protege/demande/:id/admission/criteres-admissibilite`      | Critères d'admissibilité (Admission)      |
+| `/en/protected/application/:id/your-application`                 | Your application                   | `/fr/protege/demande/:id/votre-demande`                         | Votre demande                             |
+| `/en/protected/application/:id/renewal/eligibility-requirements` | Eligibility requirements (Renewal) | `/fr/protege/demande/:id/renouvellement/criteres-admissibilite` | Critères d'admissibilité (Renouvellement) |
+| `/en/protected/application/:id/renew`                            | Renew                              | `/fr/protege/demande/:id/renouveler`                            | Renouveler                                |
 
 ---
 

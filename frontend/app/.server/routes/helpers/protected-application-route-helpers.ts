@@ -364,7 +364,7 @@ export function validateApplicationFlow<
   const type = state.typeOfApplication;
 
   if (!type) {
-    const redirectUrl = getInitialApplicationFlowUrl('entry', params);
+    const redirectUrl = getInitialApplicationFlowUrl(`${context}-entry`, params);
     log.debug('Application type missing; redirecting to application entry', {
       [ATTR_URL_PATH]: redirectUrl,
       [ATTR_CDCP_APPLICATION_ID]: state.id,
@@ -386,7 +386,7 @@ export function validateApplicationFlow<
   }
 
   if (context === 'renewal' && state.clientApplication === undefined) {
-    const redirectUrl = getInitialApplicationFlowUrl('entry', params);
+    const redirectUrl = getInitialApplicationFlowUrl('renewal-entry', params);
     log.debug('Renewal application has no client application; redirecting to application entry', {
       [ATTR_URL_PATH]: redirectUrl,
       [ATTR_CDCP_APPLICATION_ID]: state.id,
@@ -395,12 +395,16 @@ export function validateApplicationFlow<
   }
 }
 
-export type ApplicationFlow = 'entry' | `${ProtectedApplicationContextState}-${ProtectedApplicationTypeOfApplicationState}`;
+export type ApplicationFlow = `${ProtectedApplicationContextState}-entry` | `${ProtectedApplicationContextState}-${ProtectedApplicationTypeOfApplicationState}`;
+
+export function getEligibilityRequirementsRouteId(context: ProtectedApplicationContextState) {
+  return context === 'intake' ? ('protected/application/$id/intake/eligibility-requirements' as const) : ('protected/application/$id/renewal/eligibility-requirements' as const);
+}
 
 /**
  * Determines the initial URL path based on the context and type of application.
  *
- * @param applicationFlow - Either 'entry' for initial entry point, or a combination of context
+ * @param applicationFlow - Either `${ContextState}-entry` for initial entry point, or a combination of context
  *                      and type of application in the format `${ContextState}-${TypeOfApplicationState}`
  * @param params - Route parameters used to generate the path, typically containing an application ID
  * @returns The URL path string for the corresponding context and application type
@@ -408,8 +412,12 @@ export type ApplicationFlow = 'entry' | `${ProtectedApplicationContextState}-${P
  */
 export function getInitialApplicationFlowUrl(applicationFlow: ApplicationFlow, params: Params) {
   switch (applicationFlow) {
-    case 'entry': {
-      return getPathById('protected/application/$id/eligibility-requirements', params);
+    case 'intake-entry': {
+      return getPathById('protected/application/$id/intake/eligibility-requirements', params);
+    }
+
+    case 'renewal-entry': {
+      return getPathById('protected/application/$id/renewal/eligibility-requirements', params);
     }
 
     case 'intake-adult': {
@@ -590,7 +598,7 @@ export function validateProtectedApplicationContext<TState extends ProtectedAppl
   expectedContext: TExpectedContext,
 ): asserts state is TState & { readonly context: TExpectedContext } {
   if (state.context !== expectedContext) {
-    const redirectUrl = getInitialApplicationFlowUrl('entry', params);
+    const redirectUrl = getInitialApplicationFlowUrl(`${state.context}-entry`, params);
     const log = createLogger('protected-application-route-helpers/validateProtectedApplicationContext');
     log.debug('Application context does not match expected context; redirecting to application entry', {
       [ATTR_URL_PATH]: redirectUrl,

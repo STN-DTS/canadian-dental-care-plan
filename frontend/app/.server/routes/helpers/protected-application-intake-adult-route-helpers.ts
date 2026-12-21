@@ -99,7 +99,7 @@ export function validateProtectedApplicationIntakeAdultStateForReview({ params, 
   } = state;
 
   if (termsAndConditions === undefined) {
-    throw redirect(getPathById('protected/application/$id/eligibility-requirements', params));
+    throw redirect(getPathById('protected/application/$id/intake/eligibility-requirements', params));
   }
 
   if (context !== 'intake') {
@@ -115,11 +115,11 @@ export function validateProtectedApplicationIntakeAdultStateForReview({ params, 
   }
 
   if (hasFiledTaxes === undefined) {
-    throw redirect(getPathById('protected/application/$id/eligibility-requirements', params));
+    throw redirect(getPathById('protected/application/$id/intake/eligibility-requirements', params));
   }
 
   if (hasFiledTaxes === false) {
-    throw redirect(getPathById('protected/application/$id/eligibility-requirements', params));
+    throw redirect(getPathById('protected/application/$id/intake/eligibility-requirements', params));
   }
 
   if (applicantInformation === undefined) {

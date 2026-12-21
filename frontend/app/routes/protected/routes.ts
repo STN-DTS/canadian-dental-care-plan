@@ -16,18 +16,23 @@ export const routes = [
             file: 'routes/protected/application/layout.tsx',
             children: [
               {
-                id: 'protected/application/$id/eligibility-requirements',
-                file: 'routes/protected/application/entry/eligibility-requirements.tsx',
-                paths: { en: '/:lang/protected/application/:id/eligibility-requirements', fr: '/:lang/protege/demande/:id/criteres-admissibilite' },
+                id: 'protected/application/$id/intake/eligibility-requirements',
+                file: 'routes/protected/application/intake/eligibility-requirements.tsx',
+                paths: { en: '/:lang/protected/application/:id/intake/eligibility-requirements', fr: '/:lang/protege/demande/:id/admission/criteres-admissibilite' },
+              },
+              {
+                id: 'protected/application/$id/renewal/eligibility-requirements',
+                file: 'routes/protected/application/renewal/eligibility-requirements.tsx',
+                paths: { en: '/:lang/protected/application/:id/renewal/eligibility-requirements', fr: '/:lang/protege/demande/:id/renouvellement/criteres-admissibilite' },
               },
               {
                 id: 'protected/application/$id/your-application',
-                file: 'routes/protected/application/entry/your-application.tsx',
+                file: 'routes/protected/application/intake/your-application.tsx',
                 paths: { en: '/:lang/protected/application/:id/your-application', fr: '/:lang/protege/demande/:id/votre-demande' },
               },
               {
                 id: 'protected/application/$id/renew',
-                file: 'routes/protected/application/entry/renew.tsx',
+                file: 'routes/protected/application/renewal/renew.tsx',
                 paths: { en: '/:lang/protected/application/:id/renew', fr: '/:lang/protege/demande/:id/renouveler' },
               },
               {

@@ -49,7 +49,7 @@ continuity is needed):
     - **Known limitation:** `countHttpStatus()` counts HTTP `< 400` responses—including repeat POST redirects when an already-submitted protected flow redirects back to confirmation—as route successes without calling the downstream API. Until channel-tagged `cdcp.application.submissions` counters ship (see _Planned Vendor-Neutral Business Metrics_ below), repeat MSCA POSTs can slightly overcount MSCA and undercount (or in low-volume windows produce negative) Online estimates.
   - MSCA profile views (`protected/profile/{contact-information,eligibility,applicant-information,dental-benefits,communication-preferences}`)
   - Document upload navigation (`protected/documents/{index,not-required}`, `protected/documents/upload/upload-form`)
-  - Official languages (`public/application/$id/eligibility-requirements`, `protected/application/$id/eligibility-requirements`, `public/status/index`, `protected/letters/index`, `protected/documents/index`, and MSCA profile views)
+  - Official languages (`public/application/$id/eligibility-requirements`, `protected/application/$id/{intake,renewal}/eligibility-requirements` + legacy `protected/application/$id/eligibility-requirements`, `public/status/index`, `protected/letters/index`, `protected/documents/index`, and MSCA profile views)
 - **Structured log events (`upload-form-action.server.ts`):**
   - `cdcp.document_upload.attempt.completed` and `cdcp.document_upload.flow.finished` (see Log Metrics below).
 

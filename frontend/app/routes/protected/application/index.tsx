@@ -66,14 +66,14 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   const t = await getFixedT(url, ['protectedApplication', 'gcweb']);
   const meta = { title: t(($) => $.meta.title.template, { ns: 'gcweb', title: t(($) => $.index.pageTitle) }) };
 
-  return { id: state.id, meta };
+  return { id: state.id, context: state.context, meta };
 }
 
 // Set a delay to ensure the loading state is visible before navigating to the next page.
 const NAVIGATION_DELAY_MS = secondsToMilliseconds(1);
 
 export default function ProtectedApplicationIndex({ loaderData, params }: Route.ComponentProps) {
-  const { id } = loaderData;
+  const { id, context } = loaderData;
 
   const { t } = useTranslation('protectedApplication');
   const navigation = useNavigation();
@@ -81,7 +81,8 @@ export default function ProtectedApplicationIndex({ loaderData, params }: Route.
   const { set: setApplicationFlowStorageValue } = useApplicationFlowStorage(id);
 
   const isIdle = navigation.state === 'idle';
-  const eligibilityRequirementsPath = getPathById('protected/application/$id/eligibility-requirements', { ...params, id });
+  const eligibilityRequirementsRouteId = context === 'intake' ? 'protected/application/$id/intake/eligibility-requirements' : 'protected/application/$id/renewal/eligibility-requirements';
+  const eligibilityRequirementsPath = getPathById(eligibilityRequirementsRouteId, { ...params, id });
 
   useEffect(() => {
     setApplicationFlowStorageValue('active');
