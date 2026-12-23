@@ -72,7 +72,7 @@ describe('applicant-storage', () => {
     const applicant = { clientNumber: '123456' } as ApplicantDto;
 
     await createStorage(session).set(applicant);
-    await new SessionStorageRegistry(new SessionStorageConfig(getEnv())).delete(session);
+    await new SessionStorageRegistry(new SessionStorageConfig(getEnv())).delete(session.id);
 
     await expect(createStorage(session).find()).resolves.toEqual(Option.none());
   });

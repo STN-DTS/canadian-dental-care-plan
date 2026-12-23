@@ -172,7 +172,7 @@ describe('Session', () => {
       it('should destroy the session and delete session storage', async () => {
         const session = new ExpressSession(mockRequest);
         await session.destroy();
-        expect(deleteSessionStorage).toHaveBeenCalledWith(session);
+        expect(deleteSessionStorage).toHaveBeenCalledWith('mockSessionId');
         expect(mockRequest.session.destroy).toHaveBeenCalledOnce();
       });
 
@@ -183,8 +183,24 @@ describe('Session', () => {
 
         await session.destroy();
 
-        expect(deleteSessionStorage).toHaveBeenCalledWith(session);
+        expect(deleteSessionStorage).toHaveBeenCalledWith('original-session-id');
         expect(mockRequest.session.destroy).toHaveBeenCalledOnce();
+      });
+
+      it('captures the storage ID before express-session synchronously removes req.session', async () => {
+        mockRequest.session.originalId = 'original-session-id';
+        mockRequest.session.destroy = vi.fn().mockImplementation((callback: (err: unknown) => void) => {
+          Reflect.deleteProperty(mockRequest, 'session');
+          callback(undefined);
+        });
+        vi.mocked(deleteSessionStorage).mockImplementationOnce(async () => {
+          await Promise.resolve();
+        });
+
+        const session = new ExpressSession(mockRequest);
+        await expect(session.destroy()).resolves.toBeUndefined();
+
+        expect(deleteSessionStorage).toHaveBeenCalledExactlyOnceWith('original-session-id');
       });
     });
 
@@ -192,7 +208,7 @@ describe('Session', () => {
       it('should regenerate the session and delete previous session storage', async () => {
         const session = new ExpressSession(mockRequest);
         await session.regenerate();
-        expect(deleteSessionStorage).toHaveBeenCalledWith(session);
+        expect(deleteSessionStorage).toHaveBeenCalledWith('mockSessionId');
         expect(mockRequest.session.regenerate).toHaveBeenCalledOnce();
       });
 
@@ -200,8 +216,24 @@ describe('Session', () => {
         mockRequest.session.originalId = 'original-session-id';
         const session = new ExpressSession(mockRequest);
         await session.regenerate();
-        expect(deleteSessionStorage).toHaveBeenCalledWith(session);
+        expect(deleteSessionStorage).toHaveBeenCalledWith('original-session-id');
         expect(mockRequest.session.regenerate).toHaveBeenCalledOnce();
+      });
+
+      it('captures the storage ID before express-session synchronously replaces req.session on default regeneration', async () => {
+        mockRequest.session.originalId = 'original-session-id';
+        mockRequest.session.regenerate = vi.fn().mockImplementation((callback: (err: unknown) => void) => {
+          mockRequest.session = mock<Request['session']>({ id: 'rotated-session-id' });
+          callback(undefined);
+        });
+        vi.mocked(deleteSessionStorage).mockImplementationOnce(async () => {
+          await Promise.resolve();
+        });
+
+        const session = new ExpressSession(mockRequest);
+        await expect(session.regenerate()).resolves.toBeUndefined();
+
+        expect(deleteSessionStorage).toHaveBeenCalledExactlyOnceWith('original-session-id');
       });
 
       it('touches existing storage and records originalId across repeated preserveOriginalId regenerations', async () => {
@@ -225,7 +257,7 @@ describe('Session', () => {
         await session.regenerate({ preserveOriginalId: true });
 
         expect(deleteSessionStorage).not.toHaveBeenCalled();
-        expect(touchSessionStorage).toHaveBeenCalledExactlyOnceWith(session);
+        expect(touchSessionStorage).toHaveBeenCalledExactlyOnceWith('mockSessionId');
         expect(session.id).toBe('rotated-session-1');
         expect(mockRequest.session.originalId).toBe('mockSessionId');
         expect(getSessionStorageId(session)).toBe('mockSessionId');
@@ -235,7 +267,7 @@ describe('Session', () => {
 
         expect(deleteSessionStorage).not.toHaveBeenCalled();
         expect(touchSessionStorage).toHaveBeenCalledTimes(2);
-        expect(touchSessionStorage).toHaveBeenLastCalledWith(session);
+        expect(touchSessionStorage).toHaveBeenLastCalledWith('mockSessionId');
         expect(session.id).toBe('rotated-session-2');
         expect(mockRequest.session.originalId).toBe('mockSessionId');
         expect(getSessionStorageId(session)).toBe('mockSessionId');
@@ -259,7 +291,7 @@ describe('Session', () => {
         const session = new ExpressSession(mockRequest);
 
         await expect(session.regenerate({ preserveOriginalId: true })).rejects.toBe(regenerateError);
-        expect(touchSessionStorage).toHaveBeenCalledExactlyOnceWith(session);
+        expect(touchSessionStorage).toHaveBeenCalledExactlyOnceWith('mockSessionId');
         expect(mockRequest.session.originalId).toBeUndefined();
       });
     });

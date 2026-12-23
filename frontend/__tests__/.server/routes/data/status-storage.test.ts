@@ -60,7 +60,7 @@ describe('status-storage', () => {
     const key = new StatusStorageKey({ flowId: 'flow-1' });
 
     await createStorage(session).set(key, state);
-    await new SessionStorageRegistry(new SessionStorageConfig(getEnv())).delete(session);
+    await new SessionStorageRegistry(new SessionStorageConfig(getEnv())).delete(session.id);
 
     await expect(createStorage(session).find(key)).resolves.toEqual(Option.none());
   });

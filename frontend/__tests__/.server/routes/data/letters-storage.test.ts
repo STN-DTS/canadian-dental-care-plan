@@ -55,7 +55,7 @@ describe('letters-storage', () => {
     const letters: ReadonlyArray<LetterDto> = [{ id: 'letter-1', letterTypeId: 'type-1', date: '2026-07-01' }];
 
     await createStorage(session).set(letters);
-    await new SessionStorageRegistry(new SessionStorageConfig(getEnv())).delete(session);
+    await new SessionStorageRegistry(new SessionStorageConfig(getEnv())).delete(session.id);
 
     await expect(createStorage(session).find()).resolves.toEqual(Option.none());
   });

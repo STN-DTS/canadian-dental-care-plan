@@ -70,7 +70,7 @@ describe('profile-email-address-flow-storage', () => {
     };
 
     await createStorage(session).set(state);
-    await new SessionStorageRegistry(new SessionStorageConfig(getEnv())).delete(session);
+    await new SessionStorageRegistry(new SessionStorageConfig(getEnv())).delete(session.id);
 
     await expect(createStorage(session).find()).resolves.toEqual(Option.none());
   });

@@ -75,8 +75,8 @@ The `SESSION` prefix comes from `SESSION_KEY_PREFIX`. It stays the same across r
 
 Each namespace store can touch or delete all of its own entries for a session. The registry calls every store, so there is no per-session index and Redis is never scanned:
 
-- `touchSessionStorage(session)` calls `touchSession()` on every store using `getSessionStorageId(session)`. Only sliding namespaces extend their entries; fixed-TTL caches keep their expiry and are fetched again on a miss. `POST /api/session` (`action: 'extend'`) and `ExpressSession.regenerate({ preserveOriginalId: true })` call it to keep sliding state aligned with the refreshed Express session.
-- `deleteSessionStorage(session)` calls `deleteSession()` on every store using `getSessionStorageId(session)`. `ExpressSession.destroy()` and default `regenerate()` call it.
+- `touchSessionStorage(storageId)` calls `touchSession()` on every store for the given storage ID (`getSessionStorageId(session)`). Only sliding namespaces extend their entries; fixed-TTL caches keep their expiry and are fetched again on a miss. `POST /api/session` (`action: 'extend'`) and `ExpressSession.regenerate({ preserveOriginalId: true })` call it to keep sliding state aligned with the refreshed Express session.
+- `deleteSessionStorage(storageId)` calls `deleteSession()` on every store for the given storage ID (`getSessionStorageId(session)`). `ExpressSession.destroy()` and default `regenerate()` call it after capturing the storage ID before Express mutates `req.session`.
 
 The hash is the namespace's own list of keys:
 

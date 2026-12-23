@@ -69,19 +69,19 @@ export function getSessionStorage(session?: Session): SessionStorages {
 /**
  * Extends the session's sliding storage entries. Called when the user extends their session.
  *
- * @param session - Optional session whose sliding entries should be refreshed. Defaults to the current request context's session.
+ * @param storageId - Session storage ID whose sliding entries should be refreshed.
  */
-export async function touchSessionStorage(session?: Session): Promise<void> {
+export async function touchSessionStorage(storageId: string): Promise<void> {
   const registry = await resolveSessionRegistry();
-  await registry.touch(session ?? getContextSession());
+  await registry.touch(storageId);
 }
 
 /**
  * Deletes all of the session's storage entries. Called when the Express session is destroyed or regenerated.
  *
- * @param session - Optional session whose storage entries should be deleted. Defaults to the current request context's session.
+ * @param storageId - Session storage ID whose storage entries should be deleted.
  */
-export async function deleteSessionStorage(session?: Session): Promise<void> {
+export async function deleteSessionStorage(storageId: string): Promise<void> {
   const registry = await resolveSessionRegistry();
-  await registry.delete(session ?? getContextSession());
+  await registry.delete(storageId);
 }

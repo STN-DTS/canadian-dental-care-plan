@@ -145,11 +145,10 @@ export class SessionStorageRegistry {
    * Refreshes live entries in sliding namespaces, leaving fixed-TTL caches
    * unchanged. Namespace operations run concurrently.
    *
-   * @param session - Session whose entries should be refreshed.
+   * @param storageId - Session storage ID whose entries should be refreshed.
    * @throws If a namespace operation fails; other operations may still complete.
    */
-  async touch(session: Session): Promise<void> {
-    const storageId = getSessionStorageId(session);
+  async touch(storageId: string): Promise<void> {
     this.log.trace('Touching session storage', { [ATTR_SESSION_ID]: storageId });
     await Promise.all(Object.values(this.storages).map(async (storage) => await storage.touchSession(storageId)));
     this.log.debug('Session storage touched', { [ATTR_SESSION_ID]: storageId });
@@ -159,11 +158,10 @@ export class SessionStorageRegistry {
    * Deletes the session's entries from each namespace concurrently by clearing
    * each namespace's scoped hash.
    *
-   * @param session - Session whose entries should be deleted.
+   * @param storageId - Session storage ID whose entries should be deleted.
    * @throws If a namespace operation fails; completed deletions are not rolled back.
    */
-  async delete(session: Session): Promise<void> {
-    const storageId = getSessionStorageId(session);
+  async delete(storageId: string): Promise<void> {
     this.log.trace('Deleting session storage', { [ATTR_SESSION_ID]: storageId });
     await Promise.all(Object.values(this.storages).map(async (storage) => await storage.deleteSession(storageId)));
     this.log.debug('Session storage deleted', { [ATTR_SESSION_ID]: storageId });

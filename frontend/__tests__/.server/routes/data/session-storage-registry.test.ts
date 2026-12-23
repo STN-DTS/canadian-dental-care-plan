@@ -95,7 +95,7 @@ describe('SessionStorageRegistry', () => {
     const findAll = async () => await Promise.all(entries.map(async ([key, field]) => Option.isSome(await store.scope(key).find(field))));
     await expect(findAll()).resolves.toEqual(entries.map(() => true));
 
-    await registry.delete(session);
+    await registry.delete('sid');
 
     await expect(findAll()).resolves.toEqual(entries.map(() => false));
     await expect(store.scope('sid:STATE:PUBLIC_APPLICATION').find('flow')).resolves.toEqual(Option.none());
@@ -149,7 +149,7 @@ describe('SessionStorageRegistry', () => {
     await storages.status.set(statusKey, {} as StatusState);
 
     vi.advanceTimersByTime(60_000);
-    await registry.touch(session);
+    await registry.touch('sid');
     vi.advanceTimersByTime(20_000);
 
     await expect(storages.applicant.find()).resolves.toEqual(Option.none());
@@ -223,7 +223,7 @@ describe('SessionStorageRegistry', () => {
     await expect(store.scope('rotated-sid:STATE:STATUS').find('status-1')).resolves.toEqual(Option.none());
     await expect(store.scope('rotated-sid:STATE:APPLICANT').find('current')).resolves.toEqual(Option.none());
 
-    await registry.delete(rotatedSession);
+    await registry.delete('original-sid');
     await expect(registry.forSession(originalSession).status.find(statusKey)).resolves.toEqual(Option.none());
     await expect(registry.forSession(originalSession).applicant.find()).resolves.toEqual(Option.none());
   });

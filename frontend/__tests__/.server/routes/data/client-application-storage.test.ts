@@ -90,7 +90,7 @@ describe('client-application-storage', () => {
     const session = mock<Session>({ id: 'session-a' });
 
     await createStorage(session).set(clientApplication);
-    await new SessionStorageRegistry(new SessionStorageConfig(getEnv())).delete(session);
+    await new SessionStorageRegistry(new SessionStorageConfig(getEnv())).delete(session.id);
 
     await expect(createStorage(session).find()).resolves.toEqual(Option.none());
   });
