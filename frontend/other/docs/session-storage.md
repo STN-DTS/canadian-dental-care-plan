@@ -24,7 +24,7 @@ await getSessionStorages().clientApplication.delete(new ClientApplicationStorage
 
 The accessor caches the bound views in the request's React Router context. Without an explicit context, it requires the request scope established by `contextStorageMiddleware`. Application, document-upload, and status flow-state helpers resolve their session from this scope rather than accepting a separate session argument. Code that works directly with a session outside a request can use `getSessionStorage(session)` instead.
 
-[`SessionStorageRegistry`](../../app/.server/routes/data/session-storage-registry.ts) is created once, on first use, by `getSessionStorageRegistry()` from `createSessionStorageConfigs()`. It owns one namespace-specific view per feature, built with [`SessionStorageImpl`](../../app/.server/data/session-storage-impl.ts); the views share a backing store. Keyed namespaces accept typed `Data.TaggedClass` keys from [`session-storage-keys.ts`](../../app/.server/routes/data/session-storage-keys.ts), each implementing `toStorageKey()` (hashing raw client identifiers via `cacheKey` while preserving opaque flow IDs verbatim). [`routes/data/session-storage.ts`](../../app/.server/routes/data/session-storage.ts) exports the entry points `getSessionStorage`, `touchSessionStorage` and `deleteSessionStorage`. `forSession(session)` binds the namespace views to the session. The bound stores:
+[`SessionStorageRegistry`](../../app/.server/routes/data/session-storage-registry.ts) is bound as a singleton in the DI container with [`SessionStorageConfig`](../../app/.server/routes/data/session-storage-config.ts). It owns one namespace-specific view per feature, built with [`SessionStorageImpl`](../../app/.server/data/session-storage-impl.ts); the views share a backing store. Keyed namespaces accept typed `Data.TaggedClass` keys from [`session-storage-keys.ts`](../../app/.server/routes/data/session-storage-keys.ts), each implementing `toStorageKey()` (hashing raw client identifiers via `cacheKey` while preserving opaque flow IDs verbatim). [`routes/data/session-storage.ts`](../../app/.server/routes/data/session-storage.ts) exports the entry points `getSessionStorage`, `touchSessionStorage` and `deleteSessionStorage`. `forSession(session)` binds the namespace views to the session. The bound stores:
 
 - expose `find()`, `set(value)` and `delete()` for single-entry namespaces, or `find(key)`, `set(key, state)`, `delete(key)` and `clear()` for typed keyed namespaces;
 - call `session.initialize()` in `set()` so Express persists the session and sends a cookie.
@@ -48,13 +48,12 @@ To add a namespace:
 Choose the namespace options as follows:
 
 - **Namespace**: use a static uppercase name such as `STATUS`. It must not contain `:`. Define each namespace once in `SessionStorageRegistry` so its options remain consistent.
-- **`storageType: 'sliding'`**: use it for active multi-step flows. Each successful `find()` extends the entry's TTL, so users are not timed out while reading pages or retrying failed form submissions.
-- **`storageType: 'fixed'`** (default): use it for caches of third-party data. Entries expire on a fixed TTL and are fetched again on a miss.
-- **`ttlSeconds`**: optional override of the default TTL for `fixed` namespaces.
+- **`storageType: 'sliding'` (multi-step workflow state)**: use it for non-reconstructible in-progress user flows. Entries use the session store's TTL and each successful `find()` or `touchSession()` extends the entry's TTL, so users are not timed out while reading pages or retrying failed form submissions.
+- **`storageType: 'fixed'` (session-scoped read-through cache)**: use it for reconstructible snapshots of upstream Power Platform / Interop data. Requires an explicit absolute `ttlSeconds` (defaulting to `SESSION_STORAGE_CACHE_TTL_SECONDS`, with optional per-namespace overrides) and is never extended on reads or session keepalive.
 - **`fixedKey: SINGLE_ENTRY_KEY`**: use it when the namespace holds one entry per session. `set()` then rejects other keys, and `touchSession()` refreshes that field without listing the hash first. Leave it unset for namespaces keyed at runtime, such as flow ids.
 - **Values**: values must be JSON-compatible. `find()` returns a deeply readonly, frozen copy. Create a new object rather than mutating it. Properties set to `undefined` are dropped when the value is saved.
 
-See [`createSessionStorageConfigs()`](../../app/.server/routes/data/session-storage-registry.ts) for the active namespaces, TTL overrides, and sliding/fixed settings.
+See [`SessionStorageConfig`](../../app/.server/routes/data/session-storage-config.ts) for the active namespaces, TTL overrides, and sliding/fixed settings.
 
 ## How it works
 
@@ -76,8 +75,8 @@ The `SESSION` prefix comes from `SESSION_KEY_PREFIX`. It stays the same across r
 
 Each namespace store can touch or delete all of its own entries for a session. The registry calls every store, so there is no per-session index and Redis is never scanned:
 
-- `touchSessionStorage(sessionId)` calls `touchSession()` on every store. Only sliding namespaces extend their entries; fixed-TTL caches keep their expiry and are fetched again on a miss. `POST /api/session` (`action: 'extend'`) and `ExpressSession.regenerate({ preserveOriginalId: true })` call it with `getSessionStorageId(session)` to keep sliding state aligned with the refreshed Express session.
-- `deleteSessionStorage(sessionId)` calls `deleteSession()` on every store. `ExpressSession.destroy()` and default `regenerate()` call it with `getSessionStorageId(session)`.
+- `touchSessionStorage(session)` calls `touchSession()` on every store using `getSessionStorageId(session)`. Only sliding namespaces extend their entries; fixed-TTL caches keep their expiry and are fetched again on a miss. `POST /api/session` (`action: 'extend'`) and `ExpressSession.regenerate({ preserveOriginalId: true })` call it to keep sliding state aligned with the refreshed Express session.
+- `deleteSessionStorage(session)` calls `deleteSession()` on every store using `getSessionStorageId(session)`. `ExpressSession.destroy()` and default `regenerate()` call it.
 
 The hash is the namespace's own list of keys:
 
@@ -123,14 +122,21 @@ Redis failures reject; they never look like a missing key. Failed initialization
 
 ## Configuration
 
-| Variable                                         | Default    | Purpose                                               |
-| ------------------------------------------------ | ---------- | ----------------------------------------------------- |
-| `SESSION_STORAGE_TYPE`                           | `memory`   | Backend: `memory` or `redis`                          |
-| `SESSION_KEY_PREFIX`                             | `SESSION:` | Base key prefix, shared with `connect-redis`          |
-| `SESSION_EXPIRES_SECONDS`                        | `1200`     | Express session lifetime                              |
-| `SESSION_STORAGE_TTL_OFFSET_SECONDS`             | `60`       | Added to the session lifetime for the default TTL     |
-| `SESSION_STORAGE_MEMORY_MAX_SIZE`                | `1000`     | Memory backend entry limit                            |
-| `SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS` | `300`      | TTL for `CLIENT_APPLICATION` and `CLIENT_ELIGIBILITY` |
+| Variable                                                | Default                                               | Purpose                                               |
+| ------------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------- |
+| `SESSION_STORAGE_TYPE`                                  | `memory`                                              | Backend: `memory` or `redis`                          |
+| `SESSION_KEY_PREFIX`                                    | `SESSION:`                                            | Base key prefix, shared with `connect-redis`          |
+| `SESSION_EXPIRES_SECONDS`                               | `1200`                                                | Express session lifetime                              |
+| `SESSION_STORAGE_TTL_OFFSET_SECONDS`                    | `60`                                                  | Added to the session lifetime for the default TTL     |
+| `SESSION_STORAGE_MEMORY_MAX_SIZE`                       | `1000`                                                | Memory backend entry limit                            |
+| `SESSION_STORAGE_CACHE_TTL_SECONDS`                     | `300`                                                 | Default TTL for all fixed-TTL Power Platform caches   |
+| `SESSION_STORAGE_APPEAL_UPLOAD_ELIGIBILITY_TTL_SECONDS` | _(falls back to `SESSION_STORAGE_CACHE_TTL_SECONDS`)_ | Optional TTL override for `APPEAL_UPLOAD_ELIGIBILITY` |
+| `SESSION_STORAGE_APPLICANT_TTL_SECONDS`                 | _(falls back to `SESSION_STORAGE_CACHE_TTL_SECONDS`)_ | Optional TTL override for `APPLICANT`                 |
+| `SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS`        | _(falls back to `SESSION_STORAGE_CACHE_TTL_SECONDS`)_ | Optional TTL override for `CLIENT_APPLICATION`        |
+| `SESSION_STORAGE_CLIENT_ELIGIBILITY_TTL_SECONDS`        | _(falls back to `SESSION_STORAGE_CACHE_TTL_SECONDS`)_ | Optional TTL override for `CLIENT_ELIGIBILITY`        |
+| `SESSION_STORAGE_EVIDENTIARY_DOCUMENTS_TTL_SECONDS`     | _(falls back to `SESSION_STORAGE_CACHE_TTL_SECONDS`)_ | Optional TTL override for `EVIDENTIARY_DOCUMENTS`     |
+| `SESSION_STORAGE_LETTERS_TTL_SECONDS`                   | _(falls back to `SESSION_STORAGE_CACHE_TTL_SECONDS`)_ | Optional TTL override for `LETTERS`                   |
+| `SESSION_STORAGE_PROGRAM_APPLICANT_TTL_SECONDS`         | _(falls back to `SESSION_STORAGE_CACHE_TTL_SECONDS`)_ | Optional TTL override for `PROGRAM_APPLICANT`         |
 
 Settings are read on the first storage operation, not when a module is imported.
 

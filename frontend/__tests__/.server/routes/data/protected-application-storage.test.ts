@@ -2,8 +2,9 @@ import { Option } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
+import { SessionStorageConfig } from '~/.server/routes/data/session-storage-config';
 import { ProtectedApplicationStorageKey } from '~/.server/routes/data/session-storage-keys';
-import { SessionStorageRegistry, createSessionStorageConfigs } from '~/.server/routes/data/session-storage-registry';
+import { SessionStorageRegistry } from '~/.server/routes/data/session-storage-registry';
 import type { ProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
 import type { ServerEnv } from '~/.server/utils/env-utils';
@@ -13,7 +14,7 @@ import type { Session } from '~/.server/web/session';
 vi.mock(import('~/.server/utils/env-utils'), () => ({ getEnv: vi.fn() }));
 
 function createStorage(session: Session) {
-  return new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).forSession(session).protectedApplication;
+  return new SessionStorageRegistry(new SessionStorageConfig(getEnv())).forSession(session).protectedApplication;
 }
 
 describe('protected-application-storage', () => {
@@ -70,7 +71,7 @@ describe('protected-application-storage', () => {
     const key = new ProtectedApplicationStorageKey({ flowId: 'flow-1' });
 
     await createStorage(session).set(key, state);
-    await new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).delete('session-a');
+    await new SessionStorageRegistry(new SessionStorageConfig(getEnv())).delete(session);
 
     await expect(createStorage(session).find(key)).resolves.toEqual(Option.none());
   });

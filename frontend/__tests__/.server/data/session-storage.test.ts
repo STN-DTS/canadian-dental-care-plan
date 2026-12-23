@@ -100,9 +100,8 @@ describe('session-storage', () => {
         SESSION_STORAGE_MEMORY_MAX_SIZE: 1000,
       }),
     );
-    const storage = new SessionStorageImpl<{ value: string }>('applicant');
+    const storage = new SessionStorageImpl<{ value: string }>('applicant', { storageType: 'fixed', ttlSeconds: 4 });
 
-    // ceil(1 * 1.05) + 2 = 4s
     await storage.set('session-a', 'flow-1', { value: 'temporary' });
     vi.advanceTimersByTime(3_999);
     await expect(storage.find('session-a', 'flow-1')).resolves.toEqual(Option.some({ value: 'temporary' }));
@@ -187,7 +186,7 @@ describe('session-storage', () => {
       }),
     );
     const keyed = new SessionStorageImpl<{ value: string }>('client-application', { storageType: 'fixed', ttlSeconds: 5 });
-    const fixed = new SessionStorageImpl<{ value: string }>('applicant', { storageType: 'fixed', fixedKey: 'current' });
+    const fixed = new SessionStorageImpl<{ value: string }>('applicant', { storageType: 'fixed', fixedKey: 'current', ttlSeconds: 5 });
     await keyed.set('sid-1', 'default', { value: 'cached' });
     await fixed.set('sid-1', 'current', { value: 'cached' });
 

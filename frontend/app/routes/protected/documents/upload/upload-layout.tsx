@@ -17,7 +17,7 @@ import type { Route } from './+types/upload-layout';
  * session-scoped `APPEAL_UPLOAD_ELIGIBILITY` storage first (hashed
  * automatically by the storage adapter). On a cache miss, fetches from
  * `AppealUploadEligibilityService` and stores the result (or `null` when
- * absent) in session storage for the current session.
+ * absent) in session storage for the configured TTL.
  *
  * @param context - The active React Router request context.
  * @param clientNumber - The client number to check eligibility for.

@@ -2,8 +2,9 @@ import { Option } from 'effect';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
-import { SessionStorageRegistry, createSessionStorageConfigs } from '~/.server/routes/data/session-storage-registry';
-import type { ProfileEmailAddressFlowState } from '~/.server/routes/data/session-storage-registry';
+import type { ProfileEmailAddressFlowState } from '~/.server/routes/data/profile-email-address-flow-state';
+import { SessionStorageConfig } from '~/.server/routes/data/session-storage-config';
+import { SessionStorageRegistry } from '~/.server/routes/data/session-storage-registry';
 import { getEnv } from '~/.server/utils/env-utils';
 import type { ServerEnv } from '~/.server/utils/env-utils';
 import { deleteSingleton } from '~/.server/utils/instance-registry';
@@ -12,7 +13,7 @@ import type { Session } from '~/.server/web/session';
 vi.mock(import('~/.server/utils/env-utils'), () => ({ getEnv: vi.fn() }));
 
 function createStorage(session: Session) {
-  return new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).forSession(session).profileEmailAddressFlow;
+  return new SessionStorageRegistry(new SessionStorageConfig(getEnv())).forSession(session).profileEmailAddressFlow;
 }
 
 describe('profile-email-address-flow-storage', () => {
@@ -69,7 +70,7 @@ describe('profile-email-address-flow-storage', () => {
     };
 
     await createStorage(session).set(state);
-    await new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).delete('session-a');
+    await new SessionStorageRegistry(new SessionStorageConfig(getEnv())).delete(session);
 
     await expect(createStorage(session).find()).resolves.toEqual(Option.none());
   });

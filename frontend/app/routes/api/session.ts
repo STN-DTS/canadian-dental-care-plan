@@ -6,7 +6,6 @@ import * as z from 'zod';
 
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
-import { getSessionStorageId } from '~/.server/data/session-storage';
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_LOCALE } from '~/.server/logging/log-attributes';
 import { csrfMiddleware } from '~/.server/middlewares/csrf';
@@ -88,7 +87,7 @@ export async function action({ context, request, url }: Route.ActionArgs) {
     case 'extend': {
       log.debug('Extending server-side session lifetime', { [ATTR_SESSION_ID]: sessionId });
       // Express rolling sessions refresh the session record automatically; refresh separate session-storage entries alongside it.
-      await touchSessionStorage(getSessionStorageId(session));
+      await touchSessionStorage(session);
       return Response.json({
         status: 'success',
         message: 'Session extended successfully.',

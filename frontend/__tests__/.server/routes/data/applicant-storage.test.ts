@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import type { ApplicantDto } from '~/.server/domain/dtos';
-import { SessionStorageRegistry, createSessionStorageConfigs } from '~/.server/routes/data/session-storage-registry';
+import { SessionStorageConfig } from '~/.server/routes/data/session-storage-config';
+import { SessionStorageRegistry } from '~/.server/routes/data/session-storage-registry';
 import { getEnv } from '~/.server/utils/env-utils';
 import type { ServerEnv } from '~/.server/utils/env-utils';
 import { deleteSingleton } from '~/.server/utils/instance-registry';
@@ -12,7 +13,7 @@ import type { Session } from '~/.server/web/session';
 vi.mock(import('~/.server/utils/env-utils'), () => ({ getEnv: vi.fn() }));
 
 function createStorage(session: Session) {
-  return new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).forSession(session).applicant;
+  return new SessionStorageRegistry(new SessionStorageConfig(getEnv())).forSession(session).applicant;
 }
 
 describe('applicant-storage', () => {
@@ -26,6 +27,8 @@ describe('applicant-storage', () => {
         SESSION_EXPIRES_SECONDS: 60,
         SESSION_STORAGE_TTL_OFFSET_SECONDS: 10,
         SESSION_STORAGE_MEMORY_MAX_SIZE: 1000,
+        SESSION_STORAGE_CACHE_TTL_SECONDS: 30,
+        SESSION_STORAGE_APPLICANT_TTL_SECONDS: undefined,
       }),
     );
   });
@@ -42,10 +45,10 @@ describe('applicant-storage', () => {
     const session = mock<Session>({ id: 'session-a' });
     const applicant = { clientNumber: '123456' } as ApplicantDto;
 
-    // Default TTL is ceil(60s * 1.05) + 10s = 73s.
+    // Cache TTL is 30s (SESSION_STORAGE_CACHE_TTL_SECONDS).
     await createStorage(session).set(applicant);
 
-    await vi.advanceTimersByTimeAsync(72_999);
+    await vi.advanceTimersByTimeAsync(29_999);
     await expect(createStorage(session).find()).resolves.toEqual(Option.some(applicant));
 
     await vi.advanceTimersByTimeAsync(2);
@@ -69,7 +72,7 @@ describe('applicant-storage', () => {
     const applicant = { clientNumber: '123456' } as ApplicantDto;
 
     await createStorage(session).set(applicant);
-    await new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).delete('session-a');
+    await new SessionStorageRegistry(new SessionStorageConfig(getEnv())).delete(session);
 
     await expect(createStorage(session).find()).resolves.toEqual(Option.none());
   });

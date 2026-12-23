@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import type { LetterDto } from '~/.server/domain/dtos';
-import { SessionStorageRegistry, createSessionStorageConfigs } from '~/.server/routes/data/session-storage-registry';
+import { SessionStorageConfig } from '~/.server/routes/data/session-storage-config';
+import { SessionStorageRegistry } from '~/.server/routes/data/session-storage-registry';
 import { getEnv } from '~/.server/utils/env-utils';
 import type { ServerEnv } from '~/.server/utils/env-utils';
 import { deleteSingleton } from '~/.server/utils/instance-registry';
@@ -12,7 +13,7 @@ import type { Session } from '~/.server/web/session';
 vi.mock(import('~/.server/utils/env-utils'), () => ({ getEnv: vi.fn() }));
 
 function createStorage(session: Session) {
-  return new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).forSession(session).letters;
+  return new SessionStorageRegistry(new SessionStorageConfig(getEnv())).forSession(session).letters;
 }
 
 describe('letters-storage', () => {
@@ -26,6 +27,8 @@ describe('letters-storage', () => {
         SESSION_EXPIRES_SECONDS: 60,
         SESSION_STORAGE_TTL_OFFSET_SECONDS: 10,
         SESSION_STORAGE_MEMORY_MAX_SIZE: 1000,
+        SESSION_STORAGE_CACHE_TTL_SECONDS: 30,
+        SESSION_STORAGE_LETTERS_TTL_SECONDS: undefined,
       }),
     );
   });
@@ -52,7 +55,7 @@ describe('letters-storage', () => {
     const letters: ReadonlyArray<LetterDto> = [{ id: 'letter-1', letterTypeId: 'type-1', date: '2026-07-01' }];
 
     await createStorage(session).set(letters);
-    await new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).delete('session-a');
+    await new SessionStorageRegistry(new SessionStorageConfig(getEnv())).delete(session);
 
     await expect(createStorage(session).find()).resolves.toEqual(Option.none());
   });

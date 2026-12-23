@@ -8,7 +8,7 @@ import { authHandshakeConfigSchema } from '~/.server/auth/auth-handshake-config-
 import { documentUploadRepositoryConfigSchema } from '~/.server/domain/repositories/configs/document-upload-repository-config-schema';
 import { generateCryptoKey } from '~/.server/utils/crypto-utils';
 import { singleton } from '~/.server/utils/instance-registry';
-import { endpointPathname, stringToRedacted } from '~/.server/utils/zod-utils';
+import { endpointPathname, optionalPositiveInt, stringToRedacted } from '~/.server/utils/zod-utils';
 import { dynatraceRumConfigSchema } from '~/.server/web/configs/dynatrace-rum-config-schema';
 import { isValidDateTimeString } from '~/utils/date-utils';
 import type { ClientEnv } from '~/utils/env-utils';
@@ -185,7 +185,14 @@ const baseServerEnvSchema  = clientEnvSchema.extend({
   SESSION_STORAGE_TYPE: z.enum(['memory', 'redis']).default('memory'),
   SESSION_STORAGE_TTL_OFFSET_SECONDS: z.coerce.number().int().nonnegative().default(60),
   SESSION_STORAGE_MEMORY_MAX_SIZE: z.coerce.number().int().positive().default(1000),
-  SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS: z.coerce.number().int().positive().default(5 * 60),
+  SESSION_STORAGE_CACHE_TTL_SECONDS: z.coerce.number().int().positive().default(5 * 60),
+  SESSION_STORAGE_APPEAL_UPLOAD_ELIGIBILITY_TTL_SECONDS: optionalPositiveInt(),
+  SESSION_STORAGE_APPLICANT_TTL_SECONDS: optionalPositiveInt(),
+  SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS: optionalPositiveInt(),
+  SESSION_STORAGE_CLIENT_ELIGIBILITY_TTL_SECONDS: optionalPositiveInt(),
+  SESSION_STORAGE_EVIDENTIARY_DOCUMENTS_TTL_SECONDS: optionalPositiveInt(),
+  SESSION_STORAGE_LETTERS_TTL_SECONDS: optionalPositiveInt(),
+  SESSION_STORAGE_PROGRAM_APPLICANT_TTL_SECONDS: optionalPositiveInt(),
   SESSION_EXPIRES_SECONDS: z.coerce.number().default(1200),
   SESSION_COOKIE_NAME: z.string().trim().nonempty().default('__CDCP||session'),
   SESSION_COOKIE_DOMAIN: z.string().trim().nonempty().optional(),

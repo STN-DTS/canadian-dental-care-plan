@@ -3,8 +3,9 @@ import type { ReadonlyDeep } from 'type-fest';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
+import { SessionStorageConfig } from '~/.server/routes/data/session-storage-config';
 import { StatusStorageKey } from '~/.server/routes/data/session-storage-keys';
-import { SessionStorageRegistry, createSessionStorageConfigs } from '~/.server/routes/data/session-storage-registry';
+import { SessionStorageRegistry } from '~/.server/routes/data/session-storage-registry';
 import type { StatusState } from '~/.server/routes/helpers/status-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
 import type { ServerEnv } from '~/.server/utils/env-utils';
@@ -14,7 +15,7 @@ import type { Session } from '~/.server/web/session';
 vi.mock(import('~/.server/utils/env-utils'), () => ({ getEnv: vi.fn() }));
 
 function createStorage(session: Session) {
-  return new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).forSession(session).status;
+  return new SessionStorageRegistry(new SessionStorageConfig(getEnv())).forSession(session).status;
 }
 
 describe('status-storage', () => {
@@ -59,7 +60,7 @@ describe('status-storage', () => {
     const key = new StatusStorageKey({ flowId: 'flow-1' });
 
     await createStorage(session).set(key, state);
-    await new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).delete('session-a');
+    await new SessionStorageRegistry(new SessionStorageConfig(getEnv())).delete(session);
 
     await expect(createStorage(session).find(key)).resolves.toEqual(Option.none());
   });

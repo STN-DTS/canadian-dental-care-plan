@@ -6,6 +6,8 @@ import { cacheKey } from '~/.server/caching/cache';
 import type { JsonValue } from '~/.server/data/store/store';
 import { createStore } from '~/.server/data/store/store-factory';
 import type { AppealUploadEligibilityDto, ApplicantDto, ClientApplicationDto, ClientEligibilityDto, EvidentiaryDocumentDto, LetterDto, ProgramApplicantDto } from '~/.server/domain/dtos';
+import type { ProfileEmailAddressFlowState } from '~/.server/routes/data/profile-email-address-flow-state';
+import { SessionStorageConfig } from '~/.server/routes/data/session-storage-config';
 import {
   AppealUploadEligibilityStorageKey,
   ClientApplicationStorageKey,
@@ -15,8 +17,7 @@ import {
   PublicApplicationStorageKey,
   StatusStorageKey,
 } from '~/.server/routes/data/session-storage-keys';
-import { SessionStorageRegistry, createSessionStorageConfigs } from '~/.server/routes/data/session-storage-registry';
-import type { ProfileEmailAddressFlowState } from '~/.server/routes/data/session-storage-registry';
+import { SessionStorageRegistry } from '~/.server/routes/data/session-storage-registry';
 import type { DocumentUploadState } from '~/.server/routes/helpers/document-upload-route-helpers';
 import type { ProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import type { PublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
@@ -35,7 +36,14 @@ describe('SessionStorageRegistry', () => {
     SESSION_EXPIRES_SECONDS: 60,
     SESSION_STORAGE_TTL_OFFSET_SECONDS: 10,
     SESSION_STORAGE_MEMORY_MAX_SIZE: 1000,
-    SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS: 30,
+    SESSION_STORAGE_CACHE_TTL_SECONDS: 30,
+    SESSION_STORAGE_APPEAL_UPLOAD_ELIGIBILITY_TTL_SECONDS: undefined,
+    SESSION_STORAGE_APPLICANT_TTL_SECONDS: undefined,
+    SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS: undefined,
+    SESSION_STORAGE_CLIENT_ELIGIBILITY_TTL_SECONDS: undefined,
+    SESSION_STORAGE_EVIDENTIARY_DOCUMENTS_TTL_SECONDS: undefined,
+    SESSION_STORAGE_LETTERS_TTL_SECONDS: undefined,
+    SESSION_STORAGE_PROGRAM_APPLICANT_TTL_SECONDS: undefined,
   } as const;
 
   beforeEach(() => {
@@ -50,9 +58,10 @@ describe('SessionStorageRegistry', () => {
   });
 
   it('stores every namespace under a SESSION:<sid>:STATE:<namespace> hash field and deletes them all with the session', async () => {
-    const registry = new SessionStorageRegistry(createSessionStorageConfigs(env));
+    const registry = new SessionStorageRegistry(new SessionStorageConfig(env));
     const store = createStore<JsonValue>('SESSION', { backend: 'memory', ttlSeconds: 73, maxSize: 1000 });
-    const storages = registry.forSession(mock<Session>({ id: 'sid' }));
+    const session = mock<Session>({ id: 'sid' });
+    const storages = registry.forSession(session);
     const otherStorages = registry.forSession(mock<Session>({ id: 'other-sid' }));
 
     await storages.appealUploadEligibility.set(new AppealUploadEligibilityStorageKey({ clientNumber: 'client-key' }), {} as AppealUploadEligibilityDto);
@@ -86,7 +95,7 @@ describe('SessionStorageRegistry', () => {
     const findAll = async () => await Promise.all(entries.map(async ([key, field]) => Option.isSome(await store.scope(key).find(field))));
     await expect(findAll()).resolves.toEqual(entries.map(() => true));
 
-    await registry.delete('sid');
+    await registry.delete(session);
 
     await expect(findAll()).resolves.toEqual(entries.map(() => false));
     await expect(store.scope('sid:STATE:PUBLIC_APPLICATION').find('flow')).resolves.toEqual(Option.none());
@@ -94,7 +103,7 @@ describe('SessionStorageRegistry', () => {
   });
 
   it('does not write when session initialization fails', async () => {
-    const registry = new SessionStorageRegistry(createSessionStorageConfigs(env));
+    const registry = new SessionStorageRegistry(new SessionStorageConfig(env));
     const session = mock<Session>({ id: 'sid' });
     session.initialize.mockImplementation(() => {
       throw new Error('Session initialization failed');
@@ -114,7 +123,7 @@ describe('SessionStorageRegistry', () => {
   });
 
   it('uses the current session ID when a bound store is reused', async () => {
-    const registry = new SessionStorageRegistry(createSessionStorageConfigs(env));
+    const registry = new SessionStorageRegistry(new SessionStorageConfig(env));
     const session = mock<Session>({ id: 'first-session' });
     const status = registry.forSession(session).status;
     const state = { id: 'first' } as StatusState;
@@ -130,8 +139,9 @@ describe('SessionStorageRegistry', () => {
 
   it('extends sliding namespaces on touch while fixed-TTL namespaces keep their expiry', async () => {
     vi.useFakeTimers({ now: Temporal.Instant.from('2026-07-01T00:00:00Z').epochMilliseconds });
-    const registry = new SessionStorageRegistry(createSessionStorageConfigs(env));
-    const storages = registry.forSession(mock<Session>({ id: 'sid' }));
+    const registry = new SessionStorageRegistry(new SessionStorageConfig(env));
+    const session = mock<Session>({ id: 'sid' });
+    const storages = registry.forSession(session);
     const statusKey = new StatusStorageKey({ flowId: 'flow' });
 
     await storages.applicant.set({} as ApplicantDto);
@@ -139,7 +149,7 @@ describe('SessionStorageRegistry', () => {
     await storages.status.set(statusKey, {} as StatusState);
 
     vi.advanceTimersByTime(60_000);
-    await registry.touch('sid');
+    await registry.touch(session);
     vi.advanceTimersByTime(20_000);
 
     await expect(storages.applicant.find()).resolves.toEqual(Option.none());
@@ -148,7 +158,7 @@ describe('SessionStorageRegistry', () => {
   });
 
   it('clears all keys in a keyed namespace for the current session only', async () => {
-    const registry = new SessionStorageRegistry(createSessionStorageConfigs(env));
+    const registry = new SessionStorageRegistry(new SessionStorageConfig(env));
     const storages = registry.forSession(mock<Session>({ id: 'sid' }));
     const otherStorages = registry.forSession(mock<Session>({ id: 'other-sid' }));
     const keyA = new ClientEligibilityStorageKey({ clientNumbers: 'client-a' });
@@ -166,7 +176,7 @@ describe('SessionStorageRegistry', () => {
   });
 
   it('hashes normalized client eligibility keys via ClientEligibilityStorageKey', async () => {
-    const registry = new SessionStorageRegistry(createSessionStorageConfigs(env));
+    const registry = new SessionStorageRegistry(new SessionStorageConfig(env));
     const store = createStore<JsonValue>('SESSION', { backend: 'memory', ttlSeconds: 73, maxSize: 1000 });
     const storages = registry.forSession(mock<Session>({ id: 'sid' }));
 
@@ -179,7 +189,7 @@ describe('SessionStorageRegistry', () => {
   });
 
   it('uses originalId as storageId for reads and writes after rotation while keeping sessionId as the active Express SID', async () => {
-    const registry = new SessionStorageRegistry(createSessionStorageConfigs(env));
+    const registry = new SessionStorageRegistry(new SessionStorageConfig(env));
     const store = createStore<JsonValue>('SESSION', { backend: 'memory', ttlSeconds: 73, maxSize: 1000 });
     const originalSession = mock<Session>({ id: 'original-sid' });
     originalSession.find.mockReturnValue(Option.none());
@@ -212,5 +222,31 @@ describe('SessionStorageRegistry', () => {
     await expect(registry.forSession(originalSession).applicant.find()).resolves.toEqual(Option.some(applicant));
     await expect(store.scope('rotated-sid:STATE:STATUS').find('status-1')).resolves.toEqual(Option.none());
     await expect(store.scope('rotated-sid:STATE:APPLICANT').find('current')).resolves.toEqual(Option.none());
+
+    await registry.delete(rotatedSession);
+    await expect(registry.forSession(originalSession).status.find(statusKey)).resolves.toEqual(Option.none());
+    await expect(registry.forSession(originalSession).applicant.find()).resolves.toEqual(Option.none());
+  });
+
+  it('applies SESSION_STORAGE_CACHE_TTL_SECONDS to all fixed namespaces and honors per-namespace overrides', () => {
+    const defaultConfig = new SessionStorageConfig(env);
+
+    expect(defaultConfig.appealUploadEligibility).toEqual({ storageType: 'fixed', ttlSeconds: 30 });
+    expect(defaultConfig.applicant).toEqual({ storageType: 'fixed', fixedKey: 'current', ttlSeconds: 30 });
+    expect(defaultConfig.clientApplication).toEqual({ storageType: 'fixed', ttlSeconds: 30 });
+    expect(defaultConfig.clientEligibility).toEqual({ storageType: 'fixed', ttlSeconds: 30 });
+    expect(defaultConfig.evidentiaryDocuments).toEqual({ storageType: 'fixed', fixedKey: 'current', ttlSeconds: 30 });
+    expect(defaultConfig.letters).toEqual({ storageType: 'fixed', fixedKey: 'current', ttlSeconds: 30 });
+    expect(defaultConfig.programApplicant).toEqual({ storageType: 'fixed', fixedKey: 'current', ttlSeconds: 30 });
+
+    const overriddenConfig = new SessionStorageConfig({
+      ...env,
+      SESSION_STORAGE_APPEAL_UPLOAD_ELIGIBILITY_TTL_SECONDS: 15,
+      SESSION_STORAGE_LETTERS_TTL_SECONDS: 120,
+    });
+
+    expect(overriddenConfig.appealUploadEligibility).toEqual({ storageType: 'fixed', ttlSeconds: 15 });
+    expect(overriddenConfig.letters).toEqual({ storageType: 'fixed', fixedKey: 'current', ttlSeconds: 120 });
+    expect(overriddenConfig.clientApplication).toEqual({ storageType: 'fixed', ttlSeconds: 30 });
   });
 });

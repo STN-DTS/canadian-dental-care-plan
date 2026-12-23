@@ -131,10 +131,10 @@ describe('/api/session action and CSRF protection', () => {
     const response = await apiSessionAction({ context, request, url, params: {}, pattern: '/api/session' });
 
     expect(response.status).toBe(200);
-    expect(touchSessionStorage).toHaveBeenCalledExactlyOnceWith('session-a');
+    expect(touchSessionStorage).toHaveBeenCalledExactlyOnceWith(session);
   });
 
-  it('touches the originalId when extending a re-authenticated session', async () => {
+  it('passes the re-authenticated session to touchSessionStorage when extending', async () => {
     const rotatedSession = mock<Session>({ id: 'rotated-session' });
     rotatedSession.find.mockImplementation(((key: string) => (key === 'originalId' ? Option.some('original-session') : Option.none())) as Session['find']);
     const context = new RouterContextProvider();
@@ -149,7 +149,7 @@ describe('/api/session action and CSRF protection', () => {
     const response = await apiSessionAction({ context, request, url, params: {}, pattern: '/api/session' });
 
     expect(response.status).toBe(200);
-    expect(touchSessionStorage).toHaveBeenCalledExactlyOnceWith('original-session');
+    expect(touchSessionStorage).toHaveBeenCalledExactlyOnceWith(rotatedSession);
   });
 
   it.each(['https://evil.example.test', 'https://sibling.example.test', 'null'])('rejects mismatched Origin %s with 403 before touching or destroying the session', async (origin) => {

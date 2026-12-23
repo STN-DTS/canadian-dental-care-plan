@@ -253,12 +253,11 @@ export class ExpressSession implements Session {
 
   @Traced()
   async destroy(): Promise<void> {
-    const id = this.id; // Capture IDs before destruction for logging and storage cleanup
-    const storageId = getSessionStorageId(this);
+    const id = this.id; // Capture ID before destruction for logging
     this.log.debug('Destroying session', { [ATTR_SESSION_ID]: id });
     const expressSession = this.session;
     await Promise.all([
-      deleteSessionStorage(storageId),
+      deleteSessionStorage(this),
       new Promise<void>((resolve, reject) => {
         expressSession.destroy((err) => {
           if (err) {
@@ -313,12 +312,12 @@ export class ExpressSession implements Session {
     if (options?.preserveOriginalId) {
       // Extend sliding storage before rotating Express's session so a failed touch never
       // leaves a rotated unauthenticated session pointing at `originalId`.
-      await touchSessionStorage(originalId);
+      await touchSessionStorage(this);
       await regenerateExpressSession();
       return;
     }
 
-    await Promise.all([deleteSessionStorage(originalId), regenerateExpressSession()]);
+    await Promise.all([deleteSessionStorage(this), regenerateExpressSession()]);
   }
 
   protected sanitizeKey(key: string): string {

@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import type { ClientApplicationDto } from '~/.server/domain/dtos';
+import { SessionStorageConfig } from '~/.server/routes/data/session-storage-config';
 import { ClientApplicationStorageKey } from '~/.server/routes/data/session-storage-keys';
-import { SessionStorageRegistry, createSessionStorageConfigs } from '~/.server/routes/data/session-storage-registry';
+import { SessionStorageRegistry } from '~/.server/routes/data/session-storage-registry';
 import { getEnv } from '~/.server/utils/env-utils';
 import type { ServerEnv } from '~/.server/utils/env-utils';
 import { deleteSingleton } from '~/.server/utils/instance-registry';
@@ -13,7 +14,7 @@ import type { Session } from '~/.server/web/session';
 vi.mock(import('~/.server/utils/env-utils'), () => ({ getEnv: vi.fn() }));
 
 function createStorage(session: Session) {
-  return new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).forSession(session).clientApplication;
+  return new SessionStorageRegistry(new SessionStorageConfig(getEnv())).forSession(session).clientApplication;
 }
 
 describe('client-application-storage', () => {
@@ -29,6 +30,7 @@ describe('client-application-storage', () => {
         SESSION_EXPIRES_SECONDS: 1200,
         SESSION_STORAGE_TTL_OFFSET_SECONDS: 300,
         SESSION_STORAGE_MEMORY_MAX_SIZE: 1000,
+        SESSION_STORAGE_CACHE_TTL_SECONDS: 300,
         SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS: 300,
       }),
     );
@@ -88,7 +90,7 @@ describe('client-application-storage', () => {
     const session = mock<Session>({ id: 'session-a' });
 
     await createStorage(session).set(clientApplication);
-    await new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).delete('session-a');
+    await new SessionStorageRegistry(new SessionStorageConfig(getEnv())).delete(session);
 
     await expect(createStorage(session).find()).resolves.toEqual(Option.none());
   });
