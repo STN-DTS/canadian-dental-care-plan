@@ -135,7 +135,7 @@ spec:
                 name: frontend
             - secretRef:
                 name: redis
-          image: dtsrhpprodscedspokeacr.azurecr.io/canada-dental-care-plan/canada-dental-care-plan-frontend:8.0.2@sha256:b510c69bef57c202e2ca4000061f2b86cf2ac3bd47db713994cb98ee40c995ac
+          image: dtsrhpprodscedspokeacr.azurecr.io/canada-dental-care-plan/canada-dental-care-plan-frontend:8.0.2@sha256:ba8aa5bd18bca023ad0b5cb85ec2a38c36500f8270277b2e784cd698db840540
           lifecycle:
             preStop:
               sleep:
