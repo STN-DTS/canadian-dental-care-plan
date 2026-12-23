@@ -5,8 +5,9 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
+import { SessionStorageConfig } from '~/.server/routes/data/session-storage-config';
 import { PublicApplicationStorageKey } from '~/.server/routes/data/session-storage-keys';
-import { SessionStorageRegistry, createSessionStorageConfigs } from '~/.server/routes/data/session-storage-registry';
+import { SessionStorageRegistry } from '~/.server/routes/data/session-storage-registry';
 import type { PublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
 import type { ServerEnv } from '~/.server/utils/env-utils';
@@ -17,7 +18,7 @@ import type { Session } from '~/.server/web/session';
 vi.mock(import('~/.server/utils/env-utils'), () => ({ getEnv: vi.fn() }));
 
 function createStorage(session: Session) {
-  return new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).forSession(session).publicApplication;
+  return new SessionStorageRegistry(new SessionStorageConfig(getEnv())).forSession(session).publicApplication;
 }
 
 describe('public-application-storage', () => {
@@ -99,7 +100,7 @@ describe('public-application-storage', () => {
     const key = new PublicApplicationStorageKey({ flowId: 'flow-1' });
 
     await createStorage(session).set(key, state);
-    await new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).delete('session-a');
+    await new SessionStorageRegistry(new SessionStorageConfig(getEnv())).delete(session.id);
 
     await expect(createStorage(session).find(key)).resolves.toEqual(Option.none());
   });

@@ -2,7 +2,6 @@ import { Option } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
-import type { AuditService } from '~/.server/audit/audit-service';
 import type { ApplicantDto, FindApplicantByBasicInfoDto, FindApplicantBySinRequestDto } from '~/.server/domain/dtos';
 import type { ApplicantResponseEntity, FindApplicantByBasicInfoRequestEntity, FindApplicantBySinRequestEntity } from '~/.server/domain/entities';
 import type { ApplicantDtoMapper } from '~/.server/domain/mappers';
@@ -12,7 +11,6 @@ import { DefaultApplicantService } from '~/.server/domain/services';
 describe('DefaultApplicantService', () => {
   const applicantDtoMapper = mock<ApplicantDtoMapper>();
   const applicantRepository = mock<ApplicantRepository>();
-  const auditService = mock<AuditService>();
   const applicantResponseEntity = mock<ApplicantResponseEntity>();
   const basicInfoRequestEntity = mock<FindApplicantByBasicInfoRequestEntity>();
   const sinRequestEntity = mock<FindApplicantBySinRequestEntity>();
@@ -49,7 +47,7 @@ describe('DefaultApplicantService', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    service = new DefaultApplicantService(applicantDtoMapper, applicantRepository, auditService);
+    service = new DefaultApplicantService(applicantDtoMapper, applicantRepository);
 
     applicantDtoMapper.mapFindApplicantByBasicInfoRequestDtoToFindApplicantByBasicInfoRequestEntity.mockReturnValue(basicInfoRequestEntity);
     applicantDtoMapper.mapFindApplicantBySinRequestDtoToFindApplicantBySinRequestEntity.mockReturnValue(sinRequestEntity);
@@ -71,7 +69,6 @@ describe('DefaultApplicantService', () => {
     const result = await service.findApplicantBySin(sinRequest);
 
     expect(Option.getOrThrow(result).applicantType).toBeUndefined();
-    expect(auditService.createAudit).toHaveBeenCalledWith('applicant.personal-information.get');
   });
 
   it('preserves a missing repository result for a SIN lookup', async () => {

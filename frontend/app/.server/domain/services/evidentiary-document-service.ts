@@ -1,5 +1,7 @@
 import { inject, injectable } from 'inversify';
 
+import { AUDIT_EVENT_EVIDENTIARY_DOCUMENTS_GET, AUDIT_EVENT_EVIDENTIARY_DOCUMENTS_METADATA_CREATE } from '~/.server/audit/audit-event-ids';
+import type { AuditService } from '~/.server/audit/audit-service';
 import { TYPES } from '~/.server/constants';
 import type { CreateEvidentiaryDocumentMetadataRequest, CreateEvidentiaryDocumentMetadataResponseDto, EvidentiaryDocumentDto, EvidentiaryDocumentLocalizedDto, ListEvidentiaryDocumentsRequest } from '~/.server/domain/dtos';
 import type { EvidentiaryDocumentDtoMapper } from '~/.server/domain/mappers';
@@ -44,17 +46,25 @@ export interface EvidentiaryDocumentService {
 export class DefaultEvidentiaryDocumentService implements EvidentiaryDocumentService {
   private readonly evidentiaryDocumentRepository;
   private readonly evidentiaryDocumentDtoMapper;
+  private readonly auditService: AuditService;
   private readonly log: Logger;
 
-  constructor(@inject(TYPES.EvidentiaryDocumentRepository) evidentiaryDocumentRepository: EvidentiaryDocumentRepository, @inject(TYPES.EvidentiaryDocumentDtoMapper) evidentiaryDocumentDtoMapper: EvidentiaryDocumentDtoMapper) {
+  constructor(
+    @inject(TYPES.EvidentiaryDocumentRepository) evidentiaryDocumentRepository: EvidentiaryDocumentRepository,
+    @inject(TYPES.EvidentiaryDocumentDtoMapper) evidentiaryDocumentDtoMapper: EvidentiaryDocumentDtoMapper,
+    @inject(TYPES.AuditService) auditService: AuditService,
+  ) {
     this.log = createLogger('DefaultEvidentiaryDocumentService');
     this.evidentiaryDocumentRepository = evidentiaryDocumentRepository;
     this.evidentiaryDocumentDtoMapper = evidentiaryDocumentDtoMapper;
+    this.auditService = auditService;
   }
 
   @Traced()
   async listEvidentiaryDocuments(listEvidentiaryDocumentsRequest: ListEvidentiaryDocumentsRequest): Promise<ReadonlyArray<EvidentiaryDocumentDto>> {
     this.log.debug('Getting evidentiary documents', userLogAttributes());
+
+    this.auditService.createAudit(AUDIT_EVENT_EVIDENTIARY_DOCUMENTS_GET);
 
     const findEvidentiaryDocumentsRequest = listEvidentiaryDocumentsRequest;
     const evidentiaryDocumentEntities = await this.evidentiaryDocumentRepository.findEvidentiaryDocuments(findEvidentiaryDocumentsRequest);
@@ -88,6 +98,7 @@ export class DefaultEvidentiaryDocumentService implements EvidentiaryDocumentSer
     };
 
     const uploadResponseEntity = await this.evidentiaryDocumentRepository.createEvidentiaryDocumentMetadata(repositoryRequest);
+    this.auditService.createAudit(AUDIT_EVENT_EVIDENTIARY_DOCUMENTS_METADATA_CREATE);
 
     const uploadResponseDto = this.evidentiaryDocumentDtoMapper.mapCreateEvidentiaryDocumentMetadataResponseEntityToDto(uploadResponseEntity);
 

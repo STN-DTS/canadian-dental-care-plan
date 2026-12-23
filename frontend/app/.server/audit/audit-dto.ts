@@ -1,6 +1,6 @@
 /**
  * Audit metadata. The opaque `userId` is admitted only for authentication events,
- * `ssoCorrelationId` only for `auth.session-created`, `letterId` only for `pdf.get`,
+ * `ssoCorrelationId` only for `auth.session-created`, `letterId` only for `letters.pdf.get`,
  * and `applicationId` / `confirmationCode` only for application and renewal
  * confirmation events; other metadata is omitted rather than serialized.
  */

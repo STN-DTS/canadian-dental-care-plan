@@ -4,12 +4,15 @@ import { Option } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
+import { TYPES } from '~/.server/constants/types-constant';
 import { appContext } from '~/.server/context/app-context';
 import type { AppContext } from '~/.server/context/app-context';
 import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
 import { countApplicationStateOutcome } from '~/.server/observability/application-state-metrics';
 import { getSessionStorage } from '~/.server/routes/data/session-storage';
+import { SessionStorageConfig } from '~/.server/routes/data/session-storage-config';
 import { ProtectedApplicationStorageKey, PublicApplicationStorageKey } from '~/.server/routes/data/session-storage-keys';
+import { SessionStorageRegistry } from '~/.server/routes/data/session-storage-registry';
 import {
   clearProtectedApplicationState,
   getProtectedApplicationState,
@@ -37,8 +40,11 @@ vi.mock(import('~/.server/utils/env-utils'), () => ({ getEnv: vi.fn() }));
 vi.mock(import('~/.server/utils/url-utils'), () => ({ getCdcpWebsiteApplyUrl: vi.fn(() => 'https://example.com/apply') }));
 
 async function inRequestScope<T>(session: Session, fn: () => Promise<T>, urlValue = 'https://localhost/en/application'): Promise<T> {
+  const appContainer = mock<AppContext['appContainer']>();
+  const registry = new SessionStorageRegistry(new SessionStorageConfig(getEnv()));
+  appContainer.get.calledWith(TYPES.SessionStorageRegistry).mockReturnValue(registry);
   const context = new RouterContextProvider();
-  context.set(appContext, { appContainer: mock<AppContext['appContainer']>(), session });
+  context.set(appContext, { appContainer, session });
   const url = new URL(urlValue);
   let result!: T;
   await contextStorageMiddleware({ context, params: {}, request: new Request(url), url, pattern: '' }, async () => {

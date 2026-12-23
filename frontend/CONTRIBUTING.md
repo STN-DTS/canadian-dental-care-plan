@@ -104,10 +104,12 @@ call real government or partner services from unit tests.
 
 Use `AUDIT_EVENT_*` constants from
 [audit-event-ids.ts](app/.server/audit/audit-event-ids.ts) and keep existing
-IDs stable. `AuditService` receives the authenticated user through its
-constructor. Only authentication audit events accept a caller-supplied actor;
-use `userLogAttributes()` for ordinary log attribution. See
-[audit records](other/docs/observability.md#audit-records).
+IDs stable. Emit domain audit events from `.server/domain/services/` rather
+than UI route loaders/actions (authentication lifecycle events in
+`routes/auth/$.tsx` are the exception). `AuditService` receives the
+authenticated user through its constructor. Only authentication audit events
+accept a caller-supplied actor; use `userLogAttributes()` for ordinary log
+attribution. See [audit records](other/docs/observability.md#audit-records).
 
 ## Dependency injection scopes
 

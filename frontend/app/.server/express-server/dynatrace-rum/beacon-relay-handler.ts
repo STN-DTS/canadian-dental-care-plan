@@ -15,9 +15,9 @@ import type { DynatraceRumEnabledSettings } from '~/.server/web/configs/dynatrac
 const MAX_BEACON_RESPONSE_BYTES = 16 * 1024;
 
 /** Narrow settings slice required by {@link createRumBeaconRelayHandler} (ISP). */
-export type RumBeaconRelayConfig = Pick<DynatraceRumEnabledSettings, 'applicationId' | 'beaconUrl' | 'beaconMaxBodyBytes' | 'beaconMaxInFlight' | 'proxyTimeoutMs'>;
+export type RumBeaconRelayConfig = Pick<DynatraceRumEnabledSettings, 'environmentId' | 'applicationId' | 'beaconUrl' | 'beaconMaxBodyBytes' | 'beaconMaxInFlight' | 'proxyTimeoutMs'>;
 
-/** Dependencies required to construct the `/metrics/collect` beacon relay handler. */
+/** Dependencies required to construct the `/metrics/rb_<environmentId>` beacon relay handler. */
 export interface RumBeaconRelayHandlerDependencies {
   /** Narrow Dynatrace RUM beacon relay settings. */
   readonly config: RumBeaconRelayConfig;
@@ -65,12 +65,12 @@ async function readBeaconRequestBodyOrRespond(request: Request, response: Respon
 }
 
 /**
- * Creates the named Express handler relaying `POST|GET /metrics/collect` RUM beacons to
+ * Creates the named Express handler relaying `POST|GET /metrics/rb_<environmentId>` RUM beacons to
  * Dynatrace Managed `/bf/<environmentId>`.
  *
- * Enforces same-origin, application ID, circuit breaker, concurrency bulkhead, a single shared
- * end-to-end deadline across body reading and upstream forwarding, strict header/cookie privacy
- * allowlisting, IP masking, and upstream response scrubbing.
+ * Enforces same-origin, exact environment beacon path, application ID, circuit breaker, concurrency
+ * bulkhead, a single shared end-to-end deadline across body reading and upstream forwarding, strict
+ * header/cookie privacy allowlisting, IP masking, and upstream response scrubbing.
  *
  * @param deps - Config, circuit breaker, and upstream fetch dependencies.
  * @returns Named Express request handler (`rumBeaconRelayHandler`).
@@ -81,7 +81,7 @@ export function createRumBeaconRelayHandler(deps: RumBeaconRelayHandlerDependenc
   let inFlightBeacons = 0;
 
   return async function rumBeaconRelayHandler(request, response) {
-    const validation = validateBeaconRequest(request, config.applicationId);
+    const validation = validateBeaconRequest(request, config.environmentId, config.applicationId);
 
     if (!validation.ok) {
       if (validation.allow) {

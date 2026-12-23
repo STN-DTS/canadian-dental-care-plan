@@ -61,7 +61,7 @@ export class SessionStorageImpl<T> implements SessionStorage<T> {
   private readonly storageType: SessionStorageOptions['storageType'];
   private readonly fixedKey: string | undefined;
 
-  constructor(namespace: string, options: SessionStorageOptions = { storageType: 'fixed' }) {
+  constructor(namespace: string, options: SessionStorageOptions = { storageType: 'sliding' }) {
     this.normalizedNamespace = normalizeSessionNamespace(namespace);
     this.log = createLogger(`session-storage:${this.normalizedNamespace}`);
     this.storageType = options.storageType;

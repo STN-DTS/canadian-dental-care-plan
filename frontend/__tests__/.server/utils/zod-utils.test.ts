@@ -2,7 +2,7 @@ import { Redacted } from 'effect';
 import { assert, describe, expect, it } from 'vitest';
 import * as z from 'zod';
 
-import { endpointPathname, stringToRedacted, transformFlattenedError } from '~/.server/utils/zod-utils';
+import { endpointPathname, optionalPositiveInt, stringToRedacted, transformFlattenedError } from '~/.server/utils/zod-utils';
 
 describe('transformFlattenedError', () => {
   it('should transform a flattened error object with multiple fields and multiple error messages', () => {
@@ -106,5 +106,21 @@ describe('endpointPathname', () => {
     expect(twoPlaceholders.parse('/x/{b}/{a}')).toBe('/x/{b}/{a}');
     expect(twoPlaceholders.safeParse('/x/{a}').success).toBe(false);
     expect(endpointPathname('/default').safeParse('/x/{a}').success).toBe(false);
+  });
+});
+
+describe('optionalPositiveInt', () => {
+  const schema = optionalPositiveInt();
+
+  it.each([undefined, '', '   '])('resolves %j to undefined', (value) => {
+    expect(schema.parse(value)).toBeUndefined();
+  });
+
+  it('parses trimmed positive integer strings', () => {
+    expect(schema.parse(' 120 ')).toBe(120);
+  });
+
+  it.each(['0', '-5', '1.5', 'abc', 'Infinity'])('rejects %j', (value) => {
+    expect(schema.safeParse(value).success).toBe(false);
   });
 });

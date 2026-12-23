@@ -115,6 +115,8 @@ import type {
 import type { EvidentiaryDocumentTypeService } from '~/.server/domain/services/evidentiary-document-type-service';
 import type { HttpClient } from '~/.server/http/http-client';
 import type { InstrumentationService } from '~/.server/observability';
+import type { SessionStorageConfig } from '~/.server/routes/data/session-storage-config';
+import type { SessionStorageRegistry } from '~/.server/routes/data/session-storage-registry';
 import type { BenefitApplicationStateMapper, BenefitRenewalStateMapper } from '~/.server/routes/mappers';
 import type { ProtectedApplicationStateResolver, PublicApplicationStateResolver } from '~/.server/routes/resolvers';
 import type { SecurityHandler } from '~/.server/routes/security';
@@ -299,6 +301,8 @@ export const TYPES = assignServiceIdentifiers({
   SecurityHandler: serviceId<SecurityHandler>(),
   SessionRefreshLock: serviceId<SessionRefreshLock>(),
   ServerConfig: serviceId<ServerConfig>(),
+  SessionStorageConfig: serviceId<SessionStorageConfig>(),
+  SessionStorageRegistry: serviceId<SessionStorageRegistry>(),
   SunLifeCommunicationMethodDtoMapper: serviceId<SunLifeCommunicationMethodDtoMapper>(),
   SunLifeCommunicationMethodService: serviceId<SunLifeCommunicationMethodService>(),
   VerificationCodeDtoMapper: serviceId<VerificationCodeDtoMapper>(),

@@ -150,7 +150,7 @@ export function startTelemetry(): void {
       getNodeAutoInstrumentations({
         // Exclude high-frequency same-origin Dynatrace RUM proxy traffic to prevent OTLP trace amplification.
         '@opentelemetry/instrumentation-http': {
-          ignoreIncomingRequestHook: (request) => request.url === '/metrics/lib.js' || (request.url?.startsWith('/metrics/lib.js?') ?? false) || (request.url?.startsWith('/metrics/collect') ?? false),
+          ignoreIncomingRequestHook: (request) => request.url?.startsWith('/metrics/') ?? false,
         },
         '@opentelemetry/instrumentation-undici': {
           ignoreRequestHook: (request) => request.path.startsWith('/bf/') || request.path.startsWith('/jstag/'),

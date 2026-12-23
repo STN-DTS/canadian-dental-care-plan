@@ -1,97 +1,41 @@
 import { ATTR_SESSION_ID } from '@opentelemetry/semantic-conventions/incubating';
+import { inject, injectable } from 'inversify';
 
-import { SINGLE_ENTRY_KEY, getSessionStorageId } from '~/.server/data/session-storage';
-import type { SessionStorage, SessionStorageOptions } from '~/.server/data/session-storage';
+import { TYPES } from '~/.server/constants/types-constant';
+import { getSessionStorageId } from '~/.server/data/session-storage';
+import type { SessionStorage } from '~/.server/data/session-storage';
 import { SessionStorageImpl } from '~/.server/data/session-storage-impl';
 import type { AppealUploadEligibilityDto, ApplicantDto, ClientApplicationDto, ClientEligibilityDto, EvidentiaryDocumentDto, LetterDto, ProgramApplicantDto } from '~/.server/domain/dtos';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
+import type { ProfileEmailAddressFlowState } from '~/.server/routes/data/profile-email-address-flow-state';
 import { SessionKeyedStorage, SessionOptionalKeyStorage, SessionSingleEntryStorage } from '~/.server/routes/data/session-storage-adapters';
 import type { KeyedStorage, OptionalKeyStorage, SessionStorageIdentity, SingleEntryStorage } from '~/.server/routes/data/session-storage-adapters';
+import type { SessionStorageConfig } from '~/.server/routes/data/session-storage-config';
 import { ClientApplicationStorageKey } from '~/.server/routes/data/session-storage-keys';
 import type { AppealUploadEligibilityStorageKey, ClientEligibilityStorageKey, DocumentUploadStorageKey, ProtectedApplicationStorageKey, PublicApplicationStorageKey, StatusStorageKey } from '~/.server/routes/data/session-storage-keys';
 import type { DocumentUploadState } from '~/.server/routes/helpers/document-upload-route-helpers';
 import type { ProtectedApplicationState } from '~/.server/routes/helpers/protected-application-route-helpers';
 import type { PublicApplicationState } from '~/.server/routes/helpers/public-application-route-helpers';
 import type { StatusState } from '~/.server/routes/helpers/status-route-helpers';
-import { getEnv } from '~/.server/utils/env-utils';
-import type { ServerEnv } from '~/.server/utils/env-utils';
 import type { Session } from '~/.server/web/session';
 
-/** Stable namespace identifiers used in session storage keys. */
-export type SessionStorageNamespace = keyof SessionStorageByNamespace;
-
 /**
- * Namespace options used to initialize a registry. Single-entry adapters use
- * `SINGLE_ENTRY_KEY`; keyed adapters must accept their runtime keys.
+ * Registry of all session-scoped storages used in the application.
  */
-export type SessionStorageConfigs = Readonly<Record<SessionStorageNamespace, SessionStorageOptions>>;
-
-/**
- * Declares every session storage namespace and its expiry settings.
- *
- * Active multi-step flows use sliding expiration so reads keep them alive.
- * Caches of Power Platform data keep a fixed TTL and are fetched again on a miss.
- * Client applications use the configured cache TTL; other namespaces use the
- * session store's default TTL.
- *
- * @param env - Provides the client application cache TTL in seconds.
- * @returns The options for each session storage namespace.
- */
-export function createSessionStorageConfigs(env: Pick<ServerEnv, 'SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS'>): SessionStorageConfigs {
-  return {
-    APPEAL_UPLOAD_ELIGIBILITY: { storageType: 'fixed' },
-    APPLICANT: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
-    CLIENT_APPLICATION: { storageType: 'fixed', ttlSeconds: env.SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS },
-    CLIENT_ELIGIBILITY: { storageType: 'fixed', ttlSeconds: env.SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS },
-    DOCUMENT_UPLOAD: { storageType: 'sliding' },
-    EVIDENTIARY_DOCUMENTS: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
-    LETTERS: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
-    PROFILE_EMAIL_ADDRESS: { storageType: 'sliding', fixedKey: SINGLE_ENTRY_KEY },
-    PROGRAM_APPLICANT: { storageType: 'fixed', fixedKey: SINGLE_ENTRY_KEY },
-    PROTECTED_APPLICATION: { storageType: 'sliding' },
-    PUBLIC_APPLICATION: { storageType: 'sliding' },
-    STATUS: { storageType: 'sliding' },
-  };
-}
-
-/**
- * Session-scoped email verification state. The contact context may be omitted;
- * communication-preference edits retain their preference fields for navigation.
- * Contains an email address and verification code; do not log its contents.
- */
-export type ProfileEmailAddressFlowState = {
-  readonly emailAddress: string;
-  readonly verificationCode: string;
-  readonly verificationAttempts: number;
-} & (
-  | {
-      readonly context?: 'contact';
-      readonly preferredLanguage?: undefined;
-      readonly preferredMethodSunLife?: undefined;
-      readonly preferredMethodGovernmentOfCanada?: undefined;
-    }
-  | {
-      readonly context: 'communication-preferences';
-      readonly preferredLanguage: string;
-      readonly preferredMethodSunLife: string;
-      readonly preferredMethodGovernmentOfCanada: string;
-    }
-);
-
-type SessionStorageByNamespace = {
-  readonly APPEAL_UPLOAD_ELIGIBILITY: SessionStorage<AppealUploadEligibilityDto | null>;
-  readonly APPLICANT: SessionStorage<ApplicantDto>;
-  readonly CLIENT_APPLICATION: SessionStorage<ClientApplicationDto>;
-  readonly CLIENT_ELIGIBILITY: SessionStorage<ReadonlyArray<ClientEligibilityDto>>;
-  readonly DOCUMENT_UPLOAD: SessionStorage<DocumentUploadState>;
-  readonly EVIDENTIARY_DOCUMENTS: SessionStorage<ReadonlyArray<EvidentiaryDocumentDto>>;
-  readonly LETTERS: SessionStorage<ReadonlyArray<LetterDto>>;
-  readonly PROFILE_EMAIL_ADDRESS: SessionStorage<ProfileEmailAddressFlowState>;
-  readonly PROGRAM_APPLICANT: SessionStorage<ProgramApplicantDto>;
-  readonly PROTECTED_APPLICATION: SessionStorage<ProtectedApplicationState>;
-  readonly PUBLIC_APPLICATION: SessionStorage<PublicApplicationState>;
-  readonly STATUS: SessionStorage<StatusState>;
+type Storages = {
+  readonly appealUploadEligibilityStorage: SessionStorage<AppealUploadEligibilityDto | null>;
+  readonly applicantStorage: SessionStorage<ApplicantDto>;
+  readonly clientApplicationStorage: SessionStorage<ClientApplicationDto>;
+  readonly clientEligibilityStorage: SessionStorage<ReadonlyArray<ClientEligibilityDto>>;
+  readonly documentUploadStorage: SessionStorage<DocumentUploadState>;
+  readonly evidentiaryDocumentsStorage: SessionStorage<ReadonlyArray<EvidentiaryDocumentDto>>;
+  readonly lettersStorage: SessionStorage<ReadonlyArray<LetterDto>>;
+  readonly profileEmailAddressStorage: SessionStorage<ProfileEmailAddressFlowState>;
+  readonly programApplicantStorage: SessionStorage<ProgramApplicantDto>;
+  readonly protectedApplicationStorage: SessionStorage<ProtectedApplicationState>;
+  readonly publicApplicationStorage: SessionStorage<PublicApplicationState>;
+  readonly statusStorage: SessionStorage<StatusState>;
 };
 
 /**
@@ -168,30 +112,31 @@ export type SessionStorages = SessionStorageIdentity & {
  * Owns namespace-specific views over the shared session store and binds them
  * to a session on demand. Session-wide operations use the complete namespace map.
  */
+@injectable()
 export class SessionStorageRegistry {
   private readonly log: Logger;
-  private readonly namespaceStorages: SessionStorageByNamespace;
+  private readonly storages: Storages;
 
   /**
    * Creates the namespace views without opening a backend connection.
    *
-   * @param configs - Per-namespace options compatible with their key strategies.
+   * @param sessionStorageConfig - Per-namespace options compatible with their key strategies.
    */
-  constructor(configs: SessionStorageConfigs) {
+  constructor(@inject(TYPES.SessionStorageConfig) sessionStorageConfig: SessionStorageConfig) {
     this.log = createLogger('express/session/SessionStorageRegistry');
-    this.namespaceStorages = {
-      APPEAL_UPLOAD_ELIGIBILITY: new SessionStorageImpl<AppealUploadEligibilityDto | null>('APPEAL_UPLOAD_ELIGIBILITY', configs.APPEAL_UPLOAD_ELIGIBILITY),
-      APPLICANT: new SessionStorageImpl<ApplicantDto>('APPLICANT', configs.APPLICANT),
-      CLIENT_APPLICATION: new SessionStorageImpl<ClientApplicationDto>('CLIENT_APPLICATION', configs.CLIENT_APPLICATION),
-      CLIENT_ELIGIBILITY: new SessionStorageImpl<ReadonlyArray<ClientEligibilityDto>>('CLIENT_ELIGIBILITY', configs.CLIENT_ELIGIBILITY),
-      DOCUMENT_UPLOAD: new SessionStorageImpl<DocumentUploadState>('DOCUMENT_UPLOAD', configs.DOCUMENT_UPLOAD),
-      EVIDENTIARY_DOCUMENTS: new SessionStorageImpl<ReadonlyArray<EvidentiaryDocumentDto>>('EVIDENTIARY_DOCUMENTS', configs.EVIDENTIARY_DOCUMENTS),
-      LETTERS: new SessionStorageImpl<ReadonlyArray<LetterDto>>('LETTERS', configs.LETTERS),
-      PROFILE_EMAIL_ADDRESS: new SessionStorageImpl<ProfileEmailAddressFlowState>('PROFILE_EMAIL_ADDRESS', configs.PROFILE_EMAIL_ADDRESS),
-      PROGRAM_APPLICANT: new SessionStorageImpl<ProgramApplicantDto>('PROGRAM_APPLICANT', configs.PROGRAM_APPLICANT),
-      PROTECTED_APPLICATION: new SessionStorageImpl<ProtectedApplicationState>('PROTECTED_APPLICATION', configs.PROTECTED_APPLICATION),
-      PUBLIC_APPLICATION: new SessionStorageImpl<PublicApplicationState>('PUBLIC_APPLICATION', configs.PUBLIC_APPLICATION),
-      STATUS: new SessionStorageImpl<StatusState>('STATUS', configs.STATUS),
+    this.storages = {
+      appealUploadEligibilityStorage: new SessionStorageImpl<AppealUploadEligibilityDto | null>('APPEAL_UPLOAD_ELIGIBILITY', sessionStorageConfig.appealUploadEligibility),
+      applicantStorage: new SessionStorageImpl<ApplicantDto>('APPLICANT', sessionStorageConfig.applicant),
+      clientApplicationStorage: new SessionStorageImpl<ClientApplicationDto>('CLIENT_APPLICATION', sessionStorageConfig.clientApplication),
+      clientEligibilityStorage: new SessionStorageImpl<ReadonlyArray<ClientEligibilityDto>>('CLIENT_ELIGIBILITY', sessionStorageConfig.clientEligibility),
+      documentUploadStorage: new SessionStorageImpl<DocumentUploadState>('DOCUMENT_UPLOAD', sessionStorageConfig.documentUpload),
+      evidentiaryDocumentsStorage: new SessionStorageImpl<ReadonlyArray<EvidentiaryDocumentDto>>('EVIDENTIARY_DOCUMENTS', sessionStorageConfig.evidentiaryDocuments),
+      lettersStorage: new SessionStorageImpl<ReadonlyArray<LetterDto>>('LETTERS', sessionStorageConfig.letters),
+      profileEmailAddressStorage: new SessionStorageImpl<ProfileEmailAddressFlowState>('PROFILE_EMAIL_ADDRESS', sessionStorageConfig.profileEmailAddressFlow),
+      programApplicantStorage: new SessionStorageImpl<ProgramApplicantDto>('PROGRAM_APPLICANT', sessionStorageConfig.programApplicant),
+      protectedApplicationStorage: new SessionStorageImpl<ProtectedApplicationState>('PROTECTED_APPLICATION', sessionStorageConfig.protectedApplication),
+      publicApplicationStorage: new SessionStorageImpl<PublicApplicationState>('PUBLIC_APPLICATION', sessionStorageConfig.publicApplication),
+      statusStorage: new SessionStorageImpl<StatusState>('STATUS', sessionStorageConfig.status),
     };
     this.log.debug('Session storage registry created');
   }
@@ -200,26 +145,26 @@ export class SessionStorageRegistry {
    * Refreshes live entries in sliding namespaces, leaving fixed-TTL caches
    * unchanged. Namespace operations run concurrently.
    *
-   * @param sessionId - Session whose entries should be refreshed.
+   * @param storageId - Session storage ID whose entries should be refreshed.
    * @throws If a namespace operation fails; other operations may still complete.
    */
-  async touch(sessionId: string): Promise<void> {
-    this.log.trace('Touching session storage', { [ATTR_SESSION_ID]: sessionId });
-    await Promise.all(Object.values(this.namespaceStorages).map(async (storage) => await storage.touchSession(sessionId)));
-    this.log.debug('Session storage touched', { [ATTR_SESSION_ID]: sessionId });
+  async touch(storageId: string): Promise<void> {
+    this.log.trace('Touching session storage', { [ATTR_SESSION_ID]: storageId });
+    await Promise.all(Object.values(this.storages).map(async (storage) => await storage.touchSession(storageId)));
+    this.log.debug('Session storage touched', { [ATTR_SESSION_ID]: storageId });
   }
 
   /**
    * Deletes the session's entries from each namespace concurrently by clearing
    * each namespace's scoped hash.
    *
-   * @param sessionId - Session whose entries should be deleted.
+   * @param storageId - Session storage ID whose entries should be deleted.
    * @throws If a namespace operation fails; completed deletions are not rolled back.
    */
-  async delete(sessionId: string): Promise<void> {
-    this.log.trace('Deleting session storage', { [ATTR_SESSION_ID]: sessionId });
-    await Promise.all(Object.values(this.namespaceStorages).map(async (storage) => await storage.deleteSession(sessionId)));
-    this.log.debug('Session storage deleted', { [ATTR_SESSION_ID]: sessionId });
+  async delete(storageId: string): Promise<void> {
+    this.log.trace('Deleting session storage', { [ATTR_SESSION_ID]: storageId });
+    await Promise.all(Object.values(this.storages).map(async (storage) => await storage.deleteSession(storageId)));
+    this.log.debug('Session storage deleted', { [ATTR_SESSION_ID]: storageId });
   }
 
   /**
@@ -230,7 +175,7 @@ export class SessionStorageRegistry {
    * @returns The session's feature storage views.
    */
   forSession(session: Session): SessionStorages {
-    const { namespaceStorages } = this;
+    const { storages: namespaceStorages } = this;
     return {
       get sessionId() {
         return session.id;
@@ -239,54 +184,41 @@ export class SessionStorageRegistry {
         return getSessionStorageId(session);
       },
       get appealUploadEligibility() {
-        return new SessionKeyedStorage<AppealUploadEligibilityDto | null, AppealUploadEligibilityStorageKey>(namespaceStorages.APPEAL_UPLOAD_ELIGIBILITY, session);
+        return new SessionKeyedStorage<AppealUploadEligibilityDto | null, AppealUploadEligibilityStorageKey>(namespaceStorages.appealUploadEligibilityStorage, session);
       },
       get applicant() {
-        return new SessionSingleEntryStorage(namespaceStorages.APPLICANT, session);
+        return new SessionSingleEntryStorage(namespaceStorages.applicantStorage, session);
       },
       get clientApplication() {
-        return new SessionOptionalKeyStorage<ClientApplicationDto, ClientApplicationStorageKey>(namespaceStorages.CLIENT_APPLICATION, session, ClientApplicationStorageKey.default);
+        return new SessionOptionalKeyStorage<ClientApplicationDto, ClientApplicationStorageKey>(namespaceStorages.clientApplicationStorage, session, ClientApplicationStorageKey.default);
       },
       get clientEligibility() {
-        return new SessionKeyedStorage<ReadonlyArray<ClientEligibilityDto>, ClientEligibilityStorageKey>(namespaceStorages.CLIENT_ELIGIBILITY, session);
+        return new SessionKeyedStorage<ReadonlyArray<ClientEligibilityDto>, ClientEligibilityStorageKey>(namespaceStorages.clientEligibilityStorage, session);
       },
       get documentUpload() {
-        return new SessionKeyedStorage<DocumentUploadState, DocumentUploadStorageKey>(namespaceStorages.DOCUMENT_UPLOAD, session);
+        return new SessionKeyedStorage<DocumentUploadState, DocumentUploadStorageKey>(namespaceStorages.documentUploadStorage, session);
       },
       get evidentiaryDocuments() {
-        return new SessionSingleEntryStorage(namespaceStorages.EVIDENTIARY_DOCUMENTS, session);
+        return new SessionSingleEntryStorage(namespaceStorages.evidentiaryDocumentsStorage, session);
       },
       get letters() {
-        return new SessionSingleEntryStorage(namespaceStorages.LETTERS, session);
+        return new SessionSingleEntryStorage(namespaceStorages.lettersStorage, session);
       },
       get profileEmailAddressFlow() {
-        return new SessionSingleEntryStorage(namespaceStorages.PROFILE_EMAIL_ADDRESS, session);
+        return new SessionSingleEntryStorage(namespaceStorages.profileEmailAddressStorage, session);
       },
       get programApplicant() {
-        return new SessionSingleEntryStorage(namespaceStorages.PROGRAM_APPLICANT, session);
+        return new SessionSingleEntryStorage(namespaceStorages.programApplicantStorage, session);
       },
       get protectedApplication() {
-        return new SessionKeyedStorage<ProtectedApplicationState, ProtectedApplicationStorageKey>(namespaceStorages.PROTECTED_APPLICATION, session);
+        return new SessionKeyedStorage<ProtectedApplicationState, ProtectedApplicationStorageKey>(namespaceStorages.protectedApplicationStorage, session);
       },
       get publicApplication() {
-        return new SessionKeyedStorage<PublicApplicationState, PublicApplicationStorageKey>(namespaceStorages.PUBLIC_APPLICATION, session);
+        return new SessionKeyedStorage<PublicApplicationState, PublicApplicationStorageKey>(namespaceStorages.publicApplicationStorage, session);
       },
       get status() {
-        return new SessionKeyedStorage<StatusState, StatusStorageKey>(namespaceStorages.STATUS, session);
+        return new SessionKeyedStorage<StatusState, StatusStorageKey>(namespaceStorages.statusStorage, session);
       },
     };
   }
-}
-
-let registry: SessionStorageRegistry | undefined;
-
-/**
- * Returns this module's cached registry, creating it from environment settings
- * on first use rather than at module import.
- *
- * @returns The lazily initialized registry.
- */
-export function getSessionStorageRegistry(): SessionStorageRegistry {
-  registry ??= new SessionStorageRegistry(createSessionStorageConfigs(getEnv()));
-  return registry;
 }

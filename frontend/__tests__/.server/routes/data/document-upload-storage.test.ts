@@ -2,8 +2,9 @@ import { Option } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
+import { SessionStorageConfig } from '~/.server/routes/data/session-storage-config';
 import { DocumentUploadStorageKey } from '~/.server/routes/data/session-storage-keys';
-import { SessionStorageRegistry, createSessionStorageConfigs } from '~/.server/routes/data/session-storage-registry';
+import { SessionStorageRegistry } from '~/.server/routes/data/session-storage-registry';
 import type { DocumentUploadState } from '~/.server/routes/helpers/document-upload-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
 import type { ServerEnv } from '~/.server/utils/env-utils';
@@ -13,7 +14,7 @@ import type { Session } from '~/.server/web/session';
 vi.mock(import('~/.server/utils/env-utils'), () => ({ getEnv: vi.fn() }));
 
 function createStorage(session: Session) {
-  return new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).forSession(session).documentUpload;
+  return new SessionStorageRegistry(new SessionStorageConfig(getEnv())).forSession(session).documentUpload;
 }
 
 describe('document-upload-storage', () => {
@@ -55,7 +56,7 @@ describe('document-upload-storage', () => {
     const key = new DocumentUploadStorageKey({ flowId: 'flow-1' });
 
     await createStorage(session).set(key, state);
-    await new SessionStorageRegistry(createSessionStorageConfigs(getEnv())).delete('session-a');
+    await new SessionStorageRegistry(new SessionStorageConfig(getEnv())).delete(session.id);
 
     await expect(createStorage(session).find(key)).resolves.toEqual(Option.none());
   });

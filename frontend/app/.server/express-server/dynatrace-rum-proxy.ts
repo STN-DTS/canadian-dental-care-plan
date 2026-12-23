@@ -1,9 +1,9 @@
 /**
  * Composition root for the isolated Express reverse proxy serving Dynatrace Classic (Managed)
- * Real User Monitoring (RUM) behind generic same-origin `/metrics/*` routes:
+ * Real User Monitoring (RUM) behind same-origin `/metrics/*` routes:
  *
  * - `GET|HEAD /metrics/lib.js` -> {@link createRumAgentScriptHandler}
- * - `POST|GET /metrics/collect` -> {@link createRumBeaconRelayHandler}
+ * - `POST|GET /metrics/rb_<environmentId>` -> {@link createRumBeaconRelayHandler}
  *
  * Pure privacy, protocol, request-guard, and resilience logic live in focused SRP modules under
  * `dynatrace-rum/` so every layer can be read and unit-tested independently.
@@ -23,13 +23,13 @@ import { createRumBeaconRelayHandler } from '~/.server/express-server/dynatrace-
 import { BeaconCircuitBreaker, DEFAULT_CIRCUIT_BREAKER_FAILURE_THRESHOLD, DEFAULT_CIRCUIT_BREAKER_OPEN_MS } from '~/.server/express-server/dynatrace-rum/circuit-breaker';
 import { sendNoStoreStatus } from '~/.server/express-server/dynatrace-rum/http-responses';
 import { resolveIpRateLimitKey } from '~/.server/express-server/dynatrace-rum/privacy';
-import { DYNATRACE_RUM_BEACON_PUBLIC_PATH, DYNATRACE_RUM_PROXY_MOUNT_PATH, DYNATRACE_RUM_SCRIPT_PUBLIC_PATH } from '~/.server/express-server/dynatrace-rum/protocol';
+import { DYNATRACE_RUM_PROXY_MOUNT_PATH } from '~/.server/express-server/dynatrace-rum/protocol';
 import { createSecurityHeadersMiddleware } from '~/.server/express-server/middleware';
 import type { FetchFn } from '~/.server/http/http-client';
 import { createLogger } from '~/.server/logging';
 import type { DynatraceRumConfig } from '~/.server/web/configs/dynatrace-rum-config';
 
-export { DYNATRACE_RUM_BEACON_PUBLIC_PATH, DYNATRACE_RUM_PROXY_MOUNT_PATH, DYNATRACE_RUM_SCRIPT_PUBLIC_PATH };
+export { DYNATRACE_RUM_PROXY_MOUNT_PATH };
 
 const DEFAULT_CONNECT_TIMEOUT_MS = 750;
 
@@ -64,8 +64,8 @@ export interface DynatraceRumProxyHandle {
 }
 
 /**
- * Creates a dedicated per-IP rate limiter for `/metrics/collect` isolated from the application's
- * Redis session and applicant quota pools.
+ * Creates a dedicated per-IP rate limiter for `/metrics/rb_<environmentId>` isolated from the
+ * application's Redis session and applicant quota pools.
  */
 function createRumRateLimitMiddleware(limit: number, disabled: boolean): RequestHandler {
   if (disabled) {
@@ -104,8 +104,8 @@ const rumNotFoundHandler: RequestHandler = function rumNotFoundHandler(_request,
 
 /**
  * Creates the isolated Express router that proxies Dynatrace Classic (Managed) `_complete.js`
- * (`/jstag/<clusterId>/<envId>/<appId>_complete.js`) and beacons (`/bf/<envId>`) behind generic
- * same-origin routes (`GET|HEAD /metrics/lib.js` and `POST|GET /metrics/collect`).
+ * (`/jstag/<clusterId>/<envId>/<appId>_complete.js`) and beacons (`/bf/<envId>`) behind same-origin
+ * routes (`GET|HEAD /metrics/lib.js` and `POST|GET /metrics/rb_<environmentId>`).
  *
  * Mount BEFORE compression, request logging, session, applicant rate-limiting, and React Router
  * so telemetry traffic never touches Redis sessions or degrades applicant flows.
@@ -163,7 +163,7 @@ export function createDynatraceRumProxy(dynatraceRumConfig: DynatraceRumConfig, 
   const dynatraceRumRouter = express.Router();
   dynatraceRumRouter.use(createSecurityHeadersMiddleware());
   dynatraceRumRouter.all('/lib.js', compression(), rumAgentScriptHandler);
-  dynatraceRumRouter.all('/collect', beaconRateLimitMiddleware, rumBeaconRelayHandler);
+  dynatraceRumRouter.all(`/rb_${config.environmentId}`, beaconRateLimitMiddleware, rumBeaconRelayHandler);
   dynatraceRumRouter.use(rumNotFoundHandler);
 
   log.info('Configured Dynatrace RUM same-origin proxy router');

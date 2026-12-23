@@ -107,7 +107,7 @@ describe('application container scopes', () => {
     const { captures } = findScopeViolations(createContainer('Singleton'));
 
     expect(captures).toContain('AuditService -> AuthUser');
-    expect(captures).toContain('SecurityHandler -> HCaptchaValidator -> HCaptchaService -> AuditService -> AuthUser');
+    expect(captures).toContain('SecurityHandler -> ClientApplicationService -> AuditService -> AuthUser');
   });
 
   it('detects singletons nested under transient roots and opaque factories they reach', () => {

@@ -75,7 +75,6 @@ test('the application preload preserves event schemas, severity and privacy thro
           import { DefaultDocumentUploadRepository } from './app/.server/domain/repositories/document-upload-repository-default.ts';
           import { RouterContextProvider } from 'react-router';
           import { appContext } from './app/.server/context/app-context.ts';
-          import { getSessionStorages } from './app/.server/context/session-storages-context.ts';
           import { userContext } from './app/.server/context/user-context.ts';
           import { DefaultAuditService } from './app/.server/audit/audit-service.ts';
           import { createCacheProvider } from './app/.server/caching/global-cache.ts';
@@ -84,8 +83,6 @@ test('the application preload preserves event schemas, severity and privacy thro
           import { createRequestLoggerMiddleware } from './app/.server/express-server/middleware.ts';
           import { DefaultHttpClient } from './app/.server/http/http-client.ts';
           import { DefaultLogger } from './app/.server/logging/logger-default.ts';
-          import { startDocumentUploadState, updateDocumentUploadState } from './app/.server/routes/helpers/document-upload-route-helpers.ts';
-          import { saveStatusState, startStatusState } from './app/.server/routes/helpers/status-route-helpers.ts';
           import { singleton } from './app/.server/utils/instance-registry.ts';
           import { redisErrorType } from './app/.server/data/redis/redis-error-type.ts';
           import { AppError } from './app/errors/app-error.ts';
@@ -350,7 +347,7 @@ test('the application preload preserves event schemas, severity and privacy thro
             });
             span.end();
           });
-          auditService.createAudit('pdf.get', { userId: 'spoofed-actor-canary', letterId: 'audit-letter-001' });
+          auditService.createAudit('letters.pdf.get', { userId: 'spoofed-actor-canary', letterId: 'audit-letter-001' });
           auditService.createAudit('application-submit.confirmed', {
             applicationId: 'c48267e0-f11c-4624-bba2-3501b2c33aa1',
             confirmationCode: '2476124092174',
@@ -375,21 +372,28 @@ test('the application preload preserves event schemas, severity and privacy thro
           });
 
           winston.level = 'trace';
+          const { appContainer } = await import('./app/.server/app-container.ts');
+          const { getSessionStorages } = await import('./app/.server/context/session-storages-context.ts');
+          const { startDocumentUploadState, updateDocumentUploadState } = await import('./app/.server/routes/helpers/document-upload-route-helpers.ts');
+          const { saveStatusState, startStatusState } = await import('./app/.server/routes/helpers/status-route-helpers.ts');
           const { saveProtectedApplicationState } = await import('./app/.server/routes/helpers/protected-application-route-helpers.ts');
           const { ProtectedApplicationStorageKey } = await import('./app/.server/routes/data/session-storage-keys.ts');
           singleton('serverEnv', () => ({
             CDCP_WEBSITE_APPLY_URL_EN: 'https://example.test/apply',
             CDCP_WEBSITE_APPLY_URL_FR: 'https://example.test/demande',
+            ENABLED_FEATURES: [],
+            ENABLED_MOCKS: [],
             SESSION_STORAGE_TYPE: 'memory',
             SESSION_KEY_PREFIX: 'SESSION:',
             SESSION_EXPIRES_SECONDS: 60,
             SESSION_STORAGE_TTL_OFFSET_SECONDS: 10,
             SESSION_STORAGE_MEMORY_MAX_SIZE: 100,
+            SESSION_STORAGE_CACHE_TTL_SECONDS: 30,
             SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS: 30,
           }));
           const routeSession = { id: '', find: () => Option.none(), initialize() {} };
           const routeContext = new RouterContextProvider();
-          routeContext.set(appContext, { session: routeSession });
+          routeContext.set(appContext, { appContainer: appContainer(), session: routeSession });
           const flowId = '00000000-0000-4000-8000-000000000003';
           const routeUrl = new URL('https://localhost/en/protected/documents/upload');
           await contextStorageMiddleware({ context: routeContext, params: {}, request: new Request(routeUrl), url: routeUrl, pattern: '' }, async () => {
@@ -657,7 +661,7 @@ test('the application preload preserves event schemas, severity and privacy thro
     const expectedAuditActors = new Map<unknown, string | undefined>([
       ['auth.session-created', 'auth-actor-001'],
       ['auth.session-destroyed', undefined],
-      ['pdf.get', 'anonymous'],
+      ['letters.pdf.get', 'anonymous'],
       ['application-submit.confirmed', 'anonymous'],
       ['protected-renewal-submit.confirmed', 'anonymous'],
       ['client-eligibility.number.get', 'context-actor-001'],
@@ -683,7 +687,7 @@ test('the application preload preserves event schemas, severity and privacy thro
     expect(actorRecord?.spanContext?.traceId).toHaveLength(32);
     expect(actorRecord?.spanContext?.spanId).toHaveLength(16);
     expect(actorRecord?.spanContext?.traceFlags).toBe(0);
-    expect(auditRecords.find((record) => record.attributes['cdcp.audit.event_id'] === 'pdf.get')?.attributes['cdcp.letter.id']).toBe('audit-letter-001');
+    expect(auditRecords.find((record) => record.attributes['cdcp.audit.event_id'] === 'letters.pdf.get')?.attributes['cdcp.letter.id']).toBe('audit-letter-001');
     expect(auditRecords.find((record) => record.attributes['cdcp.audit.event_id'] === 'application-submit.confirmed')?.attributes).toMatchObject({
       'cdcp.application.id': 'c48267e0-f11c-4624-bba2-3501b2c33aa1',
       'cdcp.application.confirmation_code': '********92174',
