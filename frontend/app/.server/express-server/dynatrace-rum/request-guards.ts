@@ -1,18 +1,17 @@
 /**
  * HTTP request validation guards for the isolated Dynatrace RUM reverse proxy routes:
  * - Same-origin enforcement derived strictly from `Host` + `request.protocol` (ignoring `X-Forwarded-Host`).
- * - Exact raw-path, method, query string, and content-type validation for `/metrics/lib.js` and `/metrics/collect`.
+ * - Exact raw-path, method, query string, and content-type validation for `/metrics/lib.js` and `/metrics/rb_<environmentId>`.
  */
 import type { Request } from 'express';
 
 import { hasControlCharacters } from '~/.server/express-server/dynatrace-rum/privacy';
-import { DYNATRACE_RUM_BEACON_PUBLIC_PATH, DYNATRACE_RUM_SCRIPT_PUBLIC_PATH, isValidBeaconQueryForApplication } from '~/.server/express-server/dynatrace-rum/protocol';
+import { DYNATRACE_RUM_SCRIPT_PUBLIC_PATH, buildDynatraceBeaconPublicPath, isValidBeaconQueryForApplication } from '~/.server/express-server/dynatrace-rum/protocol';
 
-/** Maximum raw UTF-8 byte length permitted for `/metrics/collect` beacon query strings (including `?`). */
+/** Maximum raw UTF-8 byte length permitted for `/metrics/rb_<environmentId>` beacon query strings (including `?`). */
 export const MAX_BEACON_QUERY_BYTES = 4096;
 
 const AGENT_SCRIPT_RAW_PATH = DYNATRACE_RUM_SCRIPT_PUBLIC_PATH;
-const BEACON_RAW_PATH = DYNATRACE_RUM_BEACON_PUBLIC_PATH;
 const AGENT_SCRIPT_VERSION_QUERY_REGEX = /^\?v=[A-Za-z0-9._-]{1,128}$/;
 
 /**
@@ -34,7 +33,7 @@ export type RequestRejection = Readonly<{
 export type AgentScriptRequestValidation = Readonly<{ ok: true }> | RequestRejection;
 
 /**
- * Discriminated validation result for `POST|GET /metrics/collect` beacon relay requests.
+ * Discriminated validation result for `POST|GET /metrics/rb_<environmentId>` beacon relay requests.
  */
 export type BeaconRequestValidation = Readonly<{ ok: true; rawQuery: string }> | RequestRejection;
 
@@ -83,7 +82,7 @@ export function getExpectedOrigin(request: Request): string | undefined {
 }
 
 /**
- * Validates that an incoming `/metrics/collect` beacon request originates from the same origin,
+ * Validates that an incoming `/metrics/rb_<environmentId>` beacon request originates from the same origin,
  * preventing third-party websites from draining ESDC's Dynatrace DEM license units.
  *
  * @param request - Incoming Express request.
@@ -147,14 +146,16 @@ export function validateAgentScriptRequest(request: Request): AgentScriptRequest
 }
 
 /**
- * Validates method, same-origin headers, exact raw path (`/metrics/collect`), bounded query string,
- * application/type parameters, and method-specific body headers for incoming RUM beacon requests.
+ * Validates method, same-origin headers, exact raw path (`/metrics/rb_<environmentId>`),
+ * bounded query string, application/type parameters, and method-specific body headers for
+ * incoming RUM beacon requests.
  *
  * @param request - Incoming Express request.
+ * @param expectedEnvironmentId - Dynatrace Managed environment UUID.
  * @param expectedApplicationId - Lowercase 12–16 hex Dynatrace Web Application ID.
  * @returns `{ ok: true, rawQuery }` when valid, or a {@link RequestRejection}.
  */
-export function validateBeaconRequest(request: Request, expectedApplicationId: string): BeaconRequestValidation {
+export function validateBeaconRequest(request: Request, expectedEnvironmentId: string, expectedApplicationId: string): BeaconRequestValidation {
   if (request.method !== 'GET' && request.method !== 'POST') {
     return { ok: false, status: 405, allow: 'GET, POST' };
   }
@@ -163,7 +164,7 @@ export function validateBeaconRequest(request: Request, expectedApplicationId: s
     return { ok: false, status: 403, errorType: 'rum_beacon_origin_rejected' };
   }
 
-  const rawQuery = extractRawQueryForExactPath(request.originalUrl, BEACON_RAW_PATH);
+  const rawQuery = extractRawQueryForExactPath(request.originalUrl, buildDynatraceBeaconPublicPath(expectedEnvironmentId));
 
   if (rawQuery === undefined || rawQuery.length <= 1 || Buffer.byteLength(rawQuery, 'utf8') > MAX_BEACON_QUERY_BYTES || hasControlCharacters(rawQuery) || !isValidBeaconQueryForApplication(rawQuery, expectedApplicationId)) {
     return { ok: false, status: 400 };

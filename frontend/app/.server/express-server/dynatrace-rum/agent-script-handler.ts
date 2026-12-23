@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { getOrSet } from '~/.server/caching/cache';
 import type { GlobalCache } from '~/.server/caching/cache';
 import { sendNoStoreStatus } from '~/.server/express-server/dynatrace-rum/http-responses';
-import { MAX_AGENT_SCRIPT_BYTES, MIN_AGENT_SCRIPT_BYTES, rewriteDynatraceCompleteScriptForProxy, validateDynatraceAgentScript } from '~/.server/express-server/dynatrace-rum/protocol';
+import { MAX_AGENT_SCRIPT_BYTES, MIN_AGENT_SCRIPT_BYTES, validateDynatraceAgentScript } from '~/.server/express-server/dynatrace-rum/protocol';
 import { validateAgentScriptRequest } from '~/.server/express-server/dynatrace-rum/request-guards';
 import { readBoundedResponseText } from '~/.server/express-server/dynatrace-rum/stream-readers';
 import type { FetchFn } from '~/.server/http/http-client';
@@ -45,7 +45,7 @@ export type RumAgentScriptCache = Pick<GlobalCache, 'getOrSet'>;
 export interface RumAgentScriptHandlerDependencies {
   /** Narrow Dynatrace RUM agent script settings. */
   readonly config: RumAgentScriptConfig;
-  /** Shared cache storing the rewritten `_complete.js` bundle. */
+  /** Shared cache storing the validated `_complete.js` bundle. */
   readonly agentCache: RumAgentScriptCache;
   /** Upstream fetch function bound to the dedicated RUM pool. */
   readonly fetchUpstream: FetchFn;
@@ -56,11 +56,11 @@ export interface RumAgentScriptHandlerDependencies {
 }
 
 /**
- * Fetches, validates, and rewrites the upstream `_complete.js` bundle for same-origin delivery.
+ * Fetches and validates the upstream `_complete.js` bundle for same-origin delivery.
  * Kept strictly pure of Express `Request`/`Response` objects so BentoCache background SWR
  * and client disconnects can never deadlock or throw `ERR_HTTP_HEADERS_SENT`.
  */
-async function fetchAndRewriteCompleteScript(config: RumAgentScriptConfig, fetchUpstream: FetchFn, minAgentScriptBytes: number): Promise<CachedAgentAsset> {
+async function fetchCompleteScript(config: RumAgentScriptConfig, fetchUpstream: FetchFn, minAgentScriptBytes: number): Promise<CachedAgentAsset> {
   const upstreamResponse = await fetchUpstream(config.completeScriptUrl, {
     method: 'GET',
     redirect: 'manual',
@@ -88,20 +88,14 @@ async function fetchAndRewriteCompleteScript(config: RumAgentScriptConfig, fetch
     throw new Error('Upstream agent script failed content validation');
   }
 
-  const rewrittenBody = rewriteDynatraceCompleteScriptForProxy(readResult.text);
-
-  if (!rewrittenBody) {
-    throw new Error('Upstream _complete.js did not contain an embedded Dynatrace config literal');
-  }
-
-  const etag = `"${createHash('sha256').update(rewrittenBody, 'utf8').digest('hex')}"`;
-  return { body: rewrittenBody, etag };
+  const etag = `"${createHash('sha256').update(readResult.text, 'utf8').digest('hex')}"`;
+  return { body: readResult.text, etag };
 }
 
 /**
  * Creates the named Express handler serving `GET|HEAD /metrics/lib.js`.
  *
- * Caches the rewritten `_complete.js` bundle in shared BentoCache with 24h grace, applies
+ * Caches the validated `_complete.js` bundle in shared BentoCache with 24h grace, applies
  * cold-start failure backoff during outages, and supports conditional `ETag` (`304`) and `HEAD`.
  *
  * @param deps - Config, shared cache, and upstream fetch dependencies.
@@ -143,7 +137,7 @@ export function createRumAgentScriptHandler(deps: RumAgentScriptHandlerDependenc
           }
 
           try {
-            const fetched = await fetchAndRewriteCompleteScript(config, fetchUpstream, minAgentScriptBytes);
+            const fetched = await fetchCompleteScript(config, fetchUpstream, minAgentScriptBytes);
             nextRetryAtEpochMs = 0;
             return fetched;
           } catch (error) {

@@ -8,11 +8,14 @@ import type { RumBeaconRelayConfig } from '~/.server/express-server/dynatrace-ru
 import type { CircuitBreaker } from '~/.server/express-server/dynatrace-rum/circuit-breaker';
 import type { FetchFn } from '~/.server/http/http-client';
 
+const ENV_ID = '676a0299-9802-4933-99d4-481318a557db';
 const APP_ID = '4ea9adea09b9c11e';
+const BEACON_PATH = `/metrics/rb_${ENV_ID}`;
 
 const baseConfig: RumBeaconRelayConfig = {
+  environmentId: ENV_ID,
   applicationId: APP_ID,
-  beaconUrl: new URL('https://dynatrace.internal/bf/676a0299-9802-4933-99d4-481318a557db'),
+  beaconUrl: new URL(`https://dynatrace.internal/bf/${ENV_ID}`),
   beaconMaxBodyBytes: 64,
   beaconMaxInFlight: 1,
   proxyTimeoutMs: 50,
@@ -50,7 +53,7 @@ function createMockRequest(options: { method?: string; originalUrl?: string; hea
   const req = Object.assign(emitter, {
     method: options.method ?? 'POST',
     protocol: 'https',
-    originalUrl: options.originalUrl ?? `/metrics/collect?type=js3&app=${APP_ID}`,
+    originalUrl: options.originalUrl ?? `${BEACON_PATH}?type=js3&app=${APP_ID}`,
     ip: '198.51.100.42',
     socket: { remoteAddress: '198.51.100.42' },
     readableEnded: options.method === 'GET',
@@ -220,8 +223,9 @@ describe('createRumBeaconRelayHandler', () => {
     expect(breaker.recordFailure).not.toHaveBeenCalled();
   });
 
-  it('records success on valid OK(BF) upstream response', async () => {
-    const fetchUpstream = vi.fn<FetchFn>().mockResolvedValueOnce(new UndiciResponse('OK(BF)|reportUrl=/rb_1|cors=0', { status: 200 }));
+  it('records success and forwards valid OK(BF) upstream response verbatim', async () => {
+    const upstreamBody = `OK(BF)|reportUrl=${BEACON_PATH}|cors=1`;
+    const fetchUpstream = vi.fn<FetchFn>().mockResolvedValueOnce(new UndiciResponse(upstreamBody, { status: 200 }));
     const breaker = createStubCircuitBreaker();
     const handler = createRumBeaconRelayHandler({ config: baseConfig, circuitBreaker: breaker, fetchUpstream });
     const res = createMockResponse();
@@ -229,7 +233,7 @@ describe('createRumBeaconRelayHandler', () => {
     await handler(createMockRequest({ method: 'GET' }), res.response, noopNext);
 
     expect(res.state.statusCode).toBe(200);
-    expect(res.state.body).toBe('OK(BF)|reportUrl=/metrics/collect|cors=1');
+    expect(res.state.body).toBe(upstreamBody);
     expect(breaker.recordSuccess).toHaveBeenCalledOnce();
   });
 });

@@ -13,15 +13,17 @@ import { dynatraceRumConfigSchema } from '~/.server/web/configs/dynatrace-rum-co
 import { createTestCacheFactory } from '../caching/fixtures/test-cache-factory';
 import type { TestCacheFactory } from '../caching/fixtures/test-cache-factory';
 
+const ENV_ID = '676a0299-9802-4933-99d4-481318a557db';
 const APP_ID = '4ea9adea09b9c11e';
-const EMBEDDED_CONFIG = `app=${APP_ID}|srtbv=4|owasp=1|featureHash=ICA7NVfqrux|reportUrl=/rb_676a0299-9802-4933-99d4-481318a557db|rdnt=1|agentUri=/ruxitagentjs_ICA7NVfqrux_10351261123132658.js|auto=1`;
+const BEACON_PATH = `/metrics/rb_${ENV_ID}`;
+const EMBEDDED_CONFIG = `app=${APP_ID}|cors=1|srtbv=4|owasp=1|featureHash=ICA7NVfqrux|reportUrl=${BEACON_PATH}|rdnt=1|agentUri=/ruxitagentjs_ICA7NVfqrux_10351261123132658.js|auto=1`;
 
 const VALID_COMPLETE_SCRIPT_BODY = `/* Dynatrace RUM */ (function(){var Va="${EMBEDDED_CONFIG}";var ta={cfg:"${EMBEDDED_CONFIG}"};` + `var dT_={};function f(da,g,Cd){da.agentUri=g;Cd.agentUri=Cd.agentUri||"";return "${'a'.repeat(12_000)}";}})();`;
 
 function createEnabledRumConfig(overrides: Record<string, string | undefined> = {}): DynatraceRumConfig {
   const parsed = dynatraceRumConfigSchema.parse({
     DYNATRACE_RUM_ENABLED: 'true',
-    DYNATRACE_RUM_SCRIPT_URI: `https://dynatrace.prod-dp.admin.dts-stn.com/jstag/managed/676a0299-9802-4933-99d4-481318a557db/${APP_ID}_complete.js`,
+    DYNATRACE_RUM_SCRIPT_URI: `https://dynatrace.prod-dp.admin.dts-stn.com/jstag/managed/${ENV_ID}/${APP_ID}_complete.js`,
     ...overrides,
   });
 
@@ -62,7 +64,7 @@ describe('createDynatraceRumProxy', () => {
     expect(Option.isNone(createDynatraceRumProxy(disabledConfig, { cacheFactory }))).toBe(true);
   });
 
-  it('fetches _complete.js without an API token, rewrites embedded config, caches /metrics/lib.js, supports 304/HEAD, and strips Set-Cookie', async () => {
+  it('fetches _complete.js without an API token, serves it verbatim, caches /metrics/lib.js, supports 304/HEAD, and strips Set-Cookie', async () => {
     const mockFetch = vi.fn<typeof undiciFetch>().mockResolvedValueOnce(
       new UndiciResponse(VALID_COMPLETE_SCRIPT_BODY, {
         status: 200,
@@ -92,11 +94,7 @@ describe('createDynatraceRumProxy', () => {
       expect(first.headers.get('set-cookie')).toBeNull();
 
       const servedBody = await first.text();
-      expect(servedBody).toContain('reportUrl=/metrics/collect');
-      expect(servedBody).toContain('agentUri=/metrics/lib.js');
-      expect(servedBody).toContain('|cors=1"');
-      expect(servedBody).not.toContain('reportUrl=/rb_');
-      expect(servedBody).toContain('da.agentUri=g;Cd.agentUri=Cd.agentUri||""');
+      expect(servedBody).toBe(VALID_COMPLETE_SCRIPT_BODY);
 
       const etag = first.headers.get('etag');
       expect(etag).toBeTruthy();
@@ -136,21 +134,13 @@ describe('createDynatraceRumProxy', () => {
     await proxy.close();
   });
 
-  it('rejects unknown /metrics paths, query strings, HTML or unrewritable JS upstream responses, applies cold-start backoff, and rejects non-GET methods on /metrics/lib.js', async () => {
-    const mockFetch = vi
-      .fn<typeof undiciFetch>()
-      .mockResolvedValueOnce(
-        new UndiciResponse('<html><body>Login page</body></html>', {
-          status: 200,
-          headers: { 'content-type': 'text/html; charset=utf-8' },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new UndiciResponse(`/* no config */ var dT_ = "${'x'.repeat(12_000)}";`, {
-          status: 200,
-          headers: { 'content-type': 'text/javascript; charset=utf-8' },
-        }),
-      );
+  it('rejects unknown /metrics paths, query strings, HTML upstream responses, applies cold-start backoff, and rejects non-GET methods on /metrics/lib.js', async () => {
+    const mockFetch = vi.fn<typeof undiciFetch>().mockResolvedValueOnce(
+      new UndiciResponse('<html><body>Login page</body></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      }),
+    );
 
     const proxy = Option.getOrThrow(createDynatraceRumProxy(baseConfig, { cacheFactory, fetchFn: mockFetch, disableRateLimit: true, agentFailureBackoffMs: 0 }));
     const app = express();
@@ -159,8 +149,10 @@ describe('createDynatraceRumProxy', () => {
     app.use(downstreamSpy);
 
     await withServer(app, async (baseUrl) => {
-      // Unknown routes under /metrics return 404 and never leak downstream
+      // Unknown routes under /metrics (including wrong rb_<envId> or old /metrics/collect) return 404 and never leak downstream
       expect((await fetch(`${baseUrl}/metrics/ruxitagentjs_ICA7NVfqrux_10351261123132658.js`)).status).toBe(404);
+      expect((await fetch(`${baseUrl}/metrics/collect`)).status).toBe(404);
+      expect((await fetch(`${baseUrl}/metrics/rb_00000000-0000-0000-0000-000000000000`)).status).toBe(404);
       expect((await fetch(`${baseUrl}/metrics/evil.js`)).status).toBe(404);
       expect((await fetch(`${baseUrl}/metrics/nested/path`)).status).toBe(404);
       // Arbitrary or malformed query strings on /metrics/lib.js rejected (only `?v=<revision>` is allowed)
@@ -178,11 +170,7 @@ describe('createDynatraceRumProxy', () => {
       const poisoned = await fetch(`${baseUrl}/metrics/lib.js`);
       expect(poisoned.status).toBe(502);
       expect(poisoned.headers.get('cache-control')).toBe('no-store');
-
-      // Upstream JS missing embedded config literal fails rewrite validation -> 502 (never cached)
-      const missingConfig = await fetch(`${baseUrl}/metrics/lib.js`);
-      expect(missingConfig.status).toBe(502);
-      expect(mockFetch).toHaveBeenCalledTimes(2);
+      expect(mockFetch).toHaveBeenCalledOnce();
       expect(downstreamSpy).not.toHaveBeenCalled();
     });
 
@@ -203,9 +191,10 @@ describe('createDynatraceRumProxy', () => {
     await backoffProxy.close();
   });
 
-  it('forwards same-origin /metrics/collect beacons with privacy filtering, IP masking, stripped headers, and rewritten OK(BF) config', async () => {
+  it('forwards same-origin /metrics/rb_<envId> beacons with privacy filtering, IP masking, stripped headers, and verbatim OK(BF) config', async () => {
+    const upstreamOkBody = `OK(BF)|config=app=${APP_ID}|reportUrl=${BEACON_PATH}|agentUri=/ruxitagentjs_ICA7NVfqrux_10351261123132658.js|cors=1`;
     const mockFetch = vi.fn<typeof undiciFetch>().mockResolvedValue(
-      new UndiciResponse(`OK(BF)|config=app=${APP_ID}|reportUrl=/rb_676a0299|agentUri=/ruxitagentjs_ICA7NVfqrux_10351261123132658.js|cors=0`, {
+      new UndiciResponse(upstreamOkBody, {
         status: 200,
         headers: {
           'content-type': 'text/plain; charset=utf-8',
@@ -221,7 +210,7 @@ describe('createDynatraceRumProxy', () => {
     app.use(DYNATRACE_RUM_PROXY_MOUNT_PATH, proxy.router);
 
     await withServer(app, async (baseUrl) => {
-      const response = await fetch(`${baseUrl}/metrics/collect?type=js3&flavor=cors&app=${APP_ID}&dtAdk=abc`, {
+      const response = await fetch(`${baseUrl}${BEACON_PATH}?type=js3&flavor=cors&app=${APP_ID}&dtAdk=abc`, {
         method: 'POST',
         headers: {
           'content-type': 'text/plain;charset=UTF-8',
@@ -241,7 +230,7 @@ describe('createDynatraceRumProxy', () => {
       });
 
       expect(response.status).toBe(200);
-      expect(await response.text()).toBe(`OK(BF)|config=app=${APP_ID}|reportUrl=/metrics/collect|agentUri=/metrics/lib.js|cors=1`);
+      expect(await response.text()).toBe(upstreamOkBody);
       expect(response.headers.get('cache-control')).toBe('no-store');
       expect(response.headers.get('set-cookie')).toBeNull();
       expect(response.headers.get('access-control-allow-origin')).toBeNull();
@@ -269,7 +258,7 @@ describe('createDynatraceRumProxy', () => {
     await proxy.close();
   });
 
-  it('enforces same-origin (ignoring spoofed X-Forwarded-Host), app ID, type, Content-Type, body size, GET/POST guards, and rate limiting on /metrics/collect', async () => {
+  it('enforces same-origin (ignoring spoofed X-Forwarded-Host), app ID, type, Content-Type, body size, GET/POST guards, and rate limiting on /metrics/rb_<envId>', async () => {
     const mockFetch = vi.fn<typeof undiciFetch>().mockImplementation(async () => await Promise.resolve(new UndiciResponse('OK(BF)', { status: 200 })));
 
     const proxy = Option.getOrThrow(createDynatraceRumProxy(createEnabledRumConfig({ DYNATRACE_RUM_BEACON_MAX_BODY_BYTES: '64', DYNATRACE_RUM_BEACON_RATE_LIMIT_MAX_REQUESTS: '2' }), { cacheFactory, fetchFn: mockFetch }));
@@ -279,7 +268,7 @@ describe('createDynatraceRumProxy', () => {
 
     await withServer(app, async (baseUrl) => {
       // Cross-origin POST -> 403 even with spoofed X-Forwarded-Host matching attacker origin
-      const crossOrigin = await fetch(`${baseUrl}/metrics/collect?type=js3&app=${APP_ID}`, {
+      const crossOrigin = await fetch(`${baseUrl}${BEACON_PATH}?type=js3&app=${APP_ID}`, {
         method: 'POST',
         headers: { origin: 'https://evil.example', 'x-forwarded-host': 'evil.example', 'content-type': 'text/plain', 'x-forwarded-for': '198.51.100.1' },
         body: 'payload',
@@ -287,21 +276,21 @@ describe('createDynatraceRumProxy', () => {
       expect(crossOrigin.status).toBe(403);
 
       // GET without same-origin Sec-Fetch-Site or Referer -> 403
-      const bareGet = await fetch(`${baseUrl}/metrics/collect?type=js3&app=${APP_ID}`, {
+      const bareGet = await fetch(`${baseUrl}${BEACON_PATH}?type=js3&app=${APP_ID}`, {
         method: 'GET',
         headers: { 'x-forwarded-for': '198.51.100.2' },
       });
       expect(bareGet.status).toBe(403);
 
       // Missing or mismatched `app` query parameter -> 400 (prevents cross-app beacon relay)
-      const missingApp = await fetch(`${baseUrl}/metrics/collect?type=js3`, {
+      const missingApp = await fetch(`${baseUrl}${BEACON_PATH}?type=js3`, {
         method: 'POST',
         headers: { origin: baseUrl, 'content-type': 'text/plain', 'x-forwarded-for': '198.51.100.5' },
         body: 'payload',
       });
       expect(missingApp.status).toBe(400);
 
-      const otherApp = await fetch(`${baseUrl}/metrics/collect?type=js3&app=aaaaaaaaaaaaaaaa`, {
+      const otherApp = await fetch(`${baseUrl}${BEACON_PATH}?type=js3&app=aaaaaaaaaaaaaaaa`, {
         method: 'POST',
         headers: { origin: baseUrl, 'content-type': 'text/plain', 'x-forwarded-for': '198.51.100.6' },
         body: 'payload',
@@ -309,7 +298,7 @@ describe('createDynatraceRumProxy', () => {
       expect(otherApp.status).toBe(400);
 
       // Disallowed beacon `type` -> 400
-      const invalidType = await fetch(`${baseUrl}/metrics/collect?type=m&app=${APP_ID}`, {
+      const invalidType = await fetch(`${baseUrl}${BEACON_PATH}?type=m&app=${APP_ID}`, {
         method: 'POST',
         headers: { origin: baseUrl, 'content-type': 'text/plain', 'x-forwarded-for': '198.51.100.7' },
         body: 'payload',
@@ -317,7 +306,7 @@ describe('createDynatraceRumProxy', () => {
       expect(invalidType.status).toBe(400);
 
       // Wrong Content-Type -> 415
-      const wrongType = await fetch(`${baseUrl}/metrics/collect?type=js3&app=${APP_ID}`, {
+      const wrongType = await fetch(`${baseUrl}${BEACON_PATH}?type=js3&app=${APP_ID}`, {
         method: 'POST',
         headers: { origin: baseUrl, 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.3' },
         body: '{}',
@@ -325,7 +314,7 @@ describe('createDynatraceRumProxy', () => {
       expect(wrongType.status).toBe(415);
 
       // Oversized payload -> 413
-      const tooLarge = await fetch(`${baseUrl}/metrics/collect?type=js3&app=${APP_ID}`, {
+      const tooLarge = await fetch(`${baseUrl}${BEACON_PATH}?type=js3&app=${APP_ID}`, {
         method: 'POST',
         headers: { origin: baseUrl, 'content-type': 'text/plain', 'x-forwarded-for': '198.51.100.4' },
         body: 'x'.repeat(128),
@@ -333,20 +322,20 @@ describe('createDynatraceRumProxy', () => {
       expect(tooLarge.status).toBe(413);
 
       // Valid GET with same-origin Sec-Fetch-Site -> 200
-      const validGet = await fetch(`${baseUrl}/metrics/collect?type=js3&app=${APP_ID}&f=1`, {
+      const validGet = await fetch(`${baseUrl}${BEACON_PATH}?type=js3&app=${APP_ID}&f=1`, {
         method: 'GET',
         headers: { 'sec-fetch-site': 'same-origin', 'x-forwarded-for': '198.51.100.22' },
       });
       expect(validGet.status).toBe(200);
 
       // Dedicated per-IP rate limit (limit=2) returns 429 on 3rd request from same IP
-      const secondFromIp = await fetch(`${baseUrl}/metrics/collect?type=js3&app=${APP_ID}&f=2`, {
+      const secondFromIp = await fetch(`${baseUrl}${BEACON_PATH}?type=js3&app=${APP_ID}&f=2`, {
         method: 'GET',
         headers: { 'sec-fetch-site': 'same-origin', 'x-forwarded-for': '198.51.100.22' },
       });
       expect(secondFromIp.status).toBe(200);
 
-      const thirdFromIp = await fetch(`${baseUrl}/metrics/collect?type=js3&app=${APP_ID}&f=3`, {
+      const thirdFromIp = await fetch(`${baseUrl}${BEACON_PATH}?type=js3&app=${APP_ID}&f=3`, {
         method: 'GET',
         headers: { 'sec-fetch-site': 'same-origin', 'x-forwarded-for': '198.51.100.22' },
       });
@@ -371,15 +360,15 @@ describe('createDynatraceRumProxy', () => {
     await withServer(app, async (baseUrl) => {
       const headers = { origin: baseUrl, 'content-type': 'text/plain' };
 
-      const flRes = await fetch(`${baseUrl}/metrics/collect?type=js3&app=${APP_ID}`, { method: 'POST', headers, body: 'b1' });
+      const flRes = await fetch(`${baseUrl}${BEACON_PATH}?type=js3&app=${APP_ID}`, { method: 'POST', headers, body: 'b1' });
       expect(flRes.status).toBe(200);
       expect(await flRes.text()).toBe('FL(BF)');
 
-      const forbiddenRes = await fetch(`${baseUrl}/metrics/collect?type=js3&app=${APP_ID}`, { method: 'POST', headers, body: 'b2' });
+      const forbiddenRes = await fetch(`${baseUrl}${BEACON_PATH}?type=js3&app=${APP_ID}`, { method: 'POST', headers, body: 'b2' });
       expect(forbiddenRes.status).toBe(502);
       expect(await forbiddenRes.text()).toBe('');
 
-      const htmlRes = await fetch(`${baseUrl}/metrics/collect?type=js3&app=${APP_ID}`, { method: 'POST', headers, body: 'b3' });
+      const htmlRes = await fetch(`${baseUrl}${BEACON_PATH}?type=js3&app=${APP_ID}`, { method: 'POST', headers, body: 'b3' });
       expect(htmlRes.status).toBe(502);
       expect(await htmlRes.text()).toBe('');
     });
@@ -419,17 +408,17 @@ describe('createDynatraceRumProxy', () => {
       const headers = { origin: baseUrl, 'content-type': 'text/plain' };
 
       // 1st failure: 302 redirect rejected -> 502
-      expect((await fetch(`${baseUrl}/metrics/collect?type=js3&app=${APP_ID}`, { method: 'POST', headers, body: 'b1' })).status).toBe(502);
+      expect((await fetch(`${baseUrl}${BEACON_PATH}?type=js3&app=${APP_ID}`, { method: 'POST', headers, body: 'b1' })).status).toBe(502);
       // 2nd failure: transport error -> 502 and opens breaker
-      expect((await fetch(`${baseUrl}/metrics/collect?type=js3&app=${APP_ID}`, { method: 'POST', headers, body: 'b2' })).status).toBe(502);
+      expect((await fetch(`${baseUrl}${BEACON_PATH}?type=js3&app=${APP_ID}`, { method: 'POST', headers, body: 'b2' })).status).toBe(502);
       // 3rd request while open: dropped immediately with 503 without calling upstream
-      expect((await fetch(`${baseUrl}/metrics/collect?type=js3&app=${APP_ID}`, { method: 'POST', headers, body: 'b3' })).status).toBe(503);
+      expect((await fetch(`${baseUrl}${BEACON_PATH}?type=js3&app=${APP_ID}`, { method: 'POST', headers, body: 'b3' })).status).toBe(503);
       expect(mockFetch).toHaveBeenCalledTimes(2);
 
       // Wait for open window to elapse, start half-open probe, and abort from client side.
       await new Promise((resolve) => setTimeout(resolve, 65));
       const abortController = new AbortController();
-      const abortedProbe = fetch(`${baseUrl}/metrics/collect?type=js3&app=${APP_ID}`, {
+      const abortedProbe = fetch(`${baseUrl}${BEACON_PATH}?type=js3&app=${APP_ID}`, {
         method: 'POST',
         headers,
         body: 'probe',
@@ -443,8 +432,8 @@ describe('createDynatraceRumProxy', () => {
 
       // Breaker must still be half-open (not reset to closed): a single failed probe re-opens it immediately.
       expect(halfOpenProbeStarted).toBe(true);
-      expect((await fetch(`${baseUrl}/metrics/collect?type=js3&app=${APP_ID}`, { method: 'POST', headers, body: 'probe-2' })).status).toBe(502);
-      expect((await fetch(`${baseUrl}/metrics/collect?type=js3&app=${APP_ID}`, { method: 'POST', headers, body: 'blocked-again' })).status).toBe(503);
+      expect((await fetch(`${baseUrl}${BEACON_PATH}?type=js3&app=${APP_ID}`, { method: 'POST', headers, body: 'probe-2' })).status).toBe(502);
+      expect((await fetch(`${baseUrl}${BEACON_PATH}?type=js3&app=${APP_ID}`, { method: 'POST', headers, body: 'blocked-again' })).status).toBe(503);
       expect(mockFetch).toHaveBeenCalledTimes(4);
     });
 
