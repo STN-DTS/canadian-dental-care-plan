@@ -2,7 +2,6 @@ import { Option } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
-import type { AuditService } from '~/.server/audit/audit-service';
 import type { FindProgramApplicantByBasicInfoDto, FindProgramApplicantBySinRequestDto, ProgramApplicantDto } from '~/.server/domain/dtos';
 import type { ApplicantResponseEntity, FindApplicantByBasicInfoRequestEntity, FindApplicantBySinRequestEntity } from '~/.server/domain/entities';
 import type { ProgramApplicantDtoMapper } from '~/.server/domain/mappers';
@@ -12,7 +11,6 @@ import { DefaultProgramApplicantService } from '~/.server/domain/services';
 describe('DefaultProgramApplicantService', () => {
   const mapper = mock<ProgramApplicantDtoMapper>();
   const repository = mock<ApplicantRepository>();
-  const auditService = mock<AuditService>();
   const basicInfoRequestEntity = mock<FindApplicantByBasicInfoRequestEntity>();
   const sinRequestEntity = mock<FindApplicantBySinRequestEntity>();
   const categorizedEntity = {
@@ -34,7 +32,7 @@ describe('DefaultProgramApplicantService', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    service = new DefaultProgramApplicantService(mapper, repository, auditService);
+    service = new DefaultProgramApplicantService(mapper, repository);
     mapper.mapFindProgramApplicantByBasicInfoDtoToFindApplicantByBasicInfoRequestEntity.mockReturnValue(basicInfoRequestEntity);
     mapper.mapFindProgramApplicantBySinRequestDtoToFindApplicantBySinRequestEntity.mockReturnValue(sinRequestEntity);
     mapper.mapApplicantResponseEntityToProgramApplicantDto.mockReturnValue(programApplicant);
@@ -47,7 +45,6 @@ describe('DefaultProgramApplicantService', () => {
 
     expect(Option.getOrThrow(result)).toBe(programApplicant);
     expect(repository.findApplicantByBasicInfo).toHaveBeenCalledWith(basicInfoRequestEntity);
-    expect(auditService.createAudit).toHaveBeenCalledWith('program-applicant.basic-info.get');
   });
 
   it('returns none when the applicant has no category', async () => {
@@ -65,7 +62,6 @@ describe('DefaultProgramApplicantService', () => {
     const result = await service.findProgramApplicantBySin(sinRequest);
 
     expect(Option.isNone(result)).toBe(true);
-    expect(auditService.createAudit).toHaveBeenCalledWith('program-applicant.personal-information.get');
   });
 
   it('propagates strict mapper failures for categorized applicants', async () => {

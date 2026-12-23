@@ -8,7 +8,6 @@ import { Option } from 'effect';
 import { Trans, useTranslation } from 'react-i18next';
 import * as z from 'zod';
 
-import { AUDIT_EVENT_PAGE_VIEW_PROFILE_VERIFY_EMAIL, AUDIT_EVENT_UPDATE_DATA_PROFILE_VERIFY_EMAIL } from '~/.server/audit/audit-event-ids';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { getClientApplication } from '~/.server/context/client-application-context';
@@ -73,7 +72,6 @@ function LayoutBreadcrumbs(): JSX.Element {
 export const meta: Route.MetaFunction = mergeMeta(({ loaderData }) => getTitleMetaTags(loaderData.meta.title));
 
 export async function loader({ context, params, url }: Route.LoaderArgs) {
-  const { appContainer } = context.get(appContext);
   getClientApplication(context);
 
   const profileEmailAddressFlowState = await requireProfileEmailAddressFlowState(params);
@@ -82,8 +80,6 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   const meta = {
     title: t(($) => $.meta.title.mscaTemplate, { ns: 'gcweb', title: t(($) => $.verifyEmail.pageTitle) }),
   };
-
-  appContainer.get(TYPES.AuditService).createAudit(AUDIT_EVENT_PAGE_VIEW_PROFILE_VERIFY_EMAIL);
 
   // Prepare back button context
   const backButtonProfileEmailContext: ProfileEmailContext =
@@ -120,8 +116,6 @@ export async function action({ context, params, request, url }: Route.ActionArgs
 
   const verificationCodeService = appContainer.get(TYPES.VerificationCodeService);
   const formAction = z.enum(FORM_ACTION).parse(formData.get('_action'));
-
-  appContainer.get(TYPES.AuditService).createAudit(AUDIT_EVENT_UPDATE_DATA_PROFILE_VERIFY_EMAIL);
 
   if (formAction === FORM_ACTION.request) {
     const newVerificationCode = verificationCodeService.createVerificationCode();

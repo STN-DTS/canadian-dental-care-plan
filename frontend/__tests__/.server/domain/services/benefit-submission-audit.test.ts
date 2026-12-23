@@ -1,16 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
-import {
-  AUDIT_EVENT_APPLICATION_SUBMIT_CONFIRMED,
-  AUDIT_EVENT_APPLICATION_SUBMIT_POST,
-  AUDIT_EVENT_BENEFIT_RENEWAL_SUBMIT_CONFIRMED,
-  AUDIT_EVENT_BENEFIT_RENEWAL_SUBMIT_POST,
-  AUDIT_EVENT_PROTECTED_APPLICATION_SUBMIT_CONFIRMED,
-  AUDIT_EVENT_PROTECTED_APPLICATION_SUBMIT_POST,
-  AUDIT_EVENT_PROTECTED_RENEWAL_SUBMIT_CONFIRMED,
-  AUDIT_EVENT_PROTECTED_RENEWAL_SUBMIT_POST,
-} from '~/.server/audit/audit-event-ids';
+import { AUDIT_EVENT_APPLICATION_SUBMIT_CONFIRMED, AUDIT_EVENT_BENEFIT_RENEWAL_SUBMIT_CONFIRMED, AUDIT_EVENT_PROTECTED_APPLICATION_SUBMIT_CONFIRMED, AUDIT_EVENT_PROTECTED_RENEWAL_SUBMIT_CONFIRMED } from '~/.server/audit/audit-event-ids';
 import type { AuditService } from '~/.server/audit/audit-service';
 import type { ServerConfig } from '~/.server/configs';
 import type { BenefitApplicationDto, BenefitRenewalDto } from '~/.server/domain/dtos';
@@ -33,11 +24,11 @@ describe('benefit submission audit recording', () => {
   });
 
   it.each([
-    ['public application', 'application', 'public', AUDIT_EVENT_APPLICATION_SUBMIT_POST, AUDIT_EVENT_APPLICATION_SUBMIT_CONFIRMED],
-    ['protected application', 'application', 'protected', AUDIT_EVENT_PROTECTED_APPLICATION_SUBMIT_POST, AUDIT_EVENT_PROTECTED_APPLICATION_SUBMIT_CONFIRMED],
-    ['public renewal', 'renewal', 'public', AUDIT_EVENT_BENEFIT_RENEWAL_SUBMIT_POST, AUDIT_EVENT_BENEFIT_RENEWAL_SUBMIT_CONFIRMED],
-    ['protected renewal', 'renewal', 'protected', AUDIT_EVENT_PROTECTED_RENEWAL_SUBMIT_POST, AUDIT_EVENT_PROTECTED_RENEWAL_SUBMIT_CONFIRMED],
-  ] as const)('%s audits submission before PP and confirmation with applicationId and confirmationCode after PP', async (_name, operation, channel, submitEventId, confirmedEventId) => {
+    ['public application', 'application', 'public', AUDIT_EVENT_APPLICATION_SUBMIT_CONFIRMED],
+    ['protected application', 'application', 'protected', AUDIT_EVENT_PROTECTED_APPLICATION_SUBMIT_CONFIRMED],
+    ['public renewal', 'renewal', 'public', AUDIT_EVENT_BENEFIT_RENEWAL_SUBMIT_CONFIRMED],
+    ['protected renewal', 'renewal', 'protected', AUDIT_EVENT_PROTECTED_RENEWAL_SUBMIT_CONFIRMED],
+  ] as const)('%s audits confirmation with applicationId and confirmationCode after PP', async (_name, operation, channel, confirmedEventId) => {
     const auditService = mock<AuditService>();
     let result: string;
 
@@ -58,9 +49,7 @@ describe('benefit submission audit recording', () => {
     }
 
     expect(result).toBe(confirmationCode);
-    expect(auditService.createAudit).toHaveBeenCalledTimes(2);
-    expect(auditService.createAudit).toHaveBeenNthCalledWith(1, submitEventId);
-    expect(auditService.createAudit).toHaveBeenNthCalledWith(2, confirmedEventId, { applicationId, confirmationCode });
+    expect(auditService.createAudit).toHaveBeenCalledExactlyOnceWith(confirmedEventId, { applicationId, confirmationCode });
     expect(logger.info).not.toHaveBeenCalled();
   });
 
@@ -74,7 +63,7 @@ describe('benefit submission audit recording', () => {
 
     await expect(service.createPublicBenefitApplication(request)).rejects.toBe(error);
 
-    expect(auditService.createAudit).toHaveBeenCalledExactlyOnceWith(AUDIT_EVENT_APPLICATION_SUBMIT_POST);
+    expect(auditService.createAudit).not.toHaveBeenCalled();
     expect(logger.info).not.toHaveBeenCalled();
   });
 });

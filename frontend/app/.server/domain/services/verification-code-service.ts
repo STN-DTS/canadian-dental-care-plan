@@ -1,6 +1,6 @@
 import { inject, injectable } from 'inversify';
 
-import { AUDIT_EVENT_VERIFICATION_CODE_EMAIL_POST, AUDIT_EVENT_VERIFICATION_CODE_POST } from '~/.server/audit/audit-event-ids';
+import { AUDIT_EVENT_VERIFICATION_CODE_EMAIL_POST } from '~/.server/audit/audit-event-ids';
 import type { AuditService } from '~/.server/audit/audit-service';
 import { TYPES } from '~/.server/constants';
 import type { VerificationCodeEmailRequestDto } from '~/.server/domain/dtos';
@@ -56,7 +56,6 @@ export class DefaultVerificationCodeService implements VerificationCodeService {
   @Traced()
   createVerificationCode(): string {
     this.log.trace('Creating verification code', userLogAttributes());
-    this.auditService.createAudit(AUDIT_EVENT_VERIFICATION_CODE_POST);
 
     const verificationCode = randomString(5, '0123456789');
     this.log.trace('Verification code created', userLogAttributes());

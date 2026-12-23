@@ -347,7 +347,7 @@ test('the application preload preserves event schemas, severity and privacy thro
             });
             span.end();
           });
-          auditService.createAudit('pdf.get', { userId: 'spoofed-actor-canary', letterId: 'audit-letter-001' });
+          auditService.createAudit('letters.pdf.get', { userId: 'spoofed-actor-canary', letterId: 'audit-letter-001' });
           auditService.createAudit('application-submit.confirmed', {
             applicationId: 'c48267e0-f11c-4624-bba2-3501b2c33aa1',
             confirmationCode: '2476124092174',
@@ -660,7 +660,7 @@ test('the application preload preserves event schemas, severity and privacy thro
     const expectedAuditActors = new Map<unknown, string | undefined>([
       ['auth.session-created', 'auth-actor-001'],
       ['auth.session-destroyed', undefined],
-      ['pdf.get', 'anonymous'],
+      ['letters.pdf.get', 'anonymous'],
       ['application-submit.confirmed', 'anonymous'],
       ['protected-renewal-submit.confirmed', 'anonymous'],
       ['client-eligibility.number.get', 'context-actor-001'],
@@ -686,7 +686,7 @@ test('the application preload preserves event schemas, severity and privacy thro
     expect(actorRecord?.spanContext?.traceId).toHaveLength(32);
     expect(actorRecord?.spanContext?.spanId).toHaveLength(16);
     expect(actorRecord?.spanContext?.traceFlags).toBe(0);
-    expect(auditRecords.find((record) => record.attributes['cdcp.audit.event_id'] === 'pdf.get')?.attributes['cdcp.letter.id']).toBe('audit-letter-001');
+    expect(auditRecords.find((record) => record.attributes['cdcp.audit.event_id'] === 'letters.pdf.get')?.attributes['cdcp.letter.id']).toBe('audit-letter-001');
     expect(auditRecords.find((record) => record.attributes['cdcp.audit.event_id'] === 'application-submit.confirmed')?.attributes).toMatchObject({
       'cdcp.application.id': 'c48267e0-f11c-4624-bba2-3501b2c33aa1',
       'cdcp.application.confirmation_code': '********92174',

@@ -43,11 +43,11 @@ describe('DefaultAuditService', () => {
   it('records the request user as the actor without mutating caller metadata', async () => {
     const details = Object.freeze({ letterId: 'letter-001' });
 
-    await runInRequestScope(createRequestContext('actor-001'), () => new DefaultAuditService().createAudit('pdf.get', details));
+    await runInRequestScope(createRequestContext('actor-001'), () => new DefaultAuditService().createAudit('letters.pdf.get', details));
 
     expect(logger.audit).toHaveBeenCalledExactlyOnceWith('Audit event recorded', {
       [ATTR_OTEL_EVENT_NAME]: 'cdcp.audit.recorded',
-      'cdcp.audit.event_id': 'pdf.get',
+      'cdcp.audit.event_id': 'letters.pdf.get',
       'cdcp.letter.id': 'letter-001',
       'cdcp.user.id': 'actor-001',
     });
@@ -182,14 +182,14 @@ describe('DefaultAuditService', () => {
   );
 
   it('omits applicationId and confirmationCode outside confirmation audit events', () => {
-    new DefaultAuditService().createAudit('application-submit.post', {
+    new DefaultAuditService().createAudit('application-status.sin.post', {
       applicationId: 'c48267e0-f11c-4624-bba2-3501b2c33aa1',
       confirmationCode: '2476124092174',
     });
 
     expect(logger.audit).toHaveBeenCalledExactlyOnceWith('Audit event recorded', {
       [ATTR_OTEL_EVENT_NAME]: 'cdcp.audit.recorded',
-      'cdcp.audit.event_id': 'application-submit.post',
+      'cdcp.audit.event_id': 'application-status.sin.post',
       'cdcp.user.id': 'anonymous',
     });
     expect(logger.warn).toHaveBeenCalledExactlyOnceWith('Unapproved audit metadata omitted', {
@@ -246,10 +246,10 @@ describe('DefaultAuditService', () => {
     const proxy = new Proxy({}, { ownKeys });
     const service = new DefaultAuditService();
 
-    service.createAudit('pdf.get', details);
+    service.createAudit('letters.pdf.get', details);
     service.createAudit('auth.session-created', actorDetails);
     service.createAudit('application-submit.confirmed', confirmationDetails);
-    service.createAudit('pdf.get', proxy);
+    service.createAudit('letters.pdf.get', proxy);
 
     expect(getter).not.toHaveBeenCalled();
     expect(ownKeys).not.toHaveBeenCalled();

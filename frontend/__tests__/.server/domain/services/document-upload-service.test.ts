@@ -72,7 +72,7 @@ describe('DefaultDocumentUploadService', () => {
 
       await expect(service.uploadDocument(uploadRequest)).resolves.toEqual({ status: 'success', documentFileName: 'stored-document.txt' });
 
-      expect(auditService.createAudit).toHaveBeenCalledExactlyOnceWith('documentupload.upload');
+      expect(auditService.createAudit).toHaveBeenCalledExactlyOnceWith('document-upload.upload');
       expect(mapper.mapDocumentUploadRequestDtoToEntity).toHaveBeenCalledExactlyOnceWith(uploadRequest);
       expect(repository.uploadDocument).toHaveBeenCalledExactlyOnceWith(uploadEntity);
       expect(repository.scanDocument).not.toHaveBeenCalled();
@@ -178,7 +178,7 @@ describe('DefaultDocumentUploadService', () => {
 
       await expect(service.uploadDocument({ ...uploadRequest, userId: 'caller-user-456' })).resolves.toEqual({ status: 'success', documentFileName: 'stored-document.txt' });
       expect(repository.uploadDocument).toHaveBeenCalledWith(expect.objectContaining({ transactionEntryUserID: 'caller-user-456' }));
-      expect(auditService.createAudit).toHaveBeenCalledExactlyOnceWith('documentupload.upload');
+      expect(auditService.createAudit).toHaveBeenCalledExactlyOnceWith('document-upload.upload');
     });
   });
 
@@ -188,7 +188,7 @@ describe('DefaultDocumentUploadService', () => {
 
       await expect(service.scanDocument(scanRequest)).resolves.toEqual({ status: 'success', DataId: 'scan-123' });
 
-      expect(auditService.createAudit).toHaveBeenCalledExactlyOnceWith('documentupload.scan');
+      expect(auditService.createAudit).toHaveBeenCalledExactlyOnceWith('document-upload.scan');
       expect(mapper.mapDocumentScanRequestDtoToEntity).toHaveBeenCalledExactlyOnceWith(scanRequest);
       expect(repository.scanDocument).toHaveBeenCalledExactlyOnceWith(scanEntity);
       expect(repository.uploadDocument).not.toHaveBeenCalled();

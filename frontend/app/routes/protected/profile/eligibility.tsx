@@ -5,7 +5,6 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { Option } from 'effect';
 import { useTranslation } from 'react-i18next';
 
-import { AUDIT_EVENT_PAGE_VIEW_PROFILE_ELIGIBILITY } from '~/.server/audit/audit-event-ids';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { getClientApplication } from '~/.server/context/client-application-context';
@@ -100,8 +99,6 @@ export async function loader({ context, url }: Route.LoaderArgs) {
     title: t(($) => $.meta.title.mscaTemplate, { ns: 'gcweb', title: t(($) => $.eligibility.pageTitle) }),
   };
   const { SCCH_BASE_URI } = appContainer.get(TYPES.ClientConfig);
-
-  appContainer.get(TYPES.AuditService).createAudit(AUDIT_EVENT_PAGE_VIEW_PROFILE_ELIGIBILITY);
 
   const currentCoverage = appContainer.get(TYPES.CoverageService).getCurrentCoverage();
 

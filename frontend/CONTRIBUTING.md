@@ -104,8 +104,10 @@ call real government or partner services from unit tests.
 
 Use `AUDIT_EVENT_*` constants from
 [audit-event-ids.ts](app/.server/audit/audit-event-ids.ts) and keep existing
-IDs stable. `AuditService.createAudit` resolves the actor from the
-authenticated user automatically (only `auth.session-created` and
+IDs stable. Emit domain audit events from `.server/domain/services/` rather
+than UI route loaders/actions (authentication lifecycle events in
+`routes/auth/$.tsx` are the exception). `AuditService.createAudit` resolves the
+actor from the authenticated user automatically (only `auth.session-created` and
 `auth.session-destroyed` pass `auditDetails.userId`); use `userLogAttributes()`
 for log attribution. See [audit records](other/docs/observability.md#audit-records).
 

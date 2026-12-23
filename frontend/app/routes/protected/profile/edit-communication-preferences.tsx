@@ -7,7 +7,6 @@ import { Trans, useTranslation } from 'react-i18next';
 import type { PickDeep } from 'type-fest';
 import * as z from 'zod';
 
-import { AUDIT_EVENT_PAGE_VIEW_PROFILE_EDIT_COMMUNICATION_PREFERENCES, AUDIT_EVENT_UPDATE_DATA_PROFILE_EDIT_COMMUNICATION_PREFERENCES } from '~/.server/audit/audit-event-ids';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { getClientApplication } from '~/.server/context/client-application-context';
@@ -78,8 +77,6 @@ export async function loader({ context, url }: Route.LoaderArgs) {
   const languages = appContainer.get(TYPES.LanguageService).listAndSortLocalizedLanguages(locale);
   const gcCommunicationMethods = appContainer.get(TYPES.GCCommunicationMethodService).listLocalizedGCCommunicationMethods(locale);
   const sunLifeCommunicationMethods = appContainer.get(TYPES.SunLifeCommunicationMethodService).listLocalizedSunLifeCommunicationMethods(locale);
-
-  appContainer.get(TYPES.AuditService).createAudit(AUDIT_EVENT_PAGE_VIEW_PROFILE_EDIT_COMMUNICATION_PREFERENCES);
 
   return {
     meta,
@@ -163,7 +160,6 @@ export async function action({ context, params, request, url }: Route.ActionArgs
   });
 
   await getSessionStorages().clientApplication.delete();
-  appContainer.get(TYPES.AuditService).createAudit(AUDIT_EVENT_UPDATE_DATA_PROFILE_EDIT_COMMUNICATION_PREFERENCES);
 
   const redirectUrl = getPathById('protected/profile/communication-preferences', params);
   return { success: true, redirectUrl, revalidate: false };

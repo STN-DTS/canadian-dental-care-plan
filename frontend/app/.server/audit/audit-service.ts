@@ -19,7 +19,7 @@ export interface AuditService {
    * is the authenticated request user, or `anonymous` when there is none.
    *
    * @param eventId A code-defined audit action identifier
-   * @param auditDetails An opaque `userId` for authentication events, `letterId` for `pdf.get`, or `applicationId` / `confirmationCode` for submission confirmation events
+   * @param auditDetails An opaque `userId` for authentication events, `letterId` for `letters.pdf.get`, or `applicationId` / `confirmationCode` for submission confirmation events
    */
   createAudit(eventId: AuditEventId, auditDetails?: AuditDetails): void;
 }
@@ -39,7 +39,7 @@ type AuditDetailRule = {
 };
 
 const AUTH_AUDIT_EVENTS: ReadonlySet<string> = new Set([auditEventIds.AUDIT_EVENT_AUTH_SESSION_CREATED, auditEventIds.AUDIT_EVENT_AUTH_SESSION_DESTROYED]);
-const PDF_AUDIT_EVENTS: ReadonlySet<string> = new Set([auditEventIds.AUDIT_EVENT_PDF_GET]);
+const PDF_AUDIT_EVENTS: ReadonlySet<string> = new Set([auditEventIds.AUDIT_EVENT_LETTERS_PDF_GET]);
 const CONFIRMATION_AUDIT_EVENTS: ReadonlySet<string> = new Set([
   auditEventIds.AUDIT_EVENT_APPLICATION_SUBMIT_CONFIRMED,
   auditEventIds.AUDIT_EVENT_PROTECTED_APPLICATION_SUBMIT_CONFIRMED,
