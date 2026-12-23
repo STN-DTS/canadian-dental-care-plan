@@ -8,7 +8,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 
-import type { AuditService } from '~/.server/audit/audit-service';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import type { AppContext } from '~/.server/context/app-context';
@@ -40,7 +39,6 @@ const session = mock<Session>({ id: 'session-a' });
 const appContainer = mock<AppContext['appContainer']>();
 const documentTypeService = mock<EvidentiaryDocumentTypeService>();
 const documentUploadService = mock<DocumentUploadService>();
-const auditService = mock<AuditService>();
 const baseUri = 'https://account.example.test';
 const uploadedDocument: SubmittedDocument = { id: 'first', fileName: 'evidence.pdf', documentType: 'receipt', fileSize: 12, status: 'uploaded' };
 const storedStates = new Map<string, DocumentUploadState>();
@@ -70,7 +68,6 @@ beforeEach(() => {
   appContainer.get.calledWith(TYPES.EvidentiaryDocumentTypeService).mockReturnValue(documentTypeService);
   appContainer.get.calledWith(TYPES.DocumentUploadService).mockReturnValue(documentUploadService);
   appContainer.get.calledWith(TYPES.ClientConfig).mockReturnValue({ SCCH_BASE_URI: baseUri });
-  appContainer.get.calledWith(TYPES.AuditService).mockReturnValue(auditService);
   documentTypeService.listLocalizedEvidentiaryDocumentTypes.mockImplementation(
     async (locale) =>
       await Promise.resolve([
@@ -135,14 +132,14 @@ describe.each(['en', 'fr'] as const)('submitted documents loader (%s)', (locale)
     expect(result.uploadedDocuments).toEqual([{ id: unknownDocument.id, fileName: unknownDocument.fileName, documentTypeName: locale === 'en' ? 'Document type unavailable' : 'Type de document non disponible' }]);
   });
 
-  it('preserves the client URI, page-view audit, localized title and inherited metadata', async () => {
+  it('preserves the client URI, localized title and inherited metadata without emitting a page-view audit', async () => {
     const args = createArgs(locale);
     const result = await loader(args);
     const title = locale === 'en' ? 'Documents submitted - Canadian Dental Care Plan - My Service Canada Account - Canada.ca' : 'Vos documents sont soumis - Mon dossier Service Canada - Régime canadien de soins dentaires - Canada.ca';
 
     expect(result.meta).toEqual({ title });
     expect(result.SCCH_BASE_URI).toBe(baseUri);
-    expect(auditService.createAudit).toHaveBeenCalledExactlyOnceWith('page-view.documents-submitted');
+    expect(appContainer.get).not.toHaveBeenCalledWith(TYPES.AuditService);
     const parentMatch = mock<NonNullable<Parameters<typeof meta>[0]['matches'][0]>>({ meta: [{ title: 'Parent title' }, { name: 'description', content: 'Parent description' }] });
     const metaArgs = mock<Parameters<typeof meta>[0]>();
     metaArgs.loaderData = result;

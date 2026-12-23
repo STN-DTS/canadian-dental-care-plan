@@ -2,7 +2,6 @@ import { ATTR_ERROR_TYPE } from '@opentelemetry/semantic-conventions';
 import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
-import type { AuditService } from '~/.server/audit/audit-service';
 import type { AddressCorrectionRequestDto, AddressCorrectionResultDto } from '~/.server/domain/dtos';
 import type { AddressCorrectionResultEntity } from '~/.server/domain/entities';
 import type { AddressValidationDtoMapper } from '~/.server/domain/mappers';
@@ -39,9 +38,7 @@ describe('DefaultAddressValidationService', () => {
       const mockAddressValidationRepository = mock<AddressValidationRepository>();
       mockAddressValidationRepository.getAddressCorrectionResult.mockResolvedValue(mockAddressCorrectionResultEntity);
 
-      const mockAuditService = mock<AuditService>();
-
-      const service = new DefaultAddressValidationService(mockAddressValidationDtoMapper, mockAddressValidationRepository, mockAuditService);
+      const service = new DefaultAddressValidationService(mockAddressValidationDtoMapper, mockAddressValidationRepository);
       const mockAddressCorrectionRequestDto: AddressCorrectionRequestDto = {
         address: '123 Fake Street',
         city: 'North Pole',
@@ -71,9 +68,7 @@ describe('DefaultAddressValidationService', () => {
       const mockAddressValidationRepository = mock<AddressValidationRepository>();
       mockAddressValidationRepository.getAddressCorrectionResult.mockRejectedValue(new Error('Some error')); // Simulate an error
 
-      const mockAuditService = mock<AuditService>();
-
-      const service = new DefaultAddressValidationService(mockAddressValidationDtoMapper, mockAddressValidationRepository, mockAuditService);
+      const service = new DefaultAddressValidationService(mockAddressValidationDtoMapper, mockAddressValidationRepository);
 
       const mockAddressCorrectionRequestDto: AddressCorrectionRequestDto = {
         address: '123 Fake Street',

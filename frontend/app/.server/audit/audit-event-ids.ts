@@ -2,7 +2,6 @@
  * Stable audit action identifiers, not OpenTelemetry event names.
  * Keep this module limited to audit ID constants; its exports define AuditEventId.
  */
-export const AUDIT_EVENT_ADDRESS_VALIDATION_GET_ADDRESS_CORRECTION_RESULT = 'address-validation.get-address-correction-result';
 export const AUDIT_EVENT_APPLICANT_BASIC_INFO_GET = 'applicant.basic-info.get';
 export const AUDIT_EVENT_APPLICANT_PERSONAL_INFORMATION_GET = 'applicant.personal-information.get';
 export const AUDIT_EVENT_APPLICATION_STATUS_POST = 'application-status.post';
@@ -20,14 +19,9 @@ export const AUDIT_EVENT_CLIENT_ELIGIBILITY_NUMBER_GET = 'client-eligibility.num
 export const AUDIT_EVENT_DOCUMENT_UPLOAD_SCAN = 'documentupload.scan';
 export const AUDIT_EVENT_DOCUMENT_UPLOAD_UPLOAD = 'documentupload.upload';
 export const AUDIT_EVENT_DOWNLOAD_LETTER = 'download.letter';
-export const AUDIT_EVENT_HCAPTCHA_VERIFY = 'hcaptcha.verify';
 export const AUDIT_EVENT_LETTERS_GET = 'letters.get';
-export const AUDIT_EVENT_PAGE_VIEW_APPLICATION_ENTRY_ELIGIBILITY_REQUIREMENTS = 'page-view.application.entry.eligibility-requirements';
 export const AUDIT_EVENT_PAGE_VIEW_APPLICATION_ENTRY_TYPE_OF_APPLICATION = 'page-view.application.entry.type-of-application';
-export const AUDIT_EVENT_PAGE_VIEW_APPLICATION_INDEX = 'page-view.application.index';
 export const AUDIT_EVENT_PAGE_VIEW_DOCUMENTS = 'page-view.documents';
-export const AUDIT_EVENT_PAGE_VIEW_DOCUMENTS_NOT_REQUIRED = 'page-view.documents-not-required';
-export const AUDIT_EVENT_PAGE_VIEW_DOCUMENTS_SUBMITTED = 'page-view.documents-submitted';
 export const AUDIT_EVENT_PAGE_VIEW_DOCUMENTS_UPLOAD = 'page-view.documents-upload';
 export const AUDIT_EVENT_PAGE_VIEW_LETTERS = 'page-view.letters';
 export const AUDIT_EVENT_PAGE_VIEW_PROFILE_APPLICANT_INFORMATION = 'page-view.profile.applicant-information';
@@ -43,8 +37,6 @@ export const AUDIT_EVENT_PAGE_VIEW_PROFILE_HOME_ADDRESS = 'page-view.profile.hom
 export const AUDIT_EVENT_PAGE_VIEW_PROFILE_MAILING_ADDRESS = 'page-view.profile.mailing-address';
 export const AUDIT_EVENT_PAGE_VIEW_PROFILE_PHONE_NUMBER = 'page-view.profile.phone-number';
 export const AUDIT_EVENT_PAGE_VIEW_PROFILE_VERIFY_EMAIL = 'page-view.profile.verify-email';
-export const AUDIT_EVENT_PAGE_VIEW_RENEW_DATA_UNAVAILABLE = 'page-view.renew.data-unavailable';
-export const AUDIT_EVENT_PAGE_VIEW_RENEW_UNABLE_TO_PROCESS_REQUEST = 'page-view.renew.unable-to-process-request';
 export const AUDIT_EVENT_PDF_GET = 'pdf.get';
 export const AUDIT_EVENT_PROFILE_UPDATE_COMMUNICATION_PREFERENCES_POST = 'profile-update.communication-preferences.post';
 export const AUDIT_EVENT_PROFILE_UPDATE_EMAIL_ADDRESS_POST = 'profile-update.email-address.post';
