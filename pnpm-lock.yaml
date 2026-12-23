@@ -425,8 +425,8 @@ catalogs:
       specifier: 4.1.2
       version: 4.1.2
     minimatch:
-      specifier: 11.0.18
-      version: 11.0.18
+      specifier: 11.0.19
+      version: 11.0.19
     morgan:
       specifier: 1.12.1
       version: 1.12.1
@@ -737,7 +737,7 @@ importers:
         version: 4.1.2
       minimatch:
         specifier: 'catalog:'
-        version: 11.0.18
+        version: 11.0.19
       morgan:
         specifier: 'catalog:'
         version: 1.12.1
@@ -4095,8 +4095,8 @@ packages:
     resolution: {integrity: sha512-I9jwMn07Sy/IwOj3zVkVik2JTvgpaykDZEigL6Rx6N9LbMywwUSMtxET+7lVoDLLd3O3IXwJwvuuns8UB/HeAg==}
     engines: {node: '>=4'}
 
-  minimatch@11.0.18:
-    resolution: {integrity: sha512-sL8R+gWZvASkF/qbV/71se5RXpyx5SkNvOZbJUVQX5fHHVnuMKJ5nm3l+pAyr+nlaYuKdRJLikWQDD4w324DvA==}
+  minimatch@11.0.19:
+    resolution: {integrity: sha512-k74Kq8GIMPEh/ygepGxIYNv/AMT1lf98ckFRB9HnSAkGdEjyXih2Y+kb/jGLU8myZtadZa2ldDunKROH4rEn6Q==}
     engines: {node: 20 || >=22}
 
   module-details-from-path@1.0.4:
@@ -5332,7 +5332,7 @@ snapshots:
     dependencies:
       '@eslint/object-schema': 3.0.5
       debug: 4.4.3
-      minimatch: 11.0.18
+      minimatch: 11.0.19
     transitivePeerDependencies:
       - supports-color
 
@@ -7566,7 +7566,7 @@ snapshots:
       imurmurhash: 0.1.4
       is-glob: 4.0.3
       json-stable-stringify-without-jsonify: 1.0.1
-      minimatch: 11.0.18
+      minimatch: 11.0.19
       natural-compare: 1.4.0
       optionator: 0.9.4
     optionalDependencies:
@@ -8088,7 +8088,7 @@ snapshots:
 
   min-indent@1.0.1: {}
 
-  minimatch@11.0.18:
+  minimatch@11.0.19:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.9
       brace-expansion: 5.1.4
