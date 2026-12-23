@@ -38,13 +38,13 @@ export type SlidingSessionStorageOptions = BaseSessionStorageOptions & {
 };
 
 /**
- * Fixed-TTL options for per-session caches of third-party data. Entries expire on a fixed TTL
- * (defaulting to the session store TTL) and are not refreshed by reads or `touchSession()`.
+ * Fixed-TTL options for per-session caches of third-party data. Entries expire on the
+ * configured `ttlSeconds` and are not refreshed by reads or `touchSession()`.
  */
 export type FixedSessionStorageOptions = BaseSessionStorageOptions & {
   readonly storageType: 'fixed';
-  /** Optional TTL override in seconds for entries in this namespace; defaults to the session store TTL. */
-  readonly ttlSeconds?: number;
+  /** Fixed entry lifetime in seconds. */
+  readonly ttlSeconds: number;
 };
 
 export type SessionStorageOptions = SlidingSessionStorageOptions | FixedSessionStorageOptions;

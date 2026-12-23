@@ -1,7 +1,7 @@
 import { Array, Order } from 'effect';
 import { inject, injectable } from 'inversify';
 
-import { AUDIT_EVENT_LETTERS_GET, AUDIT_EVENT_PDF_GET } from '~/.server/audit/audit-event-ids';
+import { AUDIT_EVENT_LETTERS_GET, AUDIT_EVENT_LETTERS_PDF_GET } from '~/.server/audit/audit-event-ids';
 import type { AuditService } from '~/.server/audit/audit-service';
 import { TYPES } from '~/.server/constants';
 import type { LetterDto, LettersRequestDto, PdfRequestDto } from '~/.server/domain/dtos';
@@ -68,7 +68,7 @@ export class DefaultLetterService implements LetterService {
   async getPdfByLetterId({ letterId }: PdfRequestDto): Promise<string> {
     this.log.trace('Finding letter PDF', { [ATTR_CDCP_LETTER_ID]: letterId, ...userLogAttributes() });
 
-    this.auditService.createAudit(AUDIT_EVENT_PDF_GET, { letterId });
+    this.auditService.createAudit(AUDIT_EVENT_LETTERS_PDF_GET, { letterId });
 
     const pdfEntity = await this.letterRepository.getPdfByLetterId(letterId);
     const pdf = this.letterDtoMapper.mapPdfEntityToString(pdfEntity);

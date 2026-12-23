@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
 import type { AuditService } from '~/.server/audit/audit-service';
@@ -14,6 +14,10 @@ describe('DefaultProfileService', () => {
   const mockAuditService = mock<AuditService>();
 
   const service = new DefaultProfileService(mockAuditService, mockProfileDtoMapper, mockProfileRepository);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
 
   it('should update communication preferences', async () => {
     const mockCommunicationPreferenceDto: UpdateCommunicationPreferenceRequestDto = {
@@ -54,7 +58,7 @@ describe('DefaultProfileService', () => {
 
     await service.updateCommunicationPreferences(mockCommunicationPreferenceDto);
 
-    expect(mockAuditService.createAudit).toHaveBeenCalledWith('profile-update.communication-preferences.post');
+    expect(mockAuditService.createAudit).toHaveBeenCalledExactlyOnceWith('profile.communication-preferences.update');
     expect(mockProfileDtoMapper.mapUpdateCommunicationPreferenceRequestDtoToUpdateCommunicationPreferenceRequestEntity).toHaveBeenCalledWith(mockCommunicationPreferenceDto);
     expect(mockProfileRepository.updateCommunicationPreferences).toHaveBeenCalledWith(mockCommunicationPreferenceEntity);
   });
@@ -94,6 +98,7 @@ describe('DefaultProfileService', () => {
 
     await service.updateDentalBenefits(mockDentalBenefitsDto);
 
+    expect(mockAuditService.createAudit).toHaveBeenCalledExactlyOnceWith('profile.dental-benefits.update');
     expect(mockProfileDtoMapper.mapUpdateDentalBenefitsRequestDtoToUpdateDentalBenefitsRequestEntity).toHaveBeenCalledWith(mockDentalBenefitsDto);
     expect(mockProfileRepository.updateDentalBenefits).toHaveBeenCalledWith(mockDentalBenefitsEntity);
   });
@@ -133,6 +138,7 @@ describe('DefaultProfileService', () => {
 
     await service.updateEmailAddress(mockEmailAddressDto);
 
+    expect(mockAuditService.createAudit).toHaveBeenCalledExactlyOnceWith('profile.email-address.update');
     expect(mockProfileDtoMapper.mapUpdateEmailAddressRequestDtoToUpdateEmailAddressRequestEntity).toHaveBeenCalledWith(mockEmailAddressDto);
     expect(mockProfileRepository.updateEmailAddress).toHaveBeenCalledWith(mockEmailAddressEntity);
   });
@@ -179,6 +185,7 @@ describe('DefaultProfileService', () => {
 
     await service.updatePhoneNumbers(mockPhoneNumbersDto);
 
+    expect(mockAuditService.createAudit).toHaveBeenCalledExactlyOnceWith('profile.phone-numbers.update');
     expect(mockProfileDtoMapper.mapUpdatePhoneNumbersRequestDtoToUpdatePhoneNumbersRequestEntity).toHaveBeenCalledWith(mockPhoneNumbersDto);
     expect(mockProfileRepository.updatePhoneNumbers).toHaveBeenCalledWith(mockPhoneNumbersEntity);
   });
@@ -266,6 +273,7 @@ describe('DefaultProfileService', () => {
 
     await service.updateAddresses(mockAddressDto);
 
+    expect(mockAuditService.createAudit).toHaveBeenCalledExactlyOnceWith('profile.addresses.update');
     expect(mockProfileDtoMapper.mapUpdateAddressRequestDtoToUpdateAddressRequestEntity).toHaveBeenCalledWith(mockAddressDto);
     expect(mockProfileRepository.updateAddresses).toHaveBeenCalledWith(mockAddressEntity);
   });

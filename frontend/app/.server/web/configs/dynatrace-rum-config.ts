@@ -27,13 +27,13 @@ export type DynatraceRumEnabledSettings = Readonly<{
   completeScriptUrl: URL;
   /** Internal HTTPS URL for the Dynatrace Managed beacon forwarder (`/bf/<environmentId>`). */
   beaconUrl: URL;
-  /** Shared cache freshness TTL (seconds) for the rewritten `_complete.js` bundle. */
+  /** Shared cache freshness TTL (seconds) for the validated `_complete.js` bundle. */
   agentCacheTtlSeconds: number;
-  /** Maximum raw request body size (bytes) accepted on `POST /metrics/collect`. */
+  /** Maximum raw request body size (bytes) accepted on `POST /metrics/rb_<environmentId>`. */
   beaconMaxBodyBytes: number;
   /** Maximum concurrent in-flight beacon forwards per pod and dedicated Undici pool size. */
   beaconMaxInFlight: number;
-  /** Dedicated per-IP rate limit (requests per minute) for `/metrics/collect`. */
+  /** Dedicated per-IP rate limit (requests per minute) for `/metrics/rb_<environmentId>`. */
   beaconRateLimitMaxRequests: number;
   /** End-to-end deadline (ms) for reading beacon bodies and calling upstream Dynatrace endpoints. */
   proxyTimeoutMs: number;

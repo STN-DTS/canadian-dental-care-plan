@@ -5,6 +5,7 @@ import { Option } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
+import { TYPES } from '~/.server/constants/types-constant';
 import { appContext } from '~/.server/context/app-context';
 import type { AppContext } from '~/.server/context/app-context';
 import { getSessionStorages } from '~/.server/context/session-storages-context';
@@ -12,7 +13,9 @@ import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { ATTR_CDCP_SESSION_KEY } from '~/.server/logging/log-attributes';
 import { contextStorageMiddleware } from '~/.server/middlewares/context-storage';
+import { SessionStorageConfig } from '~/.server/routes/data/session-storage-config';
 import { DocumentUploadStorageKey, StatusStorageKey } from '~/.server/routes/data/session-storage-keys';
+import { SessionStorageRegistry } from '~/.server/routes/data/session-storage-registry';
 import { clearDocumentUploadState, loadDocumentUploadState, startDocumentUploadState, updateDocumentUploadState } from '~/.server/routes/helpers/document-upload-route-helpers';
 import { loadStatusState, saveStatusState, startStatusState } from '~/.server/routes/helpers/status-route-helpers';
 import { getEnv } from '~/.server/utils/env-utils';
@@ -29,13 +32,17 @@ const env = {
   SESSION_EXPIRES_SECONDS: 60,
   SESSION_STORAGE_TTL_OFFSET_SECONDS: 10,
   SESSION_STORAGE_MEMORY_MAX_SIZE: 1000,
+  SESSION_STORAGE_CACHE_TTL_SECONDS: 30,
   SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS: 30,
 } as const;
 
 function createRequestContext(id: string) {
   const session = mock<Session>({ id });
+  const appContainer = mock<AppContext['appContainer']>();
+  const registry = new SessionStorageRegistry(new SessionStorageConfig(getEnv()));
+  appContainer.get.calledWith(TYPES.SessionStorageRegistry).mockReturnValue(registry);
   const context = new RouterContextProvider();
-  context.set(appContext, { appContainer: mock<AppContext['appContainer']>(), session });
+  context.set(appContext, { appContainer, session });
   return { context, session };
 }
 

@@ -169,7 +169,7 @@ describe('/api/session action and CSRF protection', () => {
     expect(touchSessionStorage).toHaveBeenCalledExactlyOnceWith('session-a');
   });
 
-  it('touches the originalId when extending a re-authenticated session', async () => {
+  it('touches the preserved originalId storage when extending a re-authenticated session', async () => {
     const rotatedSession = mock<Session>({ id: 'rotated-session' });
     rotatedSession.find.mockImplementation(((key: string) => (key === 'originalId' ? Option.some('original-session') : Option.none())) as Session['find']);
     const context = new RouterContextProvider();

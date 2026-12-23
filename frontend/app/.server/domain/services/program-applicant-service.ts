@@ -1,8 +1,6 @@
 import { Option } from 'effect';
 import { inject, injectable } from 'inversify';
 
-import { AUDIT_EVENT_PROGRAM_APPLICANT_BASIC_INFO_GET, AUDIT_EVENT_PROGRAM_APPLICANT_PERSONAL_INFORMATION_GET } from '~/.server/audit/audit-event-ids';
-import type { AuditService } from '~/.server/audit/audit-service';
 import { TYPES } from '~/.server/constants';
 import type { FindProgramApplicantByBasicInfoDto, FindProgramApplicantBySinRequestDto, ProgramApplicantDto } from '~/.server/domain/dtos';
 import type { ApplicantResponseEntity } from '~/.server/domain/entities';
@@ -40,19 +38,15 @@ export class DefaultProgramApplicantService implements ProgramApplicantService {
   private readonly log: Logger;
   private readonly programApplicantDtoMapper: ProgramApplicantDtoMapper;
   private readonly applicantRepository: ApplicantRepository;
-  private readonly auditService: AuditService;
 
-  constructor(@inject(TYPES.ProgramApplicantDtoMapper) programApplicantDtoMapper: ProgramApplicantDtoMapper, @inject(TYPES.ApplicantRepository) applicantRepository: ApplicantRepository, @inject(TYPES.AuditService) auditService: AuditService) {
+  constructor(@inject(TYPES.ProgramApplicantDtoMapper) programApplicantDtoMapper: ProgramApplicantDtoMapper, @inject(TYPES.ApplicantRepository) applicantRepository: ApplicantRepository) {
     this.log = createLogger('DefaultProgramApplicantService');
     this.programApplicantDtoMapper = programApplicantDtoMapper;
     this.applicantRepository = applicantRepository;
-    this.auditService = auditService;
   }
 
   @Traced()
   async findProgramApplicantByBasicInfo(request: FindProgramApplicantByBasicInfoDto): Promise<Option.Option<ProgramApplicantDto>> {
-    this.auditService.createAudit(AUDIT_EVENT_PROGRAM_APPLICANT_BASIC_INFO_GET);
-
     const requestEntity = this.programApplicantDtoMapper.mapFindProgramApplicantByBasicInfoDtoToFindApplicantByBasicInfoRequestEntity(request);
     const applicantEntityOption = await this.applicantRepository.findApplicantByBasicInfo(requestEntity);
 
@@ -74,8 +68,6 @@ export class DefaultProgramApplicantService implements ProgramApplicantService {
 
   @Traced()
   async findProgramApplicantBySin(request: FindProgramApplicantBySinRequestDto): Promise<Option.Option<ProgramApplicantDto>> {
-    this.auditService.createAudit(AUDIT_EVENT_PROGRAM_APPLICANT_PERSONAL_INFORMATION_GET);
-
     const requestEntity = this.programApplicantDtoMapper.mapFindProgramApplicantBySinRequestDtoToFindApplicantBySinRequestEntity(request);
     const applicantEntityOption = await this.applicantRepository.findApplicantBySin(requestEntity);
 

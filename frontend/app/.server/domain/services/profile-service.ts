@@ -1,6 +1,12 @@
 import { inject, injectable } from 'inversify';
 
-import { AUDIT_EVENT_PROFILE_UPDATE_COMMUNICATION_PREFERENCES_POST, AUDIT_EVENT_PROFILE_UPDATE_EMAIL_ADDRESS_POST, AUDIT_EVENT_PROFILE_UPDATE_PHONE_NUMBERS_POST } from '~/.server/audit/audit-event-ids';
+import {
+  AUDIT_EVENT_PROFILE_ADDRESSES_UPDATE,
+  AUDIT_EVENT_PROFILE_COMMUNICATION_PREFERENCES_UPDATE,
+  AUDIT_EVENT_PROFILE_DENTAL_BENEFITS_UPDATE,
+  AUDIT_EVENT_PROFILE_EMAIL_ADDRESS_UPDATE,
+  AUDIT_EVENT_PROFILE_PHONE_NUMBERS_UPDATE,
+} from '~/.server/audit/audit-event-ids';
 import type { AuditService } from '~/.server/audit/audit-service';
 import { TYPES } from '~/.server/constants';
 import type { UpdateAddressRequestDto, UpdateCommunicationPreferenceRequestDto, UpdateDentalBenefitsRequestDto, UpdateEmailAddressRequestDto, UpdatePhoneNumbersRequestDto } from '~/.server/domain/dtos';
@@ -80,10 +86,9 @@ export class DefaultProfileService implements ProfileService {
   async updateCommunicationPreferences(updateCommunicationPreferenceRequestDto: UpdateCommunicationPreferenceRequestDto): Promise<void> {
     this.log.trace('Updating communication preferences', userLogAttributes());
 
-    this.auditService.createAudit(AUDIT_EVENT_PROFILE_UPDATE_COMMUNICATION_PREFERENCES_POST);
-
     const updateCommunicationPreferenceRequestEntity = this.profileDtoMapper.mapUpdateCommunicationPreferenceRequestDtoToUpdateCommunicationPreferenceRequestEntity(updateCommunicationPreferenceRequestDto);
     await this.profileRepository.updateCommunicationPreferences(updateCommunicationPreferenceRequestEntity);
+    this.auditService.createAudit(AUDIT_EVENT_PROFILE_COMMUNICATION_PREFERENCES_UPDATE);
 
     this.log.trace('Successfully updated communication preferences');
   }
@@ -92,10 +97,9 @@ export class DefaultProfileService implements ProfileService {
   async updatePhoneNumbers(updatePhoneNumbersRequestDto: UpdatePhoneNumbersRequestDto): Promise<void> {
     this.log.trace('Updating phone numbers', userLogAttributes());
 
-    this.auditService.createAudit(AUDIT_EVENT_PROFILE_UPDATE_PHONE_NUMBERS_POST);
-
     const updatePhoneNumbersRequestEntity = this.profileDtoMapper.mapUpdatePhoneNumbersRequestDtoToUpdatePhoneNumbersRequestEntity(updatePhoneNumbersRequestDto);
     await this.profileRepository.updatePhoneNumbers(updatePhoneNumbersRequestEntity);
+    this.auditService.createAudit(AUDIT_EVENT_PROFILE_PHONE_NUMBERS_UPDATE);
 
     this.log.trace('Successfully updated phone numbers');
   }
@@ -106,6 +110,7 @@ export class DefaultProfileService implements ProfileService {
 
     const updateDentalBenefitsRequestEntity = this.profileDtoMapper.mapUpdateDentalBenefitsRequestDtoToUpdateDentalBenefitsRequestEntity(updateDentalBenefitsRequestDto);
     await this.profileRepository.updateDentalBenefits(updateDentalBenefitsRequestEntity);
+    this.auditService.createAudit(AUDIT_EVENT_PROFILE_DENTAL_BENEFITS_UPDATE);
 
     this.log.trace('Successfully updated dental benefits');
   }
@@ -114,10 +119,9 @@ export class DefaultProfileService implements ProfileService {
   async updateEmailAddress(updateEmailAddressRequestDto: UpdateEmailAddressRequestDto): Promise<void> {
     this.log.trace('Updating email address', userLogAttributes());
 
-    this.auditService.createAudit(AUDIT_EVENT_PROFILE_UPDATE_EMAIL_ADDRESS_POST);
-
     const updateEmailAddressRequestEntity = this.profileDtoMapper.mapUpdateEmailAddressRequestDtoToUpdateEmailAddressRequestEntity(updateEmailAddressRequestDto);
     await this.profileRepository.updateEmailAddress(updateEmailAddressRequestEntity);
+    this.auditService.createAudit(AUDIT_EVENT_PROFILE_EMAIL_ADDRESS_UPDATE);
 
     this.log.trace('Successfully updated email address');
   }
@@ -128,6 +132,7 @@ export class DefaultProfileService implements ProfileService {
 
     const updateAddressRequestEntity = this.profileDtoMapper.mapUpdateAddressRequestDtoToUpdateAddressRequestEntity(updateAddressRequestDto);
     await this.profileRepository.updateAddresses(updateAddressRequestEntity);
+    this.auditService.createAudit(AUDIT_EVENT_PROFILE_ADDRESSES_UPDATE);
 
     this.log.trace('Successfully updated mailing and home addresses');
   }

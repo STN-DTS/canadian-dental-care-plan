@@ -1,7 +1,5 @@
 import { inject, injectable } from 'inversify';
 
-import { AUDIT_EVENT_HCAPTCHA_VERIFY } from '~/.server/audit/audit-event-ids';
-import type { AuditService } from '~/.server/audit/audit-service';
 import { TYPES } from '~/.server/constants';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
@@ -26,20 +24,16 @@ export class DefaultHCaptchaService implements HCaptchaService {
   private readonly log: Logger;
   private readonly hCaptchaDtoMapper: HCaptchaDtoMapper;
   private readonly hCaptchaRepository: HCaptchaRepository;
-  private readonly auditService: AuditService;
 
-  constructor(@inject(TYPES.HCaptchaDtoMapper) hCaptchaDtoMapper: HCaptchaDtoMapper, @inject(TYPES.HCaptchaRepository) hCaptchaRepository: HCaptchaRepository, @inject(TYPES.AuditService) auditService: AuditService) {
+  constructor(@inject(TYPES.HCaptchaDtoMapper) hCaptchaDtoMapper: HCaptchaDtoMapper, @inject(TYPES.HCaptchaRepository) hCaptchaRepository: HCaptchaRepository) {
     this.log = createLogger('DefaultHCaptchaService');
     this.hCaptchaDtoMapper = hCaptchaDtoMapper;
     this.hCaptchaRepository = hCaptchaRepository;
-    this.auditService = auditService;
   }
 
   @Traced()
   async verifyHCaptchaResponse(hCaptchaVerifyRequestDto: HCaptchaVerifyRequestDto): Promise<HCaptchaVerifyResponseDto> {
     this.log.trace('Verifying hCaptcha response', userLogAttributes());
-
-    this.auditService.createAudit(AUDIT_EVENT_HCAPTCHA_VERIFY);
 
     const hCaptchaVerifyRequestEntity = this.hCaptchaDtoMapper.mapHCaptchaVerifyRequestDtoToHCaptchaVerifyRequestEntity(hCaptchaVerifyRequestDto);
     const hCaptchaVerifyResponseEntity = await this.hCaptchaRepository.verifyHCaptchaResponse(hCaptchaVerifyRequestEntity);

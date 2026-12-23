@@ -264,6 +264,26 @@ describe('getEnv secret values', () => {
     expect(rumConfig.settings.completeScriptUrl.href).toBe('https://dynatrace.example.test/jstag/managed/21a07aef-852b-4d9b-aa87-ee5f8b79f8c9/4ea9adea09b9c11e_complete.js');
     expect(rumConfig.settings.beaconUrl.href).toBe('https://dynatrace.example.test/bf/21a07aef-852b-4d9b-aa87-ee5f8b79f8c9');
   });
+
+  it('defaults SESSION_STORAGE_CACHE_TTL_SECONDS to 300, treats blank per-namespace TTL overrides as unset, and binds SessionStorageConfig as a singleton in DI', () => {
+    vi.stubEnv('SESSION_STORAGE_APPEAL_UPLOAD_ELIGIBILITY_TTL_SECONDS', '   ');
+    vi.stubEnv('SESSION_STORAGE_LETTERS_TTL_SECONDS', '120');
+
+    const config = getEnv();
+
+    expect(config.SESSION_STORAGE_CACHE_TTL_SECONDS).toBe(300);
+    expect(config.SESSION_STORAGE_APPEAL_UPLOAD_ELIGIBILITY_TTL_SECONDS).toBeUndefined();
+    expect(config.SESSION_STORAGE_CLIENT_APPLICATION_TTL_SECONDS).toBeUndefined();
+    expect(config.SESSION_STORAGE_LETTERS_TTL_SECONDS).toBe(120);
+
+    const container = new Container();
+    container.load(createConfigsContainerModule());
+    const sessionStorageConfig = container.get(TYPES.SessionStorageConfig);
+
+    expect(container.get(TYPES.SessionStorageConfig)).toBe(sessionStorageConfig);
+    expect(sessionStorageConfig.appealUploadEligibility).toEqual({ storageType: 'fixed', ttlSeconds: 300 });
+    expect(sessionStorageConfig.letters).toEqual({ storageType: 'fixed', fixedKey: 'current', ttlSeconds: 120 });
+  });
 });
 
 describe('createConfigsContainerModule', () => {

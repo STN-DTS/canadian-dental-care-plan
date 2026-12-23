@@ -80,3 +80,16 @@ export function endpointPathname(defaultPathname: string, placeholders: readonly
       .default(defaultPathname),
   );
 }
+
+/**
+ * Parses an optional positive integer environment variable.
+ * Missing or blank strings resolve to `undefined`; non-blank values must parse to a positive integer.
+ */
+export function optionalPositiveInt() {
+  return z
+    .string()
+    .trim()
+    .transform((val) => (val === '' ? undefined : Number(val)))
+    .pipe(z.number().int().positive().optional())
+    .optional();
+}

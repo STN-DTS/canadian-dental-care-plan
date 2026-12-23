@@ -211,6 +211,22 @@ describe('Session', () => {
 
         await expect(session.destroy()).resolves.toBeUndefined();
       });
+
+      it('captures the storage ID before express-session synchronously removes req.session', async () => {
+        mockRequest.session.originalId = 'original-session-id';
+        mockRequest.session.destroy = vi.fn().mockImplementation((callback: (err: unknown) => void) => {
+          Reflect.deleteProperty(mockRequest, 'session');
+          callback(undefined);
+        });
+        vi.mocked(deleteSessionStorage).mockImplementationOnce(async () => {
+          await Promise.resolve();
+        });
+
+        const session = new ExpressSession(mockRequest);
+        await expect(session.destroy()).resolves.toBeUndefined();
+
+        expect(deleteSessionStorage).toHaveBeenCalledExactlyOnceWith('original-session-id');
+      });
     });
 
     describe('regenerate', () => {
@@ -242,6 +258,22 @@ describe('Session', () => {
         await session.regenerate();
         expect(deleteSessionStorage).toHaveBeenCalledWith('original-session-id');
         expect(mockRequest.session.regenerate).toHaveBeenCalledOnce();
+      });
+
+      it('captures the storage ID before express-session synchronously replaces req.session on default regeneration', async () => {
+        mockRequest.session.originalId = 'original-session-id';
+        mockRequest.session.regenerate = vi.fn().mockImplementation((callback: (err: unknown) => void) => {
+          mockRequest.session = mock<Request['session']>({ id: 'rotated-session-id' });
+          callback(undefined);
+        });
+        vi.mocked(deleteSessionStorage).mockImplementationOnce(async () => {
+          await Promise.resolve();
+        });
+
+        const session = new ExpressSession(mockRequest);
+        await expect(session.regenerate()).resolves.toBeUndefined();
+
+        expect(deleteSessionStorage).toHaveBeenCalledExactlyOnceWith('original-session-id');
       });
 
       it('touches existing storage and records originalId across repeated preserveOriginalId regenerations', async () => {

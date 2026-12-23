@@ -3,7 +3,6 @@ import { data } from 'react-router';
 import { create } from 'content-disposition';
 import { Buffer } from 'node:buffer';
 
-import { AUDIT_EVENT_DOWNLOAD_LETTER } from '~/.server/audit/audit-event-ids';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
 import { getLocale } from '~/.server/utils/locale-utils';
@@ -30,8 +29,6 @@ export async function loader({ context, params, url }: Route.LoaderArgs) {
   const documentName = `${letterType.name}.pdf`;
 
   const pdfBytes = await appContainer.get(TYPES.LetterService).getPdfByLetterId({ letterId: params.id });
-
-  appContainer.get(TYPES.AuditService).createAudit(AUDIT_EVENT_DOWNLOAD_LETTER);
 
   const decodedPdfBytes = Buffer.from(pdfBytes, 'base64');
   return new Response(decodedPdfBytes, {

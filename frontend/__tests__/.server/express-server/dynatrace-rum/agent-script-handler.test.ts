@@ -9,7 +9,7 @@ import type { FetchFn } from '~/.server/http/http-client';
 import { createTestCacheFactory } from '../../caching/fixtures/test-cache-factory';
 import type { TestCacheFactory } from '../../caching/fixtures/test-cache-factory';
 
-const EMBEDDED_CONFIG = 'uam=1|app=4ea9adea09b9c11e|reportUrl=/rb_123|agentUri=/ruxitagentjs_ICA_123.js';
+const EMBEDDED_CONFIG = 'uam=1|app=4ea9adea09b9c11e|cors=1|reportUrl=/metrics/rb_676a0299-9802-4933-99d4-481318a557db|agentUri=/ruxitagentjs_ICA_123.js';
 const VALID_SCRIPT = `/* DT */ var dT_={cfg:"${EMBEDDED_CONFIG}"};var pad="${'a'.repeat(12_000)}";`;
 
 const baseConfig: RumAgentScriptConfig = {
@@ -126,8 +126,7 @@ describe('createRumAgentScriptHandler', () => {
     expect(res.state.headers.get('content-type')).toBe('application/javascript; charset=utf-8');
     expect(res.state.headers.get('cache-control')).toBe('public, max-age=3600');
     expect(res.state.headers.get('etag')).toMatch(/^"[a-f0-9]{64}"$/);
-    expect(res.state.body).toContain('reportUrl=/metrics/collect');
-    expect(res.state.body).toContain('|tp=500,50,1"');
+    expect(res.state.body).toBe(VALID_SCRIPT);
   });
 
   it('prevents concurrent cold-start failure stampedes behind real BentoCache mutex using in-factory backoff', async () => {

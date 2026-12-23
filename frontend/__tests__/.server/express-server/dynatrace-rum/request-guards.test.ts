@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 
 import { MAX_BEACON_QUERY_BYTES, getExpectedOrigin, isSameOriginBeaconRequest, validateAgentScriptRequest, validateBeaconRequest } from '~/.server/express-server/dynatrace-rum/request-guards';
 
+const ENV_ID = '676a0299-9802-4933-99d4-481318a557db';
 const APP_ID = '4ea9adea09b9c11e';
+const BEACON_PATH = `/metrics/rb_${ENV_ID}`;
 
 function createMockRequest(options: { method?: string; protocol?: string; originalUrl?: string; headers?: Record<string, string> } = {}): Request {
   const normalizedHeaders = new Map(Object.entries(options.headers ?? {}).map(([key, value]) => [key.toLowerCase(), value]));
@@ -255,20 +257,20 @@ describe('validateBeaconRequest', () => {
   it('accepts valid same-origin POST beacons with text/plain Content-Type', () => {
     const request = createMockRequest({
       method: 'POST',
-      originalUrl: `/metrics/collect${validQuery}`,
+      originalUrl: `${BEACON_PATH}${validQuery}`,
       headers: {
         ...sameOriginHeaders,
         'content-type': 'text/plain; charset=utf-8',
       },
     });
 
-    expect(validateBeaconRequest(request, APP_ID)).toEqual({ ok: true, rawQuery: validQuery });
+    expect(validateBeaconRequest(request, ENV_ID, APP_ID)).toEqual({ ok: true, rawQuery: validQuery });
   });
 
   it('accepts valid same-origin GET beacons without a body', () => {
     const request = createMockRequest({
       method: 'GET',
-      originalUrl: `/metrics/collect${validQuery}`,
+      originalUrl: `${BEACON_PATH}${validQuery}`,
       headers: {
         host: 'srv024.service.canada.ca',
         'sec-fetch-site': 'same-origin',
@@ -276,17 +278,17 @@ describe('validateBeaconRequest', () => {
       },
     });
 
-    expect(validateBeaconRequest(request, APP_ID)).toEqual({ ok: true, rawQuery: validQuery });
+    expect(validateBeaconRequest(request, ENV_ID, APP_ID)).toEqual({ ok: true, rawQuery: validQuery });
   });
 
   it('rejects unsupported HTTP methods with 405 and Allow header', () => {
     const request = createMockRequest({
       method: 'PUT',
-      originalUrl: `/metrics/collect${validQuery}`,
+      originalUrl: `${BEACON_PATH}${validQuery}`,
       headers: sameOriginHeaders,
     });
 
-    expect(validateBeaconRequest(request, APP_ID)).toEqual({
+    expect(validateBeaconRequest(request, ENV_ID, APP_ID)).toEqual({
       ok: false,
       status: 405,
       allow: 'GET, POST',
@@ -296,7 +298,7 @@ describe('validateBeaconRequest', () => {
   it('rejects cross-origin beacon requests with 403 and rum_beacon_origin_rejected', () => {
     const request = createMockRequest({
       method: 'POST',
-      originalUrl: `/metrics/collect${validQuery}`,
+      originalUrl: `${BEACON_PATH}${validQuery}`,
       headers: {
         host: 'srv024.service.canada.ca',
         origin: 'https://attacker.example.com',
@@ -304,7 +306,7 @@ describe('validateBeaconRequest', () => {
       },
     });
 
-    expect(validateBeaconRequest(request, APP_ID)).toEqual({
+    expect(validateBeaconRequest(request, ENV_ID, APP_ID)).toEqual({
       ok: false,
       status: 403,
       errorType: 'rum_beacon_origin_rejected',
@@ -320,23 +322,26 @@ describe('validateBeaconRequest', () => {
       validateBeaconRequest(
         createMockRequest({
           method: 'POST',
-          originalUrl: `/metrics/collect${exactLimitQuery}`,
+          originalUrl: `${BEACON_PATH}${exactLimitQuery}`,
           headers: { ...sameOriginHeaders, 'content-type': 'text/plain' },
         }),
+        ENV_ID,
         APP_ID,
       ),
     ).toEqual({ ok: true, rawQuery: exactLimitQuery });
 
     const invalidUrls = [
       `/metrics/lib.js${validQuery}`,
-      `/metrics/collect/${validQuery}`,
-      '/metrics/collect',
-      '/metrics/collect?',
-      `/metrics/collect${overLimitQuery}`,
-      `/metrics/collect?app=${APP_ID}&type=js3&bad=\u000d\u000a`,
-      `/metrics/collect?app=0000000000000000&type=js3`,
-      `/metrics/collect?app=${APP_ID}&app=${APP_ID}&type=js3`,
-      `/metrics/collect?app=${APP_ID}&type=invalid`,
+      `/metrics/collect${validQuery}`,
+      `/metrics/rb_00000000-0000-0000-0000-000000000000${validQuery}`,
+      `${BEACON_PATH}/${validQuery}`,
+      BEACON_PATH,
+      `${BEACON_PATH}?`,
+      `${BEACON_PATH}${overLimitQuery}`,
+      `${BEACON_PATH}?app=${APP_ID}&type=js3&bad=\u000d\u000a`,
+      `${BEACON_PATH}?app=0000000000000000&type=js3`,
+      `${BEACON_PATH}?app=${APP_ID}&app=${APP_ID}&type=js3`,
+      `${BEACON_PATH}?app=${APP_ID}&type=invalid`,
     ];
 
     for (const originalUrl of invalidUrls) {
@@ -349,14 +354,14 @@ describe('validateBeaconRequest', () => {
         },
       });
 
-      expect(validateBeaconRequest(request, APP_ID)).toEqual({ ok: false, status: 400 });
+      expect(validateBeaconRequest(request, ENV_ID, APP_ID)).toEqual({ ok: false, status: 400 });
     }
   });
 
   it('rejects GET beacons with Content-Length > 0 or Transfer-Encoding header with 400', () => {
     const withContentLength = createMockRequest({
       method: 'GET',
-      originalUrl: `/metrics/collect${validQuery}`,
+      originalUrl: `${BEACON_PATH}${validQuery}`,
       headers: {
         host: 'srv024.service.canada.ca',
         'sec-fetch-site': 'same-origin',
@@ -366,7 +371,7 @@ describe('validateBeaconRequest', () => {
 
     const withTransferEncoding = createMockRequest({
       method: 'GET',
-      originalUrl: `/metrics/collect${validQuery}`,
+      originalUrl: `${BEACON_PATH}${validQuery}`,
       headers: {
         host: 'srv024.service.canada.ca',
         'sec-fetch-site': 'same-origin',
@@ -374,27 +379,27 @@ describe('validateBeaconRequest', () => {
       },
     });
 
-    expect(validateBeaconRequest(withContentLength, APP_ID)).toEqual({ ok: false, status: 400 });
-    expect(validateBeaconRequest(withTransferEncoding, APP_ID)).toEqual({ ok: false, status: 400 });
+    expect(validateBeaconRequest(withContentLength, ENV_ID, APP_ID)).toEqual({ ok: false, status: 400 });
+    expect(validateBeaconRequest(withTransferEncoding, ENV_ID, APP_ID)).toEqual({ ok: false, status: 400 });
   });
 
   it('rejects POST beacons without text/plain Content-Type with 415', () => {
     const missingContentType = createMockRequest({
       method: 'POST',
-      originalUrl: `/metrics/collect${validQuery}`,
+      originalUrl: `${BEACON_PATH}${validQuery}`,
       headers: sameOriginHeaders,
     });
 
     const jsonContentType = createMockRequest({
       method: 'POST',
-      originalUrl: `/metrics/collect${validQuery}`,
+      originalUrl: `${BEACON_PATH}${validQuery}`,
       headers: {
         ...sameOriginHeaders,
         'content-type': 'application/json',
       },
     });
 
-    expect(validateBeaconRequest(missingContentType, APP_ID)).toEqual({ ok: false, status: 415 });
-    expect(validateBeaconRequest(jsonContentType, APP_ID)).toEqual({ ok: false, status: 415 });
+    expect(validateBeaconRequest(missingContentType, ENV_ID, APP_ID)).toEqual({ ok: false, status: 415 });
+    expect(validateBeaconRequest(jsonContentType, ENV_ID, APP_ID)).toEqual({ ok: false, status: 415 });
   });
 });

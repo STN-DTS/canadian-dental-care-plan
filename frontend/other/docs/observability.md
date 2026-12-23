@@ -647,7 +647,7 @@ The bounded schema admits:
   Without a supplied subject or request user, the actor is `anonymous`.
   An identifier that fails the format check below is omitted with a fixed diagnostic.
 - `cdcp.letter.id`: the existing approved opaque letter identifier, only for
-  `pdf.get`.
+  `letters.pdf.get`.
 - `cdcp.application.id`: the approved opaque application flow UUID (also sent
   as `Idempotency-Key` to PP), only for `application-submit.confirmed`,
   `protected-application-submit.confirmed`,
