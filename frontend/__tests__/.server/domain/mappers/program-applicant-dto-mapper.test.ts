@@ -78,4 +78,20 @@ describe('DefaultProgramApplicantDtoMapper', () => {
 
     expect(() => mapper.mapApplicantResponseEntityToProgramApplicantDto(missingMailingAddressEntity)).toThrow('Applicant response address lacks fields.');
   });
+
+  it('retains strict firstName and lastName validation', () => {
+    const missingFirstNameEntity: ApplicantResponseEntity = {
+      BenefitApplication: {
+        Applicant: { ...entity.BenefitApplication.Applicant, PersonName: [{ PersonGivenName: [], PersonSurName: 'Doe' }] },
+      },
+    };
+    const missingLastNameEntity: ApplicantResponseEntity = {
+      BenefitApplication: {
+        Applicant: { ...entity.BenefitApplication.Applicant, PersonName: [{ PersonGivenName: ['John'], PersonSurName: null }] },
+      },
+    };
+
+    expect(() => mapper.mapApplicantResponseEntityToProgramApplicantDto(missingFirstNameEntity)).toThrow('Expected applicant.PersonName[0].PersonGivenName[0] to be defined');
+    expect(() => mapper.mapApplicantResponseEntityToProgramApplicantDto(missingLastNameEntity)).toThrow('Expected applicant.PersonName[0].PersonSurName to be defined');
+  });
 });

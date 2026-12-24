@@ -45,11 +45,11 @@ export type ApplicantDto = ReadonlyDeep<{
   /** Applicant's date of birth in ISO date format. */
   dateOfBirth: string;
 
-  /** Applicant's first name. */
-  firstName: string;
+  /** Applicant's first name, when available. */
+  firstName?: string;
 
-  /** Applicant's last name. */
-  lastName: string;
+  /** Applicant's last name, when available. */
+  lastName?: string;
 
   /** Applicant's SIN, when available. */
   socialInsuranceNumber?: string;

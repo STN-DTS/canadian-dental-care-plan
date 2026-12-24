@@ -17,9 +17,9 @@ export interface ApplicantDtoMapper {
   mapFindApplicantBySinRequestDtoToFindApplicantBySinRequestEntity(request: FindApplicantBySinRequestDto): FindApplicantBySinRequestEntity;
 
   /**
-   * Maps an applicant response while omitting incomplete optional addresses.
+   * Maps an applicant response while omitting incomplete optional addresses and name fields.
    *
-   * @throws When required client identifiers or name fields are missing.
+   * @throws When required client identifiers are missing.
    */
   mapApplicantResponseEntityToApplicantDto(applicantResponseEntity: ApplicantResponseEntity): ApplicantDto;
 }
@@ -87,13 +87,18 @@ export class DefaultApplicantDtoMapper implements ApplicantDtoMapper {
       this.log.debug('Mailing address is missing required fields; omitting mailing address from response', { [ATTR_CDCP_CLIENT_ID]: clientId });
     }
 
+    const rawFirstName = applicant.PersonName[0]?.PersonGivenName?.[0];
+    const firstName = rawFirstName?.trim() ? rawFirstName : undefined;
+    const rawLastName = applicant.PersonName[0]?.PersonSurName;
+    const lastName = rawLastName?.trim() ? rawLastName : undefined;
+
     return {
       applicantType: applicant.ApplicantCategoryCode.ReferenceDataID,
       clientId,
       clientNumber: expectDefined(applicant.ClientIdentification.find((id) => id.IdentificationCategoryText === 'Client Number')?.IdentificationID, 'Expected clientNumber to be defined'),
       dateOfBirth: applicant.PersonBirthDate.date,
-      firstName: expectDefined(applicant.PersonName[0]?.PersonGivenName[0], 'Expected applicant.PersonName[0].PersonGivenName[0] to be defined'),
-      lastName: expectDefined(applicant.PersonName[0]?.PersonSurName, 'Expected applicant.PersonName[0].PersonSurName to be defined'),
+      firstName,
+      lastName,
       socialInsuranceNumber: applicant.PersonSINIdentification?.IdentificationID,
       maritalStatus: applicant.PersonMaritalStatus?.StatusCode?.ReferenceDataID,
       contactInformation: {

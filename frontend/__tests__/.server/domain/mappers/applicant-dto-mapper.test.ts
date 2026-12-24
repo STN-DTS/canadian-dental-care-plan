@@ -239,39 +239,48 @@ describe('DefaultApplicantDtoMapper', () => {
       expect(() => mapper.mapApplicantResponseEntityToApplicantDto(mockEntity)).toThrow('Expected clientNumber to be defined');
     });
 
-    it('should throw error when firstName is not defined', () => {
+    it.each([
+      { description: 'PersonGivenName is empty', personGivenName: [] },
+      { description: 'PersonGivenName is omitted', personGivenName: undefined },
+      { description: 'PersonGivenName contains null', personGivenName: [null] },
+      { description: 'PersonGivenName contains whitespace', personGivenName: ['   '] },
+    ])('should omit firstName when $description', ({ personGivenName }) => {
       const mockEntity: ApplicantResponseEntity = {
         BenefitApplication: {
           Applicant: {
             ...mockBaseEntity.BenefitApplication.Applicant,
-            PersonName: [{ PersonGivenName: [], PersonSurName: 'Doe' }],
+            PersonName: [{ PersonGivenName: personGivenName, PersonSurName: 'Doe' }],
           },
         },
       };
 
-      expect(() => mapper.mapApplicantResponseEntityToApplicantDto(mockEntity)).toThrow('Expected applicant.PersonName[0].PersonGivenName[0] to be defined');
+      const result = mapper.mapApplicantResponseEntityToApplicantDto(mockEntity);
+
+      expect(result.firstName).toBeUndefined();
+      expect(result.lastName).toBe('Doe');
     });
 
-    it('should throw error when lastName is not defined', () => {
+    it.each([
+      { description: 'PersonSurName is undefined', personSurName: undefined },
+      { description: 'PersonSurName is null', personSurName: null },
+      { description: 'PersonSurName is whitespace', personSurName: '   ' },
+    ])('should omit lastName when $description', ({ personSurName }) => {
       const mockEntity: ApplicantResponseEntity = {
         BenefitApplication: {
           Applicant: {
             ...mockBaseEntity.BenefitApplication.Applicant,
-            PersonName: [
-              {
-                PersonGivenName: ['John'],
-                // @ts-ignore: ts(2322) - force PersonSurName to be undefined to test the error handling
-                PersonSurName: undefined,
-              },
-            ],
+            PersonName: [{ PersonGivenName: ['John'], PersonSurName: personSurName }],
           },
         },
       };
 
-      expect(() => mapper.mapApplicantResponseEntityToApplicantDto(mockEntity)).toThrow('Expected applicant.PersonName[0].PersonSurName to be defined');
+      const result = mapper.mapApplicantResponseEntityToApplicantDto(mockEntity);
+
+      expect(result.firstName).toBe('John');
+      expect(result.lastName).toBeUndefined();
     });
 
-    it('should throw error when PersonName array is empty', () => {
+    it('should omit firstName and lastName when PersonName array is empty', () => {
       const mockEntity: ApplicantResponseEntity = {
         BenefitApplication: {
           Applicant: {
@@ -281,7 +290,10 @@ describe('DefaultApplicantDtoMapper', () => {
         },
       };
 
-      expect(() => mapper.mapApplicantResponseEntityToApplicantDto(mockEntity)).toThrow();
+      const result = mapper.mapApplicantResponseEntityToApplicantDto(mockEntity);
+
+      expect(result.firstName).toBeUndefined();
+      expect(result.lastName).toBeUndefined();
     });
   });
 });

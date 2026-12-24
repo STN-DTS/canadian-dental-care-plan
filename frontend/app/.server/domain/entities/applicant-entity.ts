@@ -83,9 +83,13 @@ export type ApplicantResponseEntity = ReadonlyDeep<{
           ReferenceDataID?: string;
         };
       };
+      /**
+       * First-time applicants whose applications are paused for SIR name
+       * tolerance may have only partial name fields populated in Power Platform.
+       */
       PersonName: Array<{
-        PersonGivenName: Array<string>;
-        PersonSurName: string;
+        PersonGivenName?: Array<string | null>;
+        PersonSurName?: string | null;
       }>;
       PersonSINIdentification?: {
         IdentificationID?: string;
