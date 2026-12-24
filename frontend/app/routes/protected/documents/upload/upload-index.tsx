@@ -13,3 +13,12 @@ export async function loader({ params }: Route.LoaderArgs) {
   const newUploadState = await startDocumentUploadState({ id: generateId() });
   return replace(getDocumentUploadFormUrl(newUploadState.id, params));
 }
+
+/**
+ * Keeps this redirect-only route on React Router's document request path
+ * so direct-request errors render ancestor error boundaries instead of a
+ * plain-text resource route response.
+ */
+export default function UploadIndex() {
+  return null;
+}
