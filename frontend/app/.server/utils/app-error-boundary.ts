@@ -1,10 +1,12 @@
 /**
- * Lets route error boundaries receive an AppError's public details in production.
+ * Lets route error boundaries receive public error details in production.
  *
  * In production, React Router replaces any `Error` thrown by a loader, action or
  * middleware with "Unexpected Server Error", but sends route error responses as-is.
- * Every AppError is therefore rethrown as a route error response that carries only
- * its status, error code and correlation ID.
+ * Every AppError is therefore rethrown as a route error response carrying only its
+ * status, error code and correlation ID, and any other unexpected `Error` thrown
+ * within a correlated request is rethrown as a 500 route error response carrying
+ * only the request correlation ID.
  *
  * Resource routes have no error boundary, so direct requests to them keep the
  * original error. Data (`.data`) requests are always adapted.
@@ -13,15 +15,17 @@ import type { ErrorResponse, LoaderFunction, LoaderFunctionArgs, RouteObject, Se
 
 import { trace } from '@opentelemetry/api';
 
+import { getCorrelationId } from '~/.server/context/correlation-context';
 import { ATTR_CDCP_CORRELATION_ID } from '~/.server/logging/log-attributes';
 import { recordError } from '~/.server/utils/otel-instrumentation-utils';
 import { matchRouteId } from '~/.server/utils/server-build-utils';
+import { HttpStatusCodes } from '~/constants/http-status-codes';
 import { isAppError } from '~/errors/app-error';
 import type { AppError } from '~/errors/app-error';
 
 type ServerAppError = AppError;
 
-type HandlerArgs = Pick<LoaderFunctionArgs, 'request' | 'url'>;
+type HandlerArgs = Pick<LoaderFunctionArgs, 'context' | 'request' | 'url'>;
 
 const adaptedBuilds = new WeakMap<ServerBuild, ServerBuild>();
 
@@ -82,20 +86,35 @@ export function withAppErrorResponses(build: ServerBuild, routes: ReadonlyArray<
 }
 
 /**
- * Wraps a route handler to convert AppErrors into route error responses.
+ * Wraps a route handler to convert AppErrors and correlated unexpected Errors
+ * into route error responses.
  *
  * @param handler The original route handler to wrap.
- * @param shouldAdapt A function that determines if the handler should be adapted for AppErrors.
- * @returns A new route handler that converts AppErrors into route error responses.
+ * @param shouldAdapt A function that determines if the handler should be adapted.
+ * @returns A new route handler that converts eligible errors into route error responses.
  */
 function adaptErrors<Args extends HandlerArgs, Rest extends unknown[], Result>(handler: (args: Args, ...rest: Rest) => Result | Promise<Result>, shouldAdapt: (args: Args) => boolean): (args: Args, ...rest: Rest) => Promise<Result> {
   return async (args, ...rest) => {
     try {
       return await handler(args, ...rest);
     } catch (error) {
-      if (isServerAppError(error) && shouldAdapt(args)) {
-        recordOnActiveSpan(error);
-        throw toRouteErrorResponse(error);
+      if (!shouldAdapt(args)) {
+        throw error;
+      }
+
+      if (isServerAppError(error)) {
+        const correlationId = error.correlationId.trim() || getCorrelationId(args.context).trim();
+        recordOnActiveSpan(error, correlationId);
+        throw createRouteErrorResponse(error.httpStatusCode, { name: error.name, errorCode: error.errorCode, correlationId }, error);
+      }
+
+      if (Error.isError(error)) {
+        const correlationId = getCorrelationId(args.context).trim();
+
+        if (correlationId !== '') {
+          recordOnActiveSpan(error, correlationId);
+          throw createRouteErrorResponse(HttpStatusCodes.INTERNAL_SERVER_ERROR, { correlationId }, error);
+        }
       }
 
       throw error;
@@ -125,7 +144,7 @@ function isDirectResourceRequest(build: ServerBuild, routes: ReadonlyArray<Route
  * Instrumentation only records thrown `Error`s, and the route error response that
  * replaces this error is not one.
  */
-function recordOnActiveSpan(error: ServerAppError): void {
+function recordOnActiveSpan(error: Error, correlationId: string): void {
   const span = trace.getActiveSpan();
 
   if (!span) {
@@ -134,26 +153,24 @@ function recordOnActiveSpan(error: ServerAppError): void {
 
   recordError(span, error);
 
-  if (error.correlationId) {
-    span.setAttribute(ATTR_CDCP_CORRELATION_ID, error.correlationId);
+  if (correlationId) {
+    span.setAttribute(ATTR_CDCP_CORRELATION_ID, correlationId);
   }
 }
 
 /**
- * Converts a ServerAppError into a route error response suitable for React Router.
- *
- * @param error The ServerAppError to convert.
- * @returns An ErrorResponse object suitable for React Router.
+ * Builds a React Router ErrorResponse with public payload `data` and attaches the
+ * original Error non-enumerably so React Router passes it to `handleError` without
+ * serializing it into the response body.
  */
-function toRouteErrorResponse(error: ServerAppError): ErrorResponse {
+function createRouteErrorResponse(status: number, data: unknown, error: Error): ErrorResponse {
   const response: ErrorResponse & { internal: false } = {
-    status: error.httpStatusCode,
+    status,
     statusText: '',
     internal: false,
-    data: { name: error.name, errorCode: error.errorCode, correlationId: error.correlationId },
+    data,
   };
 
-  // React Router passes `error` to handleError; non-enumerable keeps it out of the response body.
   Object.defineProperty(response, 'error', { value: error });
   return response;
 }

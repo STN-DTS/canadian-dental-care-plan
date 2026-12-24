@@ -12,6 +12,7 @@ import { I18nextProvider } from 'react-i18next';
 
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
+import { getCorrelationId } from '~/.server/context/correlation-context';
 import { createLogger } from '~/.server/logging';
 import { ATTR_CDCP_RENDER_HANDLER } from '~/.server/logging/log-attributes';
 import { createOtelInstrumentation } from '~/.server/observability/otel-instrumentation';
@@ -22,6 +23,7 @@ import { getLocale, initI18n } from '~/.server/utils/locale-utils';
 import { ClientEnvProvider } from '~/components/client-env-context';
 import { NonceProvider } from '~/components/nonce-context';
 import { isAppError } from '~/errors/app-error';
+import { isCorrelatedErrorPayload } from '~/errors/error-predicates';
 import { getNamespaces } from '~/utils/locale-utils';
 
 /**
@@ -46,24 +48,30 @@ export function handleError(error: unknown, { context, request }: Parameters<Han
   const log = createLogger('entry.server/handleError');
 
   if (!request.signal.aborted) {
+    const isNonInternalRouteError = isRouteErrorResponse(error) && !('internal' in error && error.internal === true);
     let originalError = error;
 
-    if (isRouteErrorResponse(error) && 'error' in error && error.error instanceof Error && isAppError(error.error)) {
+    if (isNonInternalRouteError && 'error' in error && Error.isError(error.error) && (isAppError(error.error) || isCorrelatedErrorPayload(error.data))) {
       originalError = error.error;
     }
 
+    const requestCorrelationId = getCorrelationId(context).trim();
     const applicationError = isAppError(originalError) ? originalError : undefined;
+    const correlationId = applicationError ? applicationError.correlationId.trim() || requestCorrelationId : requestCorrelationId || (isNonInternalRouteError && isCorrelatedErrorPayload(error.data) ? error.data.correlationId : '');
+
     log.error(originalError, {
       [ATTR_ERROR_TYPE]: applicationError ? 'AppError' : 'react_router_request_failed',
       [ATTR_HTTP_REQUEST_METHOD]: request.method,
       [ATTR_URL_PATH]: new URL(request.url).pathname,
       ...(applicationError
         ? {
-            correlationId: applicationError.correlationId,
+            correlationId,
             errorCode: applicationError.errorCode,
             'org.event.category': 'application',
           }
-        : {}),
+        : correlationId
+          ? { correlationId }
+          : {}),
     });
 
     const instrumentationService = appContainer.get(TYPES.InstrumentationService);

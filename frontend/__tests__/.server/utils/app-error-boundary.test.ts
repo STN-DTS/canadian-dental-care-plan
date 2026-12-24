@@ -13,6 +13,7 @@ import { mock } from 'vitest-mock-extended';
 import type { AppContainerProvider } from '~/.server/app-container-provider';
 import { TYPES } from '~/.server/constants';
 import { appContext } from '~/.server/context/app-context';
+import { correlationIdContext } from '~/.server/context/correlation-context';
 import { createLogger } from '~/.server/logging';
 import type { Logger } from '~/.server/logging';
 import { ATTR_CDCP_CORRELATION_ID } from '~/.server/logging/log-attributes';
@@ -36,6 +37,7 @@ type Scenario = {
   error?: unknown;
   mode?: 'production' | 'development';
   basename?: string;
+  correlationId?: string;
 };
 
 const routes: RouteObject[] = [
@@ -133,6 +135,10 @@ function createServer(scenario: Scenario = {}) {
   appContainer.get.calledWith(TYPES.InstrumentationService).mockReturnValue(instrumentationService);
   const context = new RouterContextProvider();
   context.set(appContext, { appContainer, session: mock<Session>() });
+
+  if (scenario.correlationId !== undefined) {
+    context.set(correlationIdContext, scenario.correlationId);
+  }
 
   const build = createBuild(scenario);
   setSingleton('serverBuild', build);
@@ -242,6 +248,101 @@ describe('withAppErrorResponses', () => {
         expect(JSON.stringify(result)).not.toContain('synthetic-private');
         await expectErrorReported(server, error, { method, path: '/document.data', spanName });
       });
+    });
+
+    describe.each([
+      { phase: 'loader', method: 'GET', boundary: 'routes/document', spanName: 'loader /document' },
+      { phase: 'action', method: 'POST', boundary: 'routes/document', spanName: 'action /document' },
+      { phase: 'middleware', method: 'GET', boundary: 'root', spanName: 'middleware fixtureMiddleware' },
+      { phase: 'middleware-after', method: 'GET', boundary: 'root', spanName: 'middleware fixtureMiddleware' },
+    ] as const)('when an unexpected Error is thrown in a $phase with a request correlation ID', ({ phase, method, boundary, spanName }) => {
+      const publicCorrelatedError = {
+        status: 500,
+        statusText: '',
+        internal: false,
+        data: { correlationId: 'AB-123456' },
+      };
+
+      it('exposes only the correlation ID in the document and reports the original error', async () => {
+        const error = new Error('synthetic-private-message SIN=800000002 email=canary@example.invalid token=secret-tok');
+        const server = createServer({ phase, error, mode, correlationId: 'AB-123456' });
+
+        const response = await server.fetch('/document', method);
+        const body = await response.text();
+
+        expect(response.status).toBe(500);
+        expect(JSON.parse(body).errors).toEqual({ [boundary]: publicCorrelatedError });
+        expect(body).not.toContain('synthetic-private');
+        expect(body).not.toContain('800000002');
+        expect(body).not.toContain('canary@example.invalid');
+        expect(body).not.toContain('secret-tok');
+        expect(body).not.toContain(error.stack);
+        expect(server.logger.error).toHaveBeenCalledExactlyOnceWith(error, {
+          [ATTR_ERROR_TYPE]: 'react_router_request_failed',
+          [ATTR_HTTP_REQUEST_METHOD]: method,
+          [ATTR_URL_PATH]: '/document',
+          correlationId: 'AB-123456',
+        });
+        expect(server.counter.add).toHaveBeenCalledExactlyOnceWith(1);
+
+        await processor.forceFlush();
+        const span = exporter.getFinishedSpans().find(({ name }) => name === spanName);
+        expect(span?.status.code).toBe(SpanStatusCode.ERROR);
+        expect(span?.attributes[ATTR_ERROR_TYPE]).toBe('Error');
+        expect(span?.attributes[ATTR_CDCP_CORRELATION_ID]).toBe('AB-123456');
+      });
+
+      it('exposes only the correlation ID as data and reports the original error', async () => {
+        const error = new Error('synthetic-private-message');
+        const server = createServer({ phase, error, mode, correlationId: 'AB-123456' });
+
+        const response = await server.fetch('/document.data', method);
+        const result = await decodeData(response);
+
+        const loaded = phase === 'middleware-after' ? { 'routes/document': { data: { value: 'loaded' } } } : {};
+        expect(response.status).toBe(500);
+        expect(result).toEqual(method === 'POST' ? { error: publicCorrelatedError } : { [boundary]: { error: publicCorrelatedError }, ...loaded });
+        expect(JSON.stringify(result)).not.toContain('synthetic-private');
+        expect(server.logger.error).toHaveBeenCalledExactlyOnceWith(error, {
+          [ATTR_ERROR_TYPE]: 'react_router_request_failed',
+          [ATTR_HTTP_REQUEST_METHOD]: method,
+          [ATTR_URL_PATH]: '/document.data',
+          correlationId: 'AB-123456',
+        });
+      });
+    });
+  });
+
+  it.each(['', '   '])('falls back to the request correlation ID when an AppError has correlationId %j', async (blankCorrelationId) => {
+    const error = new AppError('synthetic-private-message', ErrorCodes.DEV_TEST_ERROR, {
+      correlationId: blankCorrelationId,
+      httpStatusCode: HttpStatusCodes.SERVICE_UNAVAILABLE,
+    });
+    const server = createServer({ phase: 'loader', error, correlationId: 'AB-123456' });
+
+    const response = await server.fetch('/document');
+    const body = await response.text();
+
+    expect(response.status).toBe(503);
+    expect(JSON.parse(body).errors).toEqual({ 'routes/document': publicError });
+    expect(body).not.toContain('synthetic-private');
+    await expectErrorReported(server, error, { method: 'GET', path: '/document', spanName: 'loader /document' });
+  });
+
+  it('rethrows the original plain Error for direct resource requests even when correlated', async () => {
+    const error = new Error('synthetic-private-message');
+    const server = createServer({ phase: 'loader', error, correlationId: 'AB-123456' });
+
+    const response = await server.fetch('/resource');
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get('content-type')).toContain('text/plain');
+    expect(await response.text()).toBe('Unexpected Server Error');
+    expect(server.logger.error).toHaveBeenCalledExactlyOnceWith(error, {
+      [ATTR_ERROR_TYPE]: 'react_router_request_failed',
+      [ATTR_HTTP_REQUEST_METHOD]: 'GET',
+      [ATTR_URL_PATH]: '/resource',
+      correlationId: 'AB-123456',
     });
   });
 

@@ -60,4 +60,15 @@ describe('AppErrorDetails', () => {
     expect(screen.getByText(translation('errorCode'))).toBeVisible();
     expect(screen.getByText(error.errorCode)).toBeVisible();
   });
+
+  it('renders only the correlation ID for a correlated unexpected route error response', () => {
+    const error = { status: 500, statusText: '', internal: false, data: { correlationId: 'AB-123456' } };
+    const view = render(<AppErrorDetails error={error} />);
+
+    expect(view.container.querySelectorAll('dt')).toHaveLength(1);
+    expect(view.container.querySelectorAll('dd')).toHaveLength(1);
+    expect(screen.getByText(translation('correlationId'))).toBeVisible();
+    expect(screen.getByText('AB-123456')).toBeVisible();
+    expect(screen.queryByText(translation('errorCode'))).not.toBeInTheDocument();
+  });
 });

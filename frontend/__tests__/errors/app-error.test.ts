@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { AppError, isAppError, isAppErrorPayload } from '~/errors/app-error';
 import { ErrorCodes } from '~/errors/error-codes';
-import { getActionAppError, getAppError, getCorrelationId, isUpstreamRateLimitedError, toAppErrorPayload } from '~/errors/error-predicates';
+import { getActionAppError, getAppError, getCorrelationId, isCorrelatedErrorPayload, isUpstreamRateLimitedError, toAppErrorPayload } from '~/errors/error-predicates';
 
 const rateLimitCodes = [
   ErrorCodes.API_APPLICANT_FIND_BY_BASIC_INFO_RATE_LIMITED,
@@ -43,6 +43,26 @@ describe('error extraction', () => {
     expect(getCorrelationId(error)).toBeUndefined();
     expect(getCorrelationId({ status: 500, statusText: '', internal: false, data: error })).toBeUndefined();
     expect(getCorrelationId(data(error, { status: 500 }))).toBeUndefined();
+  });
+
+  it('extracts correlationId from a correlated route error response without matching getAppError', () => {
+    const wrapped = { status: 500, statusText: '', internal: false, data: { correlationId: 'AB-123456' } };
+
+    expect(isCorrelatedErrorPayload(wrapped.data)).toBe(true);
+    expect(getCorrelationId(wrapped)).toBe('AB-123456');
+    expect(getAppError(wrapped)).toBeUndefined();
+  });
+
+  it.each([
+    { correlationId: '' },
+    { correlationId: '   ' },
+    { correlationId: 123 },
+    { correlationId: 'AB-123456', extra: 'field' },
+    { name: 'AppError', correlationId: 'AB-123456' },
+    Object.assign(Object.create({ correlationId: 'AB-123456' }), { other: 'own' }),
+  ])('rejects non-matching correlated error payload shapes: %j', (payload) => {
+    expect(isCorrelatedErrorPayload(payload)).toBe(false);
+    expect(getCorrelationId({ status: 500, statusText: '', internal: false, data: payload })).toBeUndefined();
   });
 
   it.each([

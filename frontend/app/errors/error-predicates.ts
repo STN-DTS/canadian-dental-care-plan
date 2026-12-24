@@ -24,6 +24,26 @@ export type ActionAppError = Readonly<{
   appError: AppErrorPayload;
 }>;
 
+export type CorrelatedErrorPayload = {
+  correlationId: string;
+};
+
+/**
+ * Type guard for unexpected server errors adapted into route error responses
+ * carrying only the request correlation ID.
+ */
+export function isCorrelatedErrorPayload(value: unknown): value is CorrelatedErrorPayload {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.keys(value).length === 1 &&
+    Object.hasOwn(value, 'correlationId') &&
+    typeof (value as { correlationId: unknown }).correlationId === 'string' &&
+    (value as { correlationId: string }).correlationId.trim() !== ''
+  );
+}
+
 export function getAppError(error: unknown): AppErrorPayload | undefined {
   if (isAppError(error)) {
     return toAppErrorPayload(error);
@@ -66,5 +86,14 @@ export function isUpstreamRateLimitedError(error: unknown): error is AppError {
 
 export function getCorrelationId(error: unknown): string | undefined {
   const correlationId = getAppError(error)?.correlationId;
-  return typeof correlationId === 'string' && correlationId.trim() !== '' ? correlationId : undefined;
+
+  if (typeof correlationId === 'string' && correlationId.trim() !== '') {
+    return correlationId;
+  }
+
+  if (isRouteErrorResponse(error) && isCorrelatedErrorPayload(error.data)) {
+    return error.data.correlationId;
+  }
+
+  return undefined;
 }

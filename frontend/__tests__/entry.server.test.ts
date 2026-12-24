@@ -75,6 +75,33 @@ describe('handleError', () => {
     expect(counter.add).toHaveBeenCalledExactlyOnceWith(1);
   });
 
+  it('unwraps the original Error and logs correlationId from a correlated route error response without unwrapping internal router errors', () => {
+    const { logger, counter, context } = createErrorContext();
+    const request = new Request('http://localhost/en/protected/documents/upload');
+    const originalError = new Error('Expected applicant.PersonName[0].PersonGivenName[0] to be defined');
+    const wrapped = { status: 500, statusText: '', internal: false, data: { correlationId: 'AB-123456' } };
+    Object.defineProperty(wrapped, 'error', { value: originalError });
+
+    handleError(wrapped, { request, context, params: {} });
+
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(originalError, {
+      [ATTR_ERROR_TYPE]: 'react_router_request_failed',
+      [ATTR_HTTP_REQUEST_METHOD]: 'GET',
+      [ATTR_URL_PATH]: '/en/protected/documents/upload',
+      correlationId: 'AB-123456',
+    });
+    expect(counter.add).toHaveBeenCalledExactlyOnceWith(1);
+
+    vi.clearAllMocks();
+    const internalError = { status: 405, statusText: 'Method Not Allowed', internal: true, data: { correlationId: 'AB-123456' }, error: new Error('internal') };
+    handleError(internalError, { request, context, params: {} });
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(internalError, {
+      [ATTR_ERROR_TYPE]: 'react_router_request_failed',
+      [ATTR_HTTP_REQUEST_METHOD]: 'GET',
+      [ATTR_URL_PATH]: '/en/protected/documents/upload',
+    });
+  });
+
   it('still ignores aborted requests', () => {
     const { logger, counter, context } = createErrorContext();
     const request = new Request('http://localhost/', { signal: AbortSignal.abort() });
