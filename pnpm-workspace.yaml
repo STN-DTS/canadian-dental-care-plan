@@ -107,7 +107,7 @@ catalog:
   nprogress: 0.2.0
   openid-client: 6.9.1
   oxfmt: 0.84.0
-  oxlint: 1.98.0
+  oxlint: 1.99.0
   react-dom: 19.3.1
   react-i18next: 18.0.4
   react-idle-timer: 5.7.3
