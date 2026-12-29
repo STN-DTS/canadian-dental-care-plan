@@ -99,7 +99,7 @@ catalog:
   jsdom: 31.2.0
   libphonenumber-js: 1.13.19
   logform: 2.7.0
-  markdown-to-jsx: 9.12.0
+  markdown-to-jsx: 9.12.1
   mime: 4.1.2
   minimatch: 11.0.27
   morgan: 1.12.1
