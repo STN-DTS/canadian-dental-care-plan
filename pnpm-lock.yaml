@@ -473,8 +473,8 @@ catalogs:
       specifier: 0.2.2
       version: 0.2.2
     remix-utils:
-      specifier: 11.0.0
-      version: 11.0.0
+      specifier: 11.1.0
+      version: 11.1.0
     source-map-support:
       specifier: 0.5.21
       version: 0.5.21
@@ -776,7 +776,7 @@ importers:
         version: 0.2.2
       remix-utils:
         specifier: 'catalog:'
-        version: 11.0.0(react-router@8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+        version: 11.1.0(react-router@8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       source-map-support:
         specifier: 'catalog:'
         version: 0.5.21
@@ -4329,8 +4329,8 @@ packages:
   reflect-metadata@0.2.2:
     resolution: {integrity: sha512-urBwgfrvVP/eAyXx4hluJivBKzuEbSQs9rKWCrCkbSxNv8mxPcUZKeuoF3Uy4mJl3Lwprp6yy5/39VWigZ4K6Q==}
 
-  remix-utils@11.0.0:
-    resolution: {integrity: sha512-EqNjfAn4TIqIaeUmOFo6wwi77N0x5LH2AQNbjNYyDJhbXUwwsz6AdiaKWUGl8iCaUJme2Q26Nsw6h+P9jrb1cg==}
+  remix-utils@11.1.0:
+    resolution: {integrity: sha512-unhV5HGN1wTfEyfwWGvQSoZHyRzhgF+zqt7VLaQvu9qr7WfuBSaRWUooTJ0Y7px+RcSVrBPpfblsCyGdcSw/Jg==}
     engines: {node: '>=22.22.0'}
     peerDependencies:
       '@edgefirst-dev/batcher': ^1.0.0
@@ -8092,7 +8092,7 @@ snapshots:
 
   reflect-metadata@0.2.2: {}
 
-  remix-utils@11.0.0(react-router@8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1):
+  remix-utils@11.1.0(react-router@8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1):
     optionalDependencies:
       react: 19.3.1
       react-router: 8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
